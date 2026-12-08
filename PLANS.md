@@ -63,6 +63,18 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
     formal, antes da construção do challenger, para comparar custo até a
     certificação e custo integral do ciclo em separado.
 
+### Fase 4 — validade experimental da AMKL
+
+1. Registrar antes do despacho o censo A/B/C, os bytes comuns de entrada,
+   o ambiente Lean e o catálogo local por papel. Preparar cada célula com o
+   runner configurável e exigir o mesmo compromisso no início e na auditoria.
+2. Conferir a origem imediata do fluxo B/C, preservar o estado vazio em A e
+   no primeiro problema de cada fluxo e reabrir as evidências M12 e M13.
+3. Exportar o censo com custos observados, faltantes explícitos e ocorrências
+   formais por tempo de aquisição. Agregar contrastes por fluxo pareado.
+4. Preservar o corpus histórico público e certificar um conjunto independente
+   sob custódia local, com acesso dos produtores restrito a arquivos públicos.
+
 ### Fase 3 — inferência configurável da AMKL
 
 1. Ampliar a entrada do runner com uma política congelada que escolhe Ollama,

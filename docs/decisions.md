@@ -2471,6 +2471,20 @@ desligada.
    certificado, reutilização de lemas, amortização acumulada e os contrastes
    pareados B−A, C−B e C−A, sempre em unidades originais.
 
+Na Fase 4, a interface experimental material exige registro com SHA-256
+guardado pelo operador antes da execução. O censo inclui toda tentativa
+prevista, mesmo sem artefatos. As células usam os mesmos bytes de entrada por
+problema, configurações efetivas, papéis, cotas e identidade Lean. A versão
+material tem escopo de catálogo Ollama local com digest fixado por papel. B/C
+importam somente a publicação final do predecessor imediato do mesmo fluxo.
+O runner vincula o registro e os arquivos imutáveis ao plano aprovado e recusa
+estado inicial reutilizado. Os relatórios reabrem M12/M13 e separam confirmação,
+observação parcial e consumo desconhecido. A unidade de análise é o fluxo
+pareado por rótulo de réplica. Dependência do termo e aquisição anterior não
+identificam contribuição causal. As soluções novas ficam fora do checkout;
+produtores recebem apenas material público pela fronteira sem ferramentas de
+arquivo ou por montagem com lista de permissão. O corpus v1 segue público.
+
 Limitações registradas no protocolo: os clientes compatíveis com OpenAI não
 enviam `seed`, a ordem do júri é fixa no código atual e as sementes
 identificam réplicas pareadas, sem garantir reprodutibilidade bit a bit.
