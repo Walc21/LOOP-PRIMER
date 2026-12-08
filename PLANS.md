@@ -778,6 +778,28 @@ classificando-as como runtime sem ler, resumir ou publicar seus conteúdos. O
 `git add -A`; nenhuma correção dessa fronteira move, apaga ou reescreve a
 evidência existente.
 
+## Contratos de interação harness–modelo — 2026-12-08 (PROPOSTO)
+
+Origem: piloto P02 bloqueado e diagnósticos local e remoto. Os ADRs 056 a 061
+em `docs/decisions.md` estão **propostos**; nenhum foi implementado, e cada
+implementação exige autorização própria. A versão `amkl-pilot-v1` e as
+evidências em `runtime/amkl-pilot-p02/` ficam intactas.
+
+| Ordem | ADR | Entrega | Depende de | Aceitação resumida |
+| --- | --- | --- | --- | --- |
+| 1 | 058 | regras do verificador nas vistas | — | lista coerente com `Verify.lean`, sem solução |
+| 2 | 056 | schema de transporte por provedor | 061 (declaração) | oficial segue rejeitando o inválido |
+| 3 | 059 | despacho condicionado e `NO_OP` | 056 | sem extract, sem revisão e sem aprovação |
+| 4 | 060 | limites, evidência rejeitada, consumo | 056 | uso desconhecido debita o teto |
+| 5 | 057 | campo dedicado da prova | 056, 058, 059 | mesmo hash de extract; ganho demonstrado |
+| 6 | 061 | rota remota completa | 056, 060 | preço zero real, sem caminhos locais |
+
+A dependência 056–061 é só da declaração do dialeto no alvo: a função de
+projeção pode ser feita antes. Um novo piloto exige, além disso, ensaio avulso
+autorizado com prova certificada pelo contrato de papel, nova versão de
+protocolo e novo plano. Nenhum modelo remoto está aprovado: o testado é um
+preview com expiração anunciada em 2026-12-08.
+
 ## Estado atual
 
 - M13.2 concluída e validada localmente, limitada a quatro lacunas estruturais:

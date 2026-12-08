@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
-- Baseline da última sessão: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Fingerprint atual das fontes: `b1aac0edfcbe2d4007fd574bdcde48beb12ac4f844d4dbd8a35f93368a5c3359`
+- Baseline da última sessão: `b1aac0edfcbe2d4007fd574bdcde48beb12ac4f844d4dbd8a35f93368a5c3359`
 - Inventário: 403 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (555519 bytes; SHA-256 `d12d8bfd145bb744`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (559297 bytes; SHA-256 `d5e4e44019f0e808`).
 
 ## Estado e limites atuais
 
@@ -30,22 +30,22 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 89.
-- `session-a2b10e508ea4ba2179f2` — Fase 4 da AMKL validada offline para o protocolo material A/B/C.
-  - mudança: Registro externo do censo, revalidação de fontes, configuração, toolchain, manifestos e blobs dos modelos e linhagem B/C.
-  - decisão: O corpus v1 permanece público e intacto. Seis pares enunciado/prova certificados ficam em custódia fora do Git, com sonda Bubblewrap da vista pública.
-  - risco: Identidade do daemon e montagem em produção, calibração do holdout, intervenção adaptativa no corpus novo e uso efetivo de dependências livres continuam com os limites documentados.
-  - próximo: Fase posterior depende de solicitação explícita. Nesta fase não houve execução de inferência, experimento científico, push ou merge.
-- `session-ca478af0a99c8b8c42a0` — Fase 5 da AMKL revalidada no candidato 4bc488a, com regressão M10 delimitada e manifesto do piloto P02.
-  - mudança: O relatório docs/amkl-fase-05.md registra a matriz dos onze achados, as sondas diferenciais, a reconciliação, os pareceres e o manifesto sem despacho.
-  - decisão: Parecer CONDITIONAL GO para um piloto local em raiz fixa e NO-GO para uso remoto, híbrido e experimento científico A/B/C. O commit 4bc488ae086a67e96323ff41a56f6131f8814c85 é a proposta de congelamento.
-  - risco: A revalidação M7 introduzida em 1852c8b impede recuperar uma árvore relocada com recibos absolutos. O teste oficial M10 continua falhando nesse caso.
-  - próximo: Aguardar autorização explícita para publicação e eventual piloto local. Nenhum despacho real foi executado.
+- Sessões estruturadas registradas: 91.
 - `session-4fbcac898c65fac66590` — Fase 5 da AMKL validada no candidato 5be7ea2 para publicação da branch e tag anotada.
   - mudança: O relatório da Fase 5 inclui a correção M10, a regressão final, os limites residuais e o manifesto P02. Os dois relatórios foram preparados para versionamento com as referências locais retiradas.
   - decisão: A publicação autorizada usa fast-forward de feature/amkl e a tag amkl-pilot-v1. CONDITIONAL GO somente para o piloto local em raiz fixa, sujeito a autorização específica.
   - risco: A entrega M13 exige a raiz de gravação. Validação real de provedores, modalidade remota e híbrida e experimento científico A/B/C seguem pendentes.
   - próximo: Confirmar no GitHub o commit de documentação, a tag anotada e a preservação de main e amkl-experimental-base. O piloto depende do manifesto próprio autorizado.
+- `session-4730458183336c43957e` — Primeiro piloto operacional AMKL P02 executado uma única vez e bloqueado em W22 por saída incompleta; sem certificação.
+  - mudança: Somente evidência local em runtime/amkl-pilot-p02 e na tentativa attempt-36a6ea34-6ac8-5aa4-9ee8-45e63dfe911f; código, modelos, prompts versionados e protocolo inalterados no commit 3ee3636.
+  - decisão: Infraestrutura local: sucesso no trecho exercitado, com Ollama dedicado sem saída de rede, digests, recibos e ledger reconciliado.
+  - risco: Resposta rejeitada de W22 não foi persistida; causa do corte indeterminada. Prompts não são gravados pelo runner. Plano com 1 ciclo e 22 chamadas difere do protocolo v2. Evidências estão em runtime, fora do Git.
+  - próximo: Nenhuma segunda tentativa nem nova inferência sem autorização explícita.
+- `session-461c959bbc67320e1aa1` — ADRs 056 a 061 registrados como PROPOSTOS a partir do piloto P02 e dos diagnosticos local e remoto; nada implementado.
+  - mudança: docs/decisions.md recebeu os ADRs 056-061 e o esclarecimento sobre a infraestrutura remota da fase 3; PLANS.md recebeu a secao correspondente.
+  - decisão: Os seis ADRs ficam propostos; implementacao, novas inferencias e novo piloto dependem de autorizacao propria. Tag amkl-pilot-v1 preservada.
+  - risco: Evidencias com uma amostra por celula, em runtime fora do Git. Limitacoes da rota remota do runner por leitura de codigo, sem execucao.
+  - próximo: Aguardar autorizacao para implementar o ADR-058 primeiro.
 
 ## Roteamento obrigatório por escopo
 

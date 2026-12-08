@@ -2578,3 +2578,237 @@ A reconciliação contábil pós-interrupção usa apenas recibos ou saídas dur
 vinculados à admissão original, sem rede, sem estender tetos e sem reabrir o
 ciclo. As verificações da fase são offline e não atestam disponibilidade,
 cobrança real, pesos remotos ou qualidade científica de modelos.
+
+## ADRs 056–061 — origem comum (propostos em 2026-12-08)
+
+Os seis registros abaixo estão **PROPOSTOS**. Nada foi implementado e nenhum
+contrato vigente mudou. A base é o commit `3ee3636` (tag `amkl-pilot-v1`).
+
+### Evidência experimental
+
+Uma amostra por célula; mostra existência, não taxa. Os artefatos brutos ficam
+em `runtime/amkl-pilot-p02/`, fora do Git e só na máquina do operador. Os
+SHA-256 dos índices permitem conferi-los:
+
+| Índice | Conteúdo | SHA-256 |
+| --- | --- | --- |
+| `EVIDENCE-v2.sha256` | piloto P02 | `592023b0cabbad527abef70e20e6dafab430f3a6d2ec376a0b06eded83d9591d` |
+| `diagnostic/SHA256SUMS` | diagnóstico local (E-L) | `c3f2443023a04a9bd72d804fd93fdd7db41e6e00d43e12b176e9fe071964ec84` |
+| `remote/SHA256SUMS` | primeira rodada remota (E-R1) | `7c10e17100e5c9c409611a25a6d437dc9caa1bf8de6a482dc22fa0e9ce37cec1` |
+| `remote2/SHA256SUMS` | rodada de contratos (E-R2) | `7095edf0387df2c7723650d3897eb6977c955472a61c3ae7b5d15ca24c79039a` |
+
+- **Piloto P02:** W31 e W21 terminaram sem extract nem decisão; W22 atingiu o
+  teto de 2.048 tokens e a saída rejeitada não foi gravada.
+- **E-L:** W22 repetido entrou em laço dentro de `patch`; penalidade de
+  frequência encerrou o laço, mas a saída violou `uniqueItems`. Remover contexto
+  não fez W31 entregar o extract. O produtor de 3B não provou o alvo, nem com as
+  regras do verificador. Spark e Qwen3.5 gastaram o teto em raciocínio.
+- **E-R1** (`stealth/tinsel-alpha` via OpenRouter): matemática isolada com
+  schema simples gerou prova certificada; as sete requisições com o schema de
+  payload de `AgentProposal` receberam HTTP 400.
+- **E-R2:** `oneOf` e `uniqueItems`, isolados, dão HTTP 400; `minLength`,
+  `minItems` e `const` juntos e `anyOf` são aceitos; `minimum`, `maximum` e
+  `pattern` não foram testados. Com schema simplificado, os quatro pedidos de
+  papel foram aceitos; W31 e W22 validaram no schema oficial; o extract de W31
+  usou `ring` e o Lean o rejeitou; W21 e a variante com campo próprio atingiram
+  o teto sem conteúdo, com bloco de raciocínio cifrado e
+  `completion_tokens: 0`.
+
+### A infraestrutura remota da fase 3 e o diagnóstico
+
+Não há contradição entre o que a fase 3 declarou e o que se observou:
+
+- O ADR-055 integrou ao runner uma entrada configurável (`--inference-config`)
+  com modalidades local, remota e híbrida, validada **offline com provedores
+  simulados**. `docs/amkl-fase-03.md` deixa em aberto conta, modelo, preço,
+  identidade e respeito ao esquema. A frase final do ADR-051, que restringe o
+  runner ao loopback, vale hoje apenas para a entrada antiga.
+- O diagnóstico remoto usou scripts avulsos fora do runner. Ele **não exercitou**
+  essa infraestrutura. As notas locais que dizem que o runner "só aceita
+  loopback" estão incorretas; permanecem como evidência e são corrigidas aqui.
+- As limitações reais são estas. Observada em serviço: o schema de payload não é
+  aceito por este provedor. Por leitura de código, sem execução: (a) a rota AMKL
+  remota exige teto por chamada maior que zero, logo um modelo de preço zero não
+  é configurável sem declarar preço fictício; (b) a rota OpenRouter exige
+  upstream fixo e envia `data_collection: deny`, não testado com um preview
+  anônimo; (c) um uso informado como zero seria aceito como disponível.
+
+## ADR-056 — Projeção de schema compatível com cada provedor
+
+**Data:** 2026-12-08 · **Status:** PROPOSTO
+
+**Motivação.** O mesmo schema serve para restringir a geração e para validar. Um
+provedor que não implementa uma construção recusa a requisição inteira.
+
+**Evidências.** E-R1 (7 de 7 recusas) e E-R2 (`oneOf` e `uniqueItems`).
+
+**Decisão proposta.** Derivar um schema de transporte por dialeto declarado no
+alvo, a partir do schema de payload. A projeção só remove restrições ou as troca
+por forma aceita (`oneOf` para `anyOf`, `const` para `enum`). A resposta é
+sempre validada localmente, **integralmente**, pelo schema oficial; nada nele é
+flexibilizado. Dialeto, projeção e hash entram no plano e no recibo. Construção
+sem regra de projeção falha antes da reserva.
+
+**Contratos afetados.** `model_output_schema` e `agent_proposal_payload_schema`
+(`inference.py`), `build_openai_structured_request` (`inference_backends.py`),
+catálogo do ADR-051, plano e recibo.
+
+**Dependências.** Nenhuma para a função de projeção; ADR-061 para a declaração
+do dialeto no alvo.
+
+**Aceitação.** Projeção determinística e hash-bound; toda saída inválida no
+oficial continua rejeitada, inclusive duplicatas e variantes mistas de `anyOf`;
+alvo sem dialeto declarado não despacha.
+
+**Riscos de regressão.** Geração menos restrita e mais rejeições locais;
+mudança dos bytes da requisição em rotas que hoje funcionam; leitura de recibos
+históricos.
+
+## ADR-057 — Campo dedicado às demonstrações Lean
+
+**Data:** 2026-12-08 · **Status:** PROPOSTO
+
+**Motivação.** A prova viaja como JSON serializado e prefixado dentro de
+`evidence_locators`, campo destinado a localizadores.
+
+**Evidências.** Sem extract no piloto e em E-L. Em E-R2 o formato atual
+**funcionou** uma vez, e a variante com campo próprio ficou sem conteúdo. A
+evidência a favor é fraca.
+
+**Decisão proposta.** Campo tipado, só para W31–W33, com claim, locator, nome,
+enunciado, prova e dependências. O harness deriva o extract canônico desses
+campos. Rastreabilidade: papel, tarefa, recibo e hash do extract. A
+certificação continua independente, feita pelo Lean local; a presença do campo
+ou a confiança declarada nunca valem como prova.
+
+**Contratos afetados.** Schema `AgentProposal` (nova versão),
+`amkl/evidence.py`, vista do produtor em `amkl/operational.py`, M13.
+
+**Dependências.** ADR-056, ADR-058; ADR-059 para o caso sem prova.
+
+**Aceitação.** O mesmo conteúdo gera o mesmo `identity(extract)` pelos dois
+formatos; recibos antigos seguem verificáveis; prova rejeitada não vira lema;
+comparação avulsa autorizada mostra ganho antes da adoção.
+
+**Riscos de regressão.** Dois caminhos de extract divergentes; quebra de replay
+e de M13; mais tokens por resposta.
+
+## ADR-058 — Capacidades do verificador declaradas no prompt
+
+**Data:** 2026-12-08 · **Status:** PROPOSTO
+
+**Motivação.** O produtor não sabe que não há Mathlib nem quais táticas o
+`Verify.lean` aceita.
+
+**Evidências.** E-R2: `fun a b => by ring` rejeitada. E-L: `mul_add` sem
+namespace; com as regras, o 3B passou a usar `Nat.mul_add`, mas entrou em laço.
+
+**Decisão proposta.** Incluir nas vistas dos papéis que escrevem ou revisam
+provas: versão do Lean, ausência de Mathlib e de imports, formas de termo e
+táticas aceitas, e axiomas permitidos. A descrição é mantida junto da gramática
+e não contém lemas ou estratégias do problema.
+
+**Contratos afetados.** Vista do produtor (`amkl/operational.py`), versão de
+prompt, identidade do ambiente e do plano.
+
+**Dependências.** Nenhuma. É a primeira a implementar.
+
+**Aceitação.** Teste que falha se a lista divergir de `termKinds`/`tacticKinds`;
+nenhum conteúdo de solução de referência; chamada avulsa autorizada com prova
+certificada.
+
+**Riscos de regressão.** Texto desatualizado; mais contexto; contaminação das
+condições A/B/C se aplicado de forma desigual, o que exige nova versão do
+protocolo.
+
+## ADR-059 — Pré-condições de despacho e operação NO_OP
+
+**Data:** 2026-12-08 · **Status:** PROPOSTO
+
+**Motivação.** Revisores são chamados sem objeto, e o schema obriga uma
+alteração mesmo quando não há nenhuma.
+
+**Evidências.** W21 e W22 receberam `extracts: []`; no piloto e em E-L surgiram
+patches inventados. Em E-R2, W22 apenas anotou a ausência.
+
+**Decisão proposta.** Despachar revisão somente quando houver ao menos um
+extract elegível (válido no formato e dentro do escopo). Sem objeto, registrar
+um desfecho local durável, com motivo, sem inferência e sem aprovação. Adicionar
+a operação explícita `NO_OP`, com justificativa, que não altera artefato e não
+conta como revisão favorável.
+
+**Contratos afetados.** Schema `AgentProposal`, `amkl/operational.py`,
+orquestrador M6, pacote S20, merge canônico, M13, contagem de chamadas do plano.
+
+**Dependências.** Nenhuma para o despacho; ADR-056 para projetar a variante nova.
+
+**Aceitação.** Ciclo sem extract não chama W21/W22, não publica lema e continua
+auditável; `bind_extract` segue exigindo as duas revisões quando há extract;
+`NO_OP` não produz diff.
+
+**Riscos de regressão.** Máquina de estados à espera de recibo ausente; um ciclo
+vazio parecer sucesso; métricas pareadas com número de chamadas diferente.
+
+## ADR-060 — Limites de geração, evidência rejeitada e consumo desconhecido
+
+**Data:** 2026-12-08 · **Status:** PROPOSTO
+
+**Motivação.** Cadeias sem limite permitem laços, a saída rejeitada se perde e o
+consumo informado pode não refletir o real.
+
+**Evidências.** Piloto (saída de W22 perdida); E-L (laços, duplicatas); E-R2
+(teto atingido com `completion_tokens: 0`).
+
+**Decisão proposta.**
+1. `maxLength` e `maxItems` no schema oficial, calibrados pelos papéis.
+2. Duplicatas rejeitadas na validação local; nunca removidas em silêncio.
+3. Detector determinístico de repetição, com limiar declarado, que marca e
+   bloqueia a saída.
+4. Preservar a resposta rejeitada como dado não confiável: arquivo separado,
+   limitado em tamanho, com hash, permissão restrita, sem cabeçalhos nem
+   credenciais, nunca realimentado em prompt.
+5. Uso ausente, contraditório (zero com conteúdo ou com `length`) ou parcial é
+   desconhecido: debita o teto da chamada em tokens e dinheiro.
+
+**Contratos afetados.** Schema oficial, `inference.py` (validação, recibo,
+ledger), `budget.py`, armazenamento M12.
+
+**Dependências.** ADR-056 (limites que o provedor não aceite ficam só locais).
+
+**Aceitação.** `length` com uso zero debita o teto; saída rejeitada presente e
+com hash no recibo; laço sintético detectado; texto legítimo repetitivo dentro
+do limiar passa; nenhum retry novo.
+
+**Riscos de regressão.** Falso positivo em LaTeX ou Lean; orçamento esgotar
+antes por débito conservador; retenção de conteúdo sensível.
+
+## ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
+
+**Data:** 2026-12-08 · **Status:** PROPOSTO
+
+**Motivação.** A rota configurável existe, mas não cobre o que o primeiro ensaio
+real precisaria declarar.
+
+**Evidências.** E-R1 e E-R2; limitações (a) a (c) acima; os prompts locais
+carregavam caminhos absolutos do operador, trocados por alias nos scripts
+avulsos. Que a rota remota do runner os envie é inferência de código.
+
+**Decisão proposta.** Estender o catálogo do ADR-051 e o escopo do ADR-055, sem
+cliente novo: modelo e upstream exatos, sem fallback nem roteamento dinâmico;
+dialeto de schema (ADR-056); preço declarado, admitindo zero com verificação e
+limite próprio de chamadas e tokens; política de dados por alvo e
+`remote_context_roles`; locators substituídos por aliases no texto enviado;
+validade do modelo; ensaio de compatibilidade autorizado antes do plano.
+
+**Contratos afetados.** `inference_providers.py`, `inference.py`
+(`InferenceTarget`, privacidade), `execution.py` (materialização), plano,
+preflight, ledger.
+
+**Dependências.** ADR-056 e ADR-060.
+
+**Aceitação.** Preço zero configurável sem valor fictício e bloqueado se mudar;
+prompt remoto sem caminho local, com hashes preservados; modelo ou upstream
+divergente bloqueia; credencial só no ambiente do processo.
+
+**Riscos de regressão.** Enfraquecer o teto monetário ou a privacidade; quebrar
+planos congelados; alias mudar a identidade do contexto.

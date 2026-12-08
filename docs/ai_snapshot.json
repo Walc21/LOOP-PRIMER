@@ -535,10 +535,10 @@
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
     "PLANS.md": {
-      "bytes": 112808,
+      "bytes": 114214,
       "kind": "text",
-      "lines": 1596,
-      "sha256": "3f43f84e42663e30ffa2fa622de814cf1080c9fccc2be89e4f50b242858d7de0"
+      "lines": 1618,
+      "sha256": "0eb4011a9abd13edb0a6305f4637c84932a33ad6285d591787c8251c4f674346"
     },
     "README.md": {
       "bytes": 50357,
@@ -1279,10 +1279,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 154051,
+      "bytes": 165756,
       "kind": "text",
-      "lines": 2580,
-      "sha256": "8abfb15a43b9a3b4ef284b72c9edffd061b18181750935e41029291df630e73d"
+      "lines": 2814,
+      "sha256": "5616bd8ad2781aa883b74e1715d4c816f06702abd053c5a4b887dd7d302f89e8"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3428,
@@ -2419,17 +2419,17 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49",
+  "fingerprint": "b1aac0edfcbe2d4007fd574bdcde48beb12ac4f844d4dbd8a35f93368a5c3359",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "5be7ea28e92249c16448a173200a913a0a5565c8",
+    "head": "3ee3636d9afda462e3c3ef1c9d8ef96fc3b2ec05",
     "status": [
-      "?? docs/amkl-fase-05.md",
-      "?? docs/auditoria-independente-amkl.md"
+      " M PLANS.md",
+      " M docs/decisions.md"
     ]
   },
-  "recorded_at": "2026-12-08T12:09:07Z",
+  "recorded_at": "2026-12-08T13:39:33Z",
   "schema_version": "1.0.0",
-  "session_id": "session-4fbcac898c65fac66590"
+  "session_id": "session-461c959bbc67320e1aa1"
 }

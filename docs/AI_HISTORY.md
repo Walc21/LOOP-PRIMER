@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
-- Registrado em: `2026-12-08T12:09:07Z`
-- Git: branch `feature/amkl`, HEAD `5be7ea28e922`
+- Fingerprint das fontes: `b1aac0edfcbe2d4007fd574bdcde48beb12ac4f844d4dbd8a35f93368a5c3359`
+- Registrado em: `2026-12-08T13:39:33Z`
+- Git: branch `feature/amkl`, HEAD `3ee3636d9afd`
 - Arquivos relevantes: 403
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 142 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 143 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13 | 3 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -280,6 +280,7 @@
 | `4bc488ae0` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint validated AMKL phase four | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | `29172b8c9` | 2026-12-08 | sem marco explícito | fix(amkl): reverify approved gate reports after restore under another root | .prime/agent/skills/article-loop/src/article_loop/gates.py, .prime/agent/skills/article-loop/src/article_loop/synthesis.py, control/test_m7_math_attestation.py |
 | `5be7ea28e` | 2026-12-08 | sem marco explícito | docs(amkl): record approved-report reread after restore under another root | docs/decisions.md |
+| `3ee3636d9` | 2026-12-08 | sem marco explícito | docs(amkl): record final pilot release validation | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-fase-05.md, docs/auditoria-independente-amkl.md |
 
 ## Decisões arquiteturais
 
@@ -340,6 +341,12 @@
 - ADR-052 — Condições experimentais isoladas e métricas pareadas da AMKL
 - ADR-054 — Agência cumulativa, transferência e estágio formal
 - ADR-055 — Inferência por papel no runner AMKL
+- ADR-056 — Projeção de schema compatível com cada provedor
+- ADR-057 — Campo dedicado às demonstrações Lean
+- ADR-058 — Capacidades do verificador declaradas no prompt
+- ADR-059 — Pré-condições de despacho e operação NO_OP
+- ADR-060 — Limites de geração, evidência rejeitada e consumo desconhecido
+- ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
 
 ## Atualizações de sessão
 
@@ -5602,3 +5609,69 @@
 | modified | `docs/amkl-fase-05.md` | `1be5bc27ea4c` | `895a3b30a7b7` |
 | modified | `docs/auditoria-independente-amkl.md` | `1f588bc9ee13` | `9b9c6aecae9b` |
 | modified | `docs/decisions.md` | `7bdc134a4a65` | `8abfb15a43b9` |
+
+### 2026-12-08T12:45:41Z — Primeiro piloto operacional AMKL P02 executado uma única vez e bloqueado em W22 por saída incompleta; sem certificação.
+
+- Session ID: `session-4730458183336c43957e`
+- Fingerprint final: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Git final: `3ee3636d9afd`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Somente evidência local em runtime/amkl-pilot-p02 e na tentativa attempt-36a6ea34-6ac8-5aa4-9ee8-45e63dfe911f; código, modelos, prompts versionados e protocolo inalterados no commit 3ee3636.
+
+**Decisões**
+
+- Infraestrutura local: sucesso no trecho exercitado, com Ollama dedicado sem saída de rede, digests, recibos e ledger reconciliado.
+- Operação: bloqueada por PROVIDER_COMPLETION_INCOMPLETE em W22, 3 de 22 chamadas e 21768 tokens.
+- Matemática: nenhuma certificação; nenhuma prova chegou ao kernel Lean e nenhum lema foi admitido.
+- AMKL: não avaliável empiricamente nesta tentativa.
+
+**Validações**
+
+- Prompts de W31, W21 e W22 reconstruídos offline conferem com os prompt_hash dos recibos; índices EVIDENCE.sha256 e EVIDENCE-v2.sha256 verificados; M13 não passou por ciclo incompleto; suíte de testes não executada.
+
+**Riscos/limites**
+
+- Resposta rejeitada de W22 não foi persistida; causa do corte indeterminada. Prompts não são gravados pelo runner. Plano com 1 ciclo e 22 chamadas difere do protocolo v2. Evidências estão em runtime, fora do Git.
+- docs/amkl-fase-05.md cita hashes dos manifestos legados do Ollama; o daemon informa os digests v2.
+
+**Próximos passos**
+
+- Nenhuma segunda tentativa nem nova inferência sem autorização explícita.
+
+### 2026-12-08T13:39:33Z — ADRs 056 a 061 registrados como PROPOSTOS a partir do piloto P02 e dos diagnosticos local e remoto; nada implementado.
+
+- Session ID: `session-461c959bbc67320e1aa1`
+- Fingerprint final: `b1aac0edfcbe2d4007fd574bdcde48beb12ac4f844d4dbd8a35f93368a5c3359`
+- Git final: `3ee3636d9afd`; status relevante: 2 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- docs/decisions.md recebeu os ADRs 056-061 e o esclarecimento sobre a infraestrutura remota da fase 3; PLANS.md recebeu a secao correspondente.
+
+**Decisões**
+
+- Os seis ADRs ficam propostos; implementacao, novas inferencias e novo piloto dependem de autorizacao propria. Tag amkl-pilot-v1 preservada.
+
+**Validações**
+
+- control.test_ai_handoff executado; git diff --check limpo; indices de evidencia conferidos; nenhuma inferencia nesta etapa.
+
+**Riscos/limites**
+
+- Evidencias com uma amostra por celula, em runtime fora do Git. Limitacoes da rota remota do runner por leitura de codigo, sem execucao.
+- Notas locais afirmando que o runner so aceita loopback estao incorretas; a correcao consta nos ADRs.
+
+**Próximos passos**
+
+- Aguardar autorizacao para implementar o ADR-058 primeiro.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `PLANS.md` | `3f43f84e4266` | `0eb4011a9abd` |
+| modified | `docs/decisions.md` | `8abfb15a43b9` | `5616bd8ad278` |
