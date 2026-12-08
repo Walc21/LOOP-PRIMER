@@ -465,13 +465,15 @@ class Library:
                 except VerificationUnavailable:
                     status, reason = "pending", "verification_unavailable_or_limit"
             result = {"status": status, "reason": reason, "formal": formal}
-            evidence = {"binding": binding, "result": result}
-            self._write(stage, {**evidence, "sha256": identity(evidence)})
+            digest = self._put("stage-results", {"binding": binding, "result": result})
+            self._write(stage, {"sha256": digest})
         else:
-            result = prior.get("result")
-            if prior != {"binding": binding, "result": result,
-                         "sha256": identity({"binding": binding, "result": result})}:
+            if set(prior) != {"sha256"}:
                 raise IntegrityError("AMKL stage binding differs")
+            evidence = self._get("stage-results", prior["sha256"])
+            if set(evidence) != {"binding", "result"} or evidence["binding"] != binding:
+                raise IntegrityError("AMKL stage binding differs")
+            result = evidence["result"]
             if (not isinstance(result, dict) or set(result) != {"status", "reason", "formal"}
                     or result["status"] not in {"certified", "rejected", "pending"}
                     or (result["status"] == "certified") != isinstance(result["formal"], dict)):

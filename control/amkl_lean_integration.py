@@ -205,15 +205,16 @@ class LibraryIntegration(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "full before"):
                 self.admit(candidate)
         stage, = (self.root / self.library.directory / "stages").glob("*/*/*.json")
-        pristine = stage.read_bytes()
-        stage.write_bytes(pristine.replace(b'"certified"', b'"rejected"'))
+        path = self.root / self.library.directory / "stage-results" / (json.loads(stage.read_bytes())["sha256"] + ".json")
+        pristine = path.read_bytes()
+        path.write_bytes(pristine.replace(b'"certified"', b'"rejected"'))
         self.assertIsNone(self.library.active_root())
         from article_loop.store import IntegrityError
 
         with patch.object(self.verifier, "verify", side_effect=AssertionError("rechecked durable proof")):
-            with self.assertRaisesRegex(IntegrityError, "stage binding"):
+            with self.assertRaisesRegex(IntegrityError, "digest differs"):
                 self.admit(candidate)
-            stage.write_bytes(pristine)
+            path.write_bytes(pristine)
 
             def fail_after_pointer(path, *args, **kwargs):
                 write(path, *args, **kwargs)
