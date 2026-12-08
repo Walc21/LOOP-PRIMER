@@ -69,6 +69,23 @@ class ClaimRevalidationTests(unittest.TestCase):
         self.assertEqual(revalidate_claims(fixture.root, fixture.run_id, 1), record)
         self.assertEqual(read_revalidation(fixture.root, fixture.run_id, 1), record)
 
+    def test_disk_full_while_recording_leaves_no_record_and_retry_converges(self):
+        import errno
+        from unittest import mock
+        from article_loop.store import DurableStore
+        fixture, carried, changed, dependent = self.promoted()
+        with mock.patch.object(DurableStore, "_atomic_bytes",
+                               side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            with self.assertRaises(OSError):
+                revalidate_claims(fixture.root, fixture.run_id, 1)
+        self.assertFalse(record_path(fixture.root, fixture.run_id, 1).exists())
+        record = revalidate_claims(fixture.root, fixture.run_id, 1)
+        self.assertEqual(record["claims"][carried]["status"], "carried")
+        claims = Blackboard(fixture.root).claims(fixture.run_id)
+        successors = [value for value in claims.values() if value.get("supersedes") == carried]
+        self.assertEqual(len(successors), 1)
+        self.assertEqual(read_revalidation(fixture.root, fixture.run_id, 1), record)
+
     def test_altered_record_or_pointer_blocks_continuation(self):
         fixture, *_ = self.promoted()
         record = revalidate_claims(fixture.root, fixture.run_id, 1)

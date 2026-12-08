@@ -106,6 +106,23 @@ Plano incremental, com um commit por etapa.
    exportação de métricas e contrastes pareados.
 6. Regressão integral, relatório de prontidão e checkpoint de contexto.
 
+Estado ao fim da sessão de 2026-12-08 (commits locais, sem publicação):
+
+| ID | Estado | Onde |
+| --- | --- | --- |
+| A1–A3 | Resolvido e validado offline e com Lean real | `6c26c26`, ADR-049 |
+| B1–B2 | Resolvido e validado com Lean real | `719e6b0`, ADR-050 |
+| C1–C3 | Resolvido e validado offline com HTTP simulado | `7a1d44a`, ADR-051 |
+| C4 | Parcial: catálogo pronto; o comando local continua só com Ollama em loopback | ADR-051 |
+| D1 | Corpus de 13 problemas certificado; as limitações do verificador continuam abertas | `88eb6c9` |
+| E1, F1 | Resolvido e validado offline; integração com auditoria M13 real | `44851fa`, ADR-052 |
+
+Pendências para depois da autorização: escolher modelos e provedor, ligar o
+catálogo remoto ao comando local se o provedor escolhido não for o Ollama,
+ampliar o fragmento aceito pelo verificador (ambiente do núcleo para
+`omega`, `←`, `∃`) e confirmar com uma run piloto o número real de chamadas
+por ciclo. Relatório: `docs/relatorio-prontidao-experimental-amkl.md`.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação

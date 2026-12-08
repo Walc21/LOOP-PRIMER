@@ -255,6 +255,7 @@ class RemoteProviderRuntimeTests(M125Base):
         }
         for index, (code, (reason, detail)) in enumerate(cases.items()):
             with self.subTest(code=code):
+                self.temp.cleanup()
                 self.setUp()
                 self.backend._opener = _Opener(error=_http_error(code))
                 with mock.patch.dict(os.environ, {ENV: SECRET}, clear=False):
@@ -276,6 +277,7 @@ class RemoteProviderRuntimeTests(M125Base):
         ]
         for opener, reason, detail in cases:
             with self.subTest(reason=reason, detail=detail):
+                self.temp.cleanup()
                 self.setUp()
                 self.backend._opener = opener
                 with mock.patch.dict(os.environ, {ENV: SECRET}, clear=False):
@@ -295,6 +297,26 @@ class RemoteProviderRuntimeTests(M125Base):
         self.assertEqual(receipt["finish_reason"], "schema_invalid")
         self.assertIsNone(receipt["output_sha256"])
         self.assertEqual([item.get("status") for item in self.reservations()], ["RECONCILED"])
+
+    def test_disk_full_while_persisting_the_receipt_leaves_the_call_uncertain(self):
+        import errno
+        self.backend._opener = _Opener(_Response(_envelope(json.dumps(scientific_payload()))))
+        with mock.patch.object(self.runtime.store, "persist_receipt",
+                               side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            with mock.patch.dict(os.environ, {ENV: SECRET}, clear=False):
+                with self.assertRaises(OSError):
+                    self.runtime.execute(self.remote_request(), live=True)
+        self.assertEqual([item.get("status") for item in self.reservations()], ["UNCERTAIN"])
+        self.assertEqual(list((self.root / "state").rglob("receipts/*.json")), [])
+        # Fail closed: no automatic resend while the admitted call is uncertain;
+        # the output persisted before the failure stays for operator recovery.
+        from article_loop.budget import BudgetStateError
+        with mock.patch.dict(os.environ, {ENV: SECRET}, clear=False):
+            with self.assertRaises(BudgetStateError):
+                self.runtime.execute(self.remote_request(), live=True)
+        self.assertEqual(len(self.backend._opener.requests), 1)
+        self.assertEqual(len(list((self.root / "state").rglob("outputs/*"))) > 0, True)
+        self.assertNotIn(SECRET, self.logged())
 
     def test_context_limit_and_privacy_are_enforced_before_sending(self):
         opener = _Opener(_Response(_envelope("{}")))

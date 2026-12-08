@@ -470,7 +470,8 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
             policy_doc = validate_policy(json.loads(math_policy.read_bytes()))
         except (OSError, ValueError, TypeError, KeyError, IntegrityError) as error:
             raise LocalCycleError("mathematical evidence policy is invalid") from error
-        if policy_doc["mode"] != "attested" or policy_doc["environment_sha256"] != settings.environment:
+        if (policy_doc["mode"] != "attested" or not policy_doc["formalizations"]
+                or policy_doc["environment_sha256"] != settings.environment):
             raise LocalCycleError("mathematical evidence policy must be attested for the AMKL environment")
     max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
     source_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
