@@ -62,6 +62,7 @@
                    "provider_currency", "cost_status", "quoted_cost_microunits", "reserved_cost_microunits", "output_token_limit",
                    "backend_finish_reason", "failure"],
       "properties": {
+        "transport_schema_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
         "served_model": {"type": ["string", "null"], "maxLength": 129},
         "served_upstream": {"type": ["string", "null"], "maxLength": 128},
         "local_model_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},

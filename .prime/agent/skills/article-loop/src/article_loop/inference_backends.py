@@ -27,7 +27,7 @@ from .inference import (
     InferenceTarget,
     _safe_endpoint,
     credential_usable,
-    model_output_schema,
+    transport_schema,
     sha256,
 )
 
@@ -378,7 +378,7 @@ class LocalOpenAICompatibleBackend:
                     sent=False,
                 )
             try:
-                schema = model_output_schema(self.project_root, request)
+                schema = transport_schema(self.project_root, request, target)
             except InferenceIntegrityError as error:
                 raise InferenceBackendError(
                     "BACKEND_FAILURE", "structured output schema is unavailable or unsafe",

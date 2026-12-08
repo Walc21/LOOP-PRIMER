@@ -1,0 +1,106 @@
+"""Offline reproductions of the harness-model contract failures (ADRs 056-061)."""
+
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+from unittest import TestCase
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
+
+import jsonschema
+import yaml
+
+from article_loop.inference import (
+    InferenceConfigError, InferenceIntegrityError, ModelRegistry, agent_proposal_payload_schema,
+    load_requested_output_schema, project_schema,
+)
+from article_loop.inference_providers import amkl_inference_policy
+from article_loop.routed_evaluation import META_PROMPT_VERSION, judgment_payload_schema
+
+# Keywords the remote provider refused or that were never accepted by it.
+REFUSED = {"oneOf", "uniqueItems", "const", "minLength", "minItems", "minimum", "maximum", "allOf", "if"}
+
+
+def keywords(schema):
+    found = set()
+    if isinstance(schema, dict):
+        for key, value in schema.items():
+            found.add(key)
+            if key == "properties":
+                for item in value.values():
+                    found |= keywords(item)
+            elif key != "enum":
+                found |= keywords(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            found |= keywords(item)
+    return found
+
+
+def payload():
+    return {
+        "scope": ["s"], "evidence_locators": ["loc"],
+        "patch_or_operations": {"kind": "operations", "operations": [
+            {"op": "annotate", "target": "t", "value": "v"}]},
+        "affected_claims": [], "dependencies": [],
+        "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
+        "confidence": 0.5, "requested_validations": [],
+    }
+
+
+def example(name):
+    return yaml.safe_load((ROOT / "docs/examples" / f"amkl-inference-{name}.yaml").read_bytes())
+
+
+class SchemaProjectionTests(TestCase):
+    def setUp(self):
+        self.official = agent_proposal_payload_schema(
+            load_requested_output_schema(ROOT, "agent-proposal.schema.json"))
+
+    def test_projection_removes_refused_constructs_deterministically(self):
+        schemas = [self.official]
+        for name in ("jury-verdict.schema.json", "meta-verdict.schema.json"):
+            canonical = load_requested_output_schema(ROOT, name)
+            schemas.append(judgment_payload_schema(canonical))
+        schemas.append(judgment_payload_schema(canonical, prompt_version=META_PROMPT_VERSION))
+        for schema in schemas:
+            before = deepcopy(schema)
+            projected = project_schema(schema, "json_schema_subset_v1")
+            self.assertEqual(projected, project_schema(schema, "json_schema_subset_v1"))
+            self.assertEqual(schema, before)
+            self.assertFalse(keywords(projected) & REFUSED)
+            jsonschema.Draft202012Validator.check_schema(projected)
+        self.assertEqual(project_schema(self.official, "json_schema_full"), self.official)
+
+    def test_official_schema_still_rejects_what_the_projection_accepts(self):
+        projected = jsonschema.Draft202012Validator(project_schema(self.official, "json_schema_subset_v1"))
+        official = jsonschema.Draft202012Validator(self.official)
+        self.assertTrue(official.is_valid(payload()) and projected.is_valid(payload()))
+        duplicate = {**payload(), "evidence_locators": ["loc", "loc"]}
+        mixed = {**payload(), "patch_or_operations": {"kind": "unified_diff", "operations": []}}
+        for invalid in (duplicate, {**payload(), "scope": []}, {**payload(), "confidence": 2}):
+            self.assertTrue(projected.is_valid(invalid))
+            self.assertFalse(official.is_valid(invalid))
+        self.assertFalse(official.is_valid(mixed))
+
+    def test_unknown_construct_or_dialect_fails_before_dispatch(self):
+        for schema in ({"type": "array", "prefixItems": []}, {"not": {"type": "string"}}):
+            with self.assertRaises(InferenceIntegrityError):
+                project_schema(schema, "json_schema_subset_v1")
+        with self.assertRaises(InferenceIntegrityError):
+            project_schema(self.official, "other")
+
+    def test_remote_targets_declare_a_dialect_and_local_policies_are_unchanged(self):
+        undeclared = example("remote")
+        del undeclared["targets"]["producer"]["schema_dialect"]
+        with self.assertRaisesRegex(InferenceConfigError, "dialect"):
+            amkl_inference_policy(undeclared)
+        local, scope = amkl_inference_policy(example("local"))
+        registry = ModelRegistry(local, privacy_mode=scope["privacy"])
+        self.assertTrue(all("schema_dialect" not in item.public() for item in registry.targets.values()))
+        wrong = example("local")
+        wrong["targets"]["producer"]["schema_dialect"] = "json_schema_subset_v1"
+        with self.assertRaises(InferenceConfigError):
+            amkl_inference_policy(wrong)

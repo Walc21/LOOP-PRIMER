@@ -2635,7 +2635,7 @@ Não há contradição entre o que a fase 3 declarou e o que se observou:
 
 ## ADR-056 — Projeção de schema compatível com cada provedor
 
-**Data:** 2026-12-08 · **Status:** PROPOSTO
+**Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
 
 **Motivação.** O mesmo schema serve para restringir a geração e para validar. Um
 provedor que não implementa uma construção recusa a requisição inteira.
@@ -2663,6 +2663,16 @@ alvo sem dialeto declarado não despacha.
 **Riscos de regressão.** Geração menos restrita e mais rejeições locais;
 mudança dos bytes da requisição em rotas que hoje funcionam; leitura de recibos
 históricos.
+
+**Implementação.** Campo opcional `schema_dialect` no alvo, com valores
+`json_schema_full` e `json_schema_subset_v1`; é obrigatório nos alvos remotos do
+AMKL e proibido nos locais, cujos hashes de política não mudam. `project_schema`
+(`inference.py`) remove `uniqueItems`, limites, `pattern`, `format` e
+condicionais, troca `oneOf` por `anyOf` e `const` por `enum`; qualquer outra
+construção falha antes da reserva. A validação local não mudou. O dialeto entra
+no hash da política, e `transport_schema_sha256` no recibo; o M13 exige sua
+presença conforme o alvo, sem recalcular o valor. Pendente: aceitação do schema
+projetado pelo provedor real nesta versão exata.
 
 ## ADR-057 — Campo dedicado às demonstrações Lean
 

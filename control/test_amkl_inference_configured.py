@@ -12,6 +12,7 @@ import yaml
 from article_loop.budget import BudgetExceeded, BudgetStateError
 from article_loop.inference import (
     InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError, InferenceRuntime, ModelRegistry,
+    canonical_bytes, sha256, validate_provider_receipt,
 )
 from article_loop.inference_providers import amkl_inference_policy, inference_policy, provider_target
 from article_loop.ingestion import _tool
@@ -82,7 +83,7 @@ class ConfiguredRuntimeTests(M125Base):
         self.block_network.start()
         self.addCleanup(self.block_network.stop)
 
-    def setup_runtime(self, opener, *, limit=30_000, provider="openrouter"):
+    def setup_runtime(self, opener, *, limit=30_000, provider="openrouter", dialect=None):
         target = provider_target(
             provider, target_id="prod", model="vendor/model-a", independence_group="production",
             context_limit=8192, max_output_tokens=100, timeout_seconds=1, paid=True,
@@ -95,6 +96,8 @@ class ConfiguredRuntimeTests(M125Base):
             "upstream": "fixture" if provider == "openrouter" else None,
             "reported_upstream": "Fixture" if provider == "openrouter" else None,
         }
+        if dialect is not None:
+            target["schema_dialect"] = dialect
         route_policy = inference_policy([target], {"W41": ["prod"]}, privacy_mode="scoped_remote")
         route_policy["escalation"] = {"enabled": False, "max_route_attempts": 1}
         registry = ModelRegistry(route_policy, privacy_mode="scoped_remote")
@@ -145,6 +148,30 @@ class ConfiguredRuntimeTests(M125Base):
         self.assertTrue(self.dispatch()["replayed"])
         self.assertEqual(len(opener.requests), 1)
         self.assertNotIn(SECRET, str(self.runtime.ledger.logger.read_events()))
+
+    def test_subset_dialect_projects_transport_and_binds_it_to_the_receipt(self):
+        opener = _Opener(_Response(self.envelope()))
+        self.setup_runtime(opener, dialect="json_schema_subset_v1")
+        receipt = self.dispatch()["receipt"]
+        schema = json.loads(opener.requests[0].data)["response_format"]["json_schema"]["schema"]
+        self.assertNotIn("uniqueItems", json.dumps(schema))
+        self.assertIn("anyOf", schema["properties"]["patch_or_operations"])
+        self.assertEqual(receipt["provider_evidence"]["transport_schema_sha256"],
+                         sha256(canonical_bytes(schema)))
+        reservation, = self.reservations()
+        route = next(item for item in self.runtime.store.routes()
+                     if item["route_decision_hash"] == receipt["route_decision_hash"])
+        validate_provider_receipt(receipt, route, reservation, self.runtime.registry)
+
+    def test_duplicates_accepted_by_the_transport_are_rejected_locally(self):
+        payload = scientific_payload()
+        payload["evidence_locators"] = ["loc", "loc"]
+        opener = _Opener(_Response(self.envelope(json.dumps(payload))))
+        self.setup_runtime(opener, dialect="json_schema_subset_v1")
+        with self.assertRaises(InferenceOutputError):
+            self.dispatch()
+        receipt, = self.runtime.store.receipts()
+        self.assertEqual(receipt["finish_reason"], "schema_invalid")
 
     def test_reported_fraction_rounds_up_at_the_integer_accounting_limit(self):
         raw = self.envelope().replace(b"0.000123", b"9223372036854.775806000000000001")

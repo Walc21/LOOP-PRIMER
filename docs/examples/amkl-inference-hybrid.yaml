@@ -18,6 +18,7 @@ targets:
     context_limit: 65536
     max_output_tokens: 2048
     timeout_seconds: 30
+    schema_dialect: json_schema_subset_v1
     pricing:
       currency: USD
       input_microunits_per_million: 2000000
@@ -31,6 +32,7 @@ targets:
     context_limit: 65536
     max_output_tokens: 2048
     timeout_seconds: 30
+    schema_dialect: json_schema_subset_v1
     pricing:
       currency: USD
       input_microunits_per_million: 2000000

@@ -185,6 +185,7 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
     allowed = {
         "provider", "model", "independence_group", "context_limit", "max_output_tokens", "timeout_seconds",
         "pricing", "local_digest", "upstream", "reported_upstream", "accept_unverified_structured_output",
+        "schema_dialect",
     }
     for target_id, raw in raw_targets.items():
         if (not isinstance(raw, Mapping) or set(raw) - allowed
@@ -204,6 +205,8 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
             accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
         )
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
+        if "schema_dialect" in raw:
+            target["schema_dialect"] = raw["schema_dialect"]
         targets[target_id] = target
     remote_roles = {role for role, target_id in roles.items() if not targets[target_id]["local"]}
     remote_scope = document["remote_context_roles"]
@@ -258,6 +261,8 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
                 or target.backend_type != expected.backend_type or target.local != expected.local
                 or target.paid == target.local or "structured_output" not in target.capabilities):
             raise InferenceConfigError("AMKL target differs from the closed provider catalog")
+        if not target.local and target.schema_dialect is None:
+            raise InferenceConfigError("AMKL remote targets must declare their schema dialect")
         if target.paid and not 0 < target.pricing.ceiling(target.context_limit, target.max_output_tokens) <= limit:
             raise InferenceConfigError("AMKL pricing must yield a positive call ceiling within the shared limit")
 

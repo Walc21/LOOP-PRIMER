@@ -263,6 +263,7 @@ class InferenceTarget:
     fallback_target: str | None = None
     pricing: TargetPricing | None = None
     serving: ServingIdentity | None = None
+    schema_dialect: str | None = None
 
     def public(self) -> dict[str, Any]:
         return {
@@ -277,6 +278,7 @@ class InferenceTarget:
             "timeout_seconds": self.timeout_seconds,
             "fallback_target": self.fallback_target,
             **({"serving": dict(vars(self.serving))} if self.serving else {}),
+            **({"schema_dialect": self.schema_dialect} if self.schema_dialect else {}),
             "pricing": None if self.pricing is None else {
                 "currency": self.pricing.currency,
                 "input_microunits_per_million": self.pricing.input_microunits_per_million,
@@ -378,7 +380,7 @@ class ModelRegistry:
         expected = set(self._TARGET_FIELDS)
         if set(raw).issubset(expected) and expected - set(raw) <= {"fallback_target", "pricing"}:
             raw = {**raw, "fallback_target": raw.get("fallback_target"), "pricing": raw.get("pricing")}
-        if set(raw) not in (expected, expected | {"serving"}):
+        if set(raw) - {"serving", "schema_dialect"} != expected:
             raise InferenceConfigError("inference target fields are invalid")
         target_id = _safe_id(raw.get("target_id"), "target_id")
         if key != target_id:
@@ -458,11 +460,14 @@ class ModelRegistry:
             if fallback is not None or (not raw["local"] and (not raw["paid"] or pricing.currency != "USD")):
                 raise InferenceConfigError("serving identity requires a single route and bounded USD pricing for remote")
             serving = ServingIdentity(digest, upstream, reported)
+        dialect = raw.get("schema_dialect")
+        if "schema_dialect" in raw and (dialect not in SCHEMA_DIALECTS or raw["local"] or serving is None):
+            raise InferenceConfigError("schema dialect requires a closed value on an identified remote target")
         return InferenceTarget(
             target_id, provider, model, backend_type, raw["enabled"], raw["local"],
             raw["paid"], raw["tier"], tuple(capabilities), context_limit,
             max_output_tokens, group, endpoint, env_name, timeout_seconds, fallback,
-            pricing, serving,
+            pricing, serving, dialect,
         )
 
     def _validate_fallbacks(self) -> None:
@@ -837,6 +842,53 @@ def agent_proposal_payload_schema(
     except jsonschema.SchemaError as error:
         raise InferenceIntegrityError("AgentProposal payload schema is malformed") from error
     return payload
+
+
+# Transport dialects a target may declare. The canonical schema always validates
+# the response; a projection only decides what the provider is asked to enforce.
+SCHEMA_DIALECTS = ("json_schema_full", "json_schema_subset_v1")
+_SUBSET_KEPT = frozenset({"type", "enum", "additionalProperties", "required"})
+_SUBSET_DROPPED = frozenset({
+    "$schema", "$id", "title", "description", "format", "pattern", "minLength",
+    "maxLength", "minItems", "maxItems", "uniqueItems", "minimum", "maximum",
+    "allOf", "if", "then", "else",
+})
+
+
+def project_schema(schema: Mapping[str, Any], dialect: str) -> dict[str, Any]:
+    """Derive the schema sent to a provider: constraints are only removed or respelled."""
+    if dialect == "json_schema_full":
+        return deepcopy(dict(schema))
+    if dialect != "json_schema_subset_v1":
+        raise InferenceIntegrityError("schema dialect is unsupported")
+
+    def project(node: Any) -> dict[str, Any]:
+        if not isinstance(node, Mapping):
+            raise InferenceIntegrityError("schema construct has no projection rule")
+        result: dict[str, Any] = {}
+        for key, value in node.items():
+            if key in _SUBSET_DROPPED:
+                continue
+            if key in _SUBSET_KEPT:
+                result[key] = deepcopy(value)
+            elif key == "const" and "enum" not in node:
+                result["enum"] = [deepcopy(value)]
+            elif key == "properties":
+                result[key] = {name: project(item) for name, item in value.items()}
+            elif key == "items":
+                result[key] = project(value)
+            elif key in ("anyOf", "oneOf") and not {"anyOf", "oneOf"} <= set(node):
+                result["anyOf"] = [project(item) for item in value]
+            else:
+                raise InferenceIntegrityError("schema construct has no projection rule")
+        return result
+
+    return project(schema)
+
+
+def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -> dict[str, Any]:
+    schema = model_output_schema(root, request)
+    return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
 
 
 def model_output_schema(root: str | Path, request: InferenceRequest) -> dict[str, Any]:
@@ -1599,7 +1651,7 @@ class InferenceRuntime:
         if "structured_output" in target.capabilities:
             # Validate the exact project-local schema before reserve/admit so
             # an unsafe generation contract can never consume a backend call.
-            model_output_schema(self.contract_root, request)
+            transport = transport_schema(self.contract_root, request, target)
         if not target.local and request.context_hash is None:
             raise InferenceRoutingError("remote routing requires a hash-bound materialized context")
         if target.paid and (
@@ -1701,6 +1753,8 @@ class InferenceRuntime:
                 if failure is not None:
                     document, finish_reason, validation_reason = None, "error", failure
                 evidence["failure"] = failure
+                if target.schema_dialect is not None:
+                    evidence["transport_schema_sha256"] = sha256(canonical_bytes(transport))
             else:
                 cost_microunits, currency = self._canonical_cost(result, target)
             receipt = InferenceReceipt(
@@ -1905,7 +1959,9 @@ def validate_provider_receipt(
     )
     computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit)
     computed["failure"] = provider_failure(observed, target, output_limit, computed)
-    if (evidence != computed or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
+    recorded = dict(evidence)
+    digest = recorded.pop("transport_schema_sha256", None)
+    if (recorded != computed or (digest is None) != (target.schema_dialect is None) or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
             or (computed["failure"] is not None and (
                 receipt["finish_reason"] != "error" or receipt["output_sha256"] is not None
             )) or (computed["failure"] is None and receipt["finish_reason"] not in {"stop", "schema_invalid"})):
