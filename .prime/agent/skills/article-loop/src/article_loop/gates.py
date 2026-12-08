@@ -17,6 +17,10 @@ import yaml
 
 from .blackboard import Blackboard
 from .ingestion import _directory_hash
+from .math_attestation import (
+    digest as policy_digest, load_policy as load_evidence_policy,
+    require_independent_verifier, text_digest as claim_text_digest, verify_attested,
+)
 from .state_machine import State
 from .store import DurableStore
 from .synthesis import (
@@ -266,8 +270,13 @@ def _math_requests(proposals: Mapping[str, Mapping[str, Any]]) -> dict[tuple[str
 
 def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_id: str,
                              verifier_id: str, verifier_version: str, method: str,
-                             summary: str) -> dict[str, Any]:
-    """Persist a separate canonical approval; a request can never approve itself."""
+                             summary: str, attestation: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Persist a separate canonical approval; a request can never approve itself.
+
+    Without ``attestation`` the legacy 1.0.0 evidence is written.  With an
+    attestation the 1.1.0 evidence is bound to the attempt policy and to the
+    claim text, and it is fully re-verified before it is persisted.
+    """
     candidate = Path(candidate).resolve()
     root = candidate.parents[2]
     manifest = _manifest(root, candidate)
@@ -276,6 +285,7 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
     requests = _math_requests(proposals)
     if (proposal_id, claim_id) not in requests:
         raise SynthesisError("verification has no matching canonical request")
+    require_independent_verifier(root, manifest["run_id"], verifier_id)
     receipt = synthesis["decision"]["proposal_receipts"][proposal_id]
     evidence_body = {
         "schema_version": "1.0.0", "run_id": manifest["run_id"], "cycle_id": manifest["cycle_id"],
@@ -284,7 +294,25 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
         "proposal_id": proposal_id, "request_receipt_sha256": receipt["sha256"],
         "method": method, "conclusion": "valid", "summary": summary,
     }
-    _validate_schema(root, "math-evidence.schema.json", evidence_body)
+    policy = load_evidence_policy(root)
+    if attestation is None:
+        if method == "formal":
+            raise SynthesisError("formal evidence requires a Lean kernel attestation")
+        if policy is not None and policy["mode"] == "attested":
+            raise SynthesisError("the attempt policy requires attested evidence")
+        _validate_schema(root, "math-evidence.schema.json", evidence_body)
+    else:
+        claim = Blackboard(root).claims(manifest["run_id"]).get(claim_id) or {}
+        evidence_body.update({
+            "schema_version": "1.1.0", "policy_sha256": policy_digest(policy) if policy else "0" * 64,
+            "claim_binding": {"text_sha256": claim_text_digest(str(claim.get("text", ""))),
+                              "type": str(claim.get("type", ""))},
+            "attestation": dict(attestation),
+        })
+        _validate_schema(root, "math-evidence-attested.schema.json", evidence_body)
+        verify_attested(root, manifest, evidence_body,
+                        {"verifier_id": verifier_id, "verifier_version": verifier_version},
+                        Blackboard(root).claims(manifest["run_id"]), policy)
     evidence_raw = _json(evidence_body)
     evidence_hash = _sha(evidence_raw)
     evidence_path = root / "state/math-evidence" / manifest["candidate_id"] / f"{evidence_hash}.json"
@@ -320,6 +348,8 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
 
 def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any], proposals: Mapping[str, Mapping[str, Any]]) -> list[str]:
     requests = _math_requests(proposals)
+    policy = load_evidence_policy(root)
+    claims = Blackboard(root).claims(manifest["run_id"])
     directory = root / "state/math-verifications" / manifest["candidate_id"]
     if not directory.is_dir():
         raise IntegrityError("mathematical requests have no independent approvals")
@@ -350,12 +380,21 @@ def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[
         if (verification.get("request_receipt_locator") != receipt["immutable_path"]
                 or verification.get("request_receipt_sha256") != receipt["sha256"]):
             raise IntegrityError("mathematical request receipt differs")
+        require_independent_verifier(root, manifest["run_id"], verification["verifier_id"])
         evidence_path = _contained(root, verification["evidence_locator"], True)
         evidence, evidence_raw = _read_json(evidence_path)
+        attested = evidence.get("schema_version") == "1.1.0"
         try:
-            _validate_schema(root, "math-evidence.schema.json", evidence)
+            _validate_schema(root, "math-evidence-attested.schema.json" if attested
+                             else "math-evidence.schema.json", evidence)
         except SynthesisError as exc:
             raise IntegrityError("mathematical evidence schema failed") from exc
+        if attested:
+            verify_attested(root, manifest, evidence, verification, claims, policy)
+        elif evidence.get("method") == "formal":
+            raise IntegrityError("formal evidence lacks a verifiable Lean kernel attestation")
+        elif policy is not None and policy["mode"] == "attested":
+            raise IntegrityError("the attempt policy refuses unattested mathematical evidence")
         if (_sha(evidence_raw) != verification["evidence_hash"] or evidence_raw != _json(evidence)
                 or evidence_path != root / "state/math-evidence" / manifest["candidate_id"] / f"{verification['evidence_hash']}.json"
                 or any(evidence.get(k) != manifest.get(k) for k in ("run_id", "cycle_id", "base_hash", "candidate_id"))
@@ -370,6 +409,8 @@ def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[
         locators.extend([verification["verification_locator"], verification["evidence_locator"]])
     if approved != set(requests):
         raise IntegrityError("not every affected claim has an approval")
+    if policy is not None:
+        locators.append("config/math-evidence-policy.json")
     return locators
 
 

@@ -2274,3 +2274,45 @@ vincula o subtotal ao evento e ao hash da publicação, e rejeita parcelas
 superiores ao total. Um subtotal ausente em tentativa interrompida não é
 imputado. A medição não implica que um alvo foi certificado. O certificado
 por alvo continua sendo revalidado pelo auditor correspondente.
+
+## ADR-049 — Atestação independente da correção matemática no M7
+
+**Data:** 2026-12-08
+
+**Status:** Aceito para implementação local e validação offline
+
+O gate `correctness_math` exige aprovações vinculadas ao challenger, à
+afirmação e ao recibo W22. A evidência 1.0.0 continha apenas um método e um
+resumo. Um método `formal` não exigia certificado e nada impedia que a
+identidade de um modelo constasse como verificador.
+
+1. A evidência 1.1.0 (`math-evidence-attested.schema.json`) acrescenta a
+   política da tentativa, o hash do texto e o tipo da afirmação e uma
+   atestação de um destes tipos: `lean_kernel`, `human_review`,
+   `symbolic_engine` ou `recalculation_program`. Não há um tipo para
+   julgamento de modelo.
+2. `config/math-evidence-policy.json` pertence à tentativa e é congelado antes
+   da execução. O modo `attested` recusa evidência 1.0.0. A política registra
+   a formalização Lean de cada afirmação, revisada por uma pessoa
+   identificada, os revisores humanos autorizados e os programas de
+   verificação com hash dos bytes.
+3. Uma atestação `lean_kernel` é aceita quando o recibo de inspeção vincula o
+   enunciado registrado a um tipo elaborado e o recibo de prova certifica uma
+   declaração do mesmo tipo, no ambiente e na política AMKL autorizados. Um
+   lema intermediário tem outro tipo e não aprova a afirmação.
+4. Uma revisão humana nomeia um revisor registrado e o hash de conteúdo do
+   challenger revisado. Um programa é recalculado pelo gate a partir dos
+   bytes registrados. A troca da política, do programa ou dos bytes do
+   challenger invalida a aprovação.
+5. Em todos os modos, papéis do LOOP, modelos, alvos e provedores presentes
+   nos recibos de inferência da execução não podem aprovar. O modo legado
+   continua aceitando a evidência 1.0.0 dos testes existentes, exceto o método
+   `formal`, que passa a exigir atestação.
+6. `attest_formal_claims` reutiliza a auditoria de publicação do M13 para
+   localizar os certificados por alvo. Quando não há certificado do alvo
+   registrado, nenhuma evidência é escrita e o gate permanece fechado. A
+   biblioteca conserva os lemas admitidos sob a rejeição global.
+
+A fidelidade entre a afirmação informal e o enunciado Lean continua sendo uma
+responsabilidade humana registrada na política. O gate verifica os vínculos
+dessa decisão, não a sua adequação semântica.
