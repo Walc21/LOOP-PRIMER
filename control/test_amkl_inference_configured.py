@@ -146,6 +146,16 @@ class ConfiguredRuntimeTests(M125Base):
         self.assertEqual(len(opener.requests), 1)
         self.assertNotIn(SECRET, str(self.runtime.ledger.logger.read_events()))
 
+    def test_reported_fraction_rounds_up_at_the_integer_accounting_limit(self):
+        raw = self.envelope().replace(b"0.000123", b"9223372036854.775806000000000001")
+        opener = _Opener(_Response(raw))
+        self.setup_runtime(opener)
+        with self.assertRaisesRegex(InferenceOutputError, "COST_OVERRUN"):
+            self.dispatch()
+        receipt, = self.runtime.store.receipts()
+        self.assertEqual(receipt["cost_microunits"], 2**63 - 1)
+        self.assertEqual(len(opener.requests), 1)
+
     def test_command_code_estimate_keeps_full_reserve_and_shared_ceiling(self):
         opener = _Opener(_Response(self.envelope(usage={"prompt_tokens": 11, "completion_tokens": 7})))
         self.setup_runtime(opener, provider="command_code", limit=10_000)

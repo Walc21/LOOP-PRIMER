@@ -12,7 +12,6 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from decimal import Decimal, ROUND_CEILING
 import fcntl
 import hashlib
 import json
@@ -1526,7 +1525,7 @@ class InferenceRuntime:
             quoted = target.pricing.cost(result.input_tokens, result.output_tokens, result.cache_tokens)
         reported = None
         if result.provider_cost is not None and result.provider_currency == "USD":
-            reported = int((Decimal(result.provider_cost) * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
+            reported = _usd_microunits(result.provider_cost)
             if reported > 2**63 - 1:
                 raise InferenceBackendError("BACKEND_FAILURE", "reported cost exceeds accounting range", sent=True)
         status = (
@@ -1913,9 +1912,16 @@ def validate_provider_receipt(
         raise InferenceIntegrityError("provider receipt monetary or serving evidence differs")
 
 
+def _usd_microunits(decimal_cost: str) -> int:
+    dollars, _, fraction = decimal_cost.partition(".")
+    micros = int(fraction[:6].ljust(6, "0"))
+    round_up = bool(fraction[6:].strip("0"))
+    return int(dollars) * 1_000_000 + micros + int(round_up)
+
+
 def provider_debit(evidence: Mapping[str, Any]) -> int:
     if evidence["cost_status"] == "confirmed":
-        return int((Decimal(evidence["provider_cost"]) * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
+        return _usd_microunits(evidence["provider_cost"])
     return evidence["reserved_cost_microunits"]
 
 
