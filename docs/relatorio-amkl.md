@@ -3,7 +3,7 @@
 - **Data** 8 de dezembro de 2026
 - **Branch local** `feature/amkl`
 - **Base** `amkl-experimental-base` em `5e35ef966b1c004f2fcd6227632ced590d0ce6d7`
-- **Prontidão** Integração operacional parcialmente validada offline; regressão com uma falha e protocolo experimental completo ainda não pronto.
+- **Prontidão** Fluxo AMKL validado com Lean local e inferência simulada. A execução científica exige um corpus preparado e verificação matemática independente do challenger.
 
 A branch, a tag e o objeto de referência foram conferidos antes das edições.
 A árvore de trabalho começou limpa e a verificação local de conectividade Git
@@ -40,9 +40,10 @@ indica que há implementação para parte do requisito e explicita o que falta.
 | Escrita concorrente, interrupção e recuperação. Contratos §5.1 | Lock exclusivo, objetos e recibos por hash, estágio recuperável, publicação atômica e sincronização durável. A troca da raiz ativa é o ponto de visibilidade. | Validados dois escritores concorrentes e uma interrupção antes da troca da raiz. Queda física de energia e ENOSPC não foram exercitados. |
 | Reuso, memória de investigações e reduções conjuntivas. Teoria §§4.2 e 6, Contratos §7 | `amkl/search.py` recupera resultados por ambiente, tipo e relevância textual, mantém registros auxiliares e permite checar aplicações no Lean. O teste `test_impact_closure_plan_and_observed_transfer` compõe e certifica um resultado posterior com dependência real das duas premissas. | Validado offline para casamento de tipo elaborado e composição. Instanciações arbitrárias, varredura periódica e cobertura de domínios amplos permanecem sem validação. |
 | Reativação adaptativa e orçamento. Teoria §6, Contratos §§7.1–7.3 | Índice reverso de formas elaboradas, seleção determinística e retorno ao planejador M5. Testes confirmam elegibilidade após completar as premissas e recusa abaixo do saldo ou do limite de papéis. | Validado offline em dois ciclos, com orçamento M12 compartilhado e reativação por impacto no modo completo. |
-| Três condições e métricas de ablação. Teoria §§7–8, Contratos §9 e matriz do usuário | `scripts/amkl.py` expõe `baseline`, `partial` e `complete`. `amkl/metrics.py` liga observações a recibos, calcula taxa de certificação sob orçamento, reuso direto ou transitivo, aproveitamento após rejeição, fechamento de lacunas, custo e duplicação. | Os três modos foram exercitados com Lean real e inferência simulada. As métricas de sucesso, reuso e aproveitamento foram verificadas em fixtures. O pareamento de contexto da condição D e a coleta integral de tempos por fase permanecem pendentes. |
+| Três condições e métricas de ablação. Teoria §§7–8, Contratos §9 e matriz do usuário | `scripts/amkl.py` expõe `baseline`, `partial` e `complete`. O M13 vincula resultados ao tipo elaborado do alvo e separa custos de inferência e Lean por ciclo. A métrica de reuso exige dependência da prova aceita. | Os três modos foram exercitados com Lean real e inferência simulada. A condição D e a instrumentação de todo o tempo local de planejamento e recuperação permanecem pendentes. |
+| Transferência sob vista fixa. Contratos §9 | `amkl/transfer.py` valida um checkpoint de construção no M13. A rodada independente instala por hash a vista inicial autorizada e preserva o vínculo com a evidência original. | Exercitada no mesmo host, com um novo objetivo e dependência real de um lema transferido. A auditoria recusa a origem adulterada. |
 | Evolução e revogação. Contratos §10.1 | Ambiente diferente produz espaço de armazenamento independente. Revogação gera nova raiz, remove descendentes dependentes, conserva a vista histórica e emite fila de revisão vinculada às origens. | Revogação e leitura histórica validadas offline. Ferramenta de migração entre ambientes e revisão automática de candidatos pendentes. |
-| Preservação da trilha científica e compatibilidade de módulos. Teoria §3 e Contratos §§1–3 | A AMKL é aditiva. O leitor usa os esquemas de recibo existentes e o planejador usa o M5. O caso sintético usa os gates, o júri, o finalizador e o auditor existentes. | Validado em fixture M6–M13; regressão geral com uma falha de fixture M8 descrita abaixo. Sem demonstração em execução real. |
+| Preservação da trilha científica e compatibilidade de módulos. Teoria §3 e Contratos §§1–3 | A AMKL é aditiva. O leitor usa os esquemas de recibo existentes e o planejador usa o M5. O caso sintético usa os gates, o júri, o finalizador e o auditor existentes. | Validado em fixture M6–M13 e com promoção real M10 e reentrada M6 na regressão M8. Sem demonstração em execução real. |
 
 ## Componentes e decisões
 
@@ -51,13 +52,13 @@ indica que há implementação para parte do requisito e explicita o que falta.
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{Verify.lean,verification.py}` | Interface Lean, fingerprints de ambiente e tipo, isolamento e recibo formal. |
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{library.py,evidence.py}` | Certificação em lote, raiz ativa, recuperação, revogação e releitura dos recibos M6. |
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{search.py,metrics.py}` | Grafo de justificações, reduções independentes, prévia de impacto e métricas ligadas a recibos. |
-| `.prime/agent/skills/article-loop/src/article_loop/amkl/{operational.py,formal_execution.py,formal_receipts.py}` | Coordenação de ciclos, reserva e recibos Lean. |
+| `.prime/agent/skills/article-loop/src/article_loop/amkl/{operational.py,formal_execution.py,formal_receipts.py,transfer.py}` | Coordenação de ciclos, reserva, recibos Lean e auditoria da vista de origem. |
 | `.prime/agent/skills/article-loop/src/article_loop/{budget.py,delivery.py,evaluation.py,execution.py,gates.py,orchestrator.py,synthesis.py}` | Ledger compartilhado, integração M5–M13 e verificação de champions promovidos. |
 | `config/schemas/{budget-event.schema.json,formal-receipt.schema.json}` | Contratos de eventos e recibos formais. |
 | `scripts/local_loopback_full_cycle.py` | Preparação e despacho local configuráveis para AMKL. |
 | `.prime/agent/skills/article-loop/pyproject.toml` | Inclui `Verify.lean` nos dados do pacote existente. |
-| `scripts/amkl.py` | CLI de inspeção e prévia de planejamento. |
-| `control/test_amkl*.py`, `control/amkl_lean_integration.py`, `control/amkl_operational_integration.py`, demais testes M7/M13 alterados | Contratos, integração Lean e ciclos operacionais com dublês. |
+| `scripts/amkl.py` | CLI de inspeção, prévia de planejamento e auditoria de um ciclo já concluído. |
+| `control/test_amkl*.py`, `control/amkl_lean_integration.py`, `control/amkl_operational_integration.py`, `control/amkl_mathlib_example.py`, demais testes M7/M13 alterados | Contratos, integração Lean, ciclos operacionais com dublês e exemplo com Mathlib. |
 | `PLANS.md`, `docs/decisions.md` | Plano incremental e ADRs 047–048. |
 
 O recibo formal registra a impressão digital da proposição elaborada, os
@@ -101,24 +102,36 @@ ainda exigem validação em etapa autorizada.
 
 O verificador aceita um subconjunto explícito da linguagem de termos Lean,
 com até 16 KiB por termo e 32 declarações por invocação, incluindo o fecho
-de dependências. A cobertura de Mathlib e o exemplo sobre vetores reais do
-documento de contratos continuam sem validação. O isolamento foi exercitado
-neste host Linux. A migração entre ambientes e a revisão automática de
-candidatos afetados por revogação continuam pendentes.
+de dependências. A desigualdade escalar e a cota de somas finitas da seção 8
+foram certificadas com Mathlib. A validação desse exemplo cobre as fórmulas
+(7) e (8), com seus vínculos de prova, e usa uma instalação local específica.
+O isolamento foi exercitado neste host Linux. A migração entre ambientes e a
+revisão automática de candidatos afetados por revogação continuam pendentes.
 
 A integração usa biblioteca própria por execução e política. A transferência
-entre execuções independentes, a contagem integral de custos por fase e o
-pareamento do contexto da condição D exigem trabalho adicional antes de
-sustentarem o protocolo completo de ablação. A recuperação especializada de
-saída estruturada do comando local continua restrita aos fluxos anteriores.
-Essas limitações precisam ser consideradas na preparação do experimento.
+vincula uma tentativa irmã de construção e preserva nela os recibos M6. O
+destino instala a vista por hash e o M13 revalida tanto a origem quanto o
+destino. O protocolo validado pressupõe que o caminho original permaneça
+disponível no mesmo host. Migração de uma tentativa e de suas evidências para
+outro caminho continua fora dessa validação.
 
-O bloqueio de transferência tem uma dependência arquitetural concreta. A
-revalidação M7/M13 de recibos M6 exige o caminho absoluto da raiz original.
-Copiar apenas os lemas para outra raiz perderia essa ligação de proveniência.
-Um pacote de transferência precisa manter a evidência verificável na origem
-ou estabelecer um contrato auditado de exportação e importação. Até lá, o
-reuso integrado verificado ocorre entre ciclos da mesma execução.
+A medição por alvo exige compatibilidade de tipo Lean, afirmação e papel.
+Cada condição elabora os alvos no mesmo ambiente e pode obter um certificado,
+inclusive o baseline sem retenção. O auditor informa operações e tempos por
+ciclo. `lean_budget_seconds` representa o débito arredondado das mesmas
+operações listadas em milissegundos. Os dois valores não são parcelas aditivas.
+O auditor informa separadamente tempos de inferência de geração e revisão,
+tokens reportados e custos por moeda. A contagem integral dos tempos locais
+e o pareamento de contexto da condição D permanecem pendentes. A recuperação
+especializada de saída estruturada continua restrita à execução sem AMKL.
+
+O gate matemático M7 requer aprovações independentes vinculadas aos bytes do
+challenger e aos pedidos W22. A admissão de um lema AMKL certifica seu termo
+Lean. A validação da relação de uma revisão matemática com o manuscrito ainda
+exige evidência própria. Nos testes sintéticos essa evidência vem do verificador
+da fixture. O comando genérico conserva o gate, que recusa um challenger sem
+aprovações. Preparar uma execução científica completa exige fornecer a fonte,
+os alvos e o fluxo de verificação independente aplicável ao manuscrito.
 
 Após promoção de um novo champion, o claim precisa ser revisto e vinculado ao
 novo conteúdo antes de outro ciclo AMKL. A execução local fecha nesse ponto
@@ -205,15 +218,35 @@ A preparação congela o hash da política e os limites, incluindo um teto de
 A execução real requer autorização própria e deadline futuro. O argumento
 `--amkl-config` seleciona a política sem alterar o código-fonte.
 
+O comando abaixo inspeciona a disposição científica e os resultados por alvo
+em uma tentativa concluída. A auditoria lê os recibos existentes.
+
+```bash
+.venv/bin/python scripts/amkl.py --project "$TENTATIVA" audit --run-id "$RUN_ID" --cycle "$CICLO"
+```
+
+Para transferência, selecione a saída M13 de uma tentativa de construção
+concluída. Acrescente o objeto `transfer` à política `partial` ou `complete`
+da tentativa seguinte. Use o nome do diretório irmão em `attempt`, os campos
+`run_id`, `cycle_id` e `event_tip_sha256` do M13 em `run`, `cycle` e
+`event_tip_sha256`, e a vista final `publication_root` em `root`. Se a
+última publicação não gerou uma nova vista, use `input_root`. Cada tentativa
+de transferência usa `--amkl-cycles 1`. Use alvos distintos dos avaliados
+na construção e selecione previamente famílias e sementes pareadas. O baseline
+usa a política sem o campo `transfer`. Preserve a origem no caminho original.
+
 ## Validação e commits
 
 | Verificação | Resultado |
 | --- | --- |
 | Regressão da base M0–M14 | 590 casos em 378,238 s. 589 aprovados, 1 ignorado no M6 e 0 falhas. |
 | Regressão da branch M0–M14 e AMKL | 595 casos em 360,906 s. 594 aprovados, 1 ignorado no M6 e 0 falhas. Inclui cinco testes unitários novos. |
-| Regressão após integração operacional | 604 casos em 376,054 s: 602 aprovados, 1 ignorado e 1 erro no teste M8 `test_evaluation_uses_challenger_bound_champion_not_v0000`. Não aprovada. |
+| Regressão após a correção M8 | 604 casos em 400,775 s, com 603 aprovações, 1 exceção M6 e 0 falhas. |
+| Regressão após medição por alvo e transferência | 604 casos em 427,832 s, com 603 aprovações, 1 exceção M6 e 0 falhas. |
 | Integração explícita com Lean 4.28.0 | 11 testes aprovados, 0 ignorados e 0 falhas. O caso M6–M13 também foi reexecutado com a comparação integral da auditoria antes e depois da admissão. |
 | Integração operacional M5–M13 com Lean e inferência simulada | 5 testes aprovados em 265,563 s: três modos em dois ciclos, comando local com backend simulado e revalidação após promoção. |
+| Integração final Lean e M5–M13 | 17 testes aprovados em 467,669 s, incluindo os três modos, métricas por alvo, auditoria sem subprocesso Lean e transferência com recusa após adulteração na origem. |
+| Exemplo da seção 8 com Mathlib | 1 teste aprovado em 50,230 s. O kernel aceitou três declarações e confirmou as dependências abaixo. |
 | Inspeção estática e sintaxe | `git diff --check` e `compileall` passaram. O analisador da skill Lean registrou zero ocorrências de `sorry` em `Verify.lean`. |
 | Prévia experimental | As três configurações foram selecionadas pela CLI e emitiram as combinações de biblioteca e reativação previstas. |
 
@@ -229,6 +262,20 @@ registrada para `AMKL.Follow` foi `AMKL.AddZero`.
 | Executável Lean | `3e0d0d3d801675359f2d4cf9815bfdb417b20b92fdd9d48b3b14c95bbae28bbf` |
 | Tipo elaborado das duas provas | `465a98132c833bfc604a99f05c0f816f25b7513116bc0d6751ce11a2f4b52e14` |
 
+No exemplo Mathlib, `AMKL.Finite` depende diretamente de `AMKL.Pointwise`,
+que depende diretamente de `AMKL.Scalar`. O kernel registrou somente os três
+axiomas da política padrão. Essa é uma verificação standalone do kernel.
+Os ensaios operacionais acima cobrem a emissão de recibos M12. A Mathlib
+já oferece `two_mul_le_add_sq` e `add_sq_le`. O protocolo deve registrar esses
+equivalentes de base ao avaliar se o reuso trouxe ganho adicional.
+
+| Identidade da checagem Mathlib | SHA-256 |
+| --- | --- |
+| Ambiente lógico | `f6dd3f3b4f1cb5c41fd72ca64701339cb21e06c3b718cc314c0423afab6269b9` |
+| Tipo de `AMKL.Scalar` | `06e6f4a0b81f36c6b136f477a66520f23dd69cd3ccdf651006c76b1f29735585` |
+| Tipo de `AMKL.Pointwise` | `ae0083d9d11dabb8b413777394ff5cfd11e59c50611fdf4d0eb80ff3ec8b17aa` |
+| Tipo de `AMKL.Finite` | `48081652a540c91e61db714c9da54b832ae156a6cba446c28dc21439fcdfe572` |
+
 Comandos de reprodução offline, a partir da raiz do repositório.
 
 ```bash
@@ -237,6 +284,9 @@ PYTHONPATH=.prime/agent/skills/article-loop/src AMKL_TEST_LEAN_TOOLCHAIN="$AMKL_
   .venv/bin/python -m unittest control.amkl_lean_integration -v
 AMKL_TEST_LEAN_TOOLCHAIN="$AMKL_LEAN" \
   .venv/bin/python -m unittest control.amkl_operational_integration -v
+PYTHONPATH=.prime/agent/skills/article-loop/src AMKL_TEST_LEAN_TOOLCHAIN="$AMKL_LEAN" \
+  AMKL_TEST_MATHLIB_PACKAGES="$PROJETO_MATHLIB/.lake/packages" \
+  .venv/bin/python -m unittest control.amkl_mathlib_example -v
 ```
 
 O caso ignorado continua sendo
@@ -249,15 +299,13 @@ a incluir o novo recibo formal. Um teste de contagem de guardas foi atualizado
 de 12 para 13 porque a execução agora verifica também o deadline depois da
 auditoria de entrega; o novo teste continua exigindo a contagem exata.
 
-O erro M8 da última regressão ocorre antes da avaliação. A fixture copia
-`v0000` para `v0001` e muda apenas seu identificador, mantendo no manifesto o
-hash M3 de `v0000`. O merge agora exige que uma versão promovida corresponda
-ao hash de árvore M7/M10; por isso rejeita a fixture como inconsistente. A
-correção exige reconstruir esse cenário de teste com promoção real e ciclo
-seguinte coerente, preservando a verificação original de escolha do champion.
-Um teste operacional separado já passou por dois ciclos com promoção real,
-mas não substitui a aprovação do teste M8 da regressão. A etapa afetada fica
-interrompida com a falha registrada; os critérios não foram relaxados.
+O erro M8 anterior vinha de uma fixture que copiava `v0000` e alterava
+somente seu identificador para `v0001`. O teste corrigido usa uma promoção
+M10 e, no ciclo seguinte, verifica a retomada do planejamento após uma
+interrupção entre o journal canônico e o espelho M6. Após os gates do segundo
+ciclo, a fixture altera a cópia descartável do PDF de `v0000` para confirmar
+que o júri usa o champion vinculado ao challenger. O teste preserva a
+condição original de aceitação e a regressão foi aprovada.
 
 | Commit local | Entrega |
 | --- | --- |
@@ -269,5 +317,10 @@ interrompida com a falha registrada; os critérios não foram relaxados.
 | `e173a968b033542d98cce1d58bb6bf01fb4436f9` | Proteção contra dublês não autorizados na verificação formal. |
 | `08a8471cebc10f38cf756252ddeb9ef1eb591022` | Atualização do catálogo exato de schemas para o recibo formal. |
 | `30f74dccbbcb26233331768aa893576d40d67ffd` | Integração dos ciclos roteados, auditoria histórica e testes operacionais. |
+| `2511157459e862bf3e4bea0ce15252d3f8ad4a17` | Checkpoint local da primeira integração e diagnóstico M8. |
+| `f6ead30531494034a9899f04844fbca9288d2ecf` | Vínculo do ciclo M6 ao champion promovido e regressão M8 com promoção real. |
+| `6b5286aa107598d173a8b135fedbb9c59f3b776b` | Identidade formal dos alvos e custos de operações verificados por ciclo. |
+| `a61b226f93e909abb53f94cb5e0d7cc018f2834a` | Transferência entre tentativas irmãs com auditoria de origem. |
+| `e1b2ac2a8ea84bdb40f65a32bed76e6ce8587f2e` | Certificação do exemplo de somas finitas com Mathlib e reuso transitivo. |
 
 A comparação científica requer a conclusão das pendências metodológicas e autorização explícita para as chamadas reais.
