@@ -63,6 +63,49 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
     formal, antes da construção do challenger, para comparar custo até a
     certificação e custo integral do ciclo em separado.
 
+### Prontidão experimental — inventário de 2026-12-08
+
+Estado inicial conferido: `feature/amkl` em `afadd9d`, remoto em `ed78e4f`,
+`main` e `amkl-experimental-base` em `5e35ef9`, árvore limpa, regressão com
+606 casos, 1 exceção M6 documentada e 0 falhas.
+
+| ID | Pendência observada no código | Etapa |
+| --- | --- | --- |
+| A1 | `record_math_verification` aceita qualquer `method` e um resumo textual. Uma aprovação `formal` não exige recibo Lean. | Atestação M7 |
+| A2 | Nada impede que um identificador de modelo ou papel conste como verificador. | Atestação M7 |
+| A3 | Não há vínculo entre a afirmação, sua formalização pré-registrada e o certificado do alvo. | Atestação M7 |
+| B1 | Após `PROMOTE`, o ID do claim muda com o hash do champion. A continuidade foi testada com um claim regravado no teste, sem função de produto. | Revalidação |
+| B2 | O comando local encerra o ciclo seguinte quando o champion muda. | Revalidação |
+| C1 | O adaptador remoto exige o caminho exato `/v1/chat/completions` e recusa o endpoint do OpenRouter. | Provedores |
+| C2 | A ausência de credencial é detectada depois da admissão M12, deixando a reserva incerta. | Provedores |
+| C3 | HTTP 429, 401/403 e 5xx recebem a mesma classificação. Modelo servido e custo informado pelo provedor não são registrados. | Provedores |
+| C4 | O comando local aceita apenas o serviço Ollama em loopback. | Provedores |
+| D1 | Não há corpus. O verificador rejeita provas com `omega` e a gramática não contém `%`, `∣`, `∃` e `←`. | Corpus |
+| E1 | As três políticas são montadas manualmente e o isolamento entre condições não é verificado. | Condições |
+| F1 | Não há exportação consolidada nem contrastes B−A, C−B e C−A. | Métricas |
+
+Plano incremental, com um commit por etapa.
+
+1. Atestação M7 versão 1.1.0. Uma política de evidência por tentativa ativa o
+   modo atestado. A evidência formal referencia o recibo Lean do alvo
+   registrado para a afirmação e o recibo de inspeção do enunciado. O modo
+   legado recusa `formal` sem recibo. Revisão humana e programas exigem
+   identidades pré-registradas. Identidades de modelos ou papéis não podem
+   aprovar (ADR-049).
+2. Revalidação após promoção vinculada ao ponteiro do champion, ao recibo
+   M10, ao challenger e ao relatório M7. Afirmações não afetadas são
+   transportadas, as aprovadas no M7 são revalidadas e as demais ficam
+   bloqueadas. O registro é imutável e a operação pode ser repetida (ADR-050).
+3. Catálogo fechado de provedores, sufixo `/v1/chat/completions` para
+   endpoints remotos, checagem de credencial antes da reserva,
+   classificação de erros HTTP e registro do modelo servido. O comando local
+   seleciona o provedor por nome (ADR-051).
+4. Corpus congelado com área pública e área reservada, enunciados Lean
+   elaborados e soluções de referência certificadas com o verificador real.
+5. Protocolo das condições A, B e C, geração de políticas isoladas,
+   exportação de métricas e contrastes pareados.
+6. Regressão integral, relatório de prontidão e checkpoint de contexto.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação
