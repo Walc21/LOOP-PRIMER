@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
-- Baseline da última sessão: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
-- Inventário: 396 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (547923 bytes; SHA-256 `d743c662fb29e85b`).
+- Fingerprint atual das fontes: `e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd`
+- Baseline da última sessão: `e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd`
+- Inventário: 402 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (551106 bytes; SHA-256 `09e78eb9a4cab91d`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 86.
-- `session-d67dcd2521c71f1a8c23` — Fase 1 da AMKL concluída: atestação de programas, expressividade Lean e continuidade semântica verificadas localmente.
-  - mudança: M7 autentica recibos Ed25519 de programas, verifica a publicação Lean por alvo e vincula afirmações às fontes revisadas.
-  - decisão: Preservar a política exclusivamente Lean, os recibos históricos e o relatório de auditoria independente.
-  - risco: A correspondência informal depende de conferência humana e o executor detém a chave usada para assinar recibos de programa.
-  - próximo: Aguardar instrução explícita para a próxima fase ou publicação.
+- Sessões estruturadas registradas: 87.
 - `session-88544305db892f00617f` — Fase 2 da AMKL concluída com validação pareada B e C e duas cadeias P01 → P02 → P03 com Lean real.
   - mudança: O protocolo v2 implementa reativação adaptativa, transferência encadeada, memória auxiliar e recuperação por estágio.
   - decisão: As duas condições da integração usaram a semente 102 e dois ciclos por célula, com respostas de inferência determinísticas.
@@ -46,6 +41,11 @@
   - decisão: A tentativa configurável tem um destino por papel e admissão de uso único. A reconciliação offline fecha chamadas comprovadas sem reabrir a execução científica.
   - risco: A disponibilidade real das rotas, o custo em fatura, a identidade dos pesos e o contrato estruturado do Command Code exigem validação em serviço autorizado.
   - próximo: Aguardar o escopo da fase seguinte. A inferência real permaneceu fora da fase 3.
+- `session-a2b10e508ea4ba2179f2` — Fase 4 da AMKL validada offline para o protocolo material A/B/C.
+  - mudança: Registro externo do censo, revalidação de fontes, configuração, toolchain, manifestos e blobs dos modelos e linhagem B/C.
+  - decisão: O corpus v1 permanece público e intacto. Seis pares enunciado/prova certificados ficam em custódia fora do Git, com sonda Bubblewrap da vista pública.
+  - risco: Identidade do daemon e montagem em produção, calibração do holdout, intervenção adaptativa no corpus novo e uso efetivo de dependências livres continuam com os limites documentados.
+  - próximo: Fase posterior depende de solicitação explícita. Nesta fase não houve execução de inferência, experimento científico, push ou merge.
 
 ## Roteamento obrigatório por escopo
 
