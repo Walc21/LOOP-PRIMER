@@ -2490,7 +2490,11 @@ identidade experimental conservam a transferência de um ciclo e um elo.
 As releituras da cadeia podem reutilizar em memória o SHA-256 de um
 arquivo Lean se dispositivo, inode, tamanho, mtime e ctime coincidirem
 com a leitura validada. A identidade formal continua calculada sobre
-os mesmos hashes, e arquivos modificados são reabertos.
+os mesmos hashes, e arquivos modificados são reabertos. Durante uma
+única auditoria somente leitura, verificações repetidas reutilizam
+o inventário fixado na entrada. A auditoria reconfere o inventário
+e os bytes do harness antes de devolver o parecer. Uma nova auditoria
+reabre a origem e repete a validação.
 
 Em C, uma redução pública usa apenas enunciados e uma implicação
 verificável pelo Lean. Premissas instanciadas exigem recibos formais
