@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd`
-- Baseline da última sessão: `e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd`
-- Inventário: 402 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (551106 bytes; SHA-256 `09e78eb9a4cab91d`).
+- Fingerprint atual das fontes: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Baseline da última sessão: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Inventário: 403 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (555519 bytes; SHA-256 `d12d8bfd145bb744`).
 
 ## Estado e limites atuais
 
@@ -30,22 +30,22 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 87.
-- `session-88544305db892f00617f` — Fase 2 da AMKL concluída com validação pareada B e C e duas cadeias P01 → P02 → P03 com Lean real.
-  - mudança: O protocolo v2 implementa reativação adaptativa, transferência encadeada, memória auxiliar e recuperação por estágio.
-  - decisão: As duas condições da integração usaram a semente 102 e dois ciclos por célula, com respostas de inferência determinísticas.
-  - risco: Rotas adaptativas pré-registradas para P03 e P10. Eficácia com modelos permanece sem medição.
-  - próximo: Aguardar instruções para a próxima fase.
-- `session-80e6f8a84df41473df75` — Fase 3 da AMKL concluída. P1-04 resolvido na validação de compatibilidade offline.
-  - mudança: O runner seleciona Ollama, OpenRouter e Command Code por papel nas modalidades local, remota e híbrida. M12 vincula a evidência do provedor ao ledger, e M13 a verifica.
-  - decisão: A tentativa configurável tem um destino por papel e admissão de uso único. A reconciliação offline fecha chamadas comprovadas sem reabrir a execução científica.
-  - risco: A disponibilidade real das rotas, o custo em fatura, a identidade dos pesos e o contrato estruturado do Command Code exigem validação em serviço autorizado.
-  - próximo: Aguardar o escopo da fase seguinte. A inferência real permaneceu fora da fase 3.
+- Sessões estruturadas registradas: 89.
 - `session-a2b10e508ea4ba2179f2` — Fase 4 da AMKL validada offline para o protocolo material A/B/C.
   - mudança: Registro externo do censo, revalidação de fontes, configuração, toolchain, manifestos e blobs dos modelos e linhagem B/C.
   - decisão: O corpus v1 permanece público e intacto. Seis pares enunciado/prova certificados ficam em custódia fora do Git, com sonda Bubblewrap da vista pública.
   - risco: Identidade do daemon e montagem em produção, calibração do holdout, intervenção adaptativa no corpus novo e uso efetivo de dependências livres continuam com os limites documentados.
   - próximo: Fase posterior depende de solicitação explícita. Nesta fase não houve execução de inferência, experimento científico, push ou merge.
+- `session-ca478af0a99c8b8c42a0` — Fase 5 da AMKL revalidada no candidato 4bc488a, com regressão M10 delimitada e manifesto do piloto P02.
+  - mudança: O relatório docs/amkl-fase-05.md registra a matriz dos onze achados, as sondas diferenciais, a reconciliação, os pareceres e o manifesto sem despacho.
+  - decisão: Parecer CONDITIONAL GO para um piloto local em raiz fixa e NO-GO para uso remoto, híbrido e experimento científico A/B/C. O commit 4bc488ae086a67e96323ff41a56f6131f8814c85 é a proposta de congelamento.
+  - risco: A revalidação M7 introduzida em 1852c8b impede recuperar uma árvore relocada com recibos absolutos. O teste oficial M10 continua falhando nesse caso.
+  - próximo: Aguardar autorização explícita para publicação e eventual piloto local. Nenhum despacho real foi executado.
+- `session-4fbcac898c65fac66590` — Fase 5 da AMKL validada no candidato 5be7ea2 para publicação da branch e tag anotada.
+  - mudança: O relatório da Fase 5 inclui a correção M10, a regressão final, os limites residuais e o manifesto P02. Os dois relatórios foram preparados para versionamento com as referências locais retiradas.
+  - decisão: A publicação autorizada usa fast-forward de feature/amkl e a tag amkl-pilot-v1. CONDITIONAL GO somente para o piloto local em raiz fixa, sujeito a autorização específica.
+  - risco: A entrega M13 exige a raiz de gravação. Validação real de provedores, modalidade remota e híbrida e experimento científico A/B/C seguem pendentes.
+  - próximo: Confirmar no GitHub o commit de documentação, a tag anotada e a preservação de main e amkl-experimental-base. O piloto depende do manifesto próprio autorizado.
 
 ## Roteamento obrigatório por escopo
 

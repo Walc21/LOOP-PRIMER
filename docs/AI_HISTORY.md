@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd`
-- Registrado em: `2026-12-08T10:30:27Z`
-- Git: branch `feature/amkl`, HEAD `f7805638dcf8`
-- Arquivos relevantes: 402
+- Fingerprint das fontes: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Registrado em: `2026-12-08T12:09:07Z`
+- Git: branch `feature/amkl`, HEAD `5be7ea28e922`
+- Arquivos relevantes: 403
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 139 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 142 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13 | 3 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -277,6 +277,9 @@
 | `559a3f28a` | 2026-12-08 | sem marco explícito | docs(amkl): specify material A/B/C study contracts | PLANS.md, docs/decisions.md |
 | `426eb2baf` | 2026-12-08 | sem marco explícito | feat(amkl): bind the material A/B/C census to delivery evidence | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/amkl/timing.py, control/test_amkl_study.py, docs/decisions… |
 | `f7805638d` | 2026-12-08 | sem marco explícito | docs(amkl): record phase four validation and holdout custody | docs/amkl-fase-04.md, scripts/amkl_holdout_boundary.py |
+| `4bc488ae0` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint validated AMKL phase four | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `29172b8c9` | 2026-12-08 | sem marco explícito | fix(amkl): reverify approved gate reports after restore under another root | .prime/agent/skills/article-loop/src/article_loop/gates.py, .prime/agent/skills/article-loop/src/article_loop/synthesis.py, control/test_m7_math_attestation.py |
+| `5be7ea28e` | 2026-12-08 | sem marco explícito | docs(amkl): record approved-report reread after restore under another root | docs/decisions.md |
 
 ## Decisões arquiteturais
 
@@ -5526,3 +5529,76 @@
 | modified | `docs/decisions.md` | `ae45d5087cc0` | `7bdc134a4a65` |
 | modified | `scripts/amkl_experiment.py` | `e114ebfa0dbe` | `b391914a36c2` |
 | modified | `scripts/local_loopback_full_cycle.py` | `5d7bd05506cc` | `20160bf01622` |
+
+### 2026-12-08T11:12:25Z — Fase 5 da AMKL revalidada no candidato 4bc488a, com regressão M10 delimitada e manifesto do piloto P02.
+
+- Session ID: `session-ca478af0a99c8b8c42a0`
+- Fingerprint final: `5f250d91243605b8616bc1a01b443fa94c2d86fd06c6c48d99e25476b4224d2f`
+- Git final: `4bc488ae086a`; status relevante: 2 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório docs/amkl-fase-05.md registra a matriz dos onze achados, as sondas diferenciais, a reconciliação, os pareceres e o manifesto sem despacho.
+
+**Decisões**
+
+- Parecer CONDITIONAL GO para um piloto local em raiz fixa e NO-GO para uso remoto, híbrido e experimento científico A/B/C. O commit 4bc488ae086a67e96323ff41a56f6131f8814c85 é a proposta de congelamento.
+
+**Validações**
+
+- Regressão integral com 680 testes, 678 aprovados, o skip histórico M6 e um teste M10 com nove subcasos em falha após mudar a raiz da tentativa. A sonda em raiz fixa recuperou os nove pontos.
+- Integrações Lean 4.28.0, corpus, Mathlib, atestação, continuidade, cadeias M13 e modalidades simuladas revalidadas. Três testes de socket loopback passaram em namespace sem rede externa.
+
+**Riscos/limites**
+
+- A revalidação M7 introduzida em 1852c8b impede recuperar uma árvore relocada com recibos absolutos. O teste oficial M10 continua falhando nesse caso.
+- P1-06 e P2-05 seguem parciais. Viabilidade dinâmica dos modelos, confinamento do daemon, calibração e efeitos científicos permanecem sem medição.
+
+**Próximos passos**
+
+- Aguardar autorização explícita para publicação e eventual piloto local. Nenhum despacho real foi executado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/amkl-fase-05.md` | `-` | `1be5bc27ea4c` |
+
+### 2026-12-08T12:09:07Z — Fase 5 da AMKL validada no candidato 5be7ea2 para publicação da branch e tag anotada.
+
+- Session ID: `session-4fbcac898c65fac66590`
+- Fingerprint final: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Git final: `5be7ea28e922`; status relevante: 2 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório da Fase 5 inclui a correção M10, a regressão final, os limites residuais e o manifesto P02. Os dois relatórios foram preparados para versionamento com as referências locais retiradas.
+
+**Decisões**
+
+- A publicação autorizada usa fast-forward de feature/amkl e a tag amkl-pilot-v1. CONDITIONAL GO somente para o piloto local em raiz fixa, sujeito a autorização específica.
+
+**Validações**
+
+- CPython 3.14.8 e Lean 4.28.0: 682 testes, 681 aprovados, uma exceção histórica M6, zero falhas. Os nove pontos M10, as integrações formais e as duas cadeias cumulativas passaram.
+
+**Riscos/limites**
+
+- A entrega M13 exige a raiz de gravação. Validação real de provedores, modalidade remota e híbrida e experimento científico A/B/C seguem pendentes.
+
+**Próximos passos**
+
+- Confirmar no GitHub o commit de documentação, a tag anotada e a preservação de main e amkl-experimental-base. O piloto depende do manifesto próprio autorizado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `d74e73770cb6` | `06205737cc66` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `25c40c561aa6` | `5963d9123cf4` |
+| modified | `control/test_m7_math_attestation.py` | `56e2990609e5` | `bb6b5cd76246` |
+| modified | `docs/amkl-fase-05.md` | `1be5bc27ea4c` | `895a3b30a7b7` |
+| modified | `docs/auditoria-independente-amkl.md` | `1f588bc9ee13` | `9b9c6aecae9b` |
+| modified | `docs/decisions.md` | `7bdc134a4a65` | `8abfb15a43b9` |

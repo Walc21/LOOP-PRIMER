@@ -313,10 +313,10 @@
       "sha256": "0e5329b5b9fb23191b434936de4c5527be424ef30f21555b86e863449145d548"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gates.py": {
-      "bytes": 40654,
+      "bytes": 41767,
       "kind": "text",
-      "lines": 698,
-      "sha256": "d74e73770cb6e984d9c952b7ef298cb366e747c9214f3da544168436f2209be0"
+      "lines": 715,
+      "sha256": "06205737cc6697dde7d52b59f81bc84aeabe73039dfb2479887fc7af96629463"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference.py": {
       "bytes": 102062,
@@ -409,10 +409,10 @@
       "sha256": "a23cf5cd930436b249ab2e88bdc786b5af81d9230f85f083a3b1cb583fdc715e"
     },
     ".prime/agent/skills/article-loop/src/article_loop/synthesis.py": {
-      "bytes": 23300,
+      "bytes": 25221,
       "kind": "text",
-      "lines": 315,
-      "sha256": "25c40c561aa64fdf877e7018cb94ef1e8dddad440d97f61d6df480aa5e4eb220"
+      "lines": 342,
+      "sha256": "5963d9123cf4838eab4fdcb7bd0cc04664fceef3ccaa7152db76d536087b4022"
     },
     ".prime/agent/skills/repo-maintenance/SKILL.md": {
       "bytes": 2393,
@@ -1177,10 +1177,10 @@
       "sha256": "f97275a91230a0a6e2a7865e572c80d4b28710c23fc3531c0e549ca64fe15c93"
     },
     "control/test_m7_math_attestation.py": {
-      "bytes": 14711,
+      "bytes": 18462,
       "kind": "text",
-      "lines": 257,
-      "sha256": "56e2990609e53cf7ac0d48da79d7ef419862aeeeccabd364fcc1233a3299401a"
+      "lines": 328,
+      "sha256": "bb6b5cd76246b43dea006a8a1ab42096166252ec2c995902216bab995de46cbf"
     },
     "control/test_m7_synthesis_gates.py": {
       "bytes": 27434,
@@ -1248,6 +1248,12 @@
       "lines": 173,
       "sha256": "d60674d45843c81bea69cef1e0c3072f6a952898614387890a005f0d460b7edd"
     },
+    "docs/amkl-fase-05.md": {
+      "bytes": 31133,
+      "kind": "text",
+      "lines": 166,
+      "sha256": "895a3b30a7b7eb56f4c88feab4aac00036fea6db67af50ed66d0bfe2741e7203"
+    },
     "docs/architecture.md": {
       "bytes": 28537,
       "kind": "text",
@@ -1255,10 +1261,10 @@
       "sha256": "5235cb304135ebced8ccbe676b2a7a03d0a4796689deb2656ef8ada5d1b3b75d"
     },
     "docs/auditoria-independente-amkl.md": {
-      "bytes": 59417,
+      "bytes": 59456,
       "kind": "text",
-      "lines": 320,
-      "sha256": "1f588bc9ee13443a3782afaa2539799c4fe48ca8c301881ec12bcd8cb533f062"
+      "lines": 322,
+      "sha256": "9b9c6aecae9bd9b7f6c6b2d6f7132577c3b1367205614b0cba1fb137377ff761"
     },
     "docs/compatibility.md": {
       "bytes": 14254,
@@ -1273,10 +1279,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 153116,
+      "bytes": 154051,
       "kind": "text",
-      "lines": 2567,
-      "sha256": "7bdc134a4a65ff95ca741d7bf7216ab7dd630019264069dbe7cccac24abcad31"
+      "lines": 2580,
+      "sha256": "8abfb15a43b9a3b4ef284b72c9edffd061b18181750935e41029291df630e73d"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3428,
@@ -2413,16 +2419,17 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd",
+  "fingerprint": "817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "f7805638dcf80ee2cbc8fb5bb172743cf5ae402f",
+    "head": "5be7ea28e92249c16448a173200a913a0a5565c8",
     "status": [
+      "?? docs/amkl-fase-05.md",
       "?? docs/auditoria-independente-amkl.md"
     ]
   },
-  "recorded_at": "2026-12-08T10:30:27Z",
+  "recorded_at": "2026-12-08T12:09:07Z",
   "schema_version": "1.0.0",
-  "session_id": "session-a2b10e508ea4ba2179f2"
+  "session_id": "session-4fbcac898c65fac66590"
 }
