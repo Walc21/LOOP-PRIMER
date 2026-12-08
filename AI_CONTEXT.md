@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `1ee6c5710f305380e1299b2555cbe6df1714e4beaa492bee320598ae672e968c`
-- Baseline da última sessão: `1ee6c5710f305380e1299b2555cbe6df1714e4beaa492bee320598ae672e968c`
-- Inventário: 360 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (525407 bytes; SHA-256 `a5f8442a2474ff8d`).
+- Fingerprint atual das fontes: `68b3b492c970acd0db265928a0bb987b6b2a78089de90994d3667b7cae10d4a3`
+- Baseline da última sessão: `68b3b492c970acd0db265928a0bb987b6b2a78089de90994d3667b7cae10d4a3`
+- Inventário: 384 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (533517 bytes; SHA-256 `af95b8b311d0f8be`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 82.
-- `session-7e3118c32edbccf8fdac` — Corrigida a regressão M8 e ampliada a validação offline da integração AMKL.
-  - mudança: M6 fixa o champion de ciclos posteriores e recupera o espelho após interrupção.
-  - decisão: A vista de transferência fixa a origem M13 e preserva os recibos no caminho original.
-  - risco: O fluxo genérico ainda precisa de verificação matemática independente do challenger e o protocolo ainda não mede integralmente o tempo local por fase.
-  - próximo: Definir os casos reais e o caminho de verificação M7, completar a instrumentação experimental e obter autorização própria para publicação ou execução.
+- Sessões estruturadas registradas: 83.
 - `session-eee83cc4b3dd0b5d2a9d` — Medição AMKL por fase validada e fronteira M7 do manuscrito genérico confirmada offline.
   - mudança: O comando local mede cinco fases exclusivas e preserva duração de ciclos encerrados por gate.
   - decisão: Preservar os limites de contexto e a aprovação matemática independente do challenger.
@@ -46,6 +41,11 @@
   - decisão: Manter separadas certificação por alvo, tempo observado e disposição científica, com os mesmos verificadores M12–M13.
   - risco: Corpus real e aprovação matemática independente M7 permanecem sem definição. O backend local não vincula uma semente de amostragem.
   - próximo: Obter seleção do corpus e decisão sobre a verificação independente. Pré-registrar a regra de comparação antes de autorizar execução científica.
+- `session-107dcbae9653216620cc` — Prontidão experimental da AMKL preparada e validada offline e com Lean real: atestação M7 independente, revalidação de afirmações após promoção, catálogo fechado de provedores, corpus certificado de 13 problemas e planejamento isolado das condições A/B/C com …
+  - mudança: M7: evidência atestada 1.1.0, política matemática por tentativa e recusa de modelos e papéis como verificadores (ADR-049).
+  - decisão: Verify.lean não foi alterado; as limitações do fragmento (omega, ←, ∃) ficam como pendência.
+  - risco: Disponibilidade real dos provedores não verificada; nenhuma inferência real executada.
+  - próximo: Aguardar autorização explícita para publicação e para a run piloto.
 
 ## Roteamento obrigatório por escopo
 
