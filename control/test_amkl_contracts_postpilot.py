@@ -18,7 +18,7 @@ from article_loop.synthesis import M7Pipeline
 from article_loop.amkl.verification import AMKLError, identity
 from article_loop.inference import (
     InferenceConfigError, InferenceIntegrityError, ModelRegistry, agent_proposal_payload_schema,
-    load_requested_output_schema, project_schema,
+    degenerate_repetition, load_requested_output_schema, project_schema,
 )
 from article_loop.inference_providers import amkl_inference_policy
 from article_loop.routed_evaluation import META_PROMPT_VERSION, judgment_payload_schema
@@ -172,3 +172,27 @@ class NoObjectReviewTests(TestCase):
         material = producer_extracts(document, LeanProofFieldTests.STATE, None, "e" * 64, rejected)
         self.assertEqual([item["claim"] for item in material], ["c1"])
         self.assertEqual([item["role"] for item in rejected], ["W31"])
+
+
+class GenerationBoundTests(TestCase):
+    def test_observed_loops_are_detected_and_ordinary_repetition_passes(self):
+        self.assertTrue(degenerate_repetition("simp [Nat.pow_two" + ", mul_add, mul_comm" * 80))
+        block = "      &= a^2 + 2ab + b^2 \\\\\n     \\end{align*}\n\n     \\begin{align*}\n"
+        self.assertTrue(degenerate_repetition(block * 40))
+        table = "".join(f"{n} & {n * n} \\\\\n" for n in range(200))
+        proof = "by\n  intro n\n  " + "rw [Nat.add_comm]\n  " * 8 + "omega"
+        for legitimate in (table, proof, "-" * 2000, " " * 2000, "\\hline\n" * 11):
+            self.assertFalse(degenerate_repetition(legitimate))
+
+    def test_official_schema_bounds_arrays_strings_and_duplicates(self):
+        canonical = load_requested_output_schema(ROOT, "agent-proposal.schema.json")
+        official = jsonschema.Draft202012Validator(agent_proposal_payload_schema(canonical))
+        operation = {"op": "add", "target": "t", "value": "v"}
+        for change in ({"affected_claims": [str(n) for n in range(65)]},
+                       {"patch_or_operations": {"kind": "operations", "operations": [operation, operation]}}):
+            self.assertFalse(official.is_valid({**payload(), **change}))
+        self.assertTrue(official.is_valid(payload()))
+        # Large bounds stay out of the generation schema and apply on composition.
+        self.assertTrue(official.is_valid({**payload(), "scope": ["x" * 2049]}))
+        self.assertFalse(jsonschema.Draft202012Validator(canonical["properties"]["scope"]).is_valid(["x" * 2049]))
+        self.assertNotIn('"maxLength": 200000', json.dumps(official.schema))

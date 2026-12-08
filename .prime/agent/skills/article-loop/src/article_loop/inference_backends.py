@@ -485,7 +485,10 @@ class LocalOpenAICompatibleBackend:
         if secret is not None and isinstance(content, str) and secret in content:
             raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
         if not isinstance(content, str) or not isinstance(finish, str):
-            raise InferenceBackendError("BACKEND_FAILURE", "backend content or finish reason is invalid", sent=True)
+            raise InferenceBackendError(
+                "BACKEND_FAILURE", "backend content or finish reason is invalid", sent=True,
+                rejected_body=raw,
+            )
         normalized_finish = {"stop": "stop", "length": "length", "tool_calls": "tool_call", "tool_call": "tool_call"}.get(finish, "unknown")
         if self.native_ollama_chat:
             input_tokens = self._integer(envelope.get("prompt_eval_count"))

@@ -173,6 +173,51 @@ class ConfiguredRuntimeTests(M125Base):
         receipt, = self.runtime.store.receipts()
         self.assertEqual(receipt["finish_reason"], "schema_invalid")
 
+    def rejected(self):
+        path, = (self.runtime.store.inference_dir / "rejected").iterdir()
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        return path.read_bytes()
+
+    def test_length_with_zero_reported_usage_debits_the_ceiling(self):
+        body = self.envelope("{\"scope\"", usage={"prompt_tokens": 11, "completion_tokens": 0, "cost": 0},
+                             choices=[{"message": {"content": "{\"scope\""}, "finish_reason": "length"}])
+        self.setup_runtime(_Opener(_Response(body)))
+        with self.assertRaisesRegex(InferenceOutputError, "USAGE_UNAVAILABLE"):
+            self.dispatch()
+        receipt, = self.runtime.store.receipts()
+        self.assertFalse(receipt["usage_available"])
+        self.assertEqual(receipt["cost_microunits"], 8492)
+        self.assertEqual(self.reservations()[0]["status"], "UNCERTAIN")
+        self.assertEqual(self.rejected(), b"{\"scope\"")
+
+    def test_null_content_keeps_the_raw_envelope_without_retry(self):
+        body = self.envelope(choices=[{"message": {"content": None}, "finish_reason": "length"}])
+        opener = _Opener(_Response(body))
+        self.setup_runtime(opener)
+        with self.assertRaises(InferenceBackendError):
+            self.dispatch()
+        self.assertEqual(self.rejected(), body)
+        self.assertEqual(self.reservations()[0]["status"], "UNCERTAIN")
+        self.assertEqual(len(opener.requests), 1)
+
+    def test_schema_invalid_response_is_preserved_with_the_receipt_hash(self):
+        content = json.dumps(scientific_payload())[:-1] + ', "confidence": 1}'
+        self.setup_runtime(_Opener(_Response(self.envelope(content))))
+        with self.assertRaises(InferenceOutputError):
+            self.dispatch()
+        receipt, = self.runtime.store.receipts()
+        self.assertEqual(sha256(self.rejected()), receipt["response_hash"])
+        self.assertNotIn("confidence", str(self.runtime.ledger.logger.read_events()))
+
+    def test_oversized_string_is_a_rejected_answer_not_a_harness_fault(self):
+        payload = scientific_payload()
+        payload["scope"] = ["abc " + "".join(str(n) for n in range(900))]
+        self.setup_runtime(_Opener(_Response(self.envelope(json.dumps(payload)))))
+        with self.assertRaises(InferenceOutputError):
+            self.dispatch()
+        receipt, = self.runtime.store.receipts()
+        self.assertEqual(receipt["finish_reason"], "schema_invalid")
+
     def test_reported_fraction_rounds_up_at_the_integer_accounting_limit(self):
         raw = self.envelope().replace(b"0.000123", b"9223372036854.775806000000000001")
         opener = _Opener(_Response(raw))

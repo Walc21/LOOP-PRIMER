@@ -30,6 +30,7 @@ _EVENT_TYPES = frozenset({
     "budget_progress", "budget_alert", "budget_limits_extended", "budget_paused", "budget_resumed",
     "budget_stopped", "supervisor_step",
     "inference_routed", "inference_receipt", "inference_uncertain",
+    "inference_rejected_output",
 })
 _SAFE_KEYS = frozenset({
     "alert_code", "approval_reference", "assurance", "attempt", "available", "call_id",
@@ -47,6 +48,8 @@ _SAFE_KEYS = frozenset({
     "route_decision_hash", "routing_policy_hash", "target_id", "usage_available",
     # Provider diagnostics (ADR-051): failure class, served model, reported cost.
     "detail", "served_model", "provider_cost",
+    # Identity of a preserved rejected response (ADR-060), never its content.
+    "sha256", "bytes", "truncated",
 })
 
 

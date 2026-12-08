@@ -670,7 +670,12 @@ class M125SchemaIdentityBindingTests(M125Base):
             "schema_version", "proposal_id", "role_id", "cycle_id", "base_hash", "prompt_version",
         })
         for field in scientific_payload():
-            self.assertEqual(payload_schema["properties"][field], canonical["properties"][field])
+            # ADR-060: length bounds above 1024 are enforced canonically only.
+            expected = json.loads(
+                json.dumps(canonical["properties"][field]),
+                object_hook=lambda node: {key: item for key, item in node.items()
+                                          if not (key == "maxLength" and item > 1024)})
+            self.assertEqual(payload_schema["properties"][field], expected)
         unsafe = json.loads(json.dumps(canonical))
         unsafe["properties"]["risk"]["$ref"] = "#/definitions/untrusted"
         with self.assertRaises(InferenceIntegrityError):

@@ -83,7 +83,7 @@ class InferenceBackendError(InferenceError):
     """A backend failed; ``sent`` indicates whether consumption is possible."""
 
     def __init__(self, reason_code: str, message: str, *, sent: bool,
-                 detail: str | None = None):
+                 detail: str | None = None, rejected_body: bytes | None = None):
         if reason_code not in ESCALATION_REASONS:
             raise ValueError("invalid backend reason code")
         if detail is not None and (not isinstance(detail, str) or _ID.fullmatch(detail) is None):
@@ -94,6 +94,7 @@ class InferenceBackendError(InferenceError):
         # Provider-level classification (for example ``http_429``); it is
         # logged for diagnosis and never relaxes the fail-closed accounting.
         self.detail = detail
+        self.rejected_body = rejected_body
 
 
 class InferenceOutputError(InferenceError):
@@ -849,7 +850,7 @@ def agent_proposal_payload_schema(
         jsonschema.Draft202012Validator.check_schema(payload)
     except jsonschema.SchemaError as error:
         raise InferenceIntegrityError("AgentProposal payload schema is malformed") from error
-    return payload
+    return _grammar_safe(payload)
 
 
 # Transport dialects a target may declare. The canonical schema always validates
@@ -896,9 +897,7 @@ def project_schema(schema: Mapping[str, Any], dialect: str) -> dict[str, Any]:
 
 def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -> dict[str, Any]:
     schema = model_output_schema(root, request)
-    if target.schema_dialect:
-        return project_schema(schema, target.schema_dialect)
-    return _grammar_safe(schema)
+    return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
 
 
 def _grammar_safe(value: Any) -> Any:
@@ -966,7 +965,9 @@ def compose_agent_proposal(
     try:
         validator(canonical).validate(proposal)
     except jsonschema.ValidationError as error:
-        raise InferenceIntegrityError("composed AgentProposal violates canonical schema") from error
+        # Large length bounds exist only canonically; exceeding one is a bad answer.
+        failure = InferenceOutputError if error.validator == "maxLength" else InferenceIntegrityError
+        raise failure("composed AgentProposal violates canonical schema") from error
     if not output_identity_matches(request, proposal):
         raise InferenceIntegrityError("composed AgentProposal identity differs from AgentTask")
     return proposal
@@ -1211,6 +1212,36 @@ class InferenceReceipt:
         return {"schema_version": version, **value}
 
 
+# Degenerate generation: one unit of at most 200 characters, with a letter or
+# digit, repeated 12 or more times in a row over at least 600 characters.
+_REPETITION = re.compile(r"((?=[^\n]{0,199}?[^\W_]).{1,200}?)\1{11,}", re.DOTALL)
+REPETITION_MIN_CHARS = 600
+MAX_REJECTED_BYTES = 262_144
+
+
+def degenerate_repetition(text: str) -> bool:
+    return any(len(match.group(0)) >= REPETITION_MIN_CHARS for match in _REPETITION.finditer(text))
+
+
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise InferenceOutputError("model output repeats an object key")
+    return result
+
+
+def effective_usage(result: Any) -> Any:
+    """Treat contradictory usage as unknown, so the whole call ceiling stays debited."""
+    if result.usage_available and (
+        any(value is None for value in (result.input_tokens, result.output_tokens, result.cache_tokens))
+        or result.input_tokens == 0
+        or result.output_tokens == 0 and (result.response or result.finish_reason == "length")
+    ):
+        return replace(result, input_tokens=None, output_tokens=None, cache_tokens=None,
+                       usage_available=False)
+    return result
+
+
 class InferenceStore:
     """Write-once route and receipt storage under one per-run lock."""
 
@@ -1343,6 +1374,29 @@ class InferenceStore:
                 return self._regular_json(path)
             self._atomic(path, encoded)
             return self._regular_json(path)
+
+    def persist_rejected(self, call_id: str, data: bytes) -> dict[str, Any]:
+        """Keep a rejected response as bounded, private, untrusted data. Nothing reads it back."""
+        _safe_id(call_id, "call_id")
+        directory = self.inference_dir / "rejected"
+        self._ensure_dir(directory)
+        path = directory / f"{call_id}.txt"
+        stored = data[:MAX_REJECTED_BYTES]
+        with self._lock():
+            if not path.exists() and not path.is_symlink():
+                handle, temporary = tempfile.mkstemp(prefix=".tmp-rejected-", dir=directory)
+                try:
+                    os.fchmod(handle, 0o600)
+                    with os.fdopen(handle, "wb") as stream:
+                        stream.write(stored)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary, path)
+                    self._fsync_dir(directory)
+                finally:
+                    if os.path.exists(temporary):
+                        os.unlink(temporary)
+        return {"sha256": sha256(stored), "bytes": len(stored), "truncated": len(data) > len(stored)}
 
     def persist_output(
         self, call_id: str, document: Mapping[str, Any], metadata: Mapping[str, Any],
@@ -1544,8 +1598,10 @@ class InferenceRuntime:
 
     def _validated_document(self, request: InferenceRequest, response: str) -> tuple[dict[str, Any] | None, str | None]:
         contract_root = getattr(self, "contract_root", self.root)
+        if degenerate_repetition(response):
+            return None, "OUTPUT_REPETITION_DETECTED"
         try:
-            value = json.loads(response)
+            value = json.loads(response, object_pairs_hook=_unique_keys)
             if request.requested_output_schema == "agent-proposal.schema.json":
                 return compose_agent_proposal(contract_root, request, value), None
             if request.judgment_context is not None:
@@ -1564,6 +1620,11 @@ class InferenceRuntime:
         if not isinstance(value, dict) or not output_identity_matches(request, value):
             return None, "OUTPUT_CONTRACT_INVALID"
         return value, None
+
+    def _keep_rejected(self, call_id: str, data: bytes) -> None:
+        self.ledger.logger.emit("inference_rejected_output", {
+            "call_id": call_id, **self.store.persist_rejected(call_id, data),
+        }, level="WARNING")
 
     @staticmethod
     def _receipt_from_manifest(manifest: Mapping[str, Any]) -> InferenceReceipt:
@@ -1603,6 +1664,9 @@ class InferenceRuntime:
             reported = _usd_microunits(result.provider_cost)
             if reported > 2**63 - 1:
                 raise InferenceBackendError("BACKEND_FAILURE", "reported cost exceeds accounting range", sent=True)
+        # A reported cost is only trusted below the ceiling when usage is known too.
+        if reported is not None and not result.usage_available and reported <= reserve:
+            reported = None
         status = (
             "confirmed" if reported is not None else "local_zero" if target.local
             else "estimated" if quoted is not None and result.provider_cost is None else "unknown"
@@ -1762,7 +1826,9 @@ class InferenceRuntime:
             result = backend.complete(request, target)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)
+            result = effective_usage(result)
             if len(result.response.encode("utf-8")) > max(4096, target.max_output_tokens * 32):
+                self._keep_rejected(call_id, result.response.encode("utf-8"))
                 raise InferenceBackendError("BACKEND_FAILURE", "backend content exceeds the routed output bound", sent=True)
             document, validation_reason = self._validated_document(request, result.response)
             schema_valid = document is not None
@@ -1809,6 +1875,8 @@ class InferenceRuntime:
                 )
                 if self.fault is not None:
                     self.fault("after_output")
+            if document is None:
+                self._keep_rejected(call_id, result.response.encode("utf-8"))
             persisted_receipt = self.store.persist_receipt(receipt)
             self.ledger.logger.emit("inference_receipt", {
                 "call_id": call_id, "receipt_id": receipt_id,
@@ -1834,6 +1902,9 @@ class InferenceRuntime:
             # an already-persisted receipt recoverable rather than rewriting
             # the ledger during teardown.
             if not isinstance(error, (SystemExit, KeyboardInterrupt)):
+                body = getattr(error, "rejected_body", None)
+                if body:
+                    self._keep_rejected(call_id, body)
                 reason = error.reason_code if isinstance(error, InferenceBackendError) else "BACKEND_FAILURE"
                 self.ledger.mark_uncertain(reservation["reservation_id"], reason.lower(), receipt_id=receipt_id)
                 self.ledger.logger.emit("inference_uncertain", {

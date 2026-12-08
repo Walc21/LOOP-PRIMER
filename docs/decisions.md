@@ -2791,7 +2791,7 @@ O custo é que, nesses ciclos, o W22 não faz a sua leitura livre do artigo.
 
 ## ADR-060 — Limites de geração, evidência rejeitada e consumo desconhecido
 
-**Data:** 2026-12-08 · **Status:** PROPOSTO
+**Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
 
 **Motivação.** Cadeias sem limite permitem laços, a saída rejeitada se perde e o
 consumo informado pode não refletir o real.
@@ -2821,6 +2821,23 @@ do limiar passa; nenhum retry novo.
 
 **Riscos de regressão.** Falso positivo em LaTeX ou Lean; orçamento esgotar
 antes por débito conservador; retenção de conteúdo sensível.
+
+**Implementação.** (1) `maxLength` e `maxItems` no `AgentProposal`; valores
+generosos, ainda não calibrados com saídas reais. Limites de comprimento acima de
+1024 não entram no schema de geração, porque decodificadores por gramática podem
+não compilá-los; valem na validação canônica, onde excedê-los é resposta
+rejeitada. (2) `uniqueItems` em operações e provas, e chave JSON repetida é
+rejeitada. (3) `degenerate_repetition`: unidade de até 200 caracteres, com letra
+ou dígito, repetida 12 vezes seguidas em 600 caracteres ou mais; reconhece os
+dois laços dos diagnósticos. (4) Resposta rejeitada em
+`state/inference/<run>/rejected/<call_id>.txt`, modo 0600, até 256 KiB, nunca
+relida; o log guarda hash e tamanho. Corpo que reflita credencial não é gravado.
+(5) Uso ausente, parcial, `input = 0`, ou `output = 0` com conteúdo ou `length`
+vira desconhecido: a reserva fica `UNCERTAIN` pelo teto, e custo informado abaixo
+do teto não é aceito. Nenhum retry novo.
+
+**Residual.** Laços que variam a cada repetição não são detectados; os schemas de
+júri mantêm os limites que já tinham.
 
 ## ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
 
