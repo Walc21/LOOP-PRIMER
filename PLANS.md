@@ -778,11 +778,13 @@ classificando-as como runtime sem ler, resumir ou publicar seus conteúdos. O
 `git add -A`; nenhuma correção dessa fronteira move, apaga ou reescreve a
 evidência existente.
 
-## Contratos de interação harness–modelo — 2026-12-08 (PROPOSTO)
+## Contratos de interação harness–modelo — 2026-12-08 (IMPLEMENTAÇÃO AUTORIZADA)
 
-Origem: piloto P02 bloqueado e diagnósticos local e remoto. Os ADRs 056 a 061
-em `docs/decisions.md` estão **propostos**; nenhum foi implementado, e cada
-implementação exige autorização própria. A versão `amkl-pilot-v1` e as
+Origem: piloto P02 bloqueado e diagnósticos local e remoto. Em 2026-12-08 o
+usuário autorizou implementar os ADRs 056 a 061, na ordem 058, 056, 057, 059,
+060, 061, com um commit por ADR, somente validação offline, sem inferência, push,
+merge ou novo congelamento. O estado de cada um está em `docs/decisions.md`; o
+relatório final fica em `docs/amkl-pos-piloto.md`. A versão `amkl-pilot-v1` e as
 evidências em `runtime/amkl-pilot-p02/` ficam intactas.
 
 | Ordem | ADR | Entrega | Depende de | Aceitação resumida |

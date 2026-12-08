@@ -30,7 +30,7 @@ from .search import (
 from .transfer import ExperimentCell, TransferSeed
 from .verification import (
     AMKLError, LeanVerifier, Proof, ProofRejected, VerificationUnavailable, audit_verifier, canonical, identity,
-    require_hash,
+    require_hash, verifier_rules,
 )
 
 
@@ -249,6 +249,11 @@ def cycle_reviews(orchestrator, state, plan):
     return result
 
 
+def _rules(root):
+    settings = RunSettings.from_project(root)
+    return verifier_rules(settings.toolchain, settings.imports)
+
+
 def task_view(orchestrator, state, role, plan):
     root, run, cycle = orchestrator.root, state["run_id"], state["cycle_id"]
     if role in _PRODUCERS:
@@ -269,6 +274,7 @@ def task_view(orchestrator, state, role, plan):
                             "Include the same claim in affected_claims. Approve only exact scope.",
             "extracts": [{"id": identity(extract), **extract}
                          for _, extract in _producer_material(orchestrator, state, plan)],
+            "verifier_rules": _rules(orchestrator.root),
         }
         digest = _freeze(root, path, document)
     else:
@@ -600,6 +606,7 @@ class OperationalAMKL:
                 ][:3],
                 "root": view.root, "environment": self.settings.environment, "targets": role_targets,
                 "ready_reductions": assigned, "library_lemmas": lemmas,
+                "verifier_rules": verifier_rules(self.settings.toolchain, self.settings.imports),
             }
             views[role] = _freeze(self.root, _location(self.root, self.run, self.cycle, role + ".json"),
                                   json.loads(canonical(document)))

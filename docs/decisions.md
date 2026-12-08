@@ -2695,7 +2695,7 @@ e de M13; mais tokens por resposta.
 
 ## ADR-058 — Capacidades do verificador declaradas no prompt
 
-**Data:** 2026-12-08 · **Status:** PROPOSTO
+**Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
 
 **Motivação.** O produtor não sabe que não há Mathlib nem quais táticas o
 `Verify.lean` aceita.
@@ -2720,6 +2720,12 @@ certificada.
 **Riscos de regressão.** Texto desatualizado; mais contexto; contaminação das
 condições A/B/C se aplicado de forma desigual, o que exige nova versão do
 protocolo.
+
+**Implementação.** `verifier_rules` em `amkl/verification.py`, com a grafia de
+cada `kind` de `Verify.lean`; as vistas de W31–W33 e de W21/W22 recebem a chave
+`verifier_rules`, igual nos três modos. `Verify.lean` não mudou, logo a
+identidade do ambiente é a mesma. Vistas antigas são lidas do disco e seguem
+válidas. Pendente: efeito sobre um modelo real.
 
 ## ADR-059 — Pré-condições de despacho e operação NO_OP
 

@@ -42,6 +42,64 @@ _MAX_DECLARATIONS = 32
 _MAX_OUTPUT = 2_097_152
 _SANDBOX = Path("/usr/bin/bwrap")
 _PRLIMIT = Path("/usr/bin/prlimit")
+# Producer-facing spelling of Verify.lean's grammar. A test keeps both in step.
+# None marks parser plumbing that has no source spelling of its own.
+TERM_FORMS = {
+    "null": None, "num": "numerals", "hygieneInfo": None, "fieldIdx": None,
+    "patternIgnore": None, "token.«· »": None, "Lean.Parser.Term.forall": "∀",
+    "Lean.Parser.Term.explicitBinder": "(x : T)", "Lean.Parser.Term.implicitBinder": "{x : T}",
+    "Lean.Parser.Term.fun": "fun x => e", "Lean.Parser.Term.basicFun": None,
+    "Lean.Parser.Term.app": "application", "Lean.Parser.Term.prop": "Prop",
+    "Lean.Parser.Term.type": "Type", "Lean.Parser.Term.sort": "Sort",
+    "Lean.Parser.Term.arrow": "→", "Lean.Parser.Term.paren": "(e)",
+    "Lean.Parser.Term.hygienicLParen": None, "Lean.Parser.Term.typeAscription": "(e : T)",
+    "Lean.Parser.Term.show": "show T from e", "Lean.Parser.Term.fromTerm": None,
+    "Lean.Parser.Term.byTactic": "by <tactics>", "Lean.Parser.Term.proj": "e.field",
+    "Lean.Parser.Term.anonymousCtor": "⟨a, b⟩", "Lean.Parser.Term.syntheticHole": None,
+    "Lean.Parser.Term.hole": "_", "Lean.Parser.Term.letConfig": None,
+    "Lean.Parser.Term.letDecl": None, "Lean.Parser.Term.letIdDecl": None,
+    "Lean.Parser.Term.letId": None, "Lean.Parser.Term.typeSpec": None,
+    "Lean.Parser.Term.let": "let x := e; body",
+    "«term_=_»": "=", "«term_≠_»": "≠", "«term_+_»": "+", "«term_-_»": "-",
+    "«term_*_»": "*", "«term_/_»": "/", "«term_^_»": "^", "«term-_»": "unary -",
+    "«term_≤_»": "≤", "«term_<_»": "<", "«term_≥_»": "≥", "«term_>_»": ">",
+    "«term_∧_»": "∧", "«term_∨_»": "∨", "«term_↔_»": "↔", "«term¬_»": "¬",
+    "«term[_]»": "[a, b]",
+}
+# Forms Verify.lean checks structurally instead of listing in termKinds.
+EXTRA_TERM_FORMS = ("∃ x : T, p", "%", "∣")
+TACTIC_FORMS = {
+    "Lean.Parser.Tactic.tacticSeq": None, "Lean.Parser.Tactic.tacticSeq1Indented": None,
+    "Lean.Parser.Tactic.tacticSeqBracketed": None, "Lean.Parser.Tactic.intro": "intro",
+    "Lean.Parser.Tactic.exact": "exact", "Lean.Parser.Tactic.apply": "apply",
+    "Lean.Parser.Tactic.refine": "refine", "Lean.Parser.Tactic.assumption": "assumption",
+    "Lean.Parser.Tactic.constructor": "constructor", "Lean.Parser.Tactic.tacticRfl": "rfl",
+    "Lean.Parser.Tactic.tacticTrivial": "trivial", "Lean.Parser.Tactic.tacticHave__": "have",
+    "Lean.Parser.Tactic.«tactic_<;>_»": "<;>", "Lean.Parser.Tactic.decide": "decide",
+    "Lean.Parser.Tactic.omega": "omega", "Lean.Parser.Tactic.simp": "simp",
+    "Lean.Parser.Tactic.optConfig": None, "Lean.Parser.Tactic.simpLemma": None,
+    "Lean.Parser.Tactic.rwSeq": "rw", "Lean.Parser.Tactic.rwRuleSeq": None,
+    "Lean.cdot": "· (focus bullet)", "Lean.cdotTk": None,
+}
+
+
+def verifier_rules(toolchain: Path, imports: Sequence[str] = ()) -> dict[str, Any]:
+    """Describe what the pinned verifier accepts, without lemmas or proof strategy."""
+    return {
+        "lean": toolchain.name.rpartition("---")[2],
+        "imports": list(imports),
+        "libraries": ("Only the listed imports and the Lean core prelude are available."
+                      if imports else
+                      "Only the Lean core prelude is available: no Mathlib, Std or other imports."),
+        "term_forms": [form for form in TERM_FORMS.values() if form] + list(EXTRA_TERM_FORMS),
+        "tactics": [form for form in TACTIC_FORMS.values() if form],
+        "axioms": sorted(STANDARD_AXIOMS),
+        "rules": [
+            "Any other syntax or tactic is rejected before elaboration.",
+            "sorry, metavariables and free variables are rejected.",
+            "The statement must be a closed proposition; the proof must have exactly that type.",
+        ],
+    }
 
 
 def canonical(value: Any) -> bytes:
