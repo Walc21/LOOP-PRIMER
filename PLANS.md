@@ -26,6 +26,11 @@ integração Prime Agent continua sendo `docs/compatibility.md`.
 O manuscrito teórico e o documento de contratos definem o escopo. O ADR-047
 registra as fronteiras de certificação, publicação e integração.
 
+O acoplamento ao ciclo operacional foi suspenso no contrato de orçamento
+compartilhado. O M13 atual exige correspondência de um para um entre reservas
+M12 e recibos de inferência. A etapa offline cobre certificação, armazenamento,
+leitura de evidências M6 e simulação de planejamento pelo M5.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação

@@ -84,17 +84,28 @@ private def requireClosed (expr : Expr) : MetaM Unit := do
 
 elab "amkl_ready" : command => logInfo "amkl-verifier-ready-v1"
 
+private def elaborateProposition (typeSyntax : Syntax) : Term.TermElabM Expr := do
+  let type ← Term.elabType typeSyntax
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let type ← instantiateMVars type
+  requireClosed type
+  unless ← Meta.isProp type do
+    throwError "the declaration must have a propositional type"
+  pure type
+
+elab "amkl_inspect " name:str typeText:str : command => do
+  let typeSyntax ← parseTerm typeText.getString
+  let type ← runTermElabM fun _ => elaborateProposition typeSyntax
+  logInfo (Json.mkObj [
+    ("name", toJson name.getString), ("type", expression type),
+    ("axioms", Json.arr #[]), ("dependencies", Json.arr #[])]).compress
+
 elab "amkl_verify " name:str typeText:str proofText:str : command => do
   let logicalEnv ← getEnv
   let typeSyntax ← parseTerm typeText.getString
   let proofSyntax ← parseTerm proofText.getString
   let (type, value) ← runTermElabM fun _ => do
-    let type ← Term.elabType typeSyntax
-    Term.synthesizeSyntheticMVarsNoPostponing
-    let type ← instantiateMVars type
-    requireClosed type
-    unless ← Meta.isProp type do
-      throwError "the declaration must have a propositional type"
+    let type ← elaborateProposition typeSyntax
     let value ← Term.elabTermEnsuringType proofSyntax (some type)
     Term.synthesizeSyntheticMVarsNoPostponing
     let value ← instantiateMVars value

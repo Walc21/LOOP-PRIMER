@@ -2166,3 +2166,12 @@ origem. O destino do manuscrito segue a política e o finalizador existentes.
    de contexto de igual volume é uma política de seleção experimental separada
    dos três modos. A comparação usa recibos e começa somente em nova etapa
    autorizada pelo usuário.
+
+### Fronteira operacional observada
+
+O M12 contabiliza cada reserva do ledger como chamada. O M13 exige que o
+conjunto de reservas corresponda exatamente aos recibos do runtime de
+inferência. O ramo Lean local fica sem despacho no ciclo principal até que
+exista um contrato de trabalho local compartilhado pelo orçamento e pelo
+auditor. As evidências offline exercitam o kernel, os recibos congelados M6,
+a disposição M10 e o planejamento M5 em raízes descartáveis.

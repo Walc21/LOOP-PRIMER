@@ -13,7 +13,7 @@ import stat
 import time
 from typing import Any, Callable, Mapping, Sequence
 
-from ..store import DurableStore, IntegrityError
+from ..store import DurableStore, IntegrityError, StopRequested
 from .verification import (
     AMKLError, LeanVerifier, Proof, ProofRejected, VerificationUnavailable,
     canonical, identity, require_hash,
@@ -157,6 +157,11 @@ class Library:
         require_hash(value["root"])
         return value["root"]
 
+    def require_running(self) -> None:
+        stop = self.project / "control" / "STOP"
+        if stop.exists() or stop.is_symlink():
+            raise StopRequested("control/STOP blocks AMKL publication")
+
     def history(self, root: str | None) -> list[tuple[str, dict[str, Any]]]:
         chain = {}
         while root is not None:
@@ -269,7 +274,7 @@ class Library:
         supporting = [self._proof(eligible[lemma]) for lemma in closure]
         result = self.verifier.verify(
             [*supporting, Proof(core["name"], core["statement"], item["proof"])],
-            deadline_seconds=int(deadline - time.monotonic()),
+            deadline_seconds=deadline - time.monotonic(),
         )
         by_name = {eligible[lemma]["core"]["name"]: lemma for lemma in closure}
         for lemma, actual in zip(closure, result[:-1], strict=True):
@@ -295,6 +300,7 @@ class Library:
         if manifest["parent"] != parent or manifest["attempt"] != attempt:
             raise IntegrityError("prepared AMKL publication identity differs")
         self.view(root)
+        self.require_running()
         guard()
         if self.active_root() != parent:
             raise IntegrityError("AMKL active root changed during publication")
@@ -319,6 +325,8 @@ class Library:
             raise AMKLError("AMKL verification budget must be 1–3600 seconds")
         if not 1 <= len(candidates) <= _MAX_BATCH or type(retain) is not bool:
             raise AMKLError("invalid AMKL batch size or retention policy")
+        if not retain and (base is not None or any(item.dependencies for item in candidates)):
+            raise AMKLError("baseline certification cannot consume library lemmas")
         if base is not None:
             require_hash(base)
         inputs = [candidate.document(self.environment) for candidate in candidates]
@@ -330,7 +338,10 @@ class Library:
             "items": sorted(batch), "authority": dict(authority), "wall_seconds": wall_seconds,
             "retain": retain,
         }
+        self.require_running()
+        guard()
         with self._lock():
+            self.require_running()
             guard()
             attempt = self._put("attempts", request)
             parent = self.active_root()
@@ -374,6 +385,7 @@ class Library:
             _, key = ready[0]
             item = batch.pop(key)
             lemma, core = item["lemma"], item["core"]
+            self.require_running()
             guard()
             status, reason, formal = "certified", None, None
             if item["review"].get("approved") is not True:
@@ -414,7 +426,10 @@ class Library:
             "version": 1, "base": base, "environment": self.environment,
             "revoke": sorted(set(lemmas)), "reason": reason, "authority": dict(authority),
         }
+        self.require_running()
+        guard()
         with self._lock():
+            self.require_running()
             guard()
             attempt = self._put("attempts", request)
             parent = self.active_root()

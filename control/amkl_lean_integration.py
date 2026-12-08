@@ -1,5 +1,6 @@
 """Lean integration tests. Run explicitly with AMKL_TEST_LEAN_TOOLCHAIN."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -167,3 +168,163 @@ class LibraryIntegration(unittest.TestCase):
         self.assertEqual(history[1][1]["parent"], history[0][0])
         self.assertEqual(len(self.library.view(history[0][0]).lemmas), 1)
         self.assertEqual(len(self.library.active_view().lemmas), 2)
+
+    def test_impact_closure_plan_and_observed_transfer(self):
+        from article_loop.activation import ActivationPlanner
+        from article_loop.amkl.metrics import Observation, library_counts, summarize
+        from article_loop.amkl.search import (
+            Mode, Reduction, composition, impacted, plan_cycle, read_reduction, record_reduction,
+        )
+        from article_loop.amkl.library import Candidate
+        from article_loop.blackboard import Impact
+
+        checked_id = record_reduction(
+            self.library, Reduction("True ∧ (1 = 1)", ("True", "1 = 1"),
+                                    "fun h1 h2 => And.intro h1 h2", "claim:r", "W32", "logic"),
+            wall_seconds=30, origin={"fixture": "two premises"}, guard=lambda: None,
+        )
+        route = read_reduction(self.library, checked_id)
+        first = self.admit(self.candidate("P1", "True", "True.intro"), label="first")
+        event, = impacted(self.library, first["root"], since=None, routes=[route])
+        self.assertEqual(event["pending"], [1])
+
+        second = self.admit(self.candidate("P2", "1 = 1", "rfl"), base=first["root"], label="second")
+        ready, = impacted(self.library, second["root"], since=first["root"], routes=[route])
+        self.assertEqual(ready["pending"], [])
+        impact = Impact((), (), (), (), ())
+        plan, choices = plan_cycle(Mode.COMPLETE, ActivationPlanner(), cycle_id=1, impact=impact,
+                                   events=[ready], available_seconds=180)
+        self.assertEqual([item["worker"] for item in choices], ["W32"])
+        self.assertEqual(next(item.mode for item in plan.entries if item.role_id == "W32"), "RUN")
+
+        proof, dependencies = composition(self.library, self.library.active_view(), route, ready,
+                                          "AMKL.Goal")
+        third = self.admit(Candidate(proof, dependencies, {"fixture": "compose"},
+                                     {"approved": True}), base=second["root"], label="goal")
+        self.assertEqual(len(third["accepted"]), 1)
+        receipt, = third["receipts"]
+        goal = self.library._get("receipts", receipt)["formal"]["type_sha256"]
+        summary = summarize(self.library, [Observation(
+            "task", "logic", 2, Mode.COMPLETE, 30000,
+            dict(planning=10, retrieval=10, generation=10, review=10, verification=10),
+            goal, second["root"], third["root"], receipt, 2, 2,
+        )], initial_root=None)
+        self.assertEqual(summary["modes"]["complete"]["certified_reuse"]["value"], 1)
+        self.assertEqual(summary["modes"]["complete"]["success_within_budget"]["value"], 1)
+        self.assertIsNone(summary["modes"]["partial"]["success_within_budget"]["value"])
+        self.assertEqual(library_counts(self.library, third["root"])["statuses"]["admitted"], 3)
+
+    def test_baseline_certifies_in_same_environment_without_retention_and_respects_stop(self):
+        from article_loop.store import StopRequested
+
+        root = self.admit(self.candidate("Baseline", "True", "True.intro"), retain=False)
+        self.assertEqual(root["accepted"], [])
+        self.assertEqual(self.library.active_view().lemmas, {})
+        result = self.library._get("receipts", root["receipts"][0])
+        self.assertEqual(result["status"], "certified")
+        stop = self.root / "control/STOP"
+        stop.parent.mkdir()
+        stop.touch()
+        with self.assertRaises(StopRequested):
+            self.admit(self.candidate("Stopped", "True", "True.intro"))
+        self.assertEqual(self.library.active_root(), root["root"])
+
+
+class FrozenReceiptIntegration(unittest.TestCase):
+    def test_reject_preserves_champion_and_frozen_proposal_can_certify_locally(self):
+        import asyncio
+
+        from article_loop.amkl.evidence import bind_extract
+        from article_loop.amkl.library import Library
+        from article_loop.amkl.metrics import rejected_cycle_yield
+        from article_loop.amkl.verification import AMKLError, identity
+        from article_loop.delivery import verify_delivery
+        from control.m13_fixture import DEPARTMENTS, SyntheticCycle, canonical, digest, remove_fixture
+        from scripts.synthetic_article import verify_synthetic_candidate
+
+        temp = TemporaryDirectory(prefix="amkl-m6-m10-fixture-")
+        self.addCleanup(temp.cleanup)
+        fixture = SyntheticCycle(Path(temp.name) / "run")
+        self.addCleanup(remove_fixture, fixture.root)
+        verifier = LeanVerifier(Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"]))
+        library = Library(fixture.root, "complete", verifier)
+        o, run = fixture.orchestrator, fixture.run_id
+
+        asyncio.run(o.run_cycle(run_id=run, plan=fixture.plan, allow_test_doubles=True))
+        for department in DEPARTMENTS:
+            asyncio.run(o.advance_department(run, department, adapter=fixture.manager(department)))
+        m6 = asyncio.run(o.status(run))
+        proof = Proof("AMKL.Synthetic", "∀ (x : Nat), x = 1 → x + x = 2", "by intro x h; rw [h]")
+        extract = {
+            "version": 1, "run_id": run, "cycle_id": 0, "role": "W31", "root": None,
+            "environment": verifier.context_id, "task_hash": m6["children"]["W31"]["task_hash"],
+            "base_hash": fixture.base_hash, "claim": fixture.claim_id, "locator": "page:1",
+            "name": proof.name, "statement": proof.statement, "proof": proof.term, "dependencies": [],
+        }
+        review = {"version": 1, "extract": identity(extract),
+                  "lemma": identity(proof.core(verifier.context_id, ())),
+                  "claim": fixture.claim_id, "approved": True}
+        review_locator = "amkl:review:" + identity(review)
+        ws = fixture.root / "workspaces" / run / "cycle-0000"
+        for department in DEPARTMENTS:
+            for suffix in (1, 2, 3):
+                role = f"W{department[1]}{suffix}"
+                proposition = fixture.proposal(role)
+                if role in ("W21", "W22", "W31"):
+                    proposition["affected_claims"] = [fixture.claim_id]
+                    proposition["evidence_locators"].append(
+                        "amkl:extract:" + identity(extract) if role == "W31" else review_locator)
+                task = json.loads((ws / role / "task.json").read_bytes())
+                proposition["prompt_version"] = task["prompt_version"]
+                path = ws / role / "receipt.json"
+                path.write_bytes(canonical(proposition))
+                asyncio.run(o.receipt(run, sender_role=role, parent_role=department,
+                                      path=path, sha256=digest(path)))
+            if department == "S20":
+                roles = ("W21", "W22", "W23")
+                packet = {
+                    "schema_version": "1.1.0", "packet_id": "s20-amkl-fixture", "run_id": run,
+                    "cycle_id": 0, "department_id": "S20", "base_hash": fixture.base_hash,
+                    "proposal_ids": [f"p-{role}" for role in roles],
+                    "specialist_task_ids": [m6["children"][role]["task_hash"] for role in roles],
+                    "dependency_reviews": [{
+                        "proposal_id": "p-W31", "reviewer_role_id": "S20", "status": "approved",
+                        "cycle_id": 0, "base_hash": fixture.base_hash,
+                        "evidence_locators": [review_locator],
+                    }],
+                    "status": "complete", "no_change_justification": None,
+                    "evidence_locators": [review_locator], "created_at": "2026-12-07T00:00:00Z",
+                }
+                (ws / department / "department-packet.json").write_bytes(canonical(packet))
+            asyncio.run(o.consolidate_department(run, department, adapter=fixture.manager(department)))
+
+        fixture.m6 = asyncio.run(o.status(run))
+        fixture.synthesis = fixture.pipe.synthesize(fixture.m6["receipts"], run_id=run)
+        fixture.pipe.record_synthesis(fixture.store, fixture.synthesis)
+        champion = fixture.root / "versions/champion/v0000"
+        fixture.manifest = fixture.pipe.build(fixture.synthesis, champion)
+        fixture.pipe.record_candidate(fixture.store, fixture.manifest)
+        fixture.candidate_dir = fixture.root / "versions/challengers" / fixture.manifest["candidate_id"]
+        verify_synthetic_candidate(fixture.candidate_dir)
+        fixture.gates()
+        fixture.evaluate(math_pass=False)
+        fixture.diagnose()
+        fixture.decide()
+        outcome = fixture.finalize()
+        self.assertEqual(outcome["action"], "REJECT")
+        champion_before = digest(champion / "manifest.json")
+        snapshot_before = fixture.store.read_events(run)
+        audit_before = verify_delivery(fixture.root, run)
+        candidate = bind_extract(o, run_id=run, cycle_id=0, base_root=None,
+                                 environment=verifier.context_id, extract=extract, review=review)
+        root = library.admit(base=None, candidates=[candidate], authority={"fixture": run},
+                             wall_seconds=30, guard=lambda: None)
+        self.assertEqual(root["accepted"], [review["lemma"]])
+        self.assertEqual(digest(champion / "manifest.json"), champion_before)
+        self.assertEqual(fixture.store.read_events(run), snapshot_before)
+        self.assertEqual(verify_delivery(fixture.root, run), audit_before)
+        self.assertEqual(rejected_cycle_yield(library, root=root["root"],
+                                              eligible_cycles=[(run, 0)])["value"], 1)
+        with self.assertRaises(AMKLError):
+            bind_extract(o, run_id=run, cycle_id=0, base_root=None, environment=verifier.context_id,
+                         extract={**extract, "statement": "True"}, review=review)

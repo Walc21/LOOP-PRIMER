@@ -5,10 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import file_digest, sha256
 import json
+import math
 from pathlib import Path
 import re
+import stat
 import subprocess
 from tempfile import TemporaryDirectory
+import time
 from typing import Any, Sequence
 
 
@@ -110,18 +113,23 @@ def _digest(path: Path) -> str:
         return file_digest(stream, "sha256").hexdigest()
 
 
-def _inventory(directory: Path) -> str:
-    entries = []
+def _module_paths(directory: Path) -> list[Path]:
+    files = []
     for path in sorted(directory.rglob("*")):
         if path.is_symlink():
             raise VerificationUnavailable("Lean import tree contains a symbolic link")
-        if path.is_dir():
-            continue
         if path.name.endswith((".olean", ".olean.private", ".olean.server", ".ir", ".so")):
-            entries.append([path.relative_to(directory).as_posix(), _digest(path)])
-    if not entries:
+            files.append(path)
+    if not files:
         raise VerificationUnavailable("Lean import tree contains no compiled modules")
-    return identity(entries)
+    return files
+
+
+def _file_version(path: Path) -> tuple[int, ...]:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode):
+        raise VerificationUnavailable("Lean input is not a regular file")
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 class LeanVerifier:
@@ -144,21 +152,38 @@ class LeanVerifier:
         self.allowed_axioms = frozenset(allowed_axioms)
         self.timeout = timeout
         self._source = "".join(f"import {module}\n" for module in imports) + _HARNESS.read_text()
+        self._input_versions = self._input_state()
+        inventories = [
+            identity([[path.relative_to(root).as_posix(), _digest(path)]
+                      for path in _module_paths(root)])
+            for root in (self.core, *self.import_roots)
+        ]
         self.environment = {
             "version": 1,
             "compiler": _digest(self.binary),
-            "core": _inventory(self.core),
+            "core": inventories[0],
             "imports": list(imports),
-            "import_trees": [_inventory(path) for path in self.import_roots],
+            "import_trees": inventories[1:],
             "verifier": sha256(self._source.encode("utf-8")).hexdigest(),
             "allowed_axioms": sorted(self.allowed_axioms),
             "policy": "kernel-checked-closed-propositions-v1",
         }
         self.context_id = identity(self.environment)
+        self._check_inputs()
 
-    def _sandbox(self, source: Path, timeout: int) -> list[str]:
+    def _input_state(self) -> dict[Path, tuple[int, ...]]:
+        paths = [self.binary]
+        for root in (self.core, *self.import_roots):
+            paths.extend(_module_paths(root))
+        return {path: _file_version(path) for path in paths}
+
+    def _check_inputs(self) -> None:
+        if self._input_versions != self._input_state():
+            raise VerificationUnavailable("local Lean inputs changed after pinning the environment")
+
+    def _sandbox(self, source: Path, timeout: float) -> list[str]:
         command = [
-            str(_PRLIMIT), f"--cpu={timeout + 1}", "--as=8589934592",
+            str(_PRLIMIT), f"--cpu={math.ceil(timeout) + 1}", "--as=8589934592",
             f"--fsize={_MAX_OUTPUT}", "--", str(_SANDBOX),
             "--unshare-all", "--unshare-user", "--disable-userns",
             "--die-with-parent", "--new-session", "--cap-drop", "ALL", "--clearenv",
@@ -181,33 +206,56 @@ class LeanVerifier:
             "-M3072", "/input/Verify.lean",
         ]
 
-    def verify(self, declarations: Sequence[Proof], *, deadline_seconds: int | None = None
+    def verify(self, declarations: Sequence[Proof], *, deadline_seconds: float | None = None
                ) -> list[FormalResult]:
         if not declarations or len(declarations) > _MAX_DECLARATIONS:
             raise AMKLError("Lean declaration count out of bounds")
         names = [proof.name for proof in declarations]
         if len(set(names)) != len(names):
             raise AMKLError("duplicate declaration name in certification input")
+        lines = [self._command("amkl_verify", p.name, p.statement, p.term) for p in declarations]
+        return self._execute(lines, names, deadline_seconds)
+
+    def type_keys(self, statements: Sequence[str], *, deadline_seconds: float | None = None
+                  ) -> tuple[str, ...]:
+        """Elaborate closed propositions for indexing, without certifying any of them."""
+        if not 1 <= len(statements) <= _MAX_DECLARATIONS:
+            raise AMKLError("Lean inspection count out of bounds")
+        declarations = [Proof(f"AMKL.Inspect{i}", statement, "unused")
+                        for i, statement in enumerate(statements)]
+        lines = [self._command("amkl_inspect", p.name, p.statement) for p in declarations]
+        records = self._execute(lines, [p.name for p in declarations], deadline_seconds)
+        return tuple(result.type_sha256 for result in records)
+
+    @staticmethod
+    def _command(command: str, *arguments: str) -> str:
+        return command + " " + " ".join(json.dumps(part, ensure_ascii=False) for part in arguments)
+
+    def _execute(self, lines: list[str], names: list[str],
+                 deadline_seconds: float | None) -> list[FormalResult]:
         timeout = self.timeout if deadline_seconds is None else min(self.timeout, deadline_seconds)
-        if timeout < 1:
+        if not math.isfinite(timeout) or timeout <= 0:
             raise VerificationUnavailable("verification time budget exhausted")
-        lines = ["amkl_verify " + " ".join(
-            json.dumps(part, ensure_ascii=False) for part in (p.name, p.statement, p.term))
-            for p in declarations]
+        deadline = time.monotonic() + timeout
+        self._check_inputs()
         with TemporaryDirectory(prefix="loop-primer-lean-") as directory:
             source = Path(directory) / "Verify.lean"
             source.write_text(self._source + "\namkl_ready\n" + "\n".join(lines) + "\n",
                               encoding="utf-8")
             with (source.parent / "stdout").open("w+b") as stdout:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise VerificationUnavailable("verification time budget exhausted")
                 try:
                     process = subprocess.run(
-                        self._sandbox(source, timeout), env={}, stdin=subprocess.DEVNULL,
-                        stdout=stdout, stderr=subprocess.DEVNULL, timeout=timeout, check=False,
+                        self._sandbox(source, remaining), env={}, stdin=subprocess.DEVNULL,
+                        stdout=stdout, stderr=subprocess.DEVNULL, timeout=remaining, check=False,
                     )
                 except (subprocess.TimeoutExpired, OSError) as error:
                     raise VerificationUnavailable("Lean verification did not complete") from error
                 stdout.seek(0)
                 response = stdout.read(_MAX_OUTPUT + 1)
+        self._check_inputs()
         return self._results(response, process.returncode, names)
 
     def _results(self, response: bytes, returncode: int, names: list[str]) -> list[FormalResult]:
