@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
-- Baseline da última sessão: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
-- Inventário: 351 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (510506 bytes; SHA-256 `848d36e6311db5be`).
+- Fingerprint atual das fontes: `913545f7cd9afae4f7b7138784245bf77490d22d2770281117b5c7e970abd2c3`
+- Baseline da última sessão: `913545f7cd9afae4f7b7138784245bf77490d22d2770281117b5c7e970abd2c3`
+- Inventário: 357 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (515494 bytes; SHA-256 `4671b369b6db1671`).
 
 ## Estado e limites atuais
 
@@ -30,11 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 78.
-- `session-bb53f1d81db9005ba681` — Publicação do resultado do primeiro ciclo real do MVP com auditoria aprovada.
-  - mudança: O README destaca CYCLE_COMPLETE, 12 chamadas locais reais, 13 gates, REJECT e auditoria M13. Roteiro e evidências públicas incluem o artigo, a edição, a avaliação e a decisão.
-  - risco: O pacote público documenta a execução. O replay completo da auditoria de entrega depende da raiz original por causa dos caminhos vinculados aos recibos M6.
-  - próximo: Usar o README, o roteiro e o pacote para demonstrar o ciclo e verificar as evidências.
+- Sessões estruturadas registradas: 79.
 - `session-e356abbcda663aaa59c6` — Auditoria de segurança e privacidade do LOOP-PRIMER
   - mudança: Generalizado o contato e os caminhos pessoais na documentação. Credenciais e estado local passaram a ter exclusões mais abrangentes no Git.
   - decisão: Aplicar o ADR-046 e usar relatos privados de vulnerabilidade do GitHub. Preservar a atribuição da licença e os registros duráveis existentes.
@@ -45,6 +41,11 @@
   - decisão: Manter a integração operacional suspensa no contrato entre reservas M12 e recibos de inferência M13.
   - risco: Despacho, orçamento compartilhado e coleta de ablação real pendentes.
   - próximo: Acordar o contrato de orçamento e auditoria para trabalho local antes da conexão com o ciclo operacional.
+- `session-33f55ee0aabfe9cc0f57` — Integração operacional AMKL local com auditoria M12–M13; regressão com uma fixture M8 incompatível.
+  - mudança: Orçamento formal compartilhado, recibos Lean e ciclos roteados com modos configuráveis.
+  - decisão: Manter verificação de hash de árvore de champions promovidos e preservar os testes existentes.
+  - risco: Fixture M8 simula promoção por cópia de v0000 sem hash M10 válido; transferência entre execuções e métricas completas de ablação pendentes.
+  - próximo: Reconstruir a fixture M8 com promoção real e novo ciclo, repetir a regressão e tratar as pendências experimentais antes da publicação ou execução.
 
 ## Roteamento obrigatório por escopo
 

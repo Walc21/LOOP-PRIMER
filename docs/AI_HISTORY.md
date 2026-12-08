@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
-- Registrado em: `2026-12-08T02:53:46Z`
-- Git: branch `feature/amkl`, HEAD `888ee911bf28`
-- Arquivos relevantes: 351
+- Fingerprint das fontes: `913545f7cd9afae4f7b7138784245bf77490d22d2770281117b5c7e970abd2c3`
+- Registrado em: `2026-12-08T04:19:36Z`
+- Git: branch `feature/amkl`, HEAD `30f74dccbbcb`
+- Arquivos relevantes: 357
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-07 | 93 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_template.md, .github… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 97 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_template.md, .github… |
 | M4 | 2026-08-13 | 3 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-09-08 | 20 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -32,7 +32,7 @@
 | M10 | 2026-09-02..2026-09-03 | 2 | Política de compensação, decisão canônica e finalizador transacional. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/diagnosis.py, .prime/ag… |
 | M10.1 | 2026-09-03 | 1 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | M11 | 2026-09-03 | 2 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/article-bootstrap.md, .prime/agent/prompts/article-checkpoint.md, .prime/agent/prompts/article-finalize.md, .prime/agent/prompt… |
-| M12 | 2026-09-03..2026-09-07 | 3 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent… |
+| M12 | 2026-09-03..2026-12-08 | 4 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.p… |
 | M12.5 | 2026-09-03..2026-09-04 | 9 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/workflows/ci.yml, .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/sr… |
 | M13 | 2026-09-04..2026-09-05 | 4 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/workflows/ci.yml, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_lo… |
 | M13.1 | 2026-09-05 | 3 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/evalu… |
@@ -226,6 +226,11 @@
 | `48a902a4e` | 2026-12-07 | sem marco explícito | feat(amkl): verify closed Lean proofs in an isolated environment | .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/__init_… |
 | `ced8a67e4` | 2026-12-07 | sem marco explícito | feat(amkl): publish certified lemmas with immutable roots and receipts | .prime/agent/skills/article-loop/src/article_loop/amkl/library.py, control/amkl_lean_integration.py |
 | `888ee911b` | 2026-12-07 | sem marco explícito | feat(amkl): validate evidence, proof reuse and adaptive planning offline | .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/articl… |
+| `dd5902d55` | 2026-12-07 | sem marco explícito | docs(amkl): record offline validation and operational blocker | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/relatorio-amkl.md |
+| `fe8b7fde5` | 2026-12-08 | M12 | feat(amkl): share M12 wall budget and reconcile typed Lean receipts | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py, .prime/agent/skills/article-… |
+| `e173a968b` | 2026-12-08 | sem marco explícito | fix(amkl): guard formal verification against unauthorized test doubles | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/verification.py, control/test_amkl_formal_budget… |
+| `08a8471ce` | 2026-12-08 | sem marco explícito | test(amkl): include formal receipt in the exact schema catalog | control/test_contracts.py |
+| `30f74dccb` | 2026-12-08 | sem marco explícito | feat(amkl): integrate audited formal cycles with routed execution | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/art… |
 
 ## Decisões arquiteturais
 
@@ -278,6 +283,7 @@
 - ADR-034 — Ciclo de contexto de IA: início read-only e checkpoint explícito
 - ADR-040 — Recuperação limitada de saída estruturada local
 - ADR-047 — Camada de conhecimento matemático adaptativo
+- ADR-048 — Contabilização e auditoria de operações formais AMKL
 
 ## Atualizações de sessão
 
@@ -4989,3 +4995,61 @@
 | modified | `PLANS.md` | `a91c647570a1` | `96ca225451c0` |
 | modified | `README.md` | `60ee98549a0a` | `21de0ee00cc2` |
 | modified | `docs/decisions.md` | `aa6107701cf9` | `11bc9df833f9` |
+
+### 2026-12-08T04:19:36Z — Integração operacional AMKL local com auditoria M12–M13; regressão com uma fixture M8 incompatível.
+
+- Session ID: `session-33f55ee0aabfe9cc0f57`
+- Fingerprint final: `913545f7cd9afae4f7b7138784245bf77490d22d2770281117b5c7e970abd2c3`
+- Git final: `30f74dccbbcb`; status relevante: 1 item(ns)
+- Delta factual: 6 adicionados, 20 modificados, 0 removidos
+
+**Mudanças**
+
+- Orçamento formal compartilhado, recibos Lean e ciclos roteados com modos configuráveis.
+
+**Decisões**
+
+- Manter verificação de hash de árvore de champions promovidos e preservar os testes existentes.
+
+**Validações**
+
+- 11 testes Lean e 5 testes operacionais aprovados; regressão com 602 aprovações, 1 erro e 1 exceção M6.
+
+**Riscos/limites**
+
+- Fixture M8 simula promoção por cópia de v0000 sem hash M10 válido; transferência entre execuções e métricas completas de ablação pendentes.
+
+**Próximos passos**
+
+- Reconstruir a fixture M8 com promoção real e novo ciclo, repetir a regressão e tratar as pendências experimentais antes da publicação ou execução.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py` | `-` | `28ae6fb3f94d` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py` | `-` | `37a662f2243b` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `-` | `fda473870c12` |
+| added | `config/schemas/formal-receipt.schema.json` | `-` | `e712f391ba57` |
+| added | `control/amkl_operational_integration.py` | `-` | `a65222fc740e` |
+| added | `control/test_amkl_formal_budget.py` | `-` | `d959853f94d2` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `efae691b4764` | `4953ea583e74` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `a93ffb99c3fa` | `edef2148b901` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `164d426e9c12` | `ac27270e1f2a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `d69fce9d4124` | `89fce6098590` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/evaluation.py` | `084f48f0117d` | `3b3ee1455edb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `42beddda0185` | `b0eb64a6e93c` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `368c8cdd6d1c` | `f4f96c9cba6d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `4ca630cb1ec4` | `1d37bdbb32dc` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `f2e403089cbf` | `25c40c561aa6` |
+| modified | `PLANS.md` | `96ca225451c0` | `eac2fa79e0c7` |
+| modified | `config/schemas/budget-event.schema.json` | `64cbfaa9b29d` | `fbb6fa70af37` |
+| modified | `control/m13_fixture.py` | `b4b79f440e59` | `703582cdb7f3` |
+| modified | `control/test_amkl.py` | `f1a9077666d5` | `8a9b19eeb68e` |
+| modified | `control/test_contracts.py` | `9fdba0f111b2` | `15038e71f783` |
+| modified | `control/test_m131_routed_evaluation.py` | `01f034c4e4b3` | `5397a6395a7a` |
+| modified | `control/test_m13_system_delivery.py` | `c6804e9bd2ce` | `b7f0893ae5b3` |
+| modified | `control/test_m7_synthesis_gates.py` | `3a18bde4b801` | `d96ec9482999` |
+| modified | `docs/decisions.md` | `11bc9df833f9` | `05e39754943d` |
+| modified | `docs/relatorio-amkl.md` | `02cea4853e81` | `fa64e936d536` |
+| modified | `scripts/local_loopback_full_cycle.py` | `0396b7185965` | `fc2b3f6e13c0` |
