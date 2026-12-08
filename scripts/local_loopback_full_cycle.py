@@ -67,7 +67,9 @@ from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError
 from article_loop.gates import run_gates
 from article_loop.math_attestation import POLICY_PATH as MATH_POLICY_PATH, attest_formal_claims, load_policy, validate_policy, write_policy
-from scripts.synthetic_article import APPROVED_REVISIONS, BASE_SOURCE, CLAIM, REVISED_SOURCE, verify_synthetic_candidate
+from scripts.synthetic_article import (
+    APPROVED_REVISIONS, BASE_SOURCE, CLAIM, CLAIM_ANCHOR, REVISED_SOURCE, verify_synthetic_candidate,
+)
 
 
 ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions"
@@ -619,7 +621,8 @@ def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_art
     claim_fields = (dict(source_claim) if source_claim else {
         "text": CLAIM if synthetic_article else "Local-only full-cycle authorization bound to the frozen input; this is provenance, not a mathematical assertion.",
         "type": "theorem" if synthetic_article else "provenance",
-        "location": {"page": 1, "section": "source"}, "evidence": ["page:1"],
+        "location": {"page": 1, "section": "source", **({"source_anchor": CLAIM_ANCHOR} if synthetic_article else {})},
+        "evidence": ["page:1"],
     })
     claim = board.append(run_id, "claims", {
         **claim_fields, "dependencies": [], "status": "active",

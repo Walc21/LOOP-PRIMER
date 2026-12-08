@@ -10,6 +10,7 @@ import json
 import unittest
 
 from control.amkl_operational_integration import OperationalAMKLIntegration as _Operational
+from control.test_claim_revalidation import review, review_policy
 from article_loop.activation import ActivationPlanner
 from article_loop.amkl.operational import OperationalAMKL
 from article_loop.amkl.search import Mode
@@ -22,7 +23,6 @@ from article_loop.finalization import finalize_decision
 from article_loop.gates import run_gates
 from article_loop.policy import decide
 from article_loop.store import IntegrityError
-from scripts.synthetic_article import verify_synthetic_candidate
 
 
 class PromotionContinuityIntegration(unittest.TestCase):
@@ -32,8 +32,9 @@ class PromotionContinuityIntegration(unittest.TestCase):
 
     def test_promotion_revalidation_reuse_and_audit_continuity(self):
         fixture, settings, runtime, controller, backend = self.setup_mode(Mode.COMPLETE)
+        review_policy(fixture.root)
         first, first_audit = self.complete_first(fixture, settings, runtime, controller, backend,
-                                                 promote_first=True)
+                                                 promote_first=True, approve=review)
         old_claim = fixture.claim_id
         # Without revalidation the stale claim cannot be planned on the new champion.
         stale = OperationalAMKL(runtime.ledger, settings, 1, guard=lambda: None)
@@ -42,6 +43,14 @@ class PromotionContinuityIntegration(unittest.TestCase):
                           planner=ActivationPlanner())
         record = revalidate_claims(fixture.root, fixture.run_id, 1)
         self.assertEqual(record["claims"][old_claim]["status"], "revalidated")
+        board = Blackboard(fixture.root)
+        copied = {key: item for key, item in board.claims(fixture.run_id)[old_claim].items() if key != "claim_id"}
+        forged_claim = board.append(fixture.run_id, "claims", {
+            **copied, "text": "An unreviewed addition", "source_hash": record["champion"]["content_hash"],
+        })["claim_id"]
+        with self.assertRaisesRegex(IntegrityError, "verified claim lineage"):
+            stale.prepare(fixture.orchestrator, impact=Impact((forged_claim,), ("proof",), (), (), ("W41",), 50),
+                          planner=ActivationPlanner())
         (new_claim,) = require_claims(record, [old_claim]).values()
         self.assertNotEqual(new_claim, old_claim)
         fixture.claim_id = new_claim
@@ -64,7 +73,7 @@ class PromotionContinuityIntegration(unittest.TestCase):
         manifest = fixture.pipe.build(synthesis, fixture.root / "versions/champion/v0001")
         fixture.pipe.record_candidate(fixture.store, manifest)
         candidate = fixture.root / "versions/challengers" / manifest["candidate_id"]
-        verify_synthetic_candidate(candidate)
+        review(fixture, candidate, manifest)
         gates = run_gates(candidate)
         self.assertEqual([item for item in gates["gates"] if not item["passed"]], [])
         fixture.pipe.record_gates(fixture.store, gates["report_locator"])

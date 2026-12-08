@@ -325,6 +325,8 @@ class OperationalAMKL:
             return self._prepare(orchestrator, impact, planner, history)
 
     def _prepare(self, orchestrator, impact, planner, history):
+        from ..claim_revalidation import require_promoted_claims
+
         self._guard()
         mode, cycle = self.settings.mode, self.cycle
         canonical_state = DurableStore(self.root, read_only=True).snapshot(self.run)
@@ -334,6 +336,9 @@ class OperationalAMKL:
         path = _location(self.root, self.run, cycle, "plan.json")
         if path.exists() or path.is_symlink():
             plan = cycle_binding(self.root, self.run, cycle)
+            require_promoted_claims(self.root, self.run, cycle, plan["champion"], {
+                item["claim"] for item in plan.get("targets", ())
+            })
             return self._install_activation(orchestrator, plan)
         if not prior_ok:
             raise AMKLError("AMKL planning requires source ready or a completed prior cycle")
@@ -352,6 +357,7 @@ class OperationalAMKL:
         if any(claim not in claims or claims[claim]["source_hash"] != base_hash
                for claim in required_claims):
             raise AMKLError("AMKL targets must refer to claims in the current champion")
+        require_promoted_claims(self.root, self.run, cycle, champion, required_claims)
         transfer = self.settings.transfer
         initial_root = None
         prior = cycle_binding(self.root, self.run, cycle - 1) if cycle else None
@@ -604,6 +610,7 @@ def _audit_targets(settings, plan, claims, views, formal_receipts):
 
 def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
                        publication_sha256: str, formal_items: list[Mapping[str, Any]]) -> tuple[dict, list | None]:
+    from ..claim_revalidation import require_promoted_claims
     from ..orchestrator import Orchestrator
 
     settings = RunSettings.from_project(root)
@@ -646,6 +653,9 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     formal_receipts = [read_receipt(root, run, item["receipt_id"]) for item in formal_items
                        if item["cycle_id"] <= cycle and item["status"] == "RECONCILED"]
     targets = _audit_targets(settings, plan, Blackboard(root).claims(run), views, formal_receipts)
+    require_promoted_claims(root, run, cycle, plan["champion"], {
+        item["claim"] for item in targets or ()
+    })
     if settings.mode.adaptive:
         routes = [read_reduction(library, reduction_id) for reduction_id in plan["reductions"]]
         for route in routes:

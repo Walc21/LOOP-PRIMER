@@ -23,7 +23,7 @@ from article_loop.policy import decide
 from article_loop.finalization import TransactionalFinalizer
 from article_loop.store import DurableStore
 from article_loop.synthesis import M7Pipeline
-from scripts.synthetic_article import BASE_SOURCE, REVISED_SOURCE, verify_synthetic_candidate
+from scripts.synthetic_article import BASE_SOURCE, CLAIM_ANCHOR, REVISED_SOURCE, verify_synthetic_candidate
 
 
 def canonical(value):
@@ -129,7 +129,8 @@ class SyntheticCycle:
         self.store = DurableStore(self.root)
         self.base_hash = self.initial["base_hash"]
         claim = Blackboard(self.root).append(self.run_id, "claims", {
-            "text": "If x=1, then x+x=2", "type": "theorem", "location": {"page": 1, "section": "proof"},
+            "text": "If x=1, then x+x=2", "type": "theorem",
+            "location": {"page": 1, "section": "proof", "source_anchor": CLAIM_ANCHOR},
             "dependencies": [], "evidence": ["page:1"], "status": "active", "severity": 10,
             "source_hash": self.base_hash, "last_validated_cycle": 0,
         })

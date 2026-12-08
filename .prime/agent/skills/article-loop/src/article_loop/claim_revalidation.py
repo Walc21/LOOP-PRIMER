@@ -8,11 +8,8 @@ This module derives the next claim set only from durable evidence:
 * the M10 finalization receipt of the preceding cycle;
 * the challenger manifest, its frozen synthesis and its verified M7 report.
 
-A claim untouched by the promoted proposals is ``carried``.  A claim that the
-promoted challenger affected is ``revalidated`` only when the M7
-``correctness_math`` gate approved it for those exact bytes.  Any other
-affected claim, a claim declared obsolete, and every claim depending on one of
-them is ``blocked``; it receives no new identifier and cannot be reused.
+An anchored claim in an identical content tree can be carried. A changed
+tree requires M7 approval with reviewed source correspondence for the claim.
 
 The immutable record is written after the idempotent claim appends, so an
 interrupted revalidation can be repeated and resolves to the same bytes.
@@ -26,9 +23,10 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .blackboard import Blackboard
+from .claim_source import anchor_present, version_pair
 from .state_machine import State
 from .store import DurableStore, IntegrityError
-from .synthesis import _contained, _regular
+from .synthesis import _contained, _regular, tree_hash
 
 _LIMIT = 1_048_576
 
@@ -91,7 +89,7 @@ def _champion_at(root: Path, run_id: str, cycle_id: int, *, live: bool) -> tuple
 
 def _promotion(root: Path, run_id: str, cycle_id: int, champion: str, content_hash: str,
                *, live: bool) -> dict[str, Any]:
-    from .gates import _math_approvals, _manifest, _proposals, _synthesis, verify_gate_report
+    from .gates import _manifest, _proposals, _synthesis, verify_gate_report
 
     receipt = _finalization(root, run_id, cycle_id)
     pointer = _read(_contained(root, "versions/champion/current.json", True)) if live else None
@@ -118,21 +116,21 @@ def _promotion(root: Path, run_id: str, cycle_id: int, champion: str, content_ha
         raise IntegrityError("promoted challenger did not pass every M7 gate")
     synthesis = _synthesis(root, manifest)
     proposals = _proposals(root, manifest, synthesis)
-    approved = set()
-    try:
-        locators = _math_approvals(root, manifest, synthesis, proposals)
-    except IntegrityError:
-        # The report was verified above; a request-free synthesis approves nothing.
-        locators = []
-    for locator in locators:
-        if locator.startswith("state/math-verifications/"):
-            approved.add(_read(_contained(root, locator, True))["claim_id"])
+    approved: dict[str, list[tuple[str, dict[str, Any]]]] = {}
+    mathematics = next(gate for gate in report["gates"] if gate["gate_id"] == "correctness_math")
+    for locator in mathematics["evidence_locators"]:
+        if not locator.startswith("state/math-verifications/"):
+            continue
+        approval = _read(_contained(root, locator, True))
+        evidence = _read(_contained(root, approval["evidence_locator"], True))
+        approved.setdefault(approval["claim_id"], []).append((locator, evidence.get("attestation", {})))
     affected = {claim for proposal in proposals.values() for claim in proposal.get("affected_claims", [])}
     return {
         "finalization_receipt_id": receipt["receipt_id"], "decision_id": receipt["decision_id"],
         "challenger_id": manifest["candidate_id"], "previous_hash": manifest["base_hash"],
-        "gate_report_hash": report["report_hash"], "affected": sorted(affected),
-        "approved": sorted(approved), "obsolete": sorted(synthesis["decision"].get("obsolete_claims", [])),
+        "gate_report_hash": report["report_hash"], "affected": affected,
+        "approved": approved, "obsolete": synthesis["decision"].get("obsolete_claims", []),
+        "versions": version_pair(root, manifest),
     }
 
 
@@ -158,16 +156,37 @@ def _plan(root: Path, run_id: str, cycle_id: int, *, live: bool) -> tuple[dict[s
                  if value["source_hash"] == evidence["previous_hash"]}
     if any(value["source_hash"] != evidence["previous_hash"] for value in stale.values()):
         raise IntegrityError("stale claims do not belong to the champion replaced by the promotion")
+    previous, candidate = evidence["versions"]
+    unchanged = tree_hash(previous, exclude={"manifest.json"}) == content_hash
     status: dict[str, dict[str, Any]] = {}
     for key, value in stale.items():
         if key in evidence["obsolete"]:
             status[key] = {"status": "blocked", "reason": "obsolete"}
+            continue
+        anchor = value["location"].get("source_anchor")
+        if not anchor_present(previous, anchor):
+            status[key] = {"status": "blocked", "reason": "unconfirmed_champion_anchor"}
+            continue
+        bound = []
+        for locator, attestation in evidence["approved"].get(key, ()):
+            if attestation.get("kind") == "lean_kernel":
+                bound.append((locator, anchor))
+            if "continuity" in attestation:
+                bound.append((locator, attestation["continuity"]["candidate_anchor"]))
+        if bound and all(item[1] == bound[0][1] for item in bound):
+            status[key] = {"status": "revalidated", "reason": "source_correspondence_reviewed",
+                           "source_anchor": bound[0][1], "approvals": [item[0] for item in bound]}
+        elif bound:
+            status[key] = {"status": "blocked", "reason": "conflicting_source_correspondence"}
+        elif not anchor_present(candidate, anchor):
+            status[key] = {"status": "blocked", "reason": "challenger_anchor_changed_or_removed"}
+        elif not unchanged:
+            status[key] = {"status": "blocked", "reason": "changed_context_requires_review"}
         elif key in evidence["affected"] and key not in evidence["approved"]:
-            status[key] = {"status": "blocked", "reason": "changed_without_m7_approval"}
-        elif key in evidence["affected"]:
-            status[key] = {"status": "revalidated", "reason": "m7_correctness_approved"}
+            status[key] = {"status": "blocked", "reason": "affected_without_m7_approval"}
         else:
-            status[key] = {"status": "carried", "reason": "not_affected"}
+            status[key] = {"status": "carried", "reason": "anchored_in_identical_content",
+                           "source_anchor": anchor}
     changed = True
     while changed:
         changed = False
@@ -185,6 +204,11 @@ def _plan(root: Path, run_id: str, cycle_id: int, *, live: bool) -> tuple[dict[s
         if status[key]["status"] == "blocked":
             continue
         value = {field: item for field, item in stale[key].items() if field != "claim_id"}
+        entry = status[key]
+        if entry["source_anchor"] != value["location"]["source_anchor"]:
+            value["location"] = {"source_anchor": entry["source_anchor"]}
+        if entry["status"] == "revalidated":
+            value["evidence"] = entry["approvals"]
         value.update(source_hash=content_hash, last_validated_cycle=cycle_id, supersedes=key)
         renamed[key] = value
     from .blackboard import stable_claim_id
@@ -199,7 +223,7 @@ def _plan(root: Path, run_id: str, cycle_id: int, *, live: bool) -> tuple[dict[s
     for key in status:
         status[key].setdefault("new_claim_id", None)
     document = {
-        "version": 1, "run": run_id, "cycle": cycle_id, "status": "revalidated",
+        "version": 2, "run": run_id, "cycle": cycle_id, "status": "revalidated",
         "champion": {"candidate_id": champion, "content_hash": content_hash},
         **{field: evidence[field] for field in (
             "finalization_receipt_id", "decision_id", "challenger_id", "previous_hash",
@@ -255,10 +279,15 @@ def read_revalidation(root: str | Path, run_id: str, cycle_id: int) -> dict[str,
     expected["sha256"] = _identity(expected)
     if expected["status"] == "current" or path.read_bytes() != _canonical(expected):
         raise IntegrityError("claim revalidation record differs from the durable evidence")
-    claims = Blackboard(root).claims(run_id)
+    board = Blackboard(root)
+    claims = board.claims(run_id)
     for record in records:
         identifier = stored["claims"][record["supersedes"]]["new_claim_id"]
-        if claims.get(identifier, {}).get("supersedes") != record["supersedes"]:
+        current = claims.get(identifier, {})
+        refreshed = current.get("last_validated_cycle")
+        if (type(refreshed) is not int or refreshed < record["last_validated_cycle"]
+                or {**current, "last_validated_cycle": record["last_validated_cycle"]}
+                != board._claim(dict(record))):
             raise IntegrityError("revalidated claim lineage differs from the record")
     return stored
 
@@ -266,6 +295,8 @@ def read_revalidation(root: str | Path, run_id: str, cycle_id: int) -> dict[str,
 def require_claims(record: Mapping[str, Any], claim_ids: list[str]) -> dict[str, str]:
     """Map previous claim identifiers to reusable ones or refuse a blocked claim."""
     if record.get("status") == "current":
+        if not set(claim_ids) <= set(record["current"]):
+            raise IntegrityError("claim is not bound to the current champion")
         return {claim: claim for claim in claim_ids}
     mapping = {}
     for claim in claim_ids:
@@ -274,3 +305,22 @@ def require_claims(record: Mapping[str, Any], claim_ids: list[str]) -> dict[str,
             raise IntegrityError(f"claim {claim} cannot be reused after the promotion")
         mapping[claim] = entry["new_claim_id"]
     return mapping
+
+
+def require_promoted_claims(root: Path, run_id: str, cycle_id: int, champion: str,
+                            claim_ids: set[str]) -> None:
+    """A new Blackboard entry alone cannot substitute for a promoted claim's lineage."""
+    if champion == "v0000" or not claim_ids:
+        return
+    for entering in range(cycle_id, 0, -1):
+        receipt = _finalization(root, run_id, entering)
+        if receipt is None or receipt["action"] != "PROMOTE":
+            continue
+        if receipt["destination"] != f"versions/champion/{champion}":
+            break
+        record = read_revalidation(root, run_id, entering)
+        if record is not None and claim_ids <= {
+                item["new_claim_id"] for item in record["claims"].values() if item["status"] != "blocked"}:
+            return
+        break
+    raise IntegrityError("AMKL targets on a promoted champion require verified claim lineage")

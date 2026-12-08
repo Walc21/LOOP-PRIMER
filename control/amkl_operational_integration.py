@@ -154,7 +154,8 @@ class OperationalAMKLIntegration(unittest.TestCase):
         controller = DualExecutionController(fixture.root, execution, registry)
         return fixture, settings, runtime, controller, backend
 
-    def complete_first(self, fixture, settings, runtime, controller, backend, *, promote_first=False):
+    def complete_first(self, fixture, settings, runtime, controller, backend, *, promote_first=False,
+                       approve=None):
         orchestrator = fixture.orchestrator
         impact = Impact((fixture.claim_id,), ("proof",), (), (), ("W41",), 50)
         first = OperationalAMKL(runtime.ledger, settings, 0, guard=lambda: None)
@@ -169,7 +170,10 @@ class OperationalAMKLIntegration(unittest.TestCase):
         fixture.manifest = fixture.pipe.build(fixture.synthesis, fixture.root / "versions/champion/v0000")
         fixture.pipe.record_candidate(fixture.store, fixture.manifest)
         fixture.candidate_dir = fixture.root / "versions/challengers" / fixture.manifest["candidate_id"]
-        verify_synthetic_candidate(fixture.candidate_dir)
+        if approve is None:
+            verify_synthetic_candidate(fixture.candidate_dir)
+        else:
+            approve(fixture, fixture.candidate_dir, fixture.manifest)
         fixture.gates()
         fixture.evaluate(math_pass=promote_first)
         fixture.diagnose()
@@ -185,19 +189,20 @@ class OperationalAMKLIntegration(unittest.TestCase):
     def exercise(self, mode, *, promote_first=False):
         fixture, settings, runtime, controller, backend = self.setup_mode(mode)
         orchestrator = fixture.orchestrator
+        if promote_first:
+            from control.test_claim_revalidation import review, review_policy
+            review_policy(fixture.root)
         publication, _ = self.complete_first(fixture, settings, runtime, controller, backend,
-                                             promote_first=promote_first)
+                                             promote_first=promote_first, approve=review if promote_first else None)
 
         board = Blackboard(fixture.root)
         claim = board.claims(fixture.run_id)[fixture.claim_id]
         if promote_first:
-            from article_loop.amkl.operational import _champion
-
-            _, champion_hash = _champion(fixture.root, run=fixture.run_id)
-            claim = {key: value for key, value in claim.items() if key != "claim_id"}
-            claim["source_hash"] = champion_hash
-        claim = board.append(fixture.run_id, "claims", {**claim, "last_validated_cycle": 1})
-        fixture.claim_id = claim["claim_id"]
+            from article_loop.claim_revalidation import revalidate_claims, require_claims
+            record = revalidate_claims(fixture.root, fixture.run_id, 1)
+            fixture.claim_id = require_claims(record, [fixture.claim_id])[fixture.claim_id]
+        else:
+            board.append(fixture.run_id, "claims", {**claim, "last_validated_cycle": 1})
         impact = Impact((fixture.claim_id,), ("proof",), (), (), ("W41",), 50)
         second = OperationalAMKL(runtime.ledger, settings, 1, guard=lambda: None)
         if mode.library:
@@ -231,7 +236,10 @@ class OperationalAMKLIntegration(unittest.TestCase):
         manifest = fixture.pipe.build(synthesis, fixture.root / "versions/champion" / plan["champion"])
         fixture.pipe.record_candidate(fixture.store, manifest)
         candidate = fixture.root / "versions/challengers" / manifest["candidate_id"]
-        verify_synthetic_candidate(candidate)
+        if promote_first:
+            review(fixture, candidate, manifest)
+        else:
+            verify_synthetic_candidate(candidate)
         gates = run_gates(candidate)
         failures = [item for item in gates["gates"] if not item["passed"]]
         self.assertEqual(failures, [])

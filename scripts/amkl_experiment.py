@@ -31,6 +31,7 @@ for path in (SRC, ROOT / "scripts"):
         sys.path.insert(0, str(path))
 
 import amkl_corpus  # noqa: E402
+from article_loop.claim_source import single_file_source_hash  # noqa: E402
 
 PROTOCOL = ROOT / "experiments/amkl-protocol-v1/protocol.json"
 _HUMAN = re.compile(r"human:[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}\Z")
@@ -134,6 +135,14 @@ def compile_manuscript(source: str, destination: Path) -> None:
         archive.writestr(info, source.encode("utf-8"))
 
 
+def claim_anchor(problem: Mapping[str, Any]) -> dict[str, Any]:
+    excerpt = _tex(problem["statement"])
+    before, separator, after = manuscript(problem).partition("\n" + excerpt + "\n")
+    if not separator or "\n" + excerpt + "\n" in after:
+        raise ExperimentError("the generated manuscript claim is not uniquely anchored")
+    return {"path": "latex-source/paper.tex", "line": before.count("\n") + 2, "excerpt": excerpt}
+
+
 def settings_document(protocol: Mapping[str, Any], condition: str, problem: Mapping[str, Any],
                       lean_toolchain: Path, transfer: Mapping[str, Any] | None) -> dict[str, Any]:
     controlled = protocol["controlled"]
@@ -148,7 +157,8 @@ def settings_document(protocol: Mapping[str, Any], condition: str, problem: Mapp
                      "statement": problem["lean_statement"]}],
         "reductions": [],
         "source_claim": {"text": problem["statement"], "type": controlled["claim_type"],
-                         "location": {"page": 1, "section": "thm:main"}, "evidence": ["page:1"]},
+                         "location": {"page": 1, "section": "thm:main", "source_anchor": claim_anchor(problem)},
+                         "evidence": ["page:1"]},
     }
     if transfer is not None:
         value["transfer"] = dict(transfer)
@@ -162,7 +172,9 @@ def policy_document(protocol: Mapping[str, Any], problem: Mapping[str, Any], rev
         "version": 1, "mode": "attested",
         "environment_sha256": protocol["controlled"]["environment_sha256"],
         "formalizations": [{"claim_text": problem["statement"], "claim_type": protocol["controlled"]["claim_type"],
-                            "statement": problem["lean_statement"], "fidelity_reviewer": reviewer}],
+                            "statement": problem["lean_statement"], "fidelity_reviewer": reviewer,
+                            "source_anchor": claim_anchor(problem),
+                            "source_sha256": [single_file_source_hash("paper.tex", manuscript(problem).encode("utf-8"))]}],
         "human_reviewers": [], "programs": [],
     }
 
