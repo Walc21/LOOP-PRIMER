@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 
 from article_loop.amkl.formal_execution import FormalExecution
 from article_loop.amkl.formal_receipts import read_receipt, receipt_dir
-from article_loop.amkl.verification import FormalResult, canonical, identity
+from article_loop.amkl.verification import AMKLError, FormalResult, canonical, identity
 from article_loop.budget import (
     BudgetAuthorizationError, BudgetExceeded, BudgetLedger, BudgetLimits, BudgetStateError,
     ManualClock, RunAuthorization,
@@ -35,10 +35,26 @@ class SharedFormalBudget(unittest.TestCase):
                                                None, 10, "2026-12-08T00:00:00Z", "test fixture",
                                                formal_policy_sha256=self.policy))
         self.formal = FormalExecution(self.ledger, cycle_id=0, policy_sha256=self.policy,
-                                      guard=lambda: None)
+                                      guard=lambda: None, allow_test_doubles=True)
 
     def run_formal(self, work, *, term="True.intro"):
-        return self.formal("2" * 64, frozenset(), "verify", [term], ["AMKL.Probe"], 4, work)
+        class FakeVerifier:
+            is_test_double = True
+
+            def _execute(self, lines, names, timeout):
+                return work(timeout)
+
+        return self.formal("2" * 64, frozenset(), "verify", [term], ["AMKL.Probe"], 4,
+                           FakeVerifier())
+
+    def test_test_double_requires_explicit_boolean_authorization(self):
+        class FakeVerifier:
+            is_test_double = True
+
+        closed = FormalExecution(self.ledger, cycle_id=0, policy_sha256=self.policy, guard=lambda: None)
+        with self.assertRaises(AMKLError):
+            closed("2" * 64, frozenset(), "verify", ["True"], ["AMKL.Probe"], 4, FakeVerifier())
+        self.assertEqual(self.ledger.status(read_only=True)["reservations"], [])
 
     @staticmethod
     def valid(_):
@@ -102,4 +118,16 @@ class SharedFormalBudget(unittest.TestCase):
         with self.assertRaises(BudgetStateError):
             self.run_formal(lambda _: self.fail("unexpected redispatch"))
         with self.assertRaises(BudgetStateError):
+            self.ledger.reserve("inference-blocked", 1)
+
+    def test_wall_overrun_is_reconciled_and_blocks_further_work(self):
+        with patch("article_loop.amkl.formal_execution.time.monotonic_ns",
+                   side_effect=[0, 7_000_000_000]):
+            with self.assertRaises(BudgetExceeded):
+                self.run_formal(self.valid)
+        item, = self.ledger.status(read_only=True)["reservations"]
+        self.assertEqual(item["status"], "RECONCILED")
+        self.assertEqual(item["wall_time_seconds"], 7)
+        self.assertTrue(item["over_wall_reserve"])
+        with self.assertRaises(BudgetExceeded):
             self.ledger.reserve("inference-blocked", 1)

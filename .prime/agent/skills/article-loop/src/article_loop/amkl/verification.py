@@ -248,7 +248,7 @@ class LeanVerifier:
         if self._dispatch is None:
             return self._execute(lines, names, timeout)
         return self._dispatch(self.context_id, self.allowed_axioms, purpose, lines, names, timeout,
-                              lambda allowed: self._execute(lines, names, allowed))
+                              self)
 
     def _execute(self, lines: list[str], names: list[str],
                  deadline_seconds: float | None) -> list[FormalResult]:
