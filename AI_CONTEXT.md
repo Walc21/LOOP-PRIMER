@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `ae4e6ac143f888ab2d7a55e38f71c6b34b8c8a88b229871649298b53f222a47e`
-- Baseline da última sessão: `ae4e6ac143f888ab2d7a55e38f71c6b34b8c8a88b229871649298b53f222a47e`
-- Inventário: 255 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (493933 bytes; SHA-256 `10c084be44ab4613`).
+- Fingerprint atual das fontes: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
+- Baseline da última sessão: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
+- Inventário: 351 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (510506 bytes; SHA-256 `848d36e6311db5be`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 77.
-- `session-f7719085e359fc5f588a` — Demonstração real do MVP chegou a CYCLE_COMPLETE com REJECT e auditoria M13 aprovada.
-  - mudança: Meta-revisão v8 gera três campos simples e recompõe o meta-parecer canônico. O júri v9 reforça o uso de IDs neutros e avaliação da prova.
-  - decisão: Preservar o critério de inversão e a política de disposição. A tentativa d45eb426 rejeitou o candidato porque o critério matemático do júri ficou falso, apesar dos gates aprovados.
-  - risco: A demonstração usa um artigo sintético e o mesmo Qwen 1.5B nos papéis de júri; novas inferências podem chegar a outra decisão.
-  - próximo: Usar docs/demo-mvp-local.md para apresentar a run e reproduzir a auditoria.
+- Sessões estruturadas registradas: 78.
 - `session-bb53f1d81db9005ba681` — Publicação do resultado do primeiro ciclo real do MVP com auditoria aprovada.
   - mudança: O README destaca CYCLE_COMPLETE, 12 chamadas locais reais, 13 gates, REJECT e auditoria M13. Roteiro e evidências públicas incluem o artigo, a edição, a avaliação e a decisão.
   - risco: O pacote público documenta a execução. O replay completo da auditoria de entrega depende da raiz original por causa dos caminhos vinculados aos recibos M6.
@@ -45,6 +40,11 @@
   - decisão: Aplicar o ADR-046 e usar relatos privados de vulnerabilidade do GitHub. Preservar a atribuição da licença e os registros duráveis existentes.
   - risco: Dados pessoais de commits anteriores continuam acessíveis no histórico Git.
   - próximo: Revisão das correções no pull request de segurança.
+- `session-f60f13039a42e8d8e857` — Núcleo AMKL validado offline na branch feature/amkl
+  - mudança: Verificação Lean isolada, biblioteca transacional, recuperação, vínculo de recibos M6, planejamento por impacto e métricas.
+  - decisão: Manter a integração operacional suspensa no contrato entre reservas M12 e recibos de inferência M13.
+  - risco: Despacho, orçamento compartilhado e coleta de ablação real pendentes.
+  - próximo: Acordar o contrato de orçamento e auditoria para trabalho local antes da conexão com o ciclo operacional.
 
 ## Roteamento obrigatório por escopo
 

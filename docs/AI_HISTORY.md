@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `ae4e6ac143f888ab2d7a55e38f71c6b34b8c8a88b229871649298b53f222a47e`
-- Registrado em: `2026-11-18T03:40:20Z`
-- Git: branch `codex/security-privacy-hardening`, HEAD `87a358b93f32`
-- Arquivos relevantes: 255
+- Fingerprint das fontes: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
+- Registrado em: `2026-12-08T02:53:46Z`
+- Git: branch `feature/amkl`, HEAD `888ee911bf28`
+- Arquivos relevantes: 351
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-11-17 | 87 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_template.md, .github… |
+| sem marco explícito | 2026-08-13..2026-12-07 | 93 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_template.md, .github… |
 | M4 | 2026-08-13 | 3 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-09-08 | 20 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -220,6 +220,12 @@
 | `26c474982` | 2026-11-17 | sem marco explícito | Merge pull request #74 from Walc21/codex/local-qwen-mvp |  |
 | `85b252628` | 2026-11-17 | sem marco explícito | feat(mvp): publish the audited end-to-end Ollama cycle | .gitignore, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/art… |
 | `87a358b93` | 2026-11-17 | sem marco explícito | Merge pull request #75 from Walc21/codex/audited-local-mvp-evidence |  |
+| `7eddb4ff9` | 2026-11-18 | sem marco explícito | fix(security): harden local execution and protect sensitive data | .github/workflows/scorecard.yml, .gitignore, .prime/agent/skills/article-loop/src/article_loop/control_center.py, .prime/agent/skills/article-loop/src/article_loop/gates.py, .prim… |
+| `e05f197fd` | 2026-11-18 | sem marco explícito | Merge pull request #76 from Walc21/codex/security-privacy-hardening |  |
+| `5e35ef966` | 2026-11-18 | sem marco explícito | Update README.md | README.md |
+| `48a902a4e` | 2026-12-07 | sem marco explícito | feat(amkl): verify closed Lean proofs in an isolated environment | .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/__init_… |
+| `ced8a67e4` | 2026-12-07 | sem marco explícito | feat(amkl): publish certified lemmas with immutable roots and receipts | .prime/agent/skills/article-loop/src/article_loop/amkl/library.py, control/amkl_lean_integration.py |
+| `888ee911b` | 2026-12-07 | sem marco explícito | feat(amkl): validate evidence, proof reuse and adaptive planning offline | .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/articl… |
 
 ## Decisões arquiteturais
 
@@ -271,6 +277,7 @@
 - ADR-033 — M12.5.1 Phase A: execução dual ligada ao contrato M6
 - ADR-034 — Ciclo de contexto de IA: início read-only e checkpoint explícito
 - ADR-040 — Recuperação limitada de saída estruturada local
+- ADR-047 — Camada de conhecimento matemático adaptativo
 
 ## Atualizações de sessão
 
@@ -4850,3 +4857,135 @@
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `223a581f4553` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `cb946f2c6569` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `cb946f2c6569` | `-` |
+
+### 2026-12-08T02:53:46Z — Núcleo AMKL validado offline na branch feature/amkl
+
+- Session ID: `session-f60f13039a42e8d8e857`
+- Fingerprint final: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
+- Git final: `888ee911bf28`; status relevante: 1 item(ns)
+- Delta factual: 96 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- Verificação Lean isolada, biblioteca transacional, recuperação, vínculo de recibos M6, planejamento por impacto e métricas.
+
+**Decisões**
+
+- Manter a integração operacional suspensa no contrato entre reservas M12 e recibos de inferência M13.
+
+**Validações**
+
+- Regressão: 594 aprovados, 1 skip histórico M6, 0 falhas. Integração Lean: 11 aprovados. Fixture REJECT preservou champion, eventos e auditoria M13.
+
+**Riscos/limites**
+
+- Despacho, orçamento compartilhado e coleta de ablação real pendentes.
+
+**Próximos passos**
+
+- Acordar o contrato de orçamento e auditoria para trabalho local antes da conexão com o ciclo operacional.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean` | `-` | `75bed0f2a004` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/__init__.py` | `-` | `4cd8f97145fd` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `-` | `efae691b4764` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/library.py` | `-` | `841afa9a59bf` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/metrics.py` | `-` | `28d657e39d2e` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/search.py` | `-` | `f9d3d509431d` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `-` | `a93ffb99c3fa` |
+| added | `control/amkl_lean_integration.py` | `-` | `14adfaaefd0b` |
+| added | `control/test_amkl.py` | `-` | `f1a9077666d5` |
+| added | `docs/relatorio-amkl.md` | `-` | `02cea4853e81` |
+| added | `input/inbox/artigo.pdf` | `-` | `4d07d27bcd2e` |
+| added | `input/inbox/source.zip` | `-` | `bd7940fcadec` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/coordinates.html` | `-` | `a44cde846345` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `-` | `f5797f233321` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/normalized.json` | `-` | `9306a4ee1407` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `-` | `671f568e8204` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/reconstructed.tex` | `-` | `db8da49b31d2` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/source_ready.json` | `-` | `223a581f4553` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text-page-1.txt` | `-` | `cb946f2c6569` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text.txt` | `-` | `cb946f2c6569` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/document.pdf` | `-` | `4d07d27bcd2e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `-` | `164af122f0a3` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `-` | `26c4895a9558` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `-` | `671f568e8204` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/budgets.yaml` | `-` | `dc93a24029f2` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/decision-policy.yaml` | `-` | `461def203733` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/gates.yaml` | `-` | `2ee0a93dee8e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/M00.yaml` | `-` | `ea31c2793102` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S10.yaml` | `-` | `8c36e3ea25e5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S20.yaml` | `-` | `c678a7e34e9e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S30.yaml` | `-` | `66f5d6d2a6ab` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S40.yaml` | `-` | `854934a64ae0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S50.yaml` | `-` | `3c48da76c4a1` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W11.yaml` | `-` | `0588bfa650a1` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W12.yaml` | `-` | `cf8dce421cb8` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W13.yaml` | `-` | `9b8c02d0dfa5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W21.yaml` | `-` | `4d3d7071c99f` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W22.yaml` | `-` | `4d355a126e38` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W23.yaml` | `-` | `162ed11152ba` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W31.yaml` | `-` | `49379aa93856` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W32.yaml` | `-` | `efff22dd1810` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W33.yaml` | `-` | `f9228cea7abf` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W41.yaml` | `-` | `850af2b8d765` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W42.yaml` | `-` | `87166f6e2a6a` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W43.yaml` | `-` | `e64d84746070` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W51.yaml` | `-` | `6d1a822daad4` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W52.yaml` | `-` | `ec5a1ebcd7ca` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W53.yaml` | `-` | `d4ac4aa981de` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/rubrics/evaluation.yaml` | `-` | `be7af3ac8ff1` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-proposal.schema.json` | `-` | `972929226bb8` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-task.schema.json` | `-` | `902377791bc4` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/budget-event.schema.json` | `-` | `50a2c40ab3ad` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/candidate-manifest.schema.json` | `-` | `a96174c2d8fe` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-audit.schema.json` | `-` | `235dd80de607` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-draft.schema.json` | `-` | `61190b3c62b5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/decision.schema.json` | `-` | `285c0e47f450` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/department-packet.schema.json` | `-` | `636d3ce4d7a3` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis-manifest.schema.json` | `-` | `9a58a0e027f0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis.schema.json` | `-` | `6a2d9ccb1f2c` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-manifest.schema.json` | `-` | `cd70b4553114` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-report.schema.json` | `-` | `033e24d66a53` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/event.schema.json` | `-` | `379ed1074542` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-gate-report.schema.json` | `-` | `ede3c466919b` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-report.schema.json` | `-` | `dd19b7227a10` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/finalization-receipt.schema.json` | `-` | `deee358a793d` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/gate-report.schema.json` | `-` | `c71be17e4ef0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/inference-receipt.schema.json` | `-` | `04326435eee4` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/jury-verdict.schema.json` | `-` | `6eec116240c5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/m6-context-selection.schema.json` | `-` | `4c36824267da` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-evidence.schema.json` | `-` | `6a0701a384f0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-issue.schema.json` | `-` | `a49f1362bbf6` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-verification.schema.json` | `-` | `e7ed4dd8ef86` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/meta-verdict.schema.json` | `-` | `8f5f4388e9ef` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/observability-event.schema.json` | `-` | `e4d1ac474059` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/refocus-plan.schema.json` | `-` | `9ec2d4eedc73` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/run-manifest.schema.json` | `-` | `9e12eaa7a653` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/snapshot.schema.json` | `-` | `b4b31330300e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/system.yaml` | `-` | `4a2decdb7ff3` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/artigo.pdf` | `-` | `4d07d27bcd2e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/source.zip` | `-` | `bd7940fcadec` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/events/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.jsonl` | `-` | `57a0b96e15b7` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/locks/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.lock` | `-` | `e3b0c44298fc` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/snapshots/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.json` | `-` | `95c70e79a10b` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/baseline.pdf` | `-` | `4d07d27bcd2e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/ingestion-manifest.json` | `-` | `4c6526c99553` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/latex-source/paper.tex` | `-` | `7e34784969c0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/manifest.json` | `-` | `c6a2db8a48bc` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/coordinates.html` | `-` | `a44cde846345` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/manifest.json` | `-` | `f5797f233321` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/normalized.json` | `-` | `9306a4ee1407` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/pages/page-1.png` | `-` | `671f568e8204` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/reconstructed.tex` | `-` | `db8da49b31d2` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `-` | `223a581f4553` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `-` | `cb946f2c6569` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `-` | `cb946f2c6569` |
+| added | `scripts/amkl.py` | `-` | `d5bf35d91e05` |
+| modified | `.prime/agent/skills/article-loop/pyproject.toml` | `c9f0c8af81ec` | `a822176d6c80` |
+| modified | `PLANS.md` | `a91c647570a1` | `96ca225451c0` |
+| modified | `README.md` | `60ee98549a0a` | `21de0ee00cc2` |
+| modified | `docs/decisions.md` | `aa6107701cf9` | `11bc9df833f9` |
