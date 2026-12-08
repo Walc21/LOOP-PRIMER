@@ -161,8 +161,11 @@ class LibraryIntegration(unittest.TestCase):
         blocked = self.candidate("Blocked", "True", "AMKL.Rejected", (rejected_id,))
         missing = self.candidate("Missing", "True", "True.intro", ("9" * 64,))
         root = self.admit(rejected, blocked, missing, self.candidate("Branch", "True", "True.intro"))
-        statuses = [self.library._get("receipts", digest)["status"] for digest in root["receipts"]]
-        self.assertCountEqual(statuses, ["rejected", "blocked", "blocked", "certified"])
+        entries = [self.library._get("receipts", digest) for digest in root["receipts"]]
+        self.assertCountEqual([item["status"] for item in entries],
+                              ["rejected", "blocked", "blocked", "certified"])
+        self.assertCountEqual([item["reason"] for item in entries],
+                              ["scope_mismatch", "dependency_rejected", "dependency_missing", None])
         self.assertEqual(len(root["accepted"]), 1)
 
     def test_interruption_before_activation_recovers_without_rechecking_proof(self):
@@ -185,6 +188,105 @@ class LibraryIntegration(unittest.TestCase):
             committed = self.admit(candidate)
         self.assertEqual(self.library.active_root(), committed["root"])
         self.assertEqual(len(self.library.active_view().lemmas), 1)
+
+    def test_stage_recovers_before_manifest_and_after_pointer_without_lean(self):
+        import errno
+        from unittest.mock import patch
+
+        candidate = self.candidate("Staged", "True", "True.intro")
+        write = self.library._write
+
+        def fail_before_receipt(path, *args, **kwargs):
+            if path.parts[0] == "receipts":
+                raise OSError(errno.ENOSPC, "full before immutable receipt")
+            return write(path, *args, **kwargs)
+
+        with patch.object(self.library, "_write", side_effect=fail_before_receipt):
+            with self.assertRaisesRegex(OSError, "full before"):
+                self.admit(candidate)
+        stage, = (self.root / self.library.directory / "stages").glob("*/*/*.json")
+        pristine = stage.read_bytes()
+        stage.write_bytes(pristine.replace(b'"certified"', b'"rejected"'))
+        self.assertIsNone(self.library.active_root())
+        from article_loop.store import IntegrityError
+
+        with patch.object(self.verifier, "verify", side_effect=AssertionError("rechecked durable proof")):
+            with self.assertRaisesRegex(IntegrityError, "stage binding"):
+                self.admit(candidate)
+            stage.write_bytes(pristine)
+
+            def fail_after_pointer(path, *args, **kwargs):
+                write(path, *args, **kwargs)
+                if path == Path("active.json"):
+                    raise OSError(errno.ENOSPC, "failed after pointer rename")
+
+            with patch.object(self.library, "_write", side_effect=fail_after_pointer):
+                with self.assertRaisesRegex(OSError, "after pointer"):
+                    self.admit(candidate)
+            published = self.library.active_view()
+            self.assertEqual(len(published.lemmas), 1)
+            self.assertEqual(self.admit(candidate)["root"], published.root)
+            self.assertEqual(len(self.library.history(published.root)), 1)
+
+    def test_blocked_graph_separates_cycles_from_unavailable_dependencies(self):
+        from article_loop.amkl.library import Library
+
+        graph = {key: {"lemma": key, "core": {"dependencies": dependencies}}
+                 for key, dependencies in {
+                     "cycle_a": ["cycle_b"], "cycle_b": ["cycle_a"],
+                     "waiting": ["cycle_a"], "missing": ["out_of_view"],
+                     "rejected": ["declined"], "unavailable": ["time_limit"],
+                 }.items()}
+        self.assertEqual(Library._blocked_reasons(graph, {}, {
+            "declined": {"rejected"}, "time_limit": {"pending"},
+        }), {
+            "cycle_a": "dependency_cycle", "cycle_b": "dependency_cycle",
+            "waiting": "dependency_blocked", "missing": "dependency_missing",
+            "rejected": "dependency_rejected", "unavailable": "dependency_unavailable",
+        })
+
+    def test_instantiation_requires_kernel_and_no_early_assignment(self):
+        from article_loop.amkl.search import (
+            Mode, Reduction, check_application, check_reduction, impacted, plan_cycle,
+        )
+        from article_loop.activation import ActivationPlanner
+        from article_loop.blackboard import Impact
+
+        premise = "2 = 2"
+        conditional = check_reduction(self.library, Reduction(
+            goal=premise, premises=(premise,), conditional_proof="fun h => h",
+            claim="claim:fixture", worker="W31", family="instantiation",
+            applications=("{lemma} 2",),
+        ), wall_seconds=20)
+        origin = self.admit(self.candidate("Wrong", "True", "True.intro"))
+        attempts = []
+
+        def probe(goal, term, lemma, type_key):
+            try:
+                actual = check_application(self.library, self.library.active_view(), goal, term,
+                                           [lemma], wall_seconds=10)
+            except ProofRejected:
+                attempts.append(False)
+                return False
+            attempts.append(True)
+            return actual["type_sha256"] == type_key
+
+        planner, impact = ActivationPlanner(), Impact((), (), (), (), ("W31",), 1)
+        events = impacted(self.library, origin["root"], since=None, routes=[conditional],
+                          coverage=True, probe=probe)
+        self.assertEqual(events[0]["pending"], [0])
+        self.assertFalse(plan_cycle(Mode.COMPLETE, planner, cycle_id=1, impact=impact,
+                                   events=events, available_seconds=120)[1])
+        usable = self.candidate("Poly", "∀ (n : Nat), n = n", "fun n => rfl")
+        published = self.admit(usable, base=origin["root"])
+        events = impacted(self.library, published["root"], since=origin["root"], routes=[conditional],
+                          probe=probe)
+        self.assertEqual(events[0]["pending"], [])
+        self.assertFalse(plan_cycle(Mode.COMPLETE, planner, cycle_id=1, impact=impact,
+                                   events=events, available_seconds=119)[1])
+        self.assertTrue(plan_cycle(Mode.COMPLETE, planner, cycle_id=1, impact=impact,
+                                  events=events, available_seconds=120)[1])
+        self.assertEqual(attempts, [False, True])
 
     def test_concurrent_batches_publish_in_audit_order(self):
         from concurrent.futures import ThreadPoolExecutor

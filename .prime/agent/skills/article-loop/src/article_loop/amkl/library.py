@@ -385,6 +385,7 @@ class Library:
             for root, old in chain:
                 if old["attempt"] == attempt:
                     self.view(root)
+                    self._durable._fsync_directory(self._path(self.directory / "active.json").parent)
                     return {"root": root, **old}
             if base is not None and base not in {root for root, _ in chain}:
                 raise AMKLError("batch base is outside the active library history")
@@ -394,7 +395,7 @@ class Library:
             active = self.view(parent).lemmas
             pinned = self.view(base).lemmas
             eligible = {lemma: record for lemma, record in pinned.items() if lemma in active}
-            accepted, receipts = self._process(batch, attempt, eligible, active, wall_seconds,
+            accepted, receipts = self._process(batch, attempt, parent, eligible, active, wall_seconds,
                                                guard, retain)
             return self._publish({
                 "version": 1, "parent": parent, "environment": self.environment,
@@ -402,7 +403,7 @@ class Library:
                 "receipts": receipts, "revision_queue": [],
             }, guard)
 
-    def _process(self, batch: dict[str, dict[str, Any]], attempt: str,
+    def _process(self, batch: dict[str, dict[str, Any]], attempt: str, parent: str | None,
                  eligible: dict[str, Mapping[str, Any]], active: Mapping[str, Mapping[str, Any]],
                  wall_seconds: int, guard: Callable[[], None], retain: bool
                  ) -> tuple[list[str], list[str]]:
@@ -410,23 +411,51 @@ class Library:
         accepted, receipts = [], []
         known = dict(active)
         names = {record["core"]["name"]: lemma for lemma, record in active.items()}
+        outcomes = {}
         while batch:
             ready = sorted((item["lemma"], key) for key, item in batch.items()
                            if set(item["core"]["dependencies"]) <= eligible.keys())
             if not ready:
+                reasons = self._blocked_reasons(batch, eligible, outcomes)
                 for key, item in sorted(batch.items()):
-                    receipts.append(self._receipt(item, key, attempt, "blocked",
-                                                  "dependency_missing_or_rejected", None))
+                    receipts.append(self._receipt(item, key, attempt, "blocked", reasons[key], None))
                 break
             _, key = ready[0]
             item = batch.pop(key)
             lemma, core = item["lemma"], item["core"]
             self.require_running()
             guard()
+            receipt, result = self._stage_result(item, key, attempt, parent, eligible, names, deadline)
+            status, formal = result["status"], result["formal"]
+            outcomes.setdefault(lemma, set()).add(status)
+            if status == "certified" and retain:
+                artifact = {"term": item["proof"]}
+                if self._put("proofs", artifact) != core["proof_sha256"]:
+                    raise IntegrityError("AMKL proof identity differs")
+                self._write(Path("lemmas", lemma + ".json"), core)
+                record = {"core": core, "proof": artifact["term"], "type_sha256": formal["type_sha256"]}
+                eligible[lemma] = record
+                names[core["name"]] = lemma
+                if lemma not in known:
+                    known[lemma] = record
+                    accepted.append(lemma)
+            receipts.append(receipt)
+        return accepted, receipts
+
+    def _stage_result(self, item, key, attempt, parent, eligible, names, deadline):
+        # The attempt already binds base, environment, authority and all submissions.
+        # The parent and pinned dependency receipts make stage reuse deterministic.
+        core = item["core"]
+        closure = self.ancestors(eligible, core["dependencies"])
+        binding = {"attempt": attempt, "submission": key, "parent": parent,
+                   "dependencies": [[lemma, eligible[lemma]["type_sha256"]] for lemma in closure]}
+        stage = Path("stages", attempt, parent or "initial", key + ".json")
+        prior = self._read(stage)
+        if prior is None:
             status, reason, formal = "certified", None, None
             if item["review"].get("approved") is not True:
                 status, reason = "rejected", "scope_mismatch"
-            elif core["name"] in names and names[core["name"]] != lemma:
+            elif core["name"] in names and names[core["name"]] != item["lemma"]:
                 status, reason = "rejected", "name_conflict"
             else:
                 try:
@@ -435,20 +464,60 @@ class Library:
                     status, reason = "rejected", str(error)
                 except VerificationUnavailable:
                     status, reason = "pending", "verification_unavailable_or_limit"
-            if formal is not None and retain:
-                artifact = {"term": item["proof"]}
-                if self._put("proofs", artifact) != core["proof_sha256"]:
-                    raise IntegrityError("AMKL proof identity differs")
-                self._write(Path("lemmas", lemma + ".json"), core)
-                record = {"core": core, "proof": artifact["term"],
-                          "type_sha256": formal["type_sha256"]}
-                eligible[lemma] = record
-                names[core["name"]] = lemma
-                if lemma not in known:
-                    known[lemma] = record
-                    accepted.append(lemma)
-            receipts.append(self._receipt(item, key, attempt, status, reason, formal))
-        return accepted, receipts
+            result = {"status": status, "reason": reason, "formal": formal}
+            evidence = {"binding": binding, "result": result}
+            self._write(stage, {**evidence, "sha256": identity(evidence)})
+        else:
+            result = prior.get("result")
+            if prior != {"binding": binding, "result": result,
+                         "sha256": identity({"binding": binding, "result": result})}:
+                raise IntegrityError("AMKL stage binding differs")
+            if (not isinstance(result, dict) or set(result) != {"status", "reason", "formal"}
+                    or result["status"] not in {"certified", "rejected", "pending"}
+                    or (result["status"] == "certified") != isinstance(result["formal"], dict)):
+                raise IntegrityError("AMKL staged result is malformed")
+            formal = result["formal"]
+            if formal is not None and (
+                    set(formal) != {"name", "type_sha256", "axioms", "dependencies", "receipt_sha256"}
+                    or item["review"].get("approved") is not True
+                    or formal["name"] != core["name"]
+                    or not set(formal["axioms"]) <= self.verifier.allowed_axioms
+                    or formal["dependencies"] != sorted(eligible[lemma]["core"]["name"]
+                                                         for lemma in core["dependencies"])):
+                raise IntegrityError("AMKL staged certification differs from its submission")
+            if formal is not None:
+                require_hash(formal["type_sha256"])
+            self._durable._fsync_directory(self._path(self.directory / stage).parent)
+        return self._receipt(item, key, attempt, **result), result
+
+    @staticmethod
+    def _blocked_reasons(batch, eligible, outcomes):
+        dependencies = {item["lemma"]: set(item["core"]["dependencies"]) - eligible.keys()
+                        for item in batch.values()}
+        causes = {}
+        for lemma, required in dependencies.items():
+            external = required - dependencies.keys()
+            if external - outcomes.keys():
+                causes[lemma] = "dependency_missing"
+            elif any("rejected" in outcomes[key] and "pending" not in outcomes[key] for key in external):
+                causes[lemma] = "dependency_rejected"
+            elif external:
+                causes[lemma] = "dependency_unavailable"
+            elif lemma in required or Library._reaches_lemma(dependencies, required, lemma):
+                causes[lemma] = "dependency_cycle"
+        return {key: causes.get(item["lemma"], "dependency_blocked") for key, item in batch.items()}
+
+    @staticmethod
+    def _reaches_lemma(graph, pending, goal):
+        seen, work = set(), list(pending)
+        while work:
+            node = work.pop()
+            if node == goal:
+                return True
+            if node not in seen:
+                seen.add(node)
+                work.extend(graph.get(node, ()))
+        return False
 
     def revoke(self, *, base: str, lemmas: Sequence[str], reason: str,
                authority: Mapping[str, Any], guard: Callable[[], None]) -> dict[str, Any]:

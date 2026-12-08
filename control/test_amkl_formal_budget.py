@@ -1,6 +1,7 @@
 """M12/Lean receipt contracts with deterministic dispatch failures."""
 
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -106,6 +107,39 @@ class SharedFormalBudget(unittest.TestCase):
         path.write_bytes(canonical(receipt))
         with self.assertRaises(BudgetStateError):
             self.run_formal(lambda _: self.fail("unexpected redispatch"))
+
+    @unittest.skipUnless(os.environ.get("AMKL_TEST_LEAN_TOOLCHAIN"), "needs real Lean")
+    def test_reconciles_real_lean_once_across_formal_and_library_stages(self):
+        from article_loop.amkl.library import Candidate, Library
+        from article_loop.amkl.verification import LeanVerifier, Proof
+
+        verifier = LeanVerifier(Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"]), timeout=8)
+        library = Library(self.root, "phase-two", verifier.budgeted(self.formal))
+        candidate = Candidate(Proof("AMKL.Recover", "True", "True.intro"), (),
+                              {"run": "fixture"}, {"approved": True})
+        options = {"base": None, "candidates": [candidate], "authority": {"run": "fixture"},
+                   "wall_seconds": 10, "guard": lambda: None}
+        with patch.object(self.ledger, "reconcile_formal", side_effect=OSError("after Lean receipt")):
+            with self.assertRaisesRegex(OSError, "after Lean"):
+                library.admit(**options)
+        first, = self.ledger.status(read_only=True)["reservations"]
+        self.assertEqual(first["status"], "ADMITTED")
+        self.assertIsNone(library.active_root())
+        with patch.object(LeanVerifier, "_execute", side_effect=AssertionError("second Lean execution")), \
+                patch.object(library, "_publish", side_effect=OSError("after library stage")):
+            with self.assertRaisesRegex(OSError, "after library"):
+                library.admit(**options)
+        self.assertIsNone(library.active_root())
+        with patch.object(LeanVerifier, "_execute", side_effect=AssertionError("second Lean execution")):
+            root = library.admit(**options)
+        self.assertEqual(list(library.active_view().lemmas), root["accepted"])
+        state = self.ledger.status(read_only=True)
+        settled, = state["reservations"]
+        self.assertEqual(first["reservation_id"], settled["reservation_id"])
+        self.assertEqual(settled["status"], "RECONCILED")
+        self.assertEqual(state["open_reservations"], 0)
+        self.assertEqual(state["formal_checks"], 1)
+        self.assertEqual(state["calls"], 0)
 
     def test_admitted_unavailable_result_fails_closed(self):
         def fail(_):
