@@ -780,7 +780,7 @@ class Orchestrator:
             except (json.JSONDecodeError, PromptContractError) as error: raise OrchestrationError("immutable receipt schema invalid") from error
             if proposal.get("role_id")!=r or proposal.get("cycle_id")!=state["cycle_id"] or proposal.get("base_hash")!=state["base_hash"]: raise OrchestrationError("immutable receipt identity differs")
             proposals.append(proposal)
-        technical=[x for x in proposals if x.get("risk",{}).get("technical_effect_possible")]
+        technical=[x for x in proposals if x.get("risk",{}).get("technical_effect_possible") and x["patch_or_operations"]["kind"]!="no_op"]
         if target.exists():
             self._regular(target, self._workspace(run,state["cycle_id"],department))
             # Publication is write-once.  A retry only reuses these exact bytes

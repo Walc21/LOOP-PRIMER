@@ -19,7 +19,9 @@ from ..ingestion import _directory_hash
 from ..state_machine import State
 from ..store import DurableStore, IntegrityError
 from ..synthesis import _contained, tree_hash
-from .evidence import SCOPE_PREFIX, bind_extract, make_review, producer_extracts, scope_decisions
+from .evidence import (
+    SCOPE_PREFIX, bind_extract, make_review, no_review_proposal, producer_extracts, scope_decisions,
+)
 from .formal_execution import FormalExecution
 from .formal_receipts import read_receipt
 from .library import Library, View
@@ -217,13 +219,14 @@ def _champion(root: Path, *, run: str) -> tuple[str, str]:
     return name, digest
 
 
-def _producer_material(orchestrator, state, plan):
+def _producer_material(orchestrator, state, plan, rejected=None):
     material = []
     for role in _PRODUCERS:
         if role not in state["receipts"]:
             continue
         proposal = json.loads(orchestrator._frozen_receipt(state["run_id"], state["receipts"][role]))
-        for extract in producer_extracts(proposal, state, plan["input_root"], plan["environment"]):
+        for extract in producer_extracts(proposal, state, plan["input_root"], plan["environment"],
+                                         [] if rejected is None else rejected):
             material.append((proposal, extract))
     identities = [identity(extract) for _, extract in material]
     if len(identities) != len(set(identities)):
@@ -267,13 +270,20 @@ def task_view(orchestrator, state, role, plan):
                for worker in _PRODUCERS):
             raise AMKLError("scope review must follow the frozen producer proposals")
         path = _location(root, run, cycle, role + ".json")
+        rejected = []
+        material = _producer_material(orchestrator, state, plan, rejected)
         document = {
             "purpose": "Review statement-to-source correspondence and hypotheses independently.",
             "format": SCOPE_PREFIX + '{"extract":"<id>","approved":true}',
             "instructions": "Use evidence_locators for the encoded scope decision. "
                             "Include the same claim in affected_claims. Approve only exact scope.",
-            "extracts": [{"id": identity(extract), **extract}
-                         for _, extract in _producer_material(orchestrator, state, plan)],
+            "extracts": [{"id": identity(extract), **extract} for _, extract in material],
+            "ineligible_extracts": rejected,
+            "claims": sorted(
+                {item["claim"] for item in plan.get("targets", ())}
+                | {claim for role_id in _PRODUCERS if role_id in state["receipts"]
+                   for claim in json.loads(orchestrator._frozen_receipt(
+                       run, state["receipts"][role_id]))["affected_claims"]}),
             "verifier_rules": _rules(orchestrator.root),
         }
         digest = _freeze(root, path, document)
@@ -626,6 +636,19 @@ class OperationalAMKL:
                                                  allow_test_doubles=allow_test_doubles)
         if state["paused"]:
             raise BudgetStateError("M5 paused the AMKL cycle")
+        def no_review(role, task):
+            """Scope reviewers are dispatched only when there is something to review."""
+            if role not in _REVIEWERS:
+                return None
+            current = orchestrator._state(self.run)
+            plan = cycle_binding(self.root, self.run, self.cycle,
+                                 activation_sha256=current["activation_hash"])
+            view = _read(_location(self.root, self.run, self.cycle, role + ".json"), sealed=True)
+            if _producer_material(orchestrator, current, plan):
+                return None
+            return no_review_proposal(role, self.cycle, task["base_hash"], task["prompt_version"],
+                                      view["claims"])
+
         for department in departments:
             self._guard()
             if state["activation"][department] == "FREEZE":
@@ -637,6 +660,7 @@ class OperationalAMKL:
                 state = await controller.execute_routed_department(
                     orchestrator, self.run, department, manager, runtime, live=live,
                     allow_test_doubles=allow_test_doubles, consolidate=department != "S30",
+                    local_output=no_review if department == "S20" else None,
                 )
                 if department == "S20" and state["activation"]["S30"] != "FREEZE":
                     producer = orchestrator.adapter.department_adapter(state["children"]["S30"])
@@ -717,6 +741,17 @@ class OperationalAMKL:
             raise BudgetStateError("AMKL publication requires all budget reservations to be settled")
         _freeze(self.root, path, payload)
         return payload
+
+
+def locally_skipped_review(root: Path, run: str, cycle: int, proposal: Mapping[str, Any]) -> bool:
+    """Recompute that a reviewer receipt is the local no-object outcome, for M13."""
+    role = proposal.get("role_id")
+    path = _location(root, run, cycle, role + ".json") if role in _REVIEWERS else None
+    if path is None or not path.exists():
+        return False
+    view = _read(path, sealed=True)
+    return view.get("extracts") == [] and proposal == no_review_proposal(
+        role, cycle, proposal.get("base_hash"), proposal.get("prompt_version"), view.get("claims", ()))
 
 
 def read_publication(root: Path, run: str, cycle: int) -> dict[str, Any] | None:

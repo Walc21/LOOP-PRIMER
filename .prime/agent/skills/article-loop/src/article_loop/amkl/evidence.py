@@ -5,7 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 import json
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from ..orchestrator import Orchestrator
 from ..prompts import validate_output
@@ -45,7 +45,9 @@ def _inline(document: Mapping[str, Any], prefix: str) -> list[dict[str, Any]]:
 
 
 def producer_extracts(proposal: Mapping[str, Any], state: Mapping[str, Any],
-                      root: str | None, environment: str) -> list[dict[str, Any]]:
+                      root: str | None, environment: str,
+                      rejected: list[dict[str, str]] | None = None) -> list[dict[str, Any]]:
+    """Extracts of one proposal. With `rejected`, an ineligible one is recorded and left out."""
     role = proposal["role_id"]
     if not _PRODUCER.fullmatch(role):
         raise AMKLError("role cannot supply AMKL extracts")
@@ -58,14 +60,20 @@ def producer_extracts(proposal: Mapping[str, Any], state: Mapping[str, Any],
     if len(wires) > 8:
         raise AMKLError("too many AMKL extracts in one receipt")
     for wire in wires:
-        if set(wire) != {"claim", "locator", "name", "statement", "proof", "dependencies"}:
-            raise AMKLError("invalid formal extract")
-        if (wire["claim"] not in proposal["affected_claims"]
-                or wire["locator"] not in proposal["evidence_locators"]
-                or not isinstance(wire["dependencies"], list)):
-            raise AMKLError("inline extract falls outside proposal evidence")
-        proof = Proof(wire["name"], wire["statement"], wire["proof"])
-        proof.core(environment, wire["dependencies"])
+        try:
+            if set(wire) != {"claim", "locator", "name", "statement", "proof", "dependencies"}:
+                raise AMKLError("invalid formal extract")
+            if (wire["claim"] not in proposal["affected_claims"]
+                    or wire["locator"] not in proposal["evidence_locators"]
+                    or not isinstance(wire["dependencies"], list)):
+                raise AMKLError("formal extract falls outside proposal evidence")
+            proof = Proof(wire["name"], wire["statement"], wire["proof"])
+            proof.core(environment, wire["dependencies"])
+        except AMKLError as error:
+            if rejected is None:
+                raise
+            rejected.append({"role": role, "reason": str(error), "sha256": identity(wire)})
+            continue
         material.append({
             **wire, "version": 1, "run_id": state["run_id"], "cycle_id": state["cycle_id"],
             "role": role, "base_hash": state["base_hash"], "root": root,
@@ -84,6 +92,27 @@ def scope_decisions(proposal: Mapping[str, Any]) -> dict[str, bool]:
             raise AMKLError("duplicate scope decision")
         results[item["extract"]] = item["approved"]
     return results
+
+
+def no_review_proposal(role: str, cycle_id: int, base_hash: str, prompt_version: str,
+                       claims: Sequence[str] = ()) -> dict[str, Any]:
+    """The only outcome recorded for a scope reviewer with nothing eligible to review.
+
+    W22 owns the canonical request for independent mathematical verification. The
+    request is kept for the cycle's claims; it adds an obligation and approves nothing.
+    """
+    request = list(claims) if role == "W22" else []
+    document = {
+        "schema_version": "1.1.0", "role_id": role, "cycle_id": cycle_id, "base_hash": base_hash,
+        "prompt_version": prompt_version, "scope": ["amkl:no-review"],
+        "evidence_locators": ["amkl:no-eligible-extract"],
+        "patch_or_operations": {"kind": "no_op", "justification": (
+            "No eligible formal extract in this cycle; no inference ran and nothing was approved.")},
+        "affected_claims": request, "dependencies": [],
+        "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
+        "confidence": 0, "requested_validations": ["correctness_math"] if request else [],
+    }
+    return {**document, "proposal_id": "noop-" + identity(document)[:48]}
 
 
 def make_review(extract: Mapping[str, Any], approved: bool) -> dict[str, Any]:
@@ -156,7 +185,7 @@ def bind_extract(orchestrator: Orchestrator, *, run_id: str, cycle_id: int,
         raise AMKLError("AMKL extract differs from the frozen task")
     proposal, proposal_digest = _receipt(orchestrator, state, role)
     inline = any(identity(item) == extract_hash
-                 for item in producer_extracts(proposal, state, base_root, environment))
+                 for item in producer_extracts(proposal, state, base_root, environment, []))
     if (extract["claim"] not in proposal["affected_claims"]
             or extract["locator"] not in proposal["evidence_locators"]
             or not (inline or f"amkl:extract:{extract_hash}" in proposal["evidence_locators"])):

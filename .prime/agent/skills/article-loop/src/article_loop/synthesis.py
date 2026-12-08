@@ -223,6 +223,7 @@ class M7Pipeline:
         touched=set()
         for proposal in proposals:
             change=proposal["patch_or_operations"]
+            if change.get("kind")=="no_op": continue
             if change.get("kind")!="operations": raise SynthesisError("text patch needs audited adapter")
             for operation in change["operations"]:
                 if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: raise SynthesisError("operation not allowlisted")

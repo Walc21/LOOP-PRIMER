@@ -110,7 +110,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     from .amkl.timing import plan_digest
     from .amkl.formal_receipts import receipt_dir, read_receipt, validate_reservation
     from .amkl.metrics import audited_usage
-    from .amkl.operational import RunSettings, verify_publication
+    from .amkl.operational import RunSettings, locally_skipped_review, verify_publication
+    from .synthesis import _m6_receipt
 
     directory = root / "state/inference" / run_id
     ledger_path = root / "state/budgets" / f"{run_id}.jsonl"
@@ -270,6 +271,12 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         expected = {receipt["sender_role"] for receipt in proposal_receipts.values()
                     if execution.enabled
                     and execution.departments.get(f"S{receipt['sender_role'][1]}0") == "routed"}
+        if settings is not None:
+            for envelope in proposal_receipts.values():
+                if envelope["sender_role"] in {"W21", "W22"}:
+                    proposal, _ = _m6_receipt(root, run_id, envelope, "agent-proposal.schema.json")
+                    if locally_skipped_review(root, run_id, cycle, proposal):
+                        expected.discard(envelope["sender_role"])
         observed = {item["role_id"] for item in receipts if item.get("actor_kind") != "evaluator"
                     and item["cycle_id"] == cycle}
         _require(observed == expected, "routed role coverage differs")

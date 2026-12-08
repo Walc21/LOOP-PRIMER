@@ -18,7 +18,7 @@ from pathlib import Path
 import re
 import stat
 import tempfile
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import jsonschema
 
@@ -641,6 +641,7 @@ class DualExecutionController:
         self, orchestrator: Orchestrator, run_id: str, department: str,
         adapter: RoutedControlAdapter, runtime: InferenceRuntime, *,
         allow_test_doubles: bool = False, live: bool = False, consolidate: bool = True,
+        local_output: Callable[[str, Mapping[str, Any]], Mapping[str, Any] | None] | None = None,
     ) -> dict[str, Any]:
         if any(type(flag) is not bool for flag in (allow_test_doubles, live, consolidate)):
             raise ExecutionError("execution flags must be strictly boolean")
@@ -653,6 +654,17 @@ class DualExecutionController:
             child = state["children"][role]
             workspace = Path(child["workspace"])
             task, view, compiled_prompt = self._workspace_inputs(run_id, role, child)
+            document = local_output(role, task) if local_output is not None else None
+            if document is not None:
+                # A deterministic harness outcome: no route, reservation or inference.
+                data = canonical_bytes(document) + b"\n"
+                path = workspace / "local-output.json"
+                orchestrator._atomic_bytes(path, data)
+                state = await orchestrator.receipt(
+                    run_id, sender_role=role, parent_role=department, path=path,
+                    sha256=sha256(data), schema_version=M6_SCHEMA_VERSION,
+                )
+                continue
             route = self.registry.role_routes.get(role)
             if route is None:
                 raise ExecutionError("routed worker has no model route")
@@ -672,7 +684,9 @@ class DualExecutionController:
                     "Emit only the scientific proposal payload. Do not emit protocol "
                     "metadata: schema_version, proposal_id, role_id, cycle_id, "
                     "base_hash, or prompt_version. LOOP derives those fields from "
-                    "the validated AgentTask after payload validation.\n"
+                    "the validated AgentTask after payload validation. When you have "
+                    "no change to the article, set patch_or_operations to kind no_op "
+                    "with a justification; never invent an edit.\n"
                 )
             estimate_tokens = (len(prompt.encode("utf-8")) + 3) // 4
             if estimate_tokens + max_output > context_limit:

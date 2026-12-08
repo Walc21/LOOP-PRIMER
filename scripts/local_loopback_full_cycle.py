@@ -150,6 +150,8 @@ def _check_synthetic_operations(proposals: list[dict[str, Any]]) -> None:
     for proposal in proposals:
         role = proposal["role_id"]
         change = proposal["patch_or_operations"]
+        if change["kind"] == "no_op" and role in {"W21", "W22"}:
+            continue
         operations = change.get("operations", [])
         if len(operations) != 1 or change["kind"] != "operations":
             raise LocalCycleError(f"{role} must submit one synthetic article operation")

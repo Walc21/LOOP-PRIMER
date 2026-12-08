@@ -44,6 +44,7 @@ PROOF = "by intro x h; rw [h]"
 
 class FormalProposalBackend(PayloadBackend):
     transfer_goal = False
+    withhold_proofs = False
 
     def complete(self, request, target):
         self.calls.append(request)
@@ -85,6 +86,8 @@ class FormalProposalBackend(PayloadBackend):
                     "extract": material["id"], "approved": True,
                 }).decode())
             proposal["affected_claims"] = [claim]
+        if self.withhold_proofs:
+            data = None
         if role in {"W31", "W32", "W33"}:
             proposal["lean_proofs"] = [] if data is None else [data]
         if data is not None:
@@ -165,8 +168,9 @@ class OperationalAMKLIntegration(unittest.TestCase):
         first.prepare(orchestrator, impact=impact, planner=ActivationPlanner())
         state, publication = asyncio.run(first.dispatch(
             orchestrator, controller, runtime, live=False, allow_test_doubles=True))
-        self.assertEqual(len(publication["admitted"]), int(settings.mode.library))
-        self.assertEqual(len(publication["receipts"]), 1)
+        proofs = not backend.withhold_proofs
+        self.assertEqual(len(publication["admitted"]), int(proofs and settings.mode.library))
+        self.assertEqual(len(publication["receipts"]), int(proofs))
 
         fixture.synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)
         fixture.pipe.record_synthesis(fixture.store, fixture.synthesis)
@@ -285,6 +289,24 @@ class OperationalAMKLIntegration(unittest.TestCase):
             proof_receipt.write_bytes(b"{}")
             with self.assertRaises(DeliveryError):
                 verify_delivery(fixture.root, fixture.run_id, cycle_id=1)
+
+    def test_cycle_without_proofs_skips_scope_review_and_stays_auditable(self):
+        values = self.setup_mode(Mode.PARTIAL)
+        fixture, backend = values[0], values[-1]
+        backend.withhold_proofs = True
+        publication, report = self.complete_first(*values)
+        self.assertEqual(publication["admitted"], [])
+        called = {call.role_id for call in backend.calls}
+        self.assertFalse(called & {"W21", "W22"})
+        self.assertIn("W31", called)
+        state = fixture.orchestrator._state(fixture.run_id)
+        for role in ("W21", "W22"):
+            proposal = json.loads(fixture.orchestrator._frozen_receipt(fixture.run_id, state["receipts"][role]))
+            self.assertEqual(proposal["patch_or_operations"]["kind"], "no_op")
+            # Only W22 keeps the request for independent mathematical verification.
+            self.assertEqual(proposal["affected_claims"], [fixture.claim_id] if role == "W22" else [])
+            self.assertEqual(proposal["confidence"], 0)
+        self.assertEqual(report["action"], "REJECT")
 
     def test_baseline(self):
         self.exercise(Mode.BASELINE)

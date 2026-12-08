@@ -2749,7 +2749,7 @@ válidas. Pendente: efeito sobre um modelo real.
 
 ## ADR-059 — Pré-condições de despacho e operação NO_OP
 
-**Data:** 2026-12-08 · **Status:** PROPOSTO
+**Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
 
 **Motivação.** Revisores são chamados sem objeto, e o schema obriga uma
 alteração mesmo quando não há nenhuma.
@@ -2774,6 +2774,20 @@ auditável; `bind_extract` segue exigindo as duas revisões quando há extract;
 
 **Riscos de regressão.** Máquina de estados à espera de recibo ausente; um ciclo
 vazio parecer sucesso; métricas pareadas com número de chamadas diferente.
+
+**Implementação.** Variante `no_op` (com justificativa) no schema oficial; M7 e
+gates a ignoram, e ela não é aprovação: aprovações continuam sendo decisões de
+escopo explícitas. Em S20, W21 e W22 só são despachados se houver extract
+elegível; sem objeto, o harness publica um recibo determinístico `noop-…`, sem
+rota, reserva ou inferência, que o M13 recalcula a partir da vista congelada.
+Extract fora do escopo ou malformado deixa de abortar o ciclo: fica em
+`ineligible_extracts` na vista do revisor e não é revisado.
+
+**Desvio da proposta.** O W22 é o único autor do pedido canônico
+`correctness_math`, exigido pelo gate M9. Para um ciclo sem prova não ficar
+sempre bloqueado, o `NO_OP` local do W22 mantém o pedido para os claims do
+ciclo. O pedido não aprova nada; a verificação independente segue obrigatória.
+O custo é que, nesses ciclos, o W22 não faz a sua leitura livre do artigo.
 
 ## ADR-060 — Limites de geração, evidência rejeitada e consumo desconhecido
 

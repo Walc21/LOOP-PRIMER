@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,7 +13,8 @@ sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 import jsonschema
 import yaml
 
-from article_loop.amkl.evidence import EXTRACT_PREFIX, producer_extracts
+from article_loop.amkl.evidence import EXTRACT_PREFIX, no_review_proposal, producer_extracts, scope_decisions
+from article_loop.synthesis import M7Pipeline
 from article_loop.amkl.verification import AMKLError, identity
 from article_loop.inference import (
     InferenceConfigError, InferenceIntegrityError, ModelRegistry, agent_proposal_payload_schema,
@@ -143,3 +145,30 @@ class LeanProofFieldTests(TestCase):
         historical = deepcopy(canonical)
         del historical["properties"]["lean_proofs"]
         self.assertEqual(agent_proposal_payload_schema(historical), agent_proposal_payload_schema(canonical))
+
+
+class NoObjectReviewTests(TestCase):
+    def test_no_op_is_valid_changes_nothing_and_approves_nothing(self):
+        canonical = load_requested_output_schema(ROOT, "agent-proposal.schema.json")
+        document = no_review_proposal("W22", 0, "a" * 64, "p1")
+        jsonschema.Draft202012Validator(canonical).validate(document)
+        self.assertEqual(document, no_review_proposal("W22", 0, "a" * 64, "p1"))
+        self.assertEqual(scope_decisions(document), {})
+        with TemporaryDirectory() as stage:
+            M7Pipeline._apply(None, Path(stage), [document])
+            self.assertEqual(list(Path(stage).iterdir()), [])
+        for change in ({"kind": "no_op"}, {"kind": "no_op", "justification": "short"},
+                       {"kind": "no_op", "justification": "long enough text", "operations": []}):
+            invalid = {**document, "patch_or_operations": change}
+            self.assertFalse(jsonschema.Draft202012Validator(canonical).is_valid(invalid))
+        projected = project_schema(agent_proposal_payload_schema(canonical), "json_schema_subset_v1")
+        self.assertEqual(len(projected["properties"]["patch_or_operations"]["anyOf"]), 3)
+
+    def test_ineligible_extract_is_recorded_not_reviewed(self):
+        wire = LeanProofFieldTests.WIRE
+        document = {"role_id": "W31", "affected_claims": ["c1"], "evidence_locators": ["page:1"],
+                    "lean_proofs": [wire, {**wire, "claim": "outside"}]}
+        rejected = []
+        material = producer_extracts(document, LeanProofFieldTests.STATE, None, "e" * 64, rejected)
+        self.assertEqual([item["claim"] for item in material], ["c1"])
+        self.assertEqual([item["role"] for item in rejected], ["W31"])

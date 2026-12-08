@@ -176,7 +176,7 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
     touched = {
         operation["target"]
         for proposal in proposals.values()
-        for operation in proposal["patch_or_operations"]["operations"]
+        for operation in proposal["patch_or_operations"].get("operations", ())
     }
     base_files = {r: p for r, p, s in _walk(base, {"manifest.json"}) if stat.S_ISREG(s.st_mode)}
     candidate_files = {r: p for r, p, s in _walk(candidate, {"manifest.json"}) if stat.S_ISREG(s.st_mode)}
