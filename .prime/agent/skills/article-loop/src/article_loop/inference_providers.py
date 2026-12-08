@@ -161,3 +161,114 @@ __all__ = [
     "PROVIDERS", "ProviderPreset", "credential_status", "inference_policy",
     "preset", "provider_target",
 ]
+
+
+AMKL_WORKER_ROLES = tuple(f"W{department}{worker}" for department in range(1, 6) for worker in range(1, 4))
+AMKL_REVIEW_ROLES = {
+    "juror-math": "M00", "juror-contrib": "S20", "juror-clarity": "S30", "meta-reviewer": "S10",
+}
+
+
+def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Compile an operator's AMKL selection into the existing M12 policy."""
+    fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
+    if not isinstance(document, Mapping) or set(document) != fields or type(document["version"]) is not int or document["version"] != 1:
+        raise InferenceConfigError("AMKL inference configuration fields are invalid")
+    raw_targets, roles = document["targets"], document["roles"]
+    role_ids = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
+    if (not isinstance(raw_targets, Mapping) or not 1 <= len(raw_targets) <= len(role_ids)
+            or not isinstance(roles, Mapping) or set(roles) != role_ids
+            or not all(isinstance(value, str) and value in raw_targets for value in roles.values())
+            or set(roles.values()) != set(raw_targets)):
+        raise InferenceConfigError("AMKL requires exactly one declared target per worker and evaluator")
+    targets = {}
+    allowed = {
+        "provider", "model", "independence_group", "context_limit", "max_output_tokens", "timeout_seconds",
+        "pricing", "local_digest", "upstream", "reported_upstream", "accept_unverified_structured_output",
+    }
+    for target_id, raw in raw_targets.items():
+        if (not isinstance(raw, Mapping) or set(raw) - allowed
+                or not {"provider", "model", "independence_group", "context_limit", "max_output_tokens", "timeout_seconds"} <= set(raw)):
+            raise InferenceConfigError("AMKL target fields are invalid")
+        provider = preset(raw["provider"])
+        model = raw["model"]
+        if isinstance(model, str) and (
+            provider.local and ("cloud" in model.casefold() or ":" not in model)
+            or provider.name == "openrouter" and (":" in model or model.casefold() == "openrouter/auto")
+        ):
+            raise InferenceConfigError("AMKL requires an explicit model, without cloud aliases or dynamic routing")
+        target = provider_target(
+            provider.name, target_id=target_id, model=model, independence_group=raw["independence_group"],
+            context_limit=raw["context_limit"], max_output_tokens=raw["max_output_tokens"],
+            timeout_seconds=raw["timeout_seconds"], paid=not provider.local, pricing=raw.get("pricing"),
+            accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
+        )
+        target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
+        targets[target_id] = target
+    remote_roles = {role for role, target_id in roles.items() if not targets[target_id]["local"]}
+    remote_scope = document["remote_context_roles"]
+    if (not isinstance(remote_scope, list) or any(not isinstance(role, str) for role in remote_scope)
+            or len(remote_scope) != len(remote_roles) or set(remote_scope) != remote_roles):
+        raise InferenceConfigError("AMKL remote context permission must name exactly the remotely routed roles")
+    modality = "local" if not remote_roles else "remote" if remote_roles == role_ids else "hybrid"
+    limit = document["max_run_cost_microunits"]
+    if (document["modality"] != modality or type(limit) is not int or not 0 <= limit <= 2**63 - 1
+            or bool(limit) != bool(remote_roles)):
+        raise InferenceConfigError("AMKL modality or shared USD limit differs from the declared routes")
+    privacy = "deny_remote" if modality == "local" else "scoped_remote"
+    policy = inference_policy(
+        list(targets.values()), {AMKL_REVIEW_ROLES.get(role, role): [target] for role, target in roles.items()},
+        privacy_mode=privacy, independence_mode="independence_group",
+    )
+    policy["escalation"] = {"enabled": False, "max_route_attempts": 1}
+    registry = ModelRegistry(policy, privacy_mode=privacy)
+    scope = {
+        "modality": modality, "roles": dict(roles), "remote_context_roles": sorted(remote_roles),
+        "privacy": privacy, "max_run_cost_microunits": limit, "currency": "USD",
+    }
+    validate_amkl_scope(registry, scope)
+    return policy, scope
+
+
+def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> None:
+    """Recheck the configuration frozen into the authorized attempt."""
+    if not isinstance(scope, Mapping):
+        raise InferenceConfigError("AMKL inference scope is invalid")
+    roles = scope.get("roles")
+    if (not isinstance(roles, Mapping) or set(roles) != {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
+            or not all(isinstance(value, str) and value in registry.targets for value in roles.values())
+            or set(roles.values()) != set(registry.targets)
+            or {AMKL_REVIEW_ROLES.get(role, role): (value,) for role, value in roles.items()}
+            != {role: route["targets"] for role, route in registry.role_routes.items()}):
+        raise InferenceConfigError("AMKL inference scope differs from the role routes")
+    if not registry.enabled or registry.escalation_enabled or registry.max_route_attempts != 1 or not registry.jury_independence:
+        raise InferenceConfigError("AMKL requires enabled, independent routing with a single attempt")
+    remote = sorted(role for role, value in roles.items() if not registry.targets[value].local)
+    modality = "local" if not remote else "remote" if len(remote) == len(roles) else "hybrid"
+    privacy = "scoped_remote" if remote else "deny_remote"
+    limit = scope.get("max_run_cost_microunits")
+    if (scope.get("modality") != modality or scope.get("remote_context_roles") != remote
+            or scope.get("privacy") != privacy or registry.privacy_mode != privacy or scope.get("currency") != "USD"
+            or type(limit) is not int or not 0 <= limit <= 2**63 - 1 or bool(limit) != bool(remote)):
+        raise InferenceConfigError("AMKL inference modality, privacy or budget scope is invalid")
+    for target in registry.targets.values():
+        expected = preset(target.provider)
+        if (not target.enabled or target.serving is None or target.fallback_target is not None
+                or target.endpoint != expected.endpoint or target.api_key_env != expected.api_key_env
+                or target.backend_type != expected.backend_type or target.local != expected.local
+                or target.paid == target.local or "structured_output" not in target.capabilities):
+            raise InferenceConfigError("AMKL target differs from the closed provider catalog")
+        if target.paid and not 0 < target.pricing.ceiling(target.context_limit, target.max_output_tokens) <= limit:
+            raise InferenceConfigError("AMKL pricing must yield a positive call ceiling within the shared limit")
+
+    def identities(selected_roles):
+        keys = set()
+        for role in selected_roles:
+            target = registry.targets[roles[role]]
+            keys.update({("name", target.model.casefold()), ("group", target.independence_group.casefold())})
+            if target.serving.local_digest:
+                keys.add(("digest", target.serving.local_digest))
+        return keys
+
+    if identities(AMKL_WORKER_ROLES) & identities(AMKL_REVIEW_ROLES):
+        raise InferenceConfigError("AMKL evaluator models and groups must differ from all producer models and groups")

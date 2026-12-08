@@ -1420,11 +1420,11 @@ class BudgetLedger:
         if not now - timedelta(days=3650) <= approved <= now:
             raise BudgetAuthorizationError("formal authorization timestamp is outside its validity")
 
-    def admit(self, reservation_id: str, receipt_id: str) -> dict[str, Any]:
+    def admit(self, reservation_id: str, receipt_id: str, *, require_new: bool = False) -> dict[str, Any]:
         _safe_id(receipt_id, "receipt_id")
         with self._lock():
             state = self._state_locked(); item = self._find(state, reservation_id)
-            if item["status"] == "ADMITTED" and item.get("receipt_id") == receipt_id:
+            if not require_new and item["status"] == "ADMITTED" and item.get("receipt_id") == receipt_id:
                 return item
             if item["status"] != "RESERVED":
                 raise BudgetStateError("only a RESERVED operation can be admitted")
@@ -1481,7 +1481,13 @@ class BudgetLedger:
         currency: str | None = None,
         usage_available: bool | None = None,
         _formal_receipt_sha256: str | None = None,
+        inference_receipt_sha256: str | None = None,
     ) -> dict[str, Any]:
+        if inference_receipt_sha256 is not None and (
+            not isinstance(inference_receipt_sha256, str) or not _SHA.fullmatch(inference_receipt_sha256)
+            or _formal_receipt_sha256 is not None
+        ):
+            raise BudgetError("inference reconciliation hash is invalid")
         _safe_id(receipt_id, "receipt_id")
         values = {"input_tokens": input_tokens, "output_tokens": output_tokens, "cache_tokens": cache_tokens}
         for name, value in values.items():
@@ -1516,6 +1522,8 @@ class BudgetLedger:
             if item.get("receipt_id") != receipt_id:
                 raise BudgetIdempotencyError("reconciliation receipt differs")
             if item["status"] == "RECONCILED":
+                if inference_receipt_sha256 != item.get("inference_receipt_sha256"):
+                    raise BudgetIntegrityError("replayed inference receipt hash differs from reconciliation")
                 return item
             if item["status"] not in {"ADMITTED", "UNCERTAIN"}:
                 raise BudgetStateError("only an admitted operation can reconcile")
@@ -1547,6 +1555,8 @@ class BudgetLedger:
                     and cost_microunits > int(item.get("estimated_cost_microunits", 0) or 0)
                 ),
             }
+            if inference_receipt_sha256 is not None:
+                payload["inference_receipt_sha256"] = inference_receipt_sha256
             if formal:
                 payload.update(formal_receipt_sha256=_formal_receipt_sha256,
                                over_wall_reserve=wall > item["estimated_wall_time_seconds"])

@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_CEILING
 import fcntl
 import hashlib
 import json
@@ -57,7 +58,9 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 # never used to build paths.
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
+_UPSTREAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,127}\Z")
 _ENV = re.compile(r"[A-Z_][A-Z0-9_]{0,127}\Z")
+_BEARER = re.compile(r"[A-Za-z0-9._~+/-]+={0,8}\Z")
 _DECIMAL = re.compile(r"(0|[1-9][0-9]{0,17})(\.[0-9]{1,18})?\Z")
 
 
@@ -98,6 +101,10 @@ class InferenceOutputError(InferenceError):
     """The backend responded, but the requested output contract did not pass."""
 
     reason_code = "OUTPUT_SCHEMA_INVALID"
+
+
+def credential_usable(value: str | None) -> bool:
+    return bool(value and len(value) <= 4096 and _BEARER.fullmatch(value))
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -207,6 +214,10 @@ class TargetPricing:
     output_microunits_per_million: int
     cached_input_microunits_per_million: int = 0
 
+    def ceiling(self, context_limit: int, output_limit: int) -> int:
+        input_price = max(self.input_microunits_per_million, self.cached_input_microunits_per_million)
+        return (context_limit * input_price + output_limit * self.output_microunits_per_million + 999_999) // 1_000_000
+
     def cost(self, input_tokens: int, output_tokens: int, cache_tokens: int = 0) -> int:
         values = (input_tokens, output_tokens, cache_tokens)
         if any(type(value) is not int or value < 0 for value in values):
@@ -218,6 +229,19 @@ class TargetPricing:
             + output_tokens * self.output_microunits_per_million
         )
         return (numerator + 999_999) // 1_000_000
+
+
+@dataclass(frozen=True)
+class ServingIdentity:
+    local_digest: str | None
+    upstream: str | None
+    reported_upstream: str | None
+
+    def matches(self, requested: str, served: str | None, upstream: str | None) -> bool:
+        return requested == served and (
+            self.reported_upstream is None or
+            (upstream is not None and self.reported_upstream.casefold() == upstream.casefold())
+        )
 
 
 @dataclass(frozen=True)
@@ -239,6 +263,7 @@ class InferenceTarget:
     timeout_seconds: int
     fallback_target: str | None = None
     pricing: TargetPricing | None = None
+    serving: ServingIdentity | None = None
 
     def public(self) -> dict[str, Any]:
         return {
@@ -252,6 +277,7 @@ class InferenceTarget:
             "endpoint": self.endpoint, "api_key_env": self.api_key_env,
             "timeout_seconds": self.timeout_seconds,
             "fallback_target": self.fallback_target,
+            **({"serving": dict(vars(self.serving))} if self.serving else {}),
             "pricing": None if self.pricing is None else {
                 "currency": self.pricing.currency,
                 "input_microunits_per_million": self.pricing.input_microunits_per_million,
@@ -353,7 +379,7 @@ class ModelRegistry:
         expected = set(self._TARGET_FIELDS)
         if set(raw).issubset(expected) and expected - set(raw) <= {"fallback_target", "pricing"}:
             raw = {**raw, "fallback_target": raw.get("fallback_target"), "pricing": raw.get("pricing")}
-        if set(raw) != expected:
+        if set(raw) not in (expected, expected | {"serving"}):
             raise InferenceConfigError("inference target fields are invalid")
         target_id = _safe_id(raw.get("target_id"), "target_id")
         if key != target_id:
@@ -415,11 +441,29 @@ class ModelRegistry:
             )
         if raw["paid"] and pricing is None:
             raise InferenceConfigError("paid target requires explicit integer pricing")
+        serving = None
+        if "serving" in raw:
+            identity = raw["serving"]
+            if not isinstance(identity, Mapping) or set(identity) != {"local_digest", "upstream", "reported_upstream"}:
+                raise InferenceConfigError("serving identity fields are invalid")
+            digest, upstream, reported = (identity[key] for key in ("local_digest", "upstream", "reported_upstream"))
+            if provider == "ollama" and raw["local"]:
+                if not isinstance(digest, str) or not _SHA.fullmatch(digest) or upstream is not None or reported is not None:
+                    raise InferenceConfigError("Ollama serving identity requires a local digest")
+            elif provider == "openrouter" and not raw["local"]:
+                _safe_id(upstream, "OpenRouter upstream slug")
+                if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
+                    raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
+            elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
+                raise InferenceConfigError("serving identity is incompatible with the provider")
+            if fallback is not None or (not raw["local"] and (not raw["paid"] or pricing.currency != "USD")):
+                raise InferenceConfigError("serving identity requires a single route and bounded USD pricing for remote")
+            serving = ServingIdentity(digest, upstream, reported)
         return InferenceTarget(
             target_id, provider, model, backend_type, raw["enabled"], raw["local"],
             raw["paid"], raw["tier"], tuple(capabilities), context_limit,
             max_output_tokens, group, endpoint, env_name, timeout_seconds, fallback,
-            pricing,
+            pricing, serving,
         )
 
     def _validate_fallbacks(self) -> None:
@@ -578,7 +622,8 @@ class InferenceRequest:
         if self.producer_group is not None:
             _safe_id(self.producer_group, "request.producer_group")
         if self.producer_model is not None:
-            _safe_id(self.producer_model, "request.producer_model")
+            if not isinstance(self.producer_model, str) or not _MODEL_ID.fullmatch(self.producer_model):
+                raise InferenceConfigError("request.producer_model is invalid")
         if self.jury and (self.producer_target is None or self.producer_group is None):
             raise InferenceConfigError("jury request requires producer identity metadata")
         if self.context_hash is not None and _SHA.fullmatch(self.context_hash) is None:
@@ -629,7 +674,8 @@ class InferenceRequest:
         if producer_group is not None:
             _safe_id(producer_group, "producer_group")
         if producer_model is not None:
-            _safe_id(producer_model, "producer_model")
+            if not isinstance(producer_model, str) or not _MODEL_ID.fullmatch(producer_model):
+                raise InferenceConfigError("producer_model is invalid")
         if context_hash is not None and _SHA.fullmatch(context_hash) is None:
             raise InferenceConfigError("context_hash is invalid")
         if privacy_mode not in PRIVACY_MODES:
@@ -993,10 +1039,10 @@ class InferenceResult:
     currency: str | None = None
     wall_time_seconds: int = 0
     finish_reason: str = "unknown"
-    # Diagnostic provider data, logged but not part of the receipt contract:
-    # the model identity reported by the server and its own cost figure.
     served_model: str | None = None
     provider_cost: str | None = None
+    provider_currency: str | None = None
+    served_upstream: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.response, str) or "\x00" in self.response:
@@ -1011,6 +1057,14 @@ class InferenceResult:
             or _DECIMAL.fullmatch(self.provider_cost) is None
         ):
             raise InferenceBackendError("BACKEND_FAILURE", "backend provider cost is invalid", sent=True)
+        if self.provider_currency is not None and (
+            not isinstance(self.provider_currency, str) or not re.fullmatch(r"[A-Z]{3}", self.provider_currency)
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend currency is invalid", sent=True)
+        if self.served_upstream is not None and (
+            not isinstance(self.served_upstream, str) or not _UPSTREAM.fullmatch(self.served_upstream)
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend upstream is invalid", sent=True)
         for name in ("input_tokens", "output_tokens", "cache_tokens", "cost_microunits", "wall_time_seconds"):
             value = getattr(self, name)
             if value is not None and (type(value) is not int or value < 0 or value > 2**63 - 1):
@@ -1067,13 +1121,20 @@ class InferenceReceipt:
     actor_kind: str | None = None
     actor_id: str | None = None
 
+    provider_evidence: Mapping[str, Any] | None = None
+
     def public(self) -> dict[str, Any]:
         value = dict(self.__dict__)
         evaluator = self.actor_kind is not None
         if not evaluator:
             for field in ("routing_role_id", "actor_kind", "actor_id"):
                 value.pop(field)
-        return {"schema_version": "1.2.0" if evaluator else RECEIPT_SCHEMA_VERSION, **value}
+        if self.provider_evidence is not None:
+            version = "1.4.0" if evaluator else "1.3.0"
+        else:
+            value.pop("provider_evidence")
+            version = "1.2.0" if evaluator else RECEIPT_SCHEMA_VERSION
+        return {"schema_version": version, **value}
 
 
 class InferenceStore:
@@ -1220,7 +1281,7 @@ class InferenceStore:
         output_sha = sha256(output_bytes)
         locator = f"state/inference/{self.run_id}/outputs/{call_id}/{output_sha}.json"
         metadata_version = metadata.get("schema_version")
-        if metadata_version not in {"1.1.0", "1.2.0"}:
+        if metadata_version not in {"1.1.0", "1.2.0", "1.3.0", "1.4.0"}:
             raise InferenceIntegrityError("output metadata schema version is invalid")
         manifest = {
             **dict(metadata), "schema_version": metadata_version,
@@ -1442,6 +1503,8 @@ class InferenceRuntime:
     def _estimated_cost(request: InferenceRequest, target: InferenceTarget) -> int:
         if target.pricing is None:
             return 0
+        if target.serving is not None:
+            return target.pricing.ceiling(target.context_limit, request.max_output_tokens)
         return target.pricing.cost(request.estimate_tokens, request.max_output_tokens, 0)
 
     def _canonical_cost(self, result: InferenceResult, target: InferenceTarget) -> tuple[int | None, str | None]:
@@ -1456,6 +1519,33 @@ class InferenceRuntime:
         )
         return cost, target.pricing.currency
 
+    @staticmethod
+    def provider_evidence(result: InferenceResult, target: InferenceTarget, reserve: int, output_limit: int) -> dict[str, Any]:
+        quoted = None
+        if target.pricing and result.usage_available:
+            quoted = target.pricing.cost(result.input_tokens, result.output_tokens, result.cache_tokens)
+        reported = None
+        if result.provider_cost is not None and result.provider_currency == "USD":
+            reported = int((Decimal(result.provider_cost) * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
+            if reported > 2**63 - 1:
+                raise InferenceBackendError("BACKEND_FAILURE", "reported cost exceeds accounting range", sent=True)
+        status = (
+            "confirmed" if reported is not None else "local_zero" if target.local
+            else "estimated" if quoted is not None and result.provider_cost is None else "unknown"
+        )
+        return {
+            "output_token_limit": output_limit,
+            "backend_finish_reason": result.finish_reason,
+            "served_model": result.served_model,
+            "served_upstream": result.served_upstream,
+            "local_model_sha256": target.serving.local_digest,
+            "provider_cost": result.provider_cost,
+            "provider_currency": result.provider_currency,
+            "cost_status": status,
+            "quoted_cost_microunits": quoted,
+            "reserved_cost_microunits": reserve,
+        }
+
     def _reconcile_receipt(self, value: Mapping[str, Any]) -> dict[str, Any]:
         return self.ledger.reconcile(
             value["reservation_id"], receipt_id=value["receipt_id"],
@@ -1463,6 +1553,7 @@ class InferenceRuntime:
             cache_tokens=value.get("cache_tokens"), wall_time_seconds=value.get("wall_time_seconds"),
             cost_microunits=value.get("cost_microunits"), currency=value.get("currency"),
             usage_available=value.get("usage_available"),
+            inference_receipt_sha256=value["receipt_hash"] if "provider_evidence" in value else None,
         )
 
     def execute(
@@ -1496,9 +1587,14 @@ class InferenceRuntime:
                     or durable["manifest"].get("output_locator") != existing.get("output_locator")
                     or durable["manifest"].get("context_hash") != existing.get("context_hash")
                     or durable["manifest"].get("privacy_mode") != existing.get("privacy_mode")
+                    or (target.serving is not None and any(
+                        durable["manifest"].get(key) != value for key, value in existing.items()
+                        if key != "receipt_hash"
+                    ))
                 ):
                     raise InferenceIntegrityError("receipt and durable output binding differ")
             reconciled = self._reconcile_receipt(existing)
+            self._require_usable(existing, reconciled)
             return {"decision": persisted_route, "result": None, "receipt": existing, "reconciled": reconciled, "replayed": True}
         target = self.registry.target(str(decision.target_id))
         if "structured_output" in target.capabilities:
@@ -1525,7 +1621,7 @@ class InferenceRuntime:
                     raise InferenceBackendError("BACKEND_FAILURE", "test double is not authorized", sent=False)
             elif not live:
                 raise InferenceBackendError("BACKEND_FAILURE", "real inference requires live authorization", sent=False)
-            if not is_test_double and target.api_key_env is not None and not os.environ.get(target.api_key_env):
+            if not is_test_double and target.api_key_env is not None and not credential_usable(os.environ.get(target.api_key_env)):
                 # Refuse before reserve/admit: a missing credential is provably
                 # not a sent request and must not leave an UNCERTAIN call.
                 raise InferenceBackendError(
@@ -1563,6 +1659,7 @@ class InferenceRuntime:
             recovered_receipt = self._receipt_from_manifest(durable_output["manifest"])
             persisted_receipt = self.store.persist_receipt(recovered_receipt)
             reconciled = self._reconcile_receipt(persisted_receipt)
+            self._require_usable(persisted_receipt, reconciled)
             return {
                 "decision": persisted_route, "result": None,
                 "receipt": persisted_receipt, "reconciled": reconciled,
@@ -1582,7 +1679,7 @@ class InferenceRuntime:
             )
         if self.fault is not None:
             self.fault("after_reserve")
-        self.ledger.admit(reservation["reservation_id"], receipt_id)
+        self.ledger.admit(reservation["reservation_id"], receipt_id, require_new=True)
         try:
             if self.fault is not None:
                 self.fault("after_admit")
@@ -1597,7 +1694,16 @@ class InferenceRuntime:
             schema_valid = document is not None
             finish_reason = result.finish_reason if schema_valid else "schema_invalid"
             created_at = self.clock.now_utc() if self.clock is not None else _now()
-            cost_microunits, currency = self._canonical_cost(result, target)
+            evidence = None
+            if target.serving is not None:
+                evidence = self.provider_evidence(result, target, estimated_cost, request.max_output_tokens)
+                cost_microunits, currency = provider_debit(evidence), "USD"
+                failure = provider_failure(result, target, request.max_output_tokens, evidence)
+                if failure is not None:
+                    document, finish_reason, validation_reason = None, "error", failure
+                evidence["failure"] = failure
+            else:
+                cost_microunits, currency = self._canonical_cost(result, target)
             receipt = InferenceReceipt(
                 receipt_id, request.run_id, request.cycle_id, request.task_id,
                 request.role_id, call_id, reservation["reservation_id"],
@@ -1612,6 +1718,7 @@ class InferenceRuntime:
                 request.escalation_reason, created_at,
                 None, None, request.context_hash, request.privacy_mode,
                 request.routing_role_id, request.actor_kind, request.actor_id,
+                evidence,
             )
             if document is not None:
                 output_manifest = self.store.persist_output(
@@ -1660,6 +1767,7 @@ class InferenceRuntime:
                     **({"detail": error.detail} if getattr(error, "detail", None) else {}),
                 }, level="WARNING")
             raise
+        self._require_usable(persisted_receipt, reconciled)
         if not schema_valid:
             raise InferenceOutputError("backend output does not satisfy requested schema")
         if self.fault is not None:
@@ -1669,6 +1777,52 @@ class InferenceRuntime:
             "receipt": persisted_receipt, "reconciled": reconciled,
             "replayed": False,
         }
+
+    def reconcile_interrupted(self) -> dict[str, Any]:
+        """Close admissions with durable proof. This path never dispatches."""
+        reservations = self.ledger._state_locked()["reservations"]
+        routes = {route["route_decision_hash"]: route for route in self.store.routes()}
+        settled, unresolved = [], []
+        for item in reservations.values():
+            if item.get("operation_kind") == "lean" or not self.ledger._open(item):
+                continue
+            call_id = item["call_id"]
+            receipt = self.store.receipt_for_call(call_id)
+            output = self.store.output_for_call(call_id)
+            if item["status"] == "RESERVED" or (receipt is None and output is None):
+                unresolved.append(call_id)
+                continue
+            candidate = None
+            if receipt is None:
+                candidate = self._receipt_from_manifest(output["manifest"])
+                receipt = candidate.public()
+            route = routes.get(receipt["route_decision_hash"])
+            if route is None:
+                raise InferenceIntegrityError("interrupted call lacks its durable route")
+            validate_provider_receipt(receipt, route, item, self.registry)
+            if receipt["output_sha256"] is not None:
+                if output is None or any(
+                    output["manifest"].get(key) != value for key, value in receipt.items() if key != "receipt_hash"
+                ):
+                    raise InferenceIntegrityError("interrupted call lacks its matching durable output")
+            elif output is not None:
+                raise InferenceIntegrityError("interrupted call has unexpected durable output")
+            if candidate is not None:
+                receipt = self.store.persist_receipt(candidate)
+            projected = self._reconcile_receipt(receipt)
+            (settled if projected["status"] == "RECONCILED" else unresolved).append(call_id)
+        return {"reconciled": sorted(settled), "unresolved": sorted(unresolved)}
+
+    @staticmethod
+    def _require_usable(receipt: Mapping[str, Any], reservation: Mapping[str, Any]) -> None:
+        evidence = receipt.get("provider_evidence")
+        if evidence is not None:
+            if evidence["failure"] is not None:
+                raise InferenceOutputError("provider response rejected: " + evidence["failure"])
+            if reservation["status"] != "RECONCILED":
+                raise InferenceOutputError("provider usage is unresolved")
+            if receipt["finish_reason"] == "schema_invalid":
+                raise InferenceOutputError("backend output does not satisfy requested schema")
 
     def escalation(self, request: InferenceRequest, previous: RouteDecision, reason_code: str) -> RouteDecision:
         escalated = request.escalated(previous.decision_hash, reason_code)
@@ -1706,6 +1860,84 @@ class InferenceRuntime:
             "last_escalation": next((item for item in reversed(routes) if item.get("attempt", 0) > 0), None),
             "assurance": budget["assurance"],
         }
+
+
+def validate_provider_receipt(
+    receipt: Mapping[str, Any], route: Mapping[str, Any], reservation: Mapping[str, Any],
+    registry: ModelRegistry,
+) -> None:
+    """Recompute strict admission and evidence for M13 and offline reconciliation."""
+    from .inference_providers import AMKL_REVIEW_ROLES
+
+    target = registry.target(receipt["target_id"])
+    role = receipt.get("routing_role_id") or receipt["role_id"]
+    policy_route = registry.role_routes.get(role)
+    evidence = receipt.get("provider_evidence")
+    identity_fields = ("target_id", "provider", "model", "backend_type", "independence_group")
+    route_fields = (*identity_fields, "context_hash", "privacy_mode", "attempt", "routing_policy_hash")
+    reserve_fields = ("cycle_id", "call_id", "role_id", "routing_role_id", "provider", "model", "attempt", "receipt_id")
+    if (
+        target.serving is None or not evidence or policy_route is None
+        or policy_route["targets"] != (target.target_id,) or not target.enabled
+        or registry.escalation_enabled or registry.max_route_attempts != 1
+        or (receipt.get("actor_id") is not None and AMKL_REVIEW_ROLES.get(receipt["actor_id"]) != role)
+        or any(receipt[key] != getattr(target, key) for key in identity_fields)
+        or any(receipt[key] != route[key] for key in route_fields)
+        or any(receipt.get(key) != reservation.get(key) for key in reserve_fields)
+        or receipt["reservation_id"] != reservation["reservation_id"]
+        or receipt["receipt_id"] != InferenceRuntime.receipt_id(receipt["call_id"])
+        or receipt["route_decision_hash"] != route["route_decision_hash"]
+        or receipt["attempt"] != 0 or receipt["routing_policy_hash"] != registry.policy_hash
+        or receipt["privacy_mode"] != registry.privacy_mode
+        or receipt["context_hash"] is None
+        or (not target.local and registry.privacy_mode != "scoped_remote")
+    ):
+        raise InferenceIntegrityError("provider receipt differs from the frozen role, route or reservation")
+    output_limit = evidence["output_token_limit"]
+    reserve = target.pricing.ceiling(target.context_limit, output_limit) if target.pricing else 0
+    if not 0 < output_limit <= target.max_output_tokens or reservation["estimated_cost_microunits"] != reserve:
+        raise InferenceIntegrityError("provider receipt exceeds the frozen reservation")
+    observed = InferenceResult(
+        "", receipt["input_tokens"], receipt["output_tokens"], receipt["cache_tokens"],
+        receipt["usage_available"], wall_time_seconds=receipt["wall_time_seconds"],
+        finish_reason=evidence["backend_finish_reason"],
+        served_model=evidence["served_model"], served_upstream=evidence["served_upstream"],
+        provider_cost=evidence["provider_cost"], provider_currency=evidence["provider_currency"],
+    )
+    computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit)
+    computed["failure"] = provider_failure(observed, target, output_limit, computed)
+    if (evidence != computed or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
+            or (computed["failure"] is not None and (
+                receipt["finish_reason"] != "error" or receipt["output_sha256"] is not None
+            )) or (computed["failure"] is None and receipt["finish_reason"] not in {"stop", "schema_invalid"})):
+        raise InferenceIntegrityError("provider receipt monetary or serving evidence differs")
+
+
+def provider_debit(evidence: Mapping[str, Any]) -> int:
+    if evidence["cost_status"] == "confirmed":
+        return int((Decimal(evidence["provider_cost"]) * 1_000_000).to_integral_value(rounding=ROUND_CEILING))
+    return evidence["reserved_cost_microunits"]
+
+
+def provider_failure(result: InferenceResult, target: InferenceTarget, output_limit: int,
+                     evidence: Mapping[str, Any]) -> str | None:
+    if not target.serving.matches(target.model, result.served_model, result.served_upstream):
+        return "PROVIDER_IDENTITY_MISMATCH"
+    if (provider_debit(evidence) > evidence["reserved_cost_microunits"]
+            or (evidence["quoted_cost_microunits"] or 0) > evidence["reserved_cost_microunits"]):
+        return "PROVIDER_COST_OVERRUN"
+    if result.provider_cost is not None and result.provider_currency != "USD":
+        return "PROVIDER_CURRENCY_UNVERIFIED"
+    if not result.usage_available:
+        return "PROVIDER_USAGE_UNAVAILABLE"
+    if (result.input_tokens > target.context_limit or result.output_tokens > output_limit
+            or result.cache_tokens > result.input_tokens):
+        return "PROVIDER_TOKEN_OVERRUN"
+    if result.wall_time_seconds > target.timeout_seconds:
+        return "PROVIDER_TIMEOUT_OVERRUN"
+    if result.finish_reason != "stop":
+        return "PROVIDER_COMPLETION_INCOMPLETE"
+    return None
 
 
 def inference_preflight(root: str | Path) -> dict[str, Any]:

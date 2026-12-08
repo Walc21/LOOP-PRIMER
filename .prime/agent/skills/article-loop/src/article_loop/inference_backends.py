@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import http.client
+from decimal import Decimal
 import json
 import math
 import os
@@ -17,6 +18,7 @@ import urllib.request
 from urllib.parse import urlsplit, urlunsplit
 
 from .inference import (
+    _MODEL_ID, _UPSTREAM,
     InferenceBackendError,
     InferenceConfigError,
     InferenceIntegrityError,
@@ -24,6 +26,7 @@ from .inference import (
     InferenceResult,
     InferenceTarget,
     _safe_endpoint,
+    credential_usable,
     model_output_schema,
     sha256,
 )
@@ -67,8 +70,14 @@ def _provider_cost(value: Any) -> str | None:
     """Normalize a provider-reported cost number to a bounded decimal string."""
     if type(value) is int and 0 <= value < 10**18:
         return str(value)
-    if type(value) is float and math.isfinite(value) and 0 <= value < 10**18:
-        text = format(value, ".12f").rstrip("0").rstrip(".") or "0"
+    if isinstance(value, Decimal) and value.is_finite() and 0 <= value < 10**18:
+        if value == 0:
+            return "0"
+        if value.as_tuple().exponent < -18:
+            return None
+        text = format(value, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
         return text if _DECIMAL_COST.fullmatch(text) else None
     return None
 
@@ -172,6 +181,7 @@ def build_openai_structured_request(
     max_output_tokens: int, target_max_output_tokens: int,
     schema_name: str, schema: Mapping[str, Any],
     reasoning_effort: str | None = None,
+    openrouter_upstream: str | None = None,
 ) -> StructuredHTTPBody:
     """Purely build the exact OpenAI-compatible JSON Schema request body."""
     if dialect != OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA:
@@ -225,6 +235,12 @@ def build_openai_structured_request(
         # Compatibility with local Ollama builds whose model template exposes
         # enable_thinking but predates the OpenAI reasoning_effort bridge.
         body["think"] = False
+    if openrouter_upstream is not None:
+        body["provider"] = {
+            "only": [openrouter_upstream], "order": [openrouter_upstream],
+            "allow_fallbacks": False, "require_parameters": True,
+            "data_collection": "deny",
+        }
     prompt_bytes = prompt.encode("utf-8")
     messages_bytes = _http_json_bytes(messages)
     schema_bytes = _http_json_bytes(schema)
@@ -391,6 +407,7 @@ class LocalOpenAICompatibleBackend:
                         target_max_output_tokens=target.max_output_tokens,
                         schema_name=schema_name, schema=schema,
                         reasoning_effort=self.reasoning_effort,
+                        openrouter_upstream=target.serving.upstream if target.serving else None,
                     )
                     body = structured.body_bytes
             except InferenceIntegrityError as error:
@@ -412,9 +429,10 @@ class LocalOpenAICompatibleBackend:
                 "stream": False,
             })
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        secret = None
         if target.api_key_env is not None:
             secret = os.environ.get(target.api_key_env)
-            if not secret:
+            if not credential_usable(secret):
                 raise InferenceBackendError("BACKEND_FAILURE", "configured credential environment variable is unavailable", sent=False)
             headers["Authorization"] = "Bearer " + secret
         http_request = urllib.request.Request(http_endpoint, data=body, headers=headers, method="POST")
@@ -442,7 +460,9 @@ class LocalOpenAICompatibleBackend:
             raise InferenceBackendError("BACKEND_FAILURE", "local backend connection failed", sent=True) from error
         elapsed = max(0, math.ceil(time.monotonic() - started))
         try:
-            envelope = json.loads(raw.decode("utf-8"))
+            if secret is not None and secret.encode("utf-8") in raw:
+                raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
+            envelope = json.loads(raw.decode("utf-8"), parse_float=Decimal)
             if isinstance(envelope, Mapping) and "error" in envelope and "choices" not in envelope:
                 raise InferenceBackendError(
                     "BACKEND_FAILURE", "backend returned an error body", sent=True,
@@ -462,6 +482,8 @@ class LocalOpenAICompatibleBackend:
             raise InferenceBackendError("BACKEND_FAILURE", "local backend response envelope is malformed", sent=True) from error
         if finish is None or finish == "":
             finish = default_finish
+        if secret is not None and isinstance(content, str) and secret in content:
+            raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
         if not isinstance(content, str) or not isinstance(finish, str):
             raise InferenceBackendError("BACKEND_FAILURE", "backend content or finish reason is invalid", sent=True)
         normalized_finish = {"stop": "stop", "length": "length", "tool_calls": "tool_call", "tool_call": "tool_call"}.get(finish, "unknown")
@@ -479,20 +501,35 @@ class LocalOpenAICompatibleBackend:
                 input_tokens = self._integer(usage.get("prompt_tokens"))
                 output_tokens = self._integer(usage.get("completion_tokens"))
                 details = usage.get("prompt_tokens_details")
-                cache_tokens = self._integer(details.get("cached_tokens")) if isinstance(details, Mapping) else 0
+                cache_tokens = self._integer(details.get("cached_tokens", 0)) if isinstance(details, Mapping) else 0
                 usage_available = input_tokens is not None and output_tokens is not None and cache_tokens is not None
                 if not usage_available:
                     input_tokens = output_tokens = cache_tokens = None
         served = envelope.get("model")
-        if not isinstance(served, str) or not served or len(served) > 256 or any(ord(char) < 32 for char in served):
+        if not isinstance(served, str) or not _MODEL_ID.fullmatch(served):
             served = None
         usage_value = envelope.get("usage")
-        provider_cost = _provider_cost(usage_value.get("cost")) if isinstance(usage_value, Mapping) else None
+        raw_cost = usage_value.get("cost") if isinstance(usage_value, Mapping) else None
+        provider_cost = _provider_cost(raw_cost)
+        if target.serving and raw_cost is not None and provider_cost is None:
+            raise InferenceBackendError("BACKEND_FAILURE", "provider returned an invalid cost field", sent=True)
+        currency = usage_value.get("currency") if isinstance(usage_value, Mapping) else None
+        if (target.provider == "openrouter" and provider_cost is not None
+                and currency is None):
+            currency = "USD"
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+            currency = None
+        upstream = envelope.get("provider")
+        if not isinstance(upstream, str) or not _UPSTREAM.fullmatch(upstream):
+            upstream = None
+        if secret is not None and any(secret in value for value in (served, upstream) if value):
+            raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
         return InferenceResult(
             content, input_tokens, output_tokens, cache_tokens,
             usage_available, wall_time_seconds=elapsed,
             finish_reason=normalized_finish,
             served_model=served, provider_cost=provider_cost,
+            provider_currency=currency, served_upstream=upstream,
         )
 
 
@@ -513,7 +550,7 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
         if target.timeout_seconds <= 0:
             raise InferenceBackendError("BACKEND_FAILURE", "remote timeout is invalid", sent=False)
         return {
-            "ready": os.environ.get(target.api_key_env) is not None,
+            "ready": credential_usable(os.environ.get(target.api_key_env)),
             "test_double": False,
             "network": "explicit_https_only",
             "redirects": False,

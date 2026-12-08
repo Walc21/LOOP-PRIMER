@@ -110,9 +110,13 @@ def _fault(fault: Callable[[str], None] | None, stage: str) -> None:
 
 
 def _tool(command: list[str], *, error: str, timeout: int = 120) -> subprocess.CompletedProcess[str]:
+    from .inference_providers import PROVIDERS
+
+    credential_names = {preset.api_key_env for preset in PROVIDERS.values()}
+    environment = {name: os.environ[name] for name in os.environ if name not in credential_names}
     try:
         result = subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                check=False, timeout=timeout)
+                                env=environment, check=False, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise IngestionError(f"{error}: {exc}") from exc
     if result.returncode:

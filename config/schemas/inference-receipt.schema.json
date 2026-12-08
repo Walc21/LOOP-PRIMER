@@ -15,7 +15,7 @@
     "created_at", "receipt_hash"
   ],
   "properties": {
-    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0"]},
+    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]},
     "receipt_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "cycle_id": {"type": "integer", "minimum": 0},
@@ -55,15 +55,42 @@
       "enum": [null, "BACKEND_FAILURE", "TIMEOUT", "OUTPUT_SCHEMA_INVALID", "MANDATORY_EVIDENCE_MISSING", "DETERMINISTIC_GATE_FAILED", "CROSS_REVIEW_DISAGREEMENT", "INDEPENDENT_JUDGMENT_REQUIRED", "ROUTE_CAPABILITY_INSUFFICIENT"]
     },
     "created_at": {"type": "string", "format": "date-time"},
+    "provider_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["served_model", "served_upstream", "local_model_sha256", "provider_cost",
+                   "provider_currency", "cost_status", "quoted_cost_microunits", "reserved_cost_microunits", "output_token_limit",
+                   "backend_finish_reason", "failure"],
+      "properties": {
+        "served_model": {"type": ["string", "null"], "maxLength": 129},
+        "served_upstream": {"type": ["string", "null"], "maxLength": 128},
+        "local_model_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "provider_cost": {"type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,17})([.][0-9]{1,18})?$"},
+        "provider_currency": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"},
+        "cost_status": {"enum": ["confirmed", "estimated", "unknown", "local_zero"]},
+        "quoted_cost_microunits": {"type": ["integer", "null"], "minimum": 0},
+        "reserved_cost_microunits": {"type": "integer", "minimum": 0},
+        "output_token_limit": {"type": "integer", "minimum": 1},
+        "backend_finish_reason": {"enum": ["stop", "length", "tool_call", "error", "unknown", "schema_invalid"]},
+        "failure": {"enum": [null, "PROVIDER_IDENTITY_MISMATCH", "PROVIDER_COST_OVERRUN",
+                            "PROVIDER_USAGE_UNAVAILABLE", "PROVIDER_TOKEN_OVERRUN",
+                            "PROVIDER_COMPLETION_INCOMPLETE", "PROVIDER_TIMEOUT_OVERRUN", "PROVIDER_CURRENCY_UNVERIFIED"]}
+      }
+    },
     "receipt_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
   },
   "allOf": [
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0"]}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0"]}}},
+      "then": {"required": ["provider_evidence"], "properties": {"currency": {"const": "USD"}}},
+      "else": {"not": {"required": ["provider_evidence"]}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0"]}}, "required": ["schema_version"]},
       "then": {"required": ["output_sha256", "output_locator", "context_hash", "privacy_mode"]}
     },
     {
-      "if": {"properties": {"schema_version": {"const": "1.2.0"}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.2.0", "1.4.0"]}}, "required": ["schema_version"]},
       "then": {
         "required": ["routing_role_id", "actor_kind", "actor_id"],
         "properties": {

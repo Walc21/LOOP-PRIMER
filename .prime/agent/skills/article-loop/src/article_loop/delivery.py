@@ -105,7 +105,9 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     """Bind inference and budget evidence to the published M6 and M8 outputs."""
     from .budget import BudgetLedger
     from .execution import ExecutionPolicy
-    from .inference import InferenceStore, canonical_bytes, sha256
+    from .inference import InferenceError, InferenceStore, ModelRegistry, canonical_bytes, sha256, validate_provider_receipt
+    from .inference_providers import AMKL_REVIEW_ROLES, validate_amkl_scope
+    from .amkl.timing import plan_digest
     from .amkl.formal_receipts import receipt_dir, read_receipt, validate_reservation
     from .amkl.metrics import audited_usage
     from .amkl.operational import RunSettings, verify_publication
@@ -200,6 +202,32 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     for location in ("routes", "receipts", "outputs"):
         _require(_contained(root, f"state/inference/{run_id}/{location}", exists=True).is_dir(),
                  "missing routed evidence directory")
+    registry = ModelRegistry.from_project(root)
+    strict = any(target.serving is not None for target in registry.targets.values())
+    accounting = {}
+    if strict:
+        plan_path = _contained(root, "run-plan.json", exists=True)
+        _require(plan_path.stat().st_size <= 1_048_576, "configured inference plan exceeds bounds")
+        plan = json.loads(plan_path.read_bytes())
+        scope = plan.get("inference_selection")
+        try:
+            validate_amkl_scope(registry, scope)
+        except InferenceError as error:
+            raise DeliveryError("configured inference scope differs from routing policy") from error
+        roles = scope["roles"]
+        authorization = projected["authorization"] or {}
+        _require(
+            settings is not None and scope["max_run_cost_microunits"] == ledger.max_run_cost_microunits
+            and ledger.currency == scope["currency"]
+            and authorization.get("config_hash") == ledger.config_hash
+            and authorization.get("routing_policy_hash") == registry.policy_hash
+            and authorization.get("max_run_cost_microunits") == ledger.max_run_cost_microunits
+            and authorization.get("approval_reference") == f"human-authorized:{root.name}:{plan_digest(root)}",
+            "configured inference scope differs from M12 authorization",
+        )
+        accounting = {"modality": scope["modality"], "currency": ledger.currency, "budget_debit_microunits": 0,
+                      "provider_confirmed_cost_microunits": 0, "unconfirmed_debit_microunits": 0,
+                      "cost_status_counts": {}, "max_run_cost_microunits": ledger.max_run_cost_microunits}
     storage = InferenceStore(root, run_id)
     routes = {route["route_decision_hash"]: route for route in storage.routes()}
     receipts = storage.receipts()
@@ -249,6 +277,12 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             _require(not any(item.get("actor_kind") == "evaluator" and item["cycle_id"] == cycle
                              for item in receipts), "gate checkpoint contains evaluator inference")
             continue
+        if strict:
+            families = {item["juror_id"]: item["model_family"]
+                        for item in cycle_record.evaluation_report["juror_evaluations"]}
+            _require(families == {actor: registry.targets[roles[actor]].independence_group
+                                  for actor in AMKL_REVIEW_ROLES if actor != "meta-reviewer"},
+                     "reported jury families differ from the authorized models")
         for verdict in cycle_record.verdicts:
             key = (cycle, EVALUATION_SCHEMA, sha256(canonical_bytes(verdict) + b"\n"))
             judgments[key] = verdict["juror_id"]
@@ -295,10 +329,29 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             and settled[0]["payload"]["reservation_id"] == receipt["reservation_id"],
             "inference receipt not reconciled by budget",
         )
+        if strict:
+            try:
+                validate_provider_receipt(receipt, route, reservation, registry)
+            except InferenceError as error:
+                raise DeliveryError("provider receipt is invalid") from error
+            evidence = receipt["provider_evidence"]
+            _require(evidence["failure"] is None and output is not None and receipt["usage_available"]
+                     and settled[0]["payload"].get("inference_receipt_sha256") == receipt["receipt_hash"],
+                     "inference output is not backed by accepted serving evidence")
+            accounting["budget_debit_microunits"] += receipt["cost_microunits"]
+            state = evidence["cost_status"]
+            metric = "provider_confirmed_cost_microunits" if state == "confirmed" else "unconfirmed_debit_microunits"
+            accounting[metric] += receipt["cost_microunits"]
+            counts = accounting["cost_status_counts"]
+            counts[state] = counts.get(state, 0) + 1
         for field in ("input_tokens", "output_tokens", "cache_tokens", "wall_time_seconds", "cost_microunits", "currency"):
             _require(settled[0]["payload"].get(field) == receipt.get(field), "budget usage differs from inference receipt")
     if settings is not None:
         formal["amkl_operation_costs"] = audited_usage(cycle_id + 1, receipts, list(settled_formal.values()))
+    if strict:
+        _require(accounting["budget_debit_microunits"] <= ledger.max_run_cost_microunits,
+                 "reconciled inference exceeds the authorized shared ceiling")
+        formal["provider_accounting"] = accounting
     return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts),
             "assurance": "reported_usage", **formal}
 

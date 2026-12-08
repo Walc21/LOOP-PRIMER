@@ -29,6 +29,15 @@
     "event_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
   },
   "allOf": [{
+    "if": {"properties": {"payload": {"required": ["inference_receipt_sha256"]}}},
+    "then": {"properties": {
+      "event_type": {"const": "RECONCILED"},
+      "payload": {
+        "properties": {"inference_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+        "not": {"required": ["formal_receipt_sha256"]}
+      }
+    }}
+  }, {
     "if": {"properties": {"payload": {"required": ["operation_kind"]}}},
     "then": {
       "properties": {

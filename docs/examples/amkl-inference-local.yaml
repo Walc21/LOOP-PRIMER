@@ -1,0 +1,58 @@
+# Modelos, digests, tarifas e upstreams ilustrativos. Substitua antes de uso autorizado.
+version: 1
+modality: local
+max_run_cost_microunits: 0
+targets:
+  producer:
+    provider: ollama
+    model: producer:pinned
+    independence_group: example-producer
+    context_limit: 65536
+    max_output_tokens: 2048
+    timeout_seconds: 30
+    local_digest: '1111111111111111111111111111111111111111111111111111111111111111'
+  scope:
+    provider: ollama
+    model: scope:pinned
+    independence_group: example-scope
+    context_limit: 65536
+    max_output_tokens: 2048
+    timeout_seconds: 30
+    local_digest: '2222222222222222222222222222222222222222222222222222222222222222'
+  jury:
+    provider: ollama
+    model: jury:pinned
+    independence_group: example-jury
+    context_limit: 65536
+    max_output_tokens: 2048
+    timeout_seconds: 30
+    local_digest: '3333333333333333333333333333333333333333333333333333333333333333'
+  meta:
+    provider: ollama
+    model: meta:pinned
+    independence_group: example-meta
+    context_limit: 65536
+    max_output_tokens: 2048
+    timeout_seconds: 30
+    local_digest: '4444444444444444444444444444444444444444444444444444444444444444'
+roles:
+  W11: producer
+  W12: producer
+  W13: producer
+  W21: scope
+  W22: scope
+  W23: producer
+  W31: producer
+  W32: producer
+  W33: producer
+  W41: producer
+  W42: producer
+  W43: producer
+  W51: producer
+  W52: producer
+  W53: producer
+  juror-math: jury
+  juror-contrib: jury
+  juror-clarity: jury
+  meta-reviewer: meta
+remote_context_roles: []

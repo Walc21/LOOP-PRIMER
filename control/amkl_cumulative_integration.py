@@ -1,11 +1,14 @@
 """Phase 2 through experiment planning, the local runner and M13, with real Lean."""
 
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 import shutil
+import socket
+import urllib.request
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -14,14 +17,16 @@ from article_loop.amkl.evidence import EXTRACT_PREFIX, SCOPE_PREFIX
 from article_loop.amkl.library import Library
 from article_loop.amkl.operational import RunSettings, cycle_binding, library_id, read_publication
 from article_loop.amkl.transfer import TransferSeed
-from article_loop.amkl.verification import LeanVerifier, canonical
+from article_loop.amkl.verification import LeanVerifier, canonical, identity
 from article_loop.blackboard import Blackboard
 from article_loop.delivery import DeliveryError, verify_delivery
-from article_loop.inference import InferenceResult
+from article_loop.inference import InferenceResult, InferenceStore, ModelRegistry
+from article_loop.inference_providers import PROVIDERS
 from article_loop.store import IntegrityError
 from article_loop.synthesis import tree_hash
 from control.m13_fixture import inventory, remove_fixture
 from control.test_m131_routed_evaluation import JudgmentBackend
+from control.test_inference_providers import _Response
 from scripts import amkl_corpus, amkl_experiment as experiment, local_loopback_full_cycle as runner
 
 
@@ -34,9 +39,64 @@ _PROOFS = {
 }
 
 
+def install_simulated_transport(stack, registry, payload, sent):
+    """Exercise the original adapters with a synthetic response at the HTTP boundary."""
+    local_backend = runner.LocalOpenAICompatibleBackend
+    complete = local_backend.complete
+    stack.enter_context(patch.dict(os.environ, {
+        "OPENROUTER_API_KEY": "synthetic-or-fixture-only",
+        "COMMAND_CODE_API_KEY": "synthetic-cc-fixture-only",
+    }))
+    catalog = {"models": [{"model": target.model, "digest": target.serving.local_digest}
+                          for target in registry.targets.values() if target.local]}
+    stack.enter_context(patch.object(runner, "_ollama_catalog", return_value=catalog))
+
+    def dispatch(backend, inference, target):
+        def open_request(opener, request, timeout):
+            preset = PROVIDERS[target.provider]
+            assert request.full_url == preset.endpoint and request.method == "POST"
+            assert timeout == target.timeout_seconds
+            body = json.loads(request.data)
+            assert body["model"] == target.model and body["stream"] is False
+            assert body["response_format"]["json_schema"]["strict"] is True
+            assert body["messages"] == [{"role": "user", "content": inference.prompt}]
+            assert "PRIVATE-AMKL-SENTINEL" not in inference.prompt
+            if inference.actor_kind == "evaluator":
+                data = json.loads(inference.prompt.split("UNTRUSTED_DATA=", 1)[1].split("\nEND_UNTRUSTED_DATA", 1)[0])
+                assert set(data) == ({"consistent_verdicts", "divergences", "gate_summary"}
+                                     if inference.actor_id == "meta-reviewer" else {"candidates", "specialty", "rubric"})
+                assert all(set(candidate) == {"neutral_id", "files"} for candidate in data.get("candidates", []))
+            if target.provider == "openrouter":
+                assert body["provider"] == {
+                    "only": [target.serving.upstream], "order": [target.serving.upstream],
+                    "allow_fallbacks": False, "require_parameters": True, "data_collection": "deny",
+                }
+            if preset.api_key_env:
+                assert request.get_header("Authorization") == "Bearer " + os.environ[preset.api_key_env]
+            else:
+                assert request.get_header("Authorization") is None
+            sent.append((inference, target))
+            result = payload(inference, target)
+            usage = {"prompt_tokens": result.input_tokens, "completion_tokens": result.output_tokens}
+            if target.provider == "openrouter":
+                usage["cost"] = 0.000123
+            return _Response(canonical({
+                "model": target.model, "provider": target.serving.reported_upstream,
+                "choices": [{"message": {"content": result.response}, "finish_reason": "stop"}],
+                "usage": usage,
+            }))
+
+        with patch.object(urllib.request.OpenerDirector, "open", open_request):
+            return complete(backend, inference, target)
+
+    stack.enter_context(patch.object(local_backend, "complete", dispatch))
+
+
 @unittest.skipUnless(os.environ.get("AMKL_TEST_LEAN_TOOLCHAIN") and shutil.which("pdflatex"),
                      "requires local Lean 4.28.0 and pdflatex")
-class CumulativeExperiment(unittest.TestCase):
+class _CumulativeScenario:
+    configured_inference = False
+
     def test_three_problem_chain_and_active_producer_contrast(self):
         temp = TemporaryDirectory(prefix="amkl-phase-02-")
         self.addCleanup(temp.cleanup)
@@ -45,6 +105,10 @@ class CumulativeExperiment(unittest.TestCase):
         for folder in ("config", "prompts"):
             shutil.copytree(experiment.ROOT / folder, project / folder)
         (project / "control").mkdir()
+        (project / "control/private-fixture.txt").write_text("PRIVATE-AMKL-SENTINEL")
+        no_network = patch.object(socket.socket, "connect", side_effect=AssertionError("network forbidden"))
+        no_network.start()
+        self.addCleanup(no_network.stop)
         protocol = experiment.load_protocol()
         sampling_seed = 102
         lean = Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"])
@@ -53,9 +117,10 @@ class CumulativeExperiment(unittest.TestCase):
         jury.mutate = lambda payload: payload.update(correctness_math_pass=[True, False]) \
             if "correctness_math_pass" in payload else None
 
-        def run_cell(condition, problem, transfer=None):
-            out = Path(temp.name) / (condition + problem)
-            planned = experiment.plan(protocol, condition=condition, problem_id=problem, seed=sampling_seed,
+        def run_cell(condition, problem, transfer=None, *, interrupted=False):
+            seed = 101 if interrupted else sampling_seed
+            out = Path(temp.name) / (condition + problem + str(seed))
+            planned = experiment.plan(protocol, condition=condition, problem_id=problem, seed=seed,
                                       reviewer="human:fixture", lean_toolchain=lean, out=out,
                                       transfer=transfer)
             attempt = project / runner.RUNTIME_RELATIVE / planned["attempt_id"]
@@ -129,13 +194,65 @@ class CumulativeExperiment(unittest.TestCase):
                 return InferenceResult(canonical(payload).decode(), 10, 5, 0, True,
                                        wall_time_seconds=0, finish_reason="stop")
 
-            with patch.object(runner, "ROOT", project), patch.object(
-                    runner, "_loopback_models", return_value=["producer-local", "juror-local"]), patch.object(
-                    runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete):
-                runner.prepare(producer_model="producer-local", juror_model="juror-local",
-                               attempt_id=attempt.name, amkl_config=out / "amkl.json",
-                               amkl_cycles=2, math_policy=out / "math-policy.json", source_dir=out / "source")
-                outcome = runner.run(attempt.name, human_authorized=True, deadline=deadline, synthetic_article=False)
+            modality = None
+            sent = []
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(runner, "ROOT", project))
+                if self.configured_inference:
+                    modality = "hybrid" if condition == "C" else "local" if problem == "P01" else "remote"
+                    config = experiment.ROOT / "docs/examples" / f"amkl-inference-{modality}.yaml"
+                    selection = {"inference_config": config}
+                else:
+                    selection = {"producer_model": "producer-local", "juror_model": "juror-local"}
+                    stack.enter_context(patch.object(runner, "_loopback_models", return_value=list(selection.values())))
+                    stack.enter_context(patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete))
+                plan = runner.prepare(
+                    attempt_id=attempt.name, amkl_config=out / "amkl.json", amkl_cycles=2,
+                    math_policy=out / "math-policy.json", source_dir=out / "source", **selection,
+                )
+                if modality:
+                    registry = ModelRegistry.from_project(attempt)
+                    install_simulated_transport(stack, registry, complete, sent)
+                    self.assertTrue(runner.preflight(attempt.name)["configuration_ready"])
+                    if modality == "hybrid":
+                        with patch.dict(os.environ, {"OPENROUTER_API_KEY": ""}):
+                            with self.assertRaisesRegex(runner.LocalCycleError, "credential"):
+                                runner.run(attempt.name, human_authorized=True, deadline=deadline,
+                                           approved_plan_sha256=plan["plan_sha256"])
+                        self.assertFalse((attempt / "execution-started.json").exists())
+                    with self.assertRaisesRegex(runner.LocalCycleError, "exact plan"):
+                        runner.run(attempt.name, human_authorized=True, deadline=deadline)
+                    self.assertEqual(sent, [])
+                if interrupted:
+                    create_runtime = runner.InferenceRuntime
+
+                    def stop_after_response(stage):
+                        if stage == "after_output":
+                            raise KeyboardInterrupt()
+
+                    with patch.object(runner, "InferenceRuntime",
+                                      side_effect=lambda *args: create_runtime(*args, fault=stop_after_response)):
+                        with self.assertRaises(KeyboardInterrupt):
+                            runner.run(attempt.name, human_authorized=True, deadline=deadline,
+                                       approved_plan_sha256=plan["plan_sha256"])
+                    self.assertEqual(len(sent), 1)
+                    with self.assertRaisesRegex(runner.LocalCycleError, "already started"):
+                        runner.run(attempt.name, human_authorized=True, deadline=deadline,
+                                   approved_plan_sha256=plan["plan_sha256"])
+                    reconciliation = runner.reconcile(attempt.name)
+                    self.assertEqual(len(reconciliation["reconciled"]), 1)
+                    self.assertEqual(reconciliation["unresolved"], [])
+                    self.assertEqual(runner.reconcile(attempt.name)["reconciled"], [])
+                    self.assertFalse((attempt / "outcome.json").exists())
+                    self.assertEqual(len(sent), 1)
+                    print("hybrid C/P01 · interrupção após saída, 1 HTTP e reconciliação offline", flush=True)
+                    return
+                outcome = runner.run(attempt.name, human_authorized=True, deadline=deadline,
+                                     approved_plan_sha256=plan.get("plan_sha256"))
+                if modality:
+                    with self.assertRaisesRegex(runner.LocalCycleError, "already started|terminal outcome"):
+                        runner.run(attempt.name, human_authorized=True, deadline=deadline,
+                                   approved_plan_sha256=plan["plan_sha256"])
             failures = []
             if "gate_report_locator" in outcome:
                 report = json.loads((attempt / outcome["gate_report_locator"]).read_bytes())
@@ -144,6 +261,27 @@ class CumulativeExperiment(unittest.TestCase):
             self.assertEqual(outcome["action"], "REJECT")
             run = outcome["run_id"]
             audit = outcome["audit"]
+            if modality:
+                receipts = InferenceStore(attempt, run).receipts()
+                routed = audit["routed_inference"]
+                self.assertEqual(len(receipts), len(sent))
+                self.assertEqual(len({request.task_id for request, _ in sent}), len(sent))
+                self.assertEqual({target.provider for _, target in sent},
+                                 {target.provider for target in registry.targets.values()})
+                by_task = {request.task_id: (request, target) for request, target in sent}
+                for receipt in receipts:
+                    request, target = by_task[receipt["task_id"]]
+                    self.assertEqual((receipt["provider"], receipt["model"]), (target.provider, target.model))
+                    self.assertEqual(receipt["provider_evidence"]["served_model"], target.model)
+                    self.assertEqual(receipt["context_hash"], request.context_hash)
+                    self.assertEqual(receipt["target_id"], registry.role_routes[request.effective_routing_role_id]["targets"][0])
+                accounting = routed["provider_accounting"]
+                self.assertEqual(accounting["modality"], modality)
+                self.assertEqual(accounting["budget_debit_microunits"], sum(r["cost_microunits"] for r in receipts))
+                self.assertEqual(sum(accounting["cost_status_counts"].values()), len(sent))
+                self.assertGreater(routed["formal_verification"]["operations"], 0)
+                print(f"{modality} {condition}/{problem} · {len(sent)} HTTP, {accounting['cost_status_counts']}, "
+                      f"débito simulado {accounting['budget_debit_microunits']} µUSD", flush=True)
             with patch.object(LeanVerifier, "_execute", side_effect=AssertionError("M13 reran Lean")):
                 seed = experiment.transfer_seed(attempt, run, 1)
             self.assertEqual(audit["cycle_id"], 1)
@@ -214,6 +352,23 @@ class CumulativeExperiment(unittest.TestCase):
         for field in ("root", "event_tip_sha256"):
             with self.subTest(field=field), self.assertRaisesRegex(IntegrityError, "original finalization"):
                 TransferSeed.from_document({**c2[3], field: "0" * 64}).verified_library(c3[0], settings)
+        if self.configured_inference:
+            receipts = InferenceStore(b3[0], b3[1])
+            selected = next(receipt for receipt in receipts.receipts()
+                            if receipt["provider_evidence"]["cost_status"] == "confirmed")
+            selected["provider_evidence"]["provider_cost"] += "0"
+            selected.pop("receipt_hash")
+            selected["receipt_hash"] = identity(selected)
+            (receipts.receipts_dir / f"{selected['call_id']}.json").write_bytes(canonical(selected) + b"\n")
+            manifest_path = receipts.outputs_dir / selected["call_id"] / "manifest.json"
+            manifest = json.loads(manifest_path.read_bytes())
+            manifest["provider_evidence"] = selected["provider_evidence"]
+            manifest.pop("manifest_hash")
+            manifest["manifest_hash"] = identity(manifest)
+            manifest_path.write_bytes(canonical(manifest) + b"\n")
+            with self.assertRaisesRegex(DeliveryError, "accepted serving evidence"):
+                verify_delivery(b3[0], b3[1], cycle_id=1)
+            run_cell("C", "P01", interrupted=True)
         formal = next((c1[0] / "state/formal" / c1[1] / "receipts").glob("*.json"))
         formal.write_bytes(b"{}")
         with self.assertRaises(DeliveryError):
@@ -221,3 +376,14 @@ class CumulativeExperiment(unittest.TestCase):
         print(f"P03 B × C · chamadas {b_routed['calls']} × {c_routed['calls']}, "
               f"operações Lean {b_routed['formal_verification']['operations']} × "
               f"{c_routed['formal_verification']['operations']}", flush=True)
+
+
+
+class CumulativeExperiment(_CumulativeScenario, unittest.TestCase):
+    """Phase 2 legacy loopback runner."""
+
+
+class ConfiguredCumulativeExperiment(_CumulativeScenario, unittest.TestCase):
+    """Phase 3 catalog routing and HTTP adapter integration."""
+
+    configured_inference = True
