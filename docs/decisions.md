@@ -2328,6 +2328,19 @@ A fidelidade entre a afirmação informal e o enunciado Lean continua sendo uma
 responsabilidade humana registrada na política. O gate verifica os vínculos
 dessa decisão, não a sua adequação semântica.
 
+**Releitura após restauro em outro caminho (2026-12-08):** a revalidação
+matemática de um `GateReport` aprovado reconstrói a síntese a partir dos
+recibos M6. Esses recibos gravam o `immutable_path` absoluto dentro dos bytes
+congelados vinculados por hash, logo uma árvore restaurada em outro diretório
+continua nomeando a raiz que os gravou. Apenas essa releitura aceita tal raiz
+de gravação. Todos os recibos da síntese precisam anunciar exatamente o caminho
+canônico do próprio hash sob uma única raiz absoluta, sem `..`. Os bytes
+continuam lidos somente do repositório canônico da raiz atual, com contenção,
+`lstat` e SHA-256 exato. Síntese, publicação, gates, atestação e entrega M13
+mantêm a exigência de que a raiz de gravação seja a raiz atual. A identidade da
+raiz original não é verificável após o restauro; a integridade da releitura
+repousa na cadeia de hashes do relatório até os recibos.
+
 ## ADR-050 — Revalidação de afirmações após a promoção
 
 **Data:** 2026-12-08
