@@ -85,7 +85,10 @@ def _copy(source: Path,dest: Path,exclude: set[str]|None=None):
         target=dest/rel
         if stat.S_ISDIR(s.st_mode): target.mkdir()
         else:
-            target.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(path,target); os.chmod(target,stat.S_IMODE(s.st_mode)); _fsync(target)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+            os.chmod(target, stat.S_IMODE(s.st_mode) | stat.S_IWUSR)
+            _fsync(target)
     _fsync_tree_dirs(dest)
 def _readonly(root: Path):
     for _,path,s in _walk(root): os.chmod(path,stat.S_IMODE(s.st_mode)&~0o222)
@@ -219,12 +222,16 @@ class M7Pipeline:
             if stat.S_IMODE(s.st_mode)&0o222: raise IntegrityError("published challenger became writable")
         return manifest
     def build(self,synthesis: Mapping[str,Any],champion: str|Path):
+        from .evaluation import _candidate_content_hash
+
         synthesis=self._validated_synthesis(synthesis); raw=synthesis["frozen_bytes"]
         frozen=self.freeze_synthesis(synthesis)
         if frozen.read_bytes()!=raw: raise IntegrityError("frozen synthesis diverges")
         source=Path(champion); tree_hash(source,exclude={"manifest.json"})
         try: source_manifest=json.loads((source/"manifest.json").read_text(encoding="utf-8")); base_hash=str(source_manifest["content_hash"])
         except (KeyError,OSError,json.JSONDecodeError) as exc: raise SynthesisError("base manifest is invalid") from exc
+        if _candidate_content_hash(source, source_manifest) != base_hash:
+            raise IntegrityError("champion content differs from its published manifest")
         if base_hash!=synthesis["base_hash"]: raise SynthesisError("wrong base")
         proposals=self._frozen_proposals(synthesis); hashes=synthesis["decision"]["proposal_hashes"]; order=synthesis["decision"]["application_order"]
         candidate_id="c-"+_sha(_json({"run":synthesis["run_id"],"cycle":synthesis["cycle_id"],"base":base_hash,"synthesis":synthesis["synthesis_hash"],"hashes":hashes,"order":order}))[:32]; published=self.root/"versions/challengers"/candidate_id
@@ -248,13 +255,36 @@ class M7Pipeline:
             return self._existing(published,candidate_id,synthesis,hashes)
         finally:
             if stage.exists(): _discard_stage(stage)
-    def _record(self,store: DurableStore,run_id: str,target: State,artifact_hash: str,payload: Mapping[str,Any]):
-        key=f"m7:{run_id}:{target.value}:{artifact_hash}"; return store.record(run_id,target,event_id=key,idempotency_key=key,actor_id="M7",event_type="M7_ARTIFACT",payload=dict(payload),artifact_hashes=[artifact_hash])
+    def _record(self, store: DurableStore, run_id: str, cycle: int, target: State,
+                artifact_hash: str, payload: Mapping[str, Any]):
+        key = f"m7:{run_id}:{target.value}:{artifact_hash}"
+        if cycle:
+            key += f":c{cycle:04d}"
+        event = store.record(run_id, target, event_id=key, idempotency_key=key, actor_id="M7",
+                             event_type="M7_ARTIFACT", payload=dict(payload),
+                             artifact_hashes=[artifact_hash])
+        if (event["cycle_id"] != cycle or event["payload"] != dict(payload)
+                or event["artifact_hashes"] != [artifact_hash]):
+            raise IntegrityError("M7 idempotent event differs from this cycle")
+        return event
     def record_synthesis(self,store: DurableStore,synthesis: Mapping[str,Any]):
+        from .amkl.operational import read_publication
+
         verified=self._validated_synthesis(synthesis)
+        run, cycle = verified["run_id"], verified["cycle_id"]
+        planned = [event for event in store.read_events(run)
+                   if event["event_type"] == "M6_CYCLE_PLANNED" and event["cycle_id"] == cycle]
+        amkl = read_publication(self.root, run, cycle)
+        payload = {"synthesis_hash": verified["synthesis_hash"]}
+        if amkl is not None or any(event["payload"].get("amkl_plan_sha256") for event in planned):
+            if (amkl is None or len(planned) != 1
+                    or amkl["plan"] != planned[0]["payload"].get("amkl_plan_sha256")
+                    or planned[0]["payload"].get("base_hash") != verified["base_hash"]):
+                raise IntegrityError("AMKL publication is required for this cycle")
+            payload["amkl_publication_sha256"] = _sha(_json(amkl))
         path=self.freeze_synthesis(verified)
         if path.read_bytes()!=verified["frozen_bytes"]: raise IntegrityError("synthesis was not frozen")
-        return self._record(store,verified["run_id"],State.SYNTHESIS_READY,verified["synthesis_hash"],{"synthesis_hash":verified["synthesis_hash"]})
+        return self._record(store,run,cycle,State.SYNTHESIS_READY,verified["synthesis_hash"],payload)
     def record_candidate(self,store: DurableStore,manifest: Mapping[str,Any]):
         candidate_id=manifest.get("candidate_id")
         if not isinstance(candidate_id,str) or not candidate_id or "/" in candidate_id or "\\" in candidate_id: raise SynthesisError("candidate identifier is invalid")
@@ -267,7 +297,7 @@ class M7Pipeline:
         verified=self._existing(path,candidate_id,synthesis,dict(manifest.get("proposal_hashes",{})))
         if verified != dict(manifest) or manifest.get("candidate_kind")!="challenger" or manifest.get("immutable") is not True or not isinstance(manifest.get("content_hash"),str): raise SynthesisError("unpublished challenger")
         self._hit("before_candidate_built_event")
-        event=self._record(store,manifest["run_id"],State.CANDIDATE_BUILT,manifest["content_hash"],{"candidate_id":manifest["candidate_id"],"candidate_hash":manifest["content_hash"]})
+        event=self._record(store,manifest["run_id"],manifest["cycle_id"],State.CANDIDATE_BUILT,manifest["content_hash"],{"candidate_id":manifest["candidate_id"],"candidate_hash":manifest["content_hash"]})
         self._hit("after_candidate_built_event")
         return event
     def record_gates(self,store: DurableStore,report_locator: str|Path):
@@ -277,7 +307,7 @@ class M7Pipeline:
         report=verify_gate_report(self.root,report_locator,store=store,require_candidate_built=True)
         if report["overall_pass"] is not True or report["correctness_math_pass"] is not True:
             raise SynthesisError("failed or inconclusive gates cannot advance")
-        return self._record(store,report["run_id"],State.GATES_PASSED,report["report_hash"],{"candidate_id":report["candidate_id"],"candidate_hash":report["candidate_hash"],"report_locator":report["report_locator"]})
+        return self._record(store,report["run_id"],report["cycle_id"],State.GATES_PASSED,report["report_hash"],{"candidate_id":report["candidate_id"],"candidate_hash":report["candidate_hash"],"report_locator":report["report_locator"]})
     def execute_and_record_gates(self,store: DurableStore,candidate: str|Path):
         from .gates import run_gates
         report=run_gates(candidate)

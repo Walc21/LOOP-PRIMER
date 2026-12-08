@@ -305,6 +305,13 @@ class ContextMaterializer:
                     locator, locator[len("readonly:history:"):],
                     maximum_bytes=remaining_source_bytes,
                 )
+            elif locator.startswith("readonly:amkl:"):
+                _, _, digest, path = locator.split(":", 3)
+                resolved, binary = self._path_items(
+                    locator, path, maximum_bytes=remaining_source_bytes,
+                )
+                if binary or len(resolved) != 1 or resolved[0].sha256 != digest:
+                    raise ExecutionError("AMKL task view differs from its admitted hash")
             elif locator.startswith("readonly:"):
                 resolved, binary = self._path_items(
                     locator, locator[len("readonly:"):],
@@ -628,9 +635,9 @@ class DualExecutionController:
     async def execute_routed_department(
         self, orchestrator: Orchestrator, run_id: str, department: str,
         adapter: RoutedControlAdapter, runtime: InferenceRuntime, *,
-        allow_test_doubles: bool = False, live: bool = False,
+        allow_test_doubles: bool = False, live: bool = False, consolidate: bool = True,
     ) -> dict[str, Any]:
-        if type(allow_test_doubles) is not bool or type(live) is not bool:
+        if any(type(flag) is not bool for flag in (allow_test_doubles, live, consolidate)):
             raise ExecutionError("execution flags must be strictly boolean")
         if self.policy.layer(department) != "routed":
             raise ExecutionError("department is not configured for routed execution")
@@ -688,7 +695,9 @@ class DualExecutionController:
                 path=published["path"], sha256=published["sha256"],
                 schema_version=M6_SCHEMA_VERSION,
             )
-        return await orchestrator.consolidate_department(run_id, department, adapter=adapter)
+        if consolidate:
+            return await orchestrator.consolidate_department(run_id, department, adapter=adapter)
+        return state
 
 
 def execution_readiness(root: str | Path) -> dict[str, Any]:

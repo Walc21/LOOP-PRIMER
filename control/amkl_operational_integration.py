@@ -1,0 +1,339 @@
+"""Operational AMKL through actual routed, durable M5–M13 interfaces."""
+
+import asyncio
+from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+from control.m13_fixture import DEPARTMENTS, PayloadBackend, SyntheticCycle, fake_policy, remove_fixture
+from article_loop.activation import ActivationPlanner
+from article_loop.amkl.evidence import EXTRACT_PREFIX, SCOPE_PREFIX
+from article_loop.amkl.operational import OperationalAMKL, RunSettings
+from article_loop.amkl.library import View
+from article_loop.amkl.search import Mode
+from article_loop.amkl.verification import LeanVerifier, canonical
+from article_loop.blackboard import Blackboard, Impact
+from article_loop.budget import BudgetLedger, BudgetLimits, RunAuthorization
+from article_loop.delivery import DeliveryError, verify_delivery
+from article_loop.diagnosis import diagnose_cycle
+from article_loop.evaluation import evaluate_candidate, FakeMetaReviewerAdapter
+from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
+from article_loop.finalization import finalize_decision
+from article_loop.gates import run_gates
+from article_loop.inference import InferenceResult, InferenceRuntime, ModelRegistry
+from article_loop.orchestrator import Orchestrator
+from article_loop.policy import decide
+from article_loop.store import IntegrityError
+from scripts.synthetic_article import verify_synthetic_candidate
+
+
+STATEMENT = "∀ (x : Nat), x = 1 → x + x = 2"
+PROOF = "by intro x h; rw [h]"
+
+
+class FormalProposalBackend(PayloadBackend):
+    def complete(self, request, target):
+        self.calls.append(request)
+        role = request.role_id
+        proposal = self.fixture.proposal(role)
+        context = request.prompt.split("# Materialized authorized context\n", 1)[1]
+        view = json.loads(context.split("\n\n# Routed model output contract", 1)[0])
+        formal = next((json.loads(item["text"]) for item in view["items"]
+                       if item["locator"].startswith("readonly:amkl:")), {})
+        claim = self.fixture.claim_id
+        data = None
+        if role == "W31":
+            keys = []
+            proof = PROOF
+            if request.cycle_id and formal["library_lemmas"]:
+                found = next(item for item in formal["library_lemmas"] if item["name"] == "AMKL.Premise")
+                keys = [found["id"]]
+                proof = found["name"]
+            data = EXTRACT_PREFIX + canonical({
+                "claim": claim, "locator": "page:1",
+                "name": "AMKL.Premise" if request.cycle_id == 0 else "AMKL.Follow",
+                "statement": STATEMENT, "proof": proof, "dependencies": keys,
+            }).decode()
+        elif role == "W32" and request.cycle_id and formal["ready_reductions"]:
+            matched = formal["ready_reductions"][0]["matching"][0]
+            known, = [item for item in formal["library_lemmas"] if item["id"] == matched]
+            data = EXTRACT_PREFIX + canonical({
+                "claim": claim, "locator": "page:1", "name": "AMKL.Closure",
+                "statement": f"True ∧ ({STATEMENT})", "proof": "And.intro True.intro " + known["name"],
+                "dependencies": [matched],
+            }).decode()
+        elif role in {"W21", "W22"}:
+            for material in formal["extracts"]:
+                proposal["evidence_locators"].append(SCOPE_PREFIX + canonical({
+                    "extract": material["id"], "approved": True,
+                }).decode())
+            proposal["affected_claims"] = [claim]
+        if data is not None:
+            proposal["evidence_locators"].append(data)
+            proposal["affected_claims"] = [claim]
+        for field in ("schema_version", "proposal_id", "role_id", "cycle_id", "base_hash", "prompt_version"):
+            proposal.pop(field)
+        return InferenceResult(canonical(proposal).decode(), 10, 5, 0, True,
+                               wall_time_seconds=0, finish_reason="stop")
+
+
+class OperationalAMKLIntegration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.lean_path = Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"])
+        cls.context = LeanVerifier(cls.lean_path).context_id
+
+    def setup_mode(self, mode):
+        destination = TemporaryDirectory(prefix="amkl-operational-")
+        self.addCleanup(destination.cleanup)
+        fixture = SyntheticCycle(Path(destination.name) / "run", persist_activation=False)
+        self.addCleanup(remove_fixture, fixture.root)
+        config = fixture.root / "config"
+        budgets_path = config / "budgets.yaml"
+        budgets = yaml.safe_load(budgets_path.read_text())
+        policy = fake_policy()
+        policy["role_routes"] = {
+            f"W{i}{j}": {"targets": ["producer"], "required_capabilities": ["language", "structured_output"]}
+            for i in range(1, 6) for j in range(1, 4)
+        }
+        budgets["inference"] = policy
+        budgets["execution"].update(enabled=True, mode="dual",
+                                    departments={role: "routed" for role in DEPARTMENTS})
+        budgets["budget"]["limits"] = asdict(BudgetLimits(total_tokens=1000000, max_calls=60,
+                                                         max_wall_time_seconds=900, max_cycles=2))
+        budgets_path.write_text(yaml.safe_dump(budgets))
+        (config / "amkl.json").write_bytes(canonical({
+            "version": 1, "mode": mode.value, "lean_toolchain": str(self.lean_path),
+            "environment_sha256": self.context, "timeout_seconds": 20,
+            "imports": [], "import_roots": [],
+            "targets": [{"worker": "W31", "claim": "$source", "statement": STATEMENT}],
+            "reductions": [{"goal": f"True ∧ ({STATEMENT})", "premises": [STATEMENT],
+                            "conditional_proof": "fun p => And.intro True.intro p",
+                            "claim": "$source", "worker": "W32", "family": "synthetic"}],
+        }))
+        settings = RunSettings.from_project(fixture.root)
+        deadline = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+        ledger = BudgetLedger.from_project(fixture.root, fixture.run_id, deadline_at=deadline)
+        ledger.authorize(RunAuthorization(
+            ledger.run_id, None, ledger.config_hash, None, None, 1000000,
+            ledger.clock.now_utc(), "offline AMKL validation", ledger.routing_policy_hash,
+            ledger.max_run_cost_microunits, ledger.currency,
+            formal_policy_sha256=settings.fingerprint,
+        ))
+        execution = ExecutionPolicy.from_project(fixture.root)
+        adapter = DualExecutionAdapter(fixture.root, fixture.run_id, execution)
+        fixture.orchestrator = Orchestrator(fixture.root, adapter)
+        registry = ModelRegistry.from_project(fixture.root)
+        backend = FormalProposalBackend(fixture)
+        runtime = InferenceRuntime(fixture.root, ledger, registry, {"fake": backend})
+        controller = DualExecutionController(fixture.root, execution, registry)
+        return fixture, settings, runtime, controller, backend
+
+    def exercise(self, mode, *, promote_first=False):
+        fixture, settings, runtime, controller, backend = self.setup_mode(mode)
+        orchestrator = fixture.orchestrator
+        impact = Impact((fixture.claim_id,), ("proof",), (), (), ("W41",), 50)
+        first = OperationalAMKL(runtime.ledger, settings, 0, guard=lambda: None)
+        first.prepare(orchestrator, impact=impact, planner=ActivationPlanner())
+        state, publication = asyncio.run(first.dispatch(
+            orchestrator, controller, runtime, live=False, allow_test_doubles=True))
+        self.assertEqual(len(publication["admitted"]), int(mode.library))
+        self.assertEqual(len(publication["receipts"]), 1)
+
+        fixture.synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)
+        fixture.pipe.record_synthesis(fixture.store, fixture.synthesis)
+        fixture.manifest = fixture.pipe.build(fixture.synthesis, fixture.root / "versions/champion/v0000")
+        fixture.pipe.record_candidate(fixture.store, fixture.manifest)
+        fixture.candidate_dir = fixture.root / "versions/challengers" / fixture.manifest["candidate_id"]
+        verify_synthetic_candidate(fixture.candidate_dir)
+        fixture.gates()
+        fixture.evaluate(math_pass=promote_first)
+        fixture.diagnose()
+        fixture.decide()
+        fixture.finalize()
+        report = verify_delivery(fixture.root, fixture.run_id)
+        self.assertEqual(report["action"], "PROMOTE" if promote_first else "REJECT")
+        self.assertEqual(report["routed_inference"]["amkl_cycle"], publication)
+        self.assertGreaterEqual(report["routed_inference"]["formal_verification"]["operations"], 1)
+        self.assertEqual(report["routed_inference"]["calls"], len(backend.calls))
+
+        board = Blackboard(fixture.root)
+        claim = board.claims(fixture.run_id)[fixture.claim_id]
+        if promote_first:
+            from article_loop.amkl.operational import _champion
+
+            _, champion_hash = _champion(fixture.root)
+            claim = {key: value for key, value in claim.items() if key != "claim_id"}
+            claim["source_hash"] = champion_hash
+        claim = board.append(fixture.run_id, "claims", {**claim, "last_validated_cycle": 1})
+        fixture.claim_id = claim["claim_id"]
+        impact = Impact((fixture.claim_id,), ("proof",), (), (), ("W41",), 50)
+        second = OperationalAMKL(runtime.ledger, settings, 1, guard=lambda: None)
+        if mode.library:
+            with patch.object(second.library, "active_view", return_value=View("a" * 64, {})):
+                with self.assertRaises(IntegrityError):
+                    second.prepare(orchestrator, impact=impact, planner=ActivationPlanner())
+        plan = second.prepare(orchestrator, impact=impact, planner=ActivationPlanner())
+        self.assertEqual([item["worker"] for item in plan["adaptive"]], ["W32"] if mode.adaptive else [])
+        self.assertEqual(bool(plan["input_root"]), mode.library)
+        state, published = asyncio.run(second.dispatch(
+            orchestrator, controller, runtime, live=False, allow_test_doubles=True))
+        self.assertEqual(any(call.cycle_id == 1 and call.role_id == "W32" for call in backend.calls),
+                         mode.adaptive)
+        roots = second.library.active_view().lemmas
+        if mode.library:
+            follow, = [item for item in roots.values() if item["core"]["name"] == "AMKL.Follow"]
+            self.assertEqual(follow["core"]["dependencies"], publication["admitted"])
+        else:
+            self.assertEqual(roots, {})
+        self.assertEqual(len(published["admitted"]), 2 if mode.adaptive else int(mode.library))
+        self.assertEqual(len(published["unreviewed"]), 0)
+        self.assertEqual(runtime.ledger.status(read_only=True)["open_reservations"], 0)
+        self.assertEqual(state["receipts"]["S10"]["sender_role"], "S10")
+        synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)
+        fixture.pipe.record_synthesis(fixture.store, synthesis)
+        manifest = fixture.pipe.build(synthesis, fixture.root / "versions/champion" / plan["champion"])
+        fixture.pipe.record_candidate(fixture.store, manifest)
+        candidate = fixture.root / "versions/challengers" / manifest["candidate_id"]
+        verify_synthetic_candidate(candidate)
+        gates = run_gates(candidate)
+        failures = [item for item in gates["gates"] if not item["passed"]]
+        self.assertEqual(failures, [])
+        fixture.pipe.record_gates(fixture.store, gates["report_locator"])
+        evaluate_candidate(fixture.root, fixture.run_id, cycle_id=1, candidate_id=manifest["candidate_id"],
+                           gate_report_locator=gates["report_locator"], juror_adapters=fixture.jurors,
+                           meta_adapter=FakeMetaReviewerAdapter(), allow_test_doubles=True)
+        diagnose_cycle(fixture.root, fixture.run_id, cycle_id=1, candidate_id=manifest["candidate_id"],
+                       window_size=1)
+        decide(fixture.root, fixture.run_id, cycle_id=1)
+        self.assertEqual(finalize_decision(fixture.root, fixture.run_id, cycle_id=1)["action"],
+                         "PROMOTE" if promote_first else "REJECT")
+        final_audit = verify_delivery(fixture.root, fixture.run_id, cycle_id=1)
+        self.assertEqual(final_audit["routed_inference"]["amkl_cycle"], published)
+        self.assertEqual(final_audit["routed_inference"]["calls"], len(backend.calls))
+        if mode.adaptive:
+            proof_receipt = next((fixture.root / "state/formal" / fixture.run_id / "receipts").glob("*.json"))
+            proof_receipt.write_bytes(b"{}")
+            with self.assertRaises(DeliveryError):
+                verify_delivery(fixture.root, fixture.run_id, cycle_id=1)
+
+    def test_baseline(self):
+        self.exercise(Mode.BASELINE)
+
+    def test_partial(self):
+        self.exercise(Mode.PARTIAL)
+
+    def test_complete(self):
+        self.exercise(Mode.COMPLETE)
+
+    def test_promoted_champion_can_be_revalidated_in_a_later_cycle(self):
+        self.exercise(Mode.PARTIAL, promote_first=True)
+
+    def test_local_cli_runs_the_formal_pipeline_with_stubbed_backend(self):
+        from unittest.mock import patch
+        from uuid import uuid4
+        from zipfile import ZipFile
+        from control.m13_fixture import synthetic_pdf
+        from control.test_m131_routed_evaluation import JudgmentBackend
+        from scripts import local_loopback_full_cycle as runner
+
+        temporary = TemporaryDirectory(prefix="amkl-local-cli-")
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name) / "project"
+        root.mkdir()
+        import shutil
+
+        shutil.copytree(Path(__file__).parents[1] / "config", root / "config")
+        shutil.copytree(Path(__file__).parents[1] / "prompts", root / "prompts")
+        (root / "input/inbox").mkdir(parents=True)
+        (root / "control").mkdir()
+        (root / "input/inbox/artigo.pdf").write_bytes(synthetic_pdf())
+        with ZipFile(root / "input/inbox/source.zip", "x") as archive:
+            archive.writestr("paper.tex", runner.BASE_SOURCE)
+        config = root / "amkl-policy.json"
+        config.write_bytes(canonical({
+            "version": 1, "mode": "complete", "lean_toolchain": str(self.lean_path),
+            "environment_sha256": self.context, "timeout_seconds": 20,
+            "imports": [], "import_roots": [],
+            "targets": [{"worker": "W31", "claim": "$source", "statement": STATEMENT}],
+            "reductions": [{"goal": f"True ∧ ({STATEMENT})", "premises": [STATEMENT],
+                            "conditional_proof": "fun p => And.intro True.intro p",
+                            "claim": "$source", "worker": "W32", "family": "synthetic"}],
+        }))
+        jury = JudgmentBackend()
+        jury.mutate = lambda payload: payload.update(correctness_math_pass=[True, False]) \
+            if "correctness_math_pass" in payload else None
+
+        def complete(request, target):
+            if request.actor_kind == "evaluator":
+                return jury.complete(request, target)
+            claim, = Blackboard(attempt).claims(request.run_id)
+            role = request.role_id
+            context = request.prompt.split("# Materialized authorized context\n", 1)[1]
+            view = json.loads(context.split("\n\n# Routed model output contract", 1)[0])
+            formal = next((json.loads(item["text"]) for item in view["items"]
+                           if item["locator"].startswith("readonly:amkl:")), {})
+            evidence = ["page:1"]
+            if role == "W31":
+                dependency = []
+                proof = PROOF
+                if request.cycle_id:
+                    premise, = [item for item in formal["library_lemmas"]
+                                if item["name"] == "AMKL.Premise"]
+                    dependency = [premise["id"]]
+                    proof = premise["name"]
+                evidence.append(EXTRACT_PREFIX + canonical({
+                    "claim": claim, "locator": "page:1",
+                    "name": "AMKL.Premise" if request.cycle_id == 0 else "AMKL.Follow",
+                    "statement": STATEMENT, "proof": proof, "dependencies": dependency,
+                }).decode())
+            if role == "W32" and request.cycle_id:
+                premise_id, = formal["ready_reductions"][0]["matching"]
+                premise, = [item for item in formal["library_lemmas"] if item["id"] == premise_id]
+                evidence.append(EXTRACT_PREFIX + canonical({
+                    "claim": claim, "locator": "page:1", "name": "AMKL.Closure",
+                    "statement": f"True ∧ ({STATEMENT})",
+                    "proof": "And.intro True.intro " + premise["name"], "dependencies": [premise_id],
+                }).decode())
+            if role in {"W21", "W22"}:
+                evidence.extend(SCOPE_PREFIX + canonical({
+                    "extract": item["id"], "approved": True,
+                }).decode() for item in formal["extracts"])
+            operation = {"op": "add", "target": f"evidence/{role.lower()}.txt",
+                         "value": "Reviewed."}
+            if role == "W11":
+                operation = {"op": "replace", "target": "latex-source/paper.tex",
+                             "value": runner.REVISED_SOURCE.removesuffix("\n")}
+            payload = {
+                "scope": [f"role:{role}"], "evidence_locators": evidence,
+                "patch_or_operations": {"kind": "operations", "operations": [operation]},
+                "affected_claims": [claim] if role in {"W21", "W22", "W31", "W32"} else [],
+                "dependencies": [], "risk": {"level": "low", "factors": [],
+                                              "technical_effect_possible": False},
+                "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else [],
+            }
+            return InferenceResult(json.dumps(payload), 10, 5, 0, True,
+                                   wall_time_seconds=0, finish_reason="stop")
+
+        with patch.object(runner, "ROOT", root), patch.object(
+                runner, "_loopback_models", return_value=["producer-local", "juror-local"]), patch.object(
+                runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete):
+            plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
+                                  attempt_id="attempt-" + str(uuid4()), amkl_config=config,
+                                  amkl_cycles=2)
+            attempt = root / runner.RUNTIME_RELATIVE / plan["attempt_id"]
+            self.addCleanup(lambda: remove_fixture(attempt) if attempt.exists() else None)
+            deadline = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+            outcome = runner.run(plan["attempt_id"], human_authorized=True, deadline=deadline,
+                                 synthetic_article=True)
+            self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
+            self.assertEqual(outcome["action"], "REJECT")
+            self.assertEqual(outcome["audit"]["cycle_id"], 1)
+            self.assertEqual(len(outcome["audit"]["routed_inference"]["amkl_cycle"]["admitted"]), 2)

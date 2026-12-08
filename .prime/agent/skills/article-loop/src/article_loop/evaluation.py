@@ -118,8 +118,8 @@ def _managed_directory(root: Path, relative: str, *, create: bool) -> Path:
 
 
 def _candidate_content_hash(candidate_dir: Path, manifest: Mapping[str, Any]) -> str:
-    """Compute content hash using M3 directory hash for baseline or M7 tree hash for challengers."""
-    if manifest.get("candidate_kind") == "baseline":
+    """Use M3's hash for v0000 and the published M7 tree hash for later versions."""
+    if manifest.get("candidate_kind") == "baseline" and manifest.get("candidate_id") == "v0000":
         return _directory_hash(candidate_dir, exclude={"manifest.json"})
     return tree_hash(candidate_dir, exclude={"manifest.json"})
 

@@ -21,7 +21,9 @@ from control.m13_fixture import (
 )
 from article_loop.delivery import DeliveryError, verify_delivery, verify_extra_judgment_checkpoint
 from article_loop.diagnosis import DiagnosisError, diagnose_cycle, verify_published_diagnosis
-from article_loop.evaluation import EvaluationError, FakeMetaReviewerAdapter, evaluate_candidate
+from article_loop.evaluation import (
+    EvaluationError, FakeMetaReviewerAdapter, _candidate_content_hash, evaluate_candidate,
+)
 from article_loop.finalization import FinalizationError, TransactionalFinalizer
 from article_loop.gates import REQUIRED_GATES, run_gates
 from article_loop.inference import InferenceRequest, InferenceRoutingError, ModelRegistry, ModelRouter
@@ -90,6 +92,10 @@ class M13SystemTests(unittest.TestCase):
         self.assertEqual(tuple(gate["gate_id"] for gate in f.gate_report["gates"]), REQUIRED_GATES)
         self.assertEqual((f.root / report["artifact"]["locator"] / "latex-source/paper.tex").read_text(), BETTER_TEX)
         self.assertNotEqual(report["baseline"]["content_hash"], report["candidate"]["content_hash"])
+        promoted = f.root / "versions/champion/v0001"
+        promoted_manifest = json.loads((promoted / "manifest.json").read_bytes())
+        self.assertEqual(_candidate_content_hash(promoted, promoted_manifest),
+                         promoted_manifest["content_hash"])
         before = inventory(f.root)
         self.assertEqual(verify_delivery(f.root, f.run_id), report)
         self.assertEqual(inventory(f.root), before, "independent verification must be read-only")

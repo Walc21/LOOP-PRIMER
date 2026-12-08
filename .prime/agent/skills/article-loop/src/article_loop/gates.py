@@ -139,10 +139,12 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
         raise IntegrityError("base manifest schema failed") from exc
     if (base_manifest.get("candidate_id") != manifest.get("base_candidate_id")
             or base_manifest.get("content_hash") != manifest.get("base_hash")
-            # M3's baseline manifest is bound with its file-only directory hash;
-            # challengers use M7's stricter tree hash.  Verify each artifact with
-            # the algorithm declared by the milestone that published it.
-            or _directory_hash(base, exclude={"manifest.json"}) != manifest.get("base_hash")):
+            # M3 publishes v0000 with a file-only hash; promoted M7 trees use
+            # the tree hash, including directory identities.
+            or (_directory_hash(base, exclude={"manifest.json"})
+                if base_manifest.get("candidate_id") == "v0000"
+                and base_manifest.get("candidate_kind") == "baseline"
+                else tree_hash(base, exclude={"manifest.json"})) != manifest.get("base_hash")):
         raise IntegrityError("base champion identity/content differs")
     ingestion, _ = _read_json(base / "ingestion-manifest.json")
     baseline = base / "baseline.pdf"

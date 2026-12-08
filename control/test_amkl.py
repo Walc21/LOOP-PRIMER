@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +11,7 @@ sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 from article_loop.activation import ActivationPlanner, PlanningLimits
 from article_loop.amkl.library import View
 from article_loop.amkl.metrics import Observation, _ratio
+from article_loop.amkl.operational import RunSettings
 from article_loop.amkl.search import Mode, Reduction, plan_cycle, retrieve
 from article_loop.amkl.verification import AMKLError, Proof, identity
 from article_loop.blackboard import Impact
@@ -81,3 +83,38 @@ class AMKLContracts(unittest.TestCase):
         self.assertEqual(reduction.conditional_type(), "(True) → (1 = 1) → (True)")
         with self.assertRaises(AMKLError):
             Reduction("True", ("True",), "fun _ => True.intro", "C1", "W11", "logic")
+
+    def test_scientific_source_claim_is_explicit_and_hash_bound(self):
+        settings = {
+            "version": 1, "mode": "partial", "lean_toolchain": "/opt/lean",
+            "environment_sha256": "a" * 64, "timeout_seconds": 20,
+            "imports": [], "import_roots": [],
+            "targets": [{"worker": "W31", "claim": "$source", "statement": "True"}],
+            "reductions": [], "source_claim": {
+                "text": "Every item satisfies the claimed property", "type": "theorem",
+                "location": {"page": 2}, "evidence": ["page:2"],
+            },
+        }
+        first = RunSettings.from_document(settings)
+        modified = {**settings, "source_claim": {**settings["source_claim"], "text": "Other"}}
+        self.assertNotEqual(first.fingerprint, RunSettings.from_document(modified).fingerprint)
+        modified["source_claim"]["evidence"] = []
+        with self.assertRaises(AMKLError):
+            RunSettings.from_document(modified)
+
+    def test_source_claim_is_bound_to_actual_champion(self):
+        from scripts.local_loopback_full_cycle import _activation_inputs
+
+        source_claim = {
+            "text": "A mathematical claim", "type": "theorem",
+            "location": {"page": 2}, "evidence": ["page:2"],
+        }
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "state").mkdir()
+            claim, impact, _ = _activation_inputs(root, "run-test", "a" * 64,
+                                                   synthetic_article=False, amkl=True,
+                                                   source_claim=source_claim)
+        self.assertEqual(claim["source_hash"], "a" * 64)
+        self.assertEqual(claim["text"], source_claim["text"])
+        self.assertEqual(impact.claims, (claim["claim_id"],))

@@ -26,10 +26,9 @@ integração Prime Agent continua sendo `docs/compatibility.md`.
 O manuscrito teórico e o documento de contratos definem o escopo. O ADR-047
 registra as fronteiras de certificação, publicação e integração.
 
-O acoplamento ao ciclo operacional foi suspenso no contrato de orçamento
-compartilhado. O M13 atual exige correspondência de um para um entre reservas
-M12 e recibos de inferência. A etapa offline cobre certificação, armazenamento,
-leitura de evidências M6 e simulação de planejamento pelo M5.
+A integração operacional usa reservas Lean tipadas no ledger M12 e verifica
+a cobertura dos recibos de inferência e de Lean no M13. O ADR-048 registra
+o contrato compartilhado e a validação de histórico para ciclos sucessivos.
 
 ### Integração operacional M12–M13
 
@@ -42,6 +41,8 @@ leitura de evidências M6 e simulação de planejamento pelo M5.
    fronteiras de inferência e Lean real.
 4. Auditar os dois tipos de evidência no M13, repetir a regressão e atualizar
    o relatório técnico.
+5. Na reutilização de champion promovido, verificar o hash de árvore publicado
+   pelo M10 no merge, nos gates M7 e no M8. O baseline M3 conserva seu hash próprio.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 

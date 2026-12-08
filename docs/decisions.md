@@ -2176,6 +2176,8 @@ exista um contrato de trabalho local compartilhado pelo orçamento e pelo
 auditor. As evidências offline exercitam o kernel, os recibos congelados M6,
 a disposição M10 e o planejamento M5 em raízes descartáveis.
 
+A decisão de integração posterior é o ADR-048.
+
 ## ADR-048 — Contabilização e auditoria de operações formais AMKL
 
 **Data:** 2026-12-08
@@ -2198,3 +2200,15 @@ A condição experimental e as vistas passam pelos contratos canônicos de
 planejamento e orquestração. M6 continua a única fronteira de despacho dos
 papéis. O ciclo do manuscrito preserva seus gates e disposição. Testes de
 integração usam Lean local e dublês explícitos de inferência.
+
+O primeiro champion M3 usa `_directory_hash`. Champions promovidos pelo M10
+usam `tree_hash`, como o challenger que os originou. O merge e os gates M7 e o M8 escolhem o
+algoritmo pela identidade do champion e rejeitam bytes incompatíveis antes de
+construir ou avaliar um challenger. A identidade `v0000` permanece vinculada
+à origem M3 e o hash de versões promovidas não é reinterpretado como M3.
+Durante a cópia para staging, M7 concede escrita ao proprietário nos arquivos
+copiados para aplicar as operações. A origem permanece somente leitura e a
+árvore publicada volta a ser congelada antes do rename.
+As transições M7 em ciclos posteriores incluem o ciclo na chave idempotente,
+pois dois challengers distintos podem ter o mesmo conteúdo. A primeira chave
+histórica é preservada e toda repetição revalida identidade, payload e ciclo.

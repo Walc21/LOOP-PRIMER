@@ -14,6 +14,76 @@ from .verification import AMKLError, Proof, identity, require_hash
 
 
 _PRODUCER = re.compile(r"W3[1-3]")
+EXTRACT_PREFIX = "amkl:extract-json:"
+SCOPE_PREFIX = "amkl:scope-json:"
+
+
+def _unique_object(entries):
+    result = {}
+    for key, value in entries:
+        if key in result:
+            raise AMKLError("duplicate AMKL inline evidence field")
+        result[key] = value
+    return result
+
+
+def _inline(document: Mapping[str, Any], prefix: str) -> list[dict[str, Any]]:
+    parsed = []
+    for locator in document["evidence_locators"]:
+        if not locator.startswith(prefix):
+            continue
+        data = locator[len(prefix):]
+        if len(data.encode("utf-8")) > 36_000:
+            raise AMKLError("AMKL inline evidence exceeds its byte limit")
+        value = json.loads(data, object_pairs_hook=_unique_object)
+        if not isinstance(value, dict):
+            raise AMKLError("AMKL inline evidence must be an object")
+        parsed.append(value)
+    if len(parsed) > 8:
+        raise AMKLError("too many AMKL inline evidence objects in one receipt")
+    return parsed
+
+
+def producer_extracts(proposal: Mapping[str, Any], state: Mapping[str, Any],
+                      root: str | None, environment: str) -> list[dict[str, Any]]:
+    role = proposal["role_id"]
+    if not _PRODUCER.fullmatch(role):
+        raise AMKLError("role cannot supply AMKL extracts")
+    material = []
+    for wire in _inline(proposal, EXTRACT_PREFIX):
+        if set(wire) != {"claim", "locator", "name", "statement", "proof", "dependencies"}:
+            raise AMKLError("invalid inline formal extract")
+        if (wire["claim"] not in proposal["affected_claims"]
+                or wire["locator"] not in proposal["evidence_locators"]
+                or not isinstance(wire["dependencies"], list)):
+            raise AMKLError("inline extract falls outside proposal evidence")
+        proof = Proof(wire["name"], wire["statement"], wire["proof"])
+        proof.core(environment, wire["dependencies"])
+        material.append({
+            **wire, "version": 1, "run_id": state["run_id"], "cycle_id": state["cycle_id"],
+            "role": role, "base_hash": state["base_hash"], "root": root,
+            "environment": environment, "task_hash": state["children"][role]["task_hash"],
+        })
+    return material
+
+
+def scope_decisions(proposal: Mapping[str, Any]) -> dict[str, bool]:
+    results = {}
+    for item in _inline(proposal, SCOPE_PREFIX):
+        if set(item) != {"extract", "approved"} or type(item["approved"]) is not bool:
+            raise AMKLError("invalid inline scope decision")
+        require_hash(item["extract"])
+        if item["extract"] in results:
+            raise AMKLError("duplicate scope decision")
+        results[item["extract"]] = item["approved"]
+    return results
+
+
+def make_review(extract: Mapping[str, Any], approved: bool) -> dict[str, Any]:
+    proof = Proof(extract["name"], extract["statement"], extract["proof"])
+    core = proof.core(extract["environment"], extract["dependencies"])
+    return {"version": 1, "extract": identity(extract), "lemma": identity(core),
+            "claim": extract["claim"], "approved": approved}
 
 
 def _receipt(orchestrator: Orchestrator, state: Mapping[str, Any],
@@ -78,15 +148,19 @@ def bind_extract(orchestrator: Orchestrator, *, run_id: str, cycle_id: int,
             or state["children"].get(role, {}).get("task_hash") != extract["task_hash"]):
         raise AMKLError("AMKL extract differs from the frozen task")
     proposal, proposal_digest = _receipt(orchestrator, state, role)
+    inline = any(identity(item) == extract_hash
+                 for item in producer_extracts(proposal, state, base_root, environment))
     if (extract["claim"] not in proposal["affected_claims"]
             or extract["locator"] not in proposal["evidence_locators"]
-            or f"amkl:extract:{extract_hash}" not in proposal["evidence_locators"]):
+            or not (inline or f"amkl:extract:{extract_hash}" in proposal["evidence_locators"])):
         raise AMKLError("formal extract is outside the proposal evidence")
 
     scope, reviewer_ids, task_hashes = {}, [], []
     for reviewer in ("W21", "W22"):
         item, digest = _receipt(orchestrator, state, reviewer)
-        if review_locator not in item["evidence_locators"] or extract["claim"] not in item["affected_claims"]:
+        matches = (review_locator in item["evidence_locators"]
+                   or scope_decisions(item).get(extract_hash) is review["approved"])
+        if not matches or extract["claim"] not in item["affected_claims"]:
             raise AMKLError("AMKL scope review does not cover the extract")
         scope[reviewer] = digest
         reviewer_ids.append(item["proposal_id"])
@@ -95,10 +169,11 @@ def bind_extract(orchestrator: Orchestrator, *, run_id: str, cycle_id: int,
     status = "approved" if review["approved"] else "changes_requested"
     if (packet["status"] != "complete" or not set(reviewer_ids) <= set(packet["proposal_ids"])
             or not set(task_hashes) <= set(packet["specialist_task_ids"])
-            or not any(item["proposal_id"] == proposal["proposal_id"]
+            or not (review_locator in packet["evidence_locators"] or any(
+                   item["proposal_id"] == proposal["proposal_id"]
                    and item["cycle_id"] == cycle_id and item["base_hash"] == state["base_hash"]
                    and item["status"] == status and review_locator in item["evidence_locators"]
-                   for item in packet["dependency_reviews"])):
+                   for item in packet["dependency_reviews"]))):
         raise AMKLError("S20 has no compatible scope disposition")
     return Candidate(
         proof, tuple(core["dependencies"]),

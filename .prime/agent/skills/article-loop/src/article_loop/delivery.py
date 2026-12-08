@@ -58,6 +58,23 @@ def _one(events, state, cycle_id=None):
     return matched[0]
 
 
+class _HistoricalStore:
+    """Present a validated journal prefix to existing read-only revalidators."""
+
+    def __init__(self, store, cycle_id):
+        self.store = store
+        self.cycle_id = cycle_id
+
+    def read_events(self, run_id):
+        events = self.store.read_events(run_id)
+        matches = [event for event in events
+                   if event["event_type"] == "FINALIZATION_APPLIED"
+                   and event["state_to"] == "CYCLE_COMPLETE"
+                   and event["cycle_id"] == self.cycle_id]
+        _require(len(matches) == 1, "historical finalized cycle is missing or ambiguous")
+        return events[:matches[0]["sequence"] + 1]
+
+
 def _verify_input(root, events, run_id):
     ingested = _one(events, "INGESTED")
     ready = _one(events, "SOURCE_READY")
@@ -89,10 +106,12 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     from .execution import ExecutionPolicy
     from .inference import InferenceStore, canonical_bytes, sha256
     from .amkl.formal_receipts import receipt_dir, read_receipt, validate_reservation
+    from .amkl.operational import RunSettings, verify_publication
 
     directory = root / "state/inference" / run_id
     ledger_path = root / "state/budgets" / f"{run_id}.jsonl"
     execution = ExecutionPolicy.from_project(root)
+    settings = RunSettings.from_project(root)
     expected_roles = {
         receipt["sender_role"]
         for receipt in synthesis["decision"]["proposal_receipts"].values()
@@ -100,7 +119,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     }
     formal_dir = receipt_dir(root, run_id)
     if not directory.exists() and not ledger_path.exists() and not formal_dir.exists():
-        _require(not expected_roles, "missing required routed inference evidence")
+        _require(not expected_roles and settings is None, "missing required routed or AMKL evidence")
         return {"calls": 0, "receipt_ids": [], "assurance": "no_routed_inference"}
     for relative in ("state/budgets", "logs"):
         _require(_contained(root, relative, exists=True).is_dir(), "missing routed evidence directory")
@@ -141,6 +160,18 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
             "receipt_hashes": sorted(item["sha256"] for item in settled_formal.values()),
             "wall_time_seconds": sum(item["wall_time_seconds"] for item in settled_formal.values()),
         }}
+    if settings is not None or (projected["authorization"] or {}).get("formal_policy_sha256"):
+        _require(settings is not None and projected["authorization"] is not None
+                 and settings.fingerprint == projected["authorization"].get("formal_policy_sha256"),
+                 "AMKL settings differ from the authorized formal policy")
+        events = TransactionalFinalizer(root).store.read_events(run_id)
+        for cycle in range(record.cycle_id + 1):
+            planned = _one(events, "CYCLE_PLANNED", cycle)
+            frozen = _one(events, "SYNTHESIS_READY", cycle)
+            formal["amkl_cycle"] = verify_publication(
+                root, run_id, cycle, plan_sha256=planned["payload"]["amkl_plan_sha256"],
+                publication_sha256=frozen["payload"]["amkl_publication_sha256"], formal_items=items,
+            )
     reservations = {key: value for key, value in reservations.items()
                     if value.get("operation_kind") != "lean"}
     if not directory.exists():
@@ -156,20 +187,48 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     _require(bool(receipts), "routed evidence has no receipts")
     calls = {item["call_id"] for item in receipts}
     _require(len(calls) == len(receipts) == len(reservations), "budget/inference call coverage differs")
-    proposal_receipts = synthesis["decision"]["proposal_receipts"]
-    observed_roles = {
-        item["role_id"] for item in receipts
-        if item.get("actor_kind") != "evaluator" and item["cycle_id"] == synthesis["cycle_id"]
-    }
-    _require(observed_roles == expected_roles, "routed role coverage differs")
-    # M8 publishes UTF-8 JSON without a newline. Hash the already revalidated
-    # documents in the inference store's encoding to check its exact bytes.
-    judgments = {
-        (EVALUATION_SCHEMA, sha256(canonical_bytes(verdict) + b"\n")): verdict["juror_id"]
-        for verdict in record.verdicts
-    }
-    meta = record.meta_verdict
-    judgments[META_VERDICT_SCHEMA, sha256(canonical_bytes(meta) + b"\n")] = meta["meta_reviewer_id"]
+    contexts = {record.cycle_id: (synthesis, record)}
+    if settings is not None:
+        finalizer = TransactionalFinalizer(root)
+        events = finalizer.store.read_events(run_id)
+        current_store = finalizer.store
+        for cycle in range(record.cycle_id):
+            decision, decision_hash = finalizer._load_decision(run_id, cycle)
+            finalizer.store = _HistoricalStore(current_store, cycle)
+            past, manifest, _ = finalizer._revalidate_evidence(decision, run_id, cycle)
+            decided = _one(events, "DECIDED", cycle)
+            applied = _one(events, "CYCLE_COMPLETE", cycle)
+            receipt = finalizer._read_receipt(run_id, cycle)
+            _require(receipt is not None
+                     and decided["payload"].get("decision_hash") == decision_hash
+                     and decided["artifact_hashes"] == [decision_hash]
+                     and applied["event_type"] == "FINALIZATION_APPLIED"
+                     and applied["payload"].get("receipt_id") == receipt["receipt_id"]
+                     and applied["artifact_hashes"] == [
+                         _hash(root / f"state/decisions/{run_id}/c{cycle:04d}/finalization-receipt.json")]
+                     and receipt == finalizer._receipt(
+                         decision, past, receipt["applied_at"], receipt["destination"],
+                         finalizer._target(decision["action"])),
+                     "historical finalization evidence differs")
+            path = _contained(root, manifest["merge_receipt_locator"], exists=True)
+            prior = M7Pipeline(root)._validated_synthesis(
+                {"synthesis_hash": manifest["synthesis_hash"], "frozen_bytes": path.read_bytes()})
+            contexts[cycle] = prior, past
+    proposals_by_cycle, judgments = {}, {}
+    for cycle, (document, cycle_record) in contexts.items():
+        proposal_receipts = document["decision"]["proposal_receipts"]
+        proposals_by_cycle[cycle] = proposal_receipts
+        expected = {receipt["sender_role"] for receipt in proposal_receipts.values()
+                    if execution.enabled
+                    and execution.departments.get(f"S{receipt['sender_role'][1]}0") == "routed"}
+        observed = {item["role_id"] for item in receipts if item.get("actor_kind") != "evaluator"
+                    and item["cycle_id"] == cycle}
+        _require(observed == expected, "routed role coverage differs")
+        for verdict in cycle_record.verdicts:
+            key = (cycle, EVALUATION_SCHEMA, sha256(canonical_bytes(verdict) + b"\n"))
+            judgments[key] = verdict["juror_id"]
+        meta = cycle_record.meta_verdict
+        judgments[cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(meta) + b"\n")] = meta["meta_reviewer_id"]
     for receipt in receipts:
         route = routes.get(receipt["route_decision_hash"])
         _require(route is not None and route["routing_policy_hash"] == ledger.routing_policy_hash, "inference route binding differs")
@@ -190,14 +249,14 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
                      "inference output binding differs")
             _require(all(output["manifest"].get(key) == value for key, value in receipt.items() if key != "receipt_hash"), "inference output/receipt metadata differs")
             if receipt.get("actor_kind") == "evaluator":
-                key = receipt["requested_output_schema"], receipt["output_sha256"]
+                key = receipt["cycle_id"], receipt["requested_output_schema"], receipt["output_sha256"]
                 actor = judgments.pop(key, None)
                 _require(
-                    actor == receipt["actor_id"] and receipt["cycle_id"] == record.cycle_id,
+                    actor == receipt["actor_id"] and receipt["cycle_id"] in contexts,
                     "routed evaluator output does not match a unique published M8 judgment",
                 )
             else:
-                m6 = proposal_receipts.get(output["document"].get("proposal_id"))
+                m6 = proposals_by_cycle[receipt["cycle_id"]].get(output["document"].get("proposal_id"))
                 _require(m6 is not None and m6["sha256"] == receipt["output_sha256"], "routed output is not the accepted M6 receipt")
         reservation = reservations.get(receipt["reservation_id"])
         identity_fields = ("call_id", "cycle_id", "role_id", "routing_role_id", "provider", "model", "attempt")
