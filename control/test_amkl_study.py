@@ -239,6 +239,8 @@ class MaterialStudyTests(unittest.TestCase):
                     "affected_claims": [claim] if role in {"W21", "W22", "W31"} else [],
                     "dependencies": [], "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
                     "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else []}
+            if role in {"W31", "W32", "W33"}:
+                body["lean_proofs"] = []
             return InferenceResult(canonical(body).decode(), 10, 5, 0, True,
                                    wall_time_seconds=0, finish_reason="stop")
 

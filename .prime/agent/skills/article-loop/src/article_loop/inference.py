@@ -795,8 +795,13 @@ def output_identity_values(request: InferenceRequest) -> dict[str, Any]:
     return {field: getattr(request, request_field) for field, request_field in bindings}
 
 
+# Optional canonical field requested only from AMKL proof producers.
+_LEAN_PROOF_FIELD = "lean_proofs"
+_LEAN_PROOF_ROLES = frozenset({"W31", "W32", "W33"})
+
+
 def agent_proposal_payload_schema(
-    canonical_schema: Mapping[str, Any],
+    canonical_schema: Mapping[str, Any], *, lean_proofs: bool = False,
 ) -> dict[str, Any]:
     """Project canonical constraints onto model-owned scientific fields only."""
     if not isinstance(canonical_schema, Mapping):
@@ -818,23 +823,26 @@ def agent_proposal_payload_schema(
     if not isinstance(properties, dict) or not isinstance(required, list):
         raise InferenceIntegrityError("canonical output schema properties are missing")
     fields = set(properties)
-    if fields != _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS:
+    base = _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS
+    # Frozen attempts carry the earlier schema, which has no proof field.
+    if fields - {_LEAN_PROOF_FIELD} != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
         raise InferenceIntegrityError("AgentProposal field ownership is incomplete")
     if any(not isinstance(properties[field], dict) or "$ref" in properties[field]
            for field in fields):
         raise InferenceIntegrityError("AgentProposal property is unsafe")
-    if set(required) != fields or any(not isinstance(field, str) for field in required):
+    if set(required) != base or any(not isinstance(field, str) for field in required):
         raise InferenceIntegrityError("AgentProposal required fields differ from ownership")
+    model_fields = _AGENT_PROPOSAL_MODEL_FIELDS | ({_LEAN_PROOF_FIELD} if lean_proofs else set())
     payload = {
         "$schema": schema.get("$schema"),
         "$id": "agent-proposal-payload.schema.json",
         "title": "AgentProposalScientificPayload",
         "type": "object",
         "additionalProperties": False,
-        "required": sorted(_AGENT_PROPOSAL_MODEL_FIELDS),
+        "required": sorted(model_fields),
         "properties": {
             field: deepcopy(properties[field])
-            for field in sorted(_AGENT_PROPOSAL_MODEL_FIELDS)
+            for field in sorted(model_fields)
         },
     }
     try:
@@ -888,14 +896,29 @@ def project_schema(schema: Mapping[str, Any], dialect: str) -> dict[str, Any]:
 
 def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -> dict[str, Any]:
     schema = model_output_schema(root, request)
-    return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
+    if target.schema_dialect:
+        return project_schema(schema, target.schema_dialect)
+    return _grammar_safe(schema)
+
+
+def _grammar_safe(value: Any) -> Any:
+    """Keep very large length bounds local: grammar-based decoders cannot compile them."""
+    if isinstance(value, dict):
+        return {key: _grammar_safe(item) for key, item in value.items()
+                if not (key == "maxLength" and type(item) is int and item > 1024)}
+    if isinstance(value, list):
+        return [_grammar_safe(item) for item in value]
+    return value
 
 
 def model_output_schema(root: str | Path, request: InferenceRequest) -> dict[str, Any]:
     """Select the strict model contract without changing the final contract."""
     canonical = load_requested_output_schema(root, request.requested_output_schema)
     if request.requested_output_schema == "agent-proposal.schema.json":
-        return agent_proposal_payload_schema(canonical)
+        return agent_proposal_payload_schema(canonical, lean_proofs=(
+            request.role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
+            and (Path(root) / "config/amkl.json").is_file()
+        ))
     if request.judgment_context is not None:
         from .routed_evaluation import judgment_payload_schema
         return judgment_payload_schema(canonical, prompt_version=request.prompt_version)
@@ -935,7 +958,7 @@ def compose_agent_proposal(
     if not isinstance(payload, Mapping):
         raise InferenceOutputError("model payload must be an object")
     try:
-        validator(agent_proposal_payload_schema(canonical)).validate(payload)
+        validator(model_output_schema(root, request)).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
     envelope = trusted_protocol_envelope(root, request, payload)

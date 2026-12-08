@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 import jsonschema
 import yaml
 
+from article_loop.amkl.evidence import EXTRACT_PREFIX, producer_extracts
+from article_loop.amkl.verification import AMKLError, identity
 from article_loop.inference import (
     InferenceConfigError, InferenceIntegrityError, ModelRegistry, agent_proposal_payload_schema,
     load_requested_output_schema, project_schema,
@@ -104,3 +106,40 @@ class SchemaProjectionTests(TestCase):
         wrong["targets"]["producer"]["schema_dialect"] = "json_schema_subset_v1"
         with self.assertRaises(InferenceConfigError):
             amkl_inference_policy(wrong)
+
+
+class LeanProofFieldTests(TestCase):
+    WIRE = {"claim": "c1", "locator": "page:1", "name": "AMKL.Q", "statement": "True",
+            "proof": "True.intro", "dependencies": []}
+    STATE = {"run_id": "r", "cycle_id": 0, "base_hash": "a" * 64, "children": {"W31": {"task_hash": "b" * 64}}}
+
+    def extracts(self, *, inline, field):
+        document = {"role_id": "W31", "affected_claims": ["c1"], "evidence_locators": ["page:1"]}
+        if inline:
+            document["evidence_locators"].append(EXTRACT_PREFIX + json.dumps(self.WIRE))
+        if field is not None:
+            document["lean_proofs"] = field
+        return producer_extracts(document, self.STATE, None, "e" * 64)
+
+    def test_both_encodings_yield_one_identical_extract(self):
+        old, new = self.extracts(inline=True, field=None), self.extracts(inline=False, field=[self.WIRE])
+        self.assertEqual(identity(old[0]), identity(new[0]))
+        self.assertEqual(self.extracts(inline=True, field=[self.WIRE]), new)
+        self.assertEqual(self.extracts(inline=False, field=[]), [])
+        with self.assertRaises(AMKLError):
+            self.extracts(inline=False, field=[{**self.WIRE, "claim": "other"}])
+
+    def test_only_amkl_producers_are_asked_for_the_field(self):
+        canonical = load_requested_output_schema(ROOT, "agent-proposal.schema.json")
+        self.assertNotIn("lean_proofs", canonical["required"])
+        self.assertNotIn("lean_proofs", agent_proposal_payload_schema(canonical)["properties"])
+        producer = agent_proposal_payload_schema(canonical, lean_proofs=True)
+        self.assertIn("lean_proofs", producer["required"])
+        validator = jsonschema.Draft202012Validator(producer)
+        self.assertTrue(validator.is_valid({**payload(), "lean_proofs": [self.WIRE]}))
+        self.assertTrue(validator.is_valid({**payload(), "lean_proofs": []}))
+        self.assertFalse(validator.is_valid({**payload(), "lean_proofs": [{**self.WIRE, "name": "Q"}]}))
+        self.assertFalse(validator.is_valid(payload()))
+        historical = deepcopy(canonical)
+        del historical["properties"]["lean_proofs"]
+        self.assertEqual(agent_proposal_payload_schema(historical), agent_proposal_payload_schema(canonical))

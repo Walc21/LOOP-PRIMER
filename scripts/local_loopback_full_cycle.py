@@ -133,7 +133,7 @@ def _synthetic_worker_prompt(request: Any, claim_id: str, *, formal: bool = Fals
     evidence = 'evidence_locators to ["page:1"]'
     if formal and role in {"W21", "W22", "W31", "W32", "W33"}:
         evidence = ('include "page:1" in evidence_locators and follow the AMKL view for '
-                    'its additional evidence locators')
+                    'its proofs or scope decisions')
         math_fields = ('Set affected_claims to ' + json.dumps([claim_id])
                        + (' and requested_validations to ["correctness_math"].' if role == "W22"
                           else " and requested_validations to []."))

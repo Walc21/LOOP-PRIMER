@@ -19,7 +19,7 @@ from ..ingestion import _directory_hash
 from ..state_machine import State
 from ..store import DurableStore, IntegrityError
 from ..synthesis import _contained, tree_hash
-from .evidence import EXTRACT_PREFIX, SCOPE_PREFIX, bind_extract, make_review, producer_extracts, scope_decisions
+from .evidence import SCOPE_PREFIX, bind_extract, make_review, producer_extracts, scope_decisions
 from .formal_execution import FormalExecution
 from .formal_receipts import read_receipt
 from .library import Library, View
@@ -591,11 +591,12 @@ class OperationalAMKL:
             lemmas = [{"id": key, **view.lemmas[key]["core"]} for key in sorted(relevant)]
             document = {
                 "purpose": "Supply a Lean proof term for scoped candidate claims.",
-                "format": EXTRACT_PREFIX + '{"claim":"<claim>","locator":"<source locator>",'
+                "format": '{"claim":"<claim>","locator":"<source locator>",'
                           '"name":"AMKL.<simple name>","statement":"<Lean proposition>",'
                           '"proof":"<Lean proof term>","dependencies":["<library lemma id>"]}',
-                "instructions": "Place the encoded extract in evidence_locators. Also include the "
-                                "source locator and affected claim independently. A referenced lemma "
+                "instructions": "Put each proof as one object in the lean_proofs field, or [] when "
+                                "you have none. Also list its source locator in evidence_locators "
+                                "and its claim in affected_claims. A referenced lemma "
                                 "must appear in the proof or type. Continue the ordinary proposal. "
                                 "When assigned a ready reduction, address that obligation first and "
                                 "submit its candidate or explain why it does not fit the claim. "

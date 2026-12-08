@@ -2676,7 +2676,7 @@ projetado pelo provedor real nesta versão exata.
 
 ## ADR-057 — Campo dedicado às demonstrações Lean
 
-**Data:** 2026-12-08 · **Status:** PROPOSTO
+**Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
 
 **Motivação.** A prova viaja como JSON serializado e prefixado dentro de
 `evidence_locators`, campo destinado a localizadores.
@@ -2702,6 +2702,16 @@ comparação avulsa autorizada mostra ganho antes da adoção.
 
 **Riscos de regressão.** Dois caminhos de extract divergentes; quebra de replay
 e de M13; mais tokens por resposta.
+
+**Implementação.** Propriedade opcional `lean_proofs` no schema oficial, sem
+troca de `schema_version`: recibos antigos seguem válidos. O payload de modelo a
+exige (lista possivelmente vazia) somente para W31–W33 em raízes com
+`config/amkl.json`; os demais contratos não mudam. `producer_extracts` lê o campo
+e o formato inline e produz o mesmo `identity(extract)`; repetição idêntica nos
+dois conta uma vez. A certificação continua sendo do Lean local. Limites de
+comprimento acima de 1024 não são enviados a decodificadores por gramática.
+Pendente: a comparação autorizada com modelo real, que a proposta pedia antes da
+adoção; o usuário autorizou implementar antes dela.
 
 ## ADR-058 — Capacidades do verificador declaradas no prompt
 

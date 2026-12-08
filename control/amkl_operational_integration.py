@@ -66,27 +66,30 @@ class FormalProposalBackend(PayloadBackend):
             if self.transfer_goal:
                 statement = f"True ∧ ({STATEMENT})"
                 proof = "And.intro True.intro " + proof
-            data = EXTRACT_PREFIX + canonical({
+            data = {
                 "claim": claim, "locator": "page:1",
                 "name": "AMKL.Follow" if request.cycle_id or self.transfer_goal else "AMKL.Premise",
                 "statement": statement, "proof": proof, "dependencies": keys,
-            }).decode()
+            }
         elif role == "W32" and request.cycle_id and formal["ready_reductions"]:
             matched = formal["ready_reductions"][0]["matching"][0]
             known, = [item for item in formal["library_lemmas"] if item["id"] == matched]
-            data = EXTRACT_PREFIX + canonical({
+            data = {
                 "claim": claim, "locator": "page:1", "name": "AMKL.Closure",
                 "statement": f"True ∧ ({STATEMENT})", "proof": "And.intro True.intro " + known["name"],
                 "dependencies": [matched],
-            }).decode()
+            }
         elif role in {"W21", "W22"}:
             for material in formal["extracts"]:
                 proposal["evidence_locators"].append(SCOPE_PREFIX + canonical({
                     "extract": material["id"], "approved": True,
                 }).decode())
             proposal["affected_claims"] = [claim]
+        if role in {"W31", "W32", "W33"}:
+            proposal["lean_proofs"] = [] if data is None else [data]
         if data is not None:
-            proposal["evidence_locators"].append(data)
+            proposal["evidence_locators"].append("page:1")
+            proposal["evidence_locators"] = list(dict.fromkeys(proposal["evidence_locators"]))
             proposal["affected_claims"] = [claim]
         for field in ("schema_version", "proposal_id", "role_id", "cycle_id", "base_hash", "prompt_version"):
             proposal.pop(field)
@@ -411,6 +414,8 @@ class OperationalAMKLIntegration(unittest.TestCase):
                                               "technical_effect_possible": False},
                 "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else [],
             }
+            if role in {"W31", "W32", "W33"}:
+                payload["lean_proofs"] = []
             return InferenceResult(json.dumps(payload), 10, 5, 0, True,
                                    wall_time_seconds=0, finish_reason="stop")
 

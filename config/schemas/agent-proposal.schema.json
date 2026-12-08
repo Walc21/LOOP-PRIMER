@@ -49,6 +49,23 @@
         }
       ]
     },
+    "lean_proofs": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "locator", "name", "statement", "proof", "dependencies"],
+        "properties": {
+          "claim": {"type": "string", "minLength": 1, "maxLength": 128},
+          "locator": {"type": "string", "minLength": 1, "maxLength": 2048},
+          "name": {"type": "string", "pattern": "^AMKL[.][A-Za-z][A-Za-z0-9_]{0,63}$"},
+          "statement": {"type": "string", "minLength": 1, "maxLength": 16384},
+          "proof": {"type": "string", "minLength": 1, "maxLength": 16384},
+          "dependencies": {"type": "array", "maxItems": 31, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+        }
+      }
+    },
     "affected_claims": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "dependencies": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "risk": {

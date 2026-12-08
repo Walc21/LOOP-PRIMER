@@ -191,6 +191,8 @@ class _CumulativeScenario:
                                                   "technical_effect_possible": False},
                     "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else [],
                 }
+                if role in {"W31", "W32", "W33"}:
+                    payload["lean_proofs"] = []
                 return InferenceResult(canonical(payload).decode(), 10, 5, 0, True,
                                        wall_time_seconds=0, finish_reason="stop")
 

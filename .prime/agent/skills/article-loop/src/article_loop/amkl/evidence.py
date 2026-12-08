@@ -50,9 +50,16 @@ def producer_extracts(proposal: Mapping[str, Any], state: Mapping[str, Any],
     if not _PRODUCER.fullmatch(role):
         raise AMKLError("role cannot supply AMKL extracts")
     material = []
-    for wire in _inline(proposal, EXTRACT_PREFIX):
+    # The dedicated field and the earlier inline encoding yield the same extract.
+    wires = _inline(proposal, EXTRACT_PREFIX)
+    for item in proposal.get("lean_proofs", ()):
+        if item not in wires:
+            wires.append(dict(item))
+    if len(wires) > 8:
+        raise AMKLError("too many AMKL extracts in one receipt")
+    for wire in wires:
         if set(wire) != {"claim", "locator", "name", "statement", "proof", "dependencies"}:
-            raise AMKLError("invalid inline formal extract")
+            raise AMKLError("invalid formal extract")
         if (wire["claim"] not in proposal["affected_claims"]
                 or wire["locator"] not in proposal["evidence_locators"]
                 or not isinstance(wire["dependencies"], list)):
