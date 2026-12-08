@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `68b3b492c970acd0db265928a0bb987b6b2a78089de90994d3667b7cae10d4a3`
-- Baseline da última sessão: `68b3b492c970acd0db265928a0bb987b6b2a78089de90994d3667b7cae10d4a3`
-- Inventário: 384 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (533517 bytes; SHA-256 `af95b8b311d0f8be`).
+- Fingerprint atual das fontes: `539eca0213da33828fbf0252a3bfb89162d568239e16dfac8d1dd7ebcea75067`
+- Baseline da última sessão: `539eca0213da33828fbf0252a3bfb89162d568239e16dfac8d1dd7ebcea75067`
+- Inventário: 388 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (538776 bytes; SHA-256 `a9ad2d92014d7082`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 83.
-- `session-eee83cc4b3dd0b5d2a9d` — Medição AMKL por fase validada e fronteira M7 do manuscrito genérico confirmada offline.
-  - mudança: O comando local mede cinco fases exclusivas e preserva duração de ciclos encerrados por gate.
-  - decisão: Preservar os limites de contexto e a aprovação matemática independente do challenger.
-  - risco: A fonte disponível na caixa de entrada é sintética e o método de aprovação independente para o corpus real não está definido.
-  - próximo: Selecionar manuscritos e alvos reais e definir o fluxo de aprovação M7 antes de preparar o experimento científico.
+- Sessões estruturadas registradas: 84.
 - `session-3f6d784d12c3c544f5de` — Auditada a publicação formal AMKL mesmo no encerramento por gate M7.
   - mudança: A CLI revalida evidência nesse checkpoint e as novas medições trazem subtotal até SYNTHESIS_READY.
   - decisão: Manter separadas certificação por alvo, tempo observado e disposição científica, com os mesmos verificadores M12–M13.
@@ -46,6 +41,11 @@
   - decisão: Verify.lean não foi alterado; as limitações do fragmento (omega, ←, ∃) ficam como pendência.
   - risco: Disponibilidade real dos provedores não verificada; nenhuma inferência real executada.
   - próximo: Aguardar autorização explícita para publicação e para a run piloto.
+- `session-d67dcd2521c71f1a8c23` — Fase 1 da AMKL concluída: atestação de programas, expressividade Lean e continuidade semântica verificadas localmente.
+  - mudança: M7 autentica recibos Ed25519 de programas, verifica a publicação Lean por alvo e vincula afirmações às fontes revisadas.
+  - decisão: Preservar a política exclusivamente Lean, os recibos históricos e o relatório de auditoria independente.
+  - risco: A correspondência informal depende de conferência humana e o executor detém a chave usada para assinar recibos de programa.
+  - próximo: Aguardar instrução explícita para a próxima fase ou publicação.
 
 ## Roteamento obrigatório por escopo
 
