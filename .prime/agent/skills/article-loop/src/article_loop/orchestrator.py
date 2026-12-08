@@ -502,7 +502,7 @@ class Orchestrator:
                         or (amkl is None and set(context) not in (set(), {"champion", "base_hash"}))):
                     raise OrchestrationError("canonical cycle plan conflicts with the requested plan")
             elif amkl is None and cycle:
-                champion, base_hash = _champion(self.root)
+                champion, base_hash = _champion(self.root, run=run)
                 context = {"champion": champion, "base_hash": base_hash}
             if not old_hash:
                 if (committed is None and cycle != state["cycle_id"]

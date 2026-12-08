@@ -24,6 +24,7 @@ from .formal_execution import FormalExecution
 from .formal_receipts import read_receipt
 from .library import Library, View
 from .search import Mode, Reduction, impacted, plan_cycle, read_reduction, record_reduction, retrieve
+from .transfer import TransferSeed
 from .verification import AMKLError, LeanVerifier, canonical, identity, require_hash
 
 
@@ -93,13 +94,14 @@ class RunSettings:
     targets: tuple[dict[str, str], ...]
     reductions: tuple[Reduction, ...]
     source_claim: Mapping[str, Any] | None
+    transfer: TransferSeed | None
     fingerprint: str
 
     @classmethod
     def from_document(cls, value: Mapping[str, Any]) -> RunSettings:
         required = {"version", "mode", "lean_toolchain", "environment_sha256", "timeout_seconds",
                     "imports", "import_roots", "targets", "reductions"}
-        if set(value) not in (required, required | {"source_claim"}) or value["version"] != 1:
+        if set(value) - {"source_claim", "transfer"} != required or value["version"] != 1:
             raise AMKLError("invalid AMKL settings")
         require_hash(value["environment_sha256"])
         if (type(value["timeout_seconds"]) is not int
@@ -134,10 +136,14 @@ class RunSettings:
                     or not source_claim["evidence"]
                     or any(not isinstance(item, str) or not item for item in source_claim["evidence"])):
                 raise AMKLError("invalid source claim for AMKL tasks")
-        return cls(Mode(value["mode"]), Path(value["lean_toolchain"]), value["environment_sha256"],
+        mode = Mode(value["mode"])
+        transfer = TransferSeed.from_document(value["transfer"]) if "transfer" in value else None
+        if transfer is not None and not mode.library:
+            raise AMKLError("baseline cannot import a transfer view")
+        return cls(mode, Path(value["lean_toolchain"]), value["environment_sha256"],
                    value["timeout_seconds"], tuple(value["imports"]),
                    tuple(Path(root) for root in value["import_roots"]), tuple(targets),
-                   tuple(reductions), source_claim, identity(value))
+                   tuple(reductions), source_claim, transfer, identity(value))
 
     @classmethod
     def from_project(cls, root: Path) -> RunSettings | None:
@@ -152,6 +158,10 @@ class RunSettings:
         if result.context_id != self.environment:
             raise AMKLError("configured Lean environment differs from its verified fingerprint")
         return result
+
+
+def library_id(run: str, settings: RunSettings) -> str:
+    return "run-" + identity([run, settings.fingerprint])[:32]
 
 
 def cycle_binding(root: Path, run: str, cycle: int, *,
@@ -172,7 +182,7 @@ def cycle_binding(root: Path, run: str, cycle: int, *,
     return plan
 
 
-def _champion(root: Path) -> tuple[str, str]:
+def _champion(root: Path, *, run: str) -> tuple[str, str]:
     pointer = _contained(root, "versions/champion/current.json")
     current = _read(pointer) if pointer.exists() or pointer.is_symlink() else None
     name = current["candidate_id"] if current is not None else "v0000"
@@ -182,7 +192,8 @@ def _champion(root: Path) -> tuple[str, str]:
     manifest = _read(directory / "manifest.json")
     content = _directory_hash if name == "v0000" else tree_hash
     digest = content(directory, exclude={"manifest.json"})
-    if (manifest.get("candidate_id") != name or manifest.get("content_hash") != digest
+    if (manifest.get("candidate_id") != name or manifest.get("run_id") != run
+            or manifest.get("content_hash") != digest
             or (current is not None and current["content_hash"] != digest)):
         raise IntegrityError("AMKL champion bytes differ from the published version")
     return name, digest
@@ -257,14 +268,15 @@ class OperationalAMKL:
         loaded = RunSettings.from_project(self.root)
         if loaded is None or loaded.fingerprint != settings.fingerprint:
             raise AMKLError("AMKL settings differ from the execution root")
+        if settings.transfer is not None and cycle_id != 0:
+            raise AMKLError("AMKL transfer uses a single cycle in a new attempt")
         authorization = ledger._state_locked()["authorization"] or {}
         if authorization.get("formal_policy_sha256") != settings.fingerprint:
             raise AMKLError("AMKL execution has no matching authorization")
         dispatcher = FormalExecution(ledger, cycle_id=cycle_id, policy_sha256=settings.fingerprint,
                                      guard=self._guard)
         verifier = settings.verifier().budgeted(dispatcher)
-        library_id = "run-" + identity([self.run, settings.fingerprint])[:32]
-        self.library = Library(self.root, library_id, verifier)
+        self.library = Library(self.root, library_id(self.run, settings), verifier)
 
     def _guard(self):
         self.guard()
@@ -307,7 +319,7 @@ class OperationalAMKL:
             return self._install_activation(orchestrator, plan)
         if not prior_ok:
             raise AMKLError("AMKL planning requires source ready or a completed prior cycle")
-        champion, base_hash = _champion(self.root)
+        champion, base_hash = _champion(self.root, run=self.run)
         source_claims = tuple(impact.claims)
         needs_source = any(item["claim"] == "$source" for item in self.settings.targets) or any(
             item.claim == "$source" for item in self.settings.reductions)
@@ -322,11 +334,17 @@ class OperationalAMKL:
         if any(claim not in claims or claims[claim]["source_hash"] != base_hash
                for claim in required_claims):
             raise AMKLError("AMKL targets must refer to claims in the current champion")
+        transfer = self.settings.transfer
+        initial_root = None
+        if transfer is not None:
+            source = transfer.verified_library(self.root, self.settings.environment)
+            self.library._install_seed(source, transfer.root, self._guard)
+            initial_root = transfer.root
         view = self.library.active_view() if mode.library else View(None, {})
         prior = cycle_binding(self.root, self.run, cycle - 1) if cycle else None
         if mode.library:
             previous = read_publication(self.root, self.run, cycle - 1) if cycle else None
-            expected_root = (previous["publication_root"] or prior["input_root"]) if previous else None
+            expected_root = (previous["publication_root"] or prior["input_root"]) if previous else initial_root
             if view.root != expected_root:
                 raise IntegrityError("AMKL active root is outside the preceding published cycle")
         route_ids = (prior["reductions"] if prior else [
@@ -564,9 +582,16 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     if publication["input_root"] != plan["input_root"]:
         raise IntegrityError("AMKL publication uses a different initial view")
     if settings.mode.library:
+        transfer = settings.transfer
+        initial_root = None
+        if transfer is not None:
+            if cycle != 0:
+                raise IntegrityError("AMKL transfer cannot use later cycles")
+            transfer.verified_library(root, settings.environment)
+            initial_root = transfer.root
         prior = cycle_binding(root, run, cycle - 1) if cycle else None
         previous = read_publication(root, run, cycle - 1) if cycle else None
-        expected_root = (previous["publication_root"] or prior["input_root"]) if previous else None
+        expected_root = (previous["publication_root"] or prior["input_root"]) if previous else initial_root
         if plan["input_root"] != expected_root:
             raise IntegrityError("AMKL view is not the preceding audited publication")
     if set(plan["views"]) != set(_PRODUCERS):
@@ -574,8 +599,11 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     views = {role: _read(_location(root, run, cycle, role + ".json"), sealed=True) for role in _PRODUCERS}
     if {role: identity(view) for role, view in views.items()} != plan["views"]:
         raise IntegrityError("audited AMKL producer view differs")
-    library_id = "run-" + identity([run, settings.fingerprint])[:32]
-    library = Library(root, library_id, settings.verifier())
+    library = Library(root, library_id(run, settings), settings.verifier())
+    if settings.transfer is not None:
+        if settings.transfer.root not in {key for key, _ in library.history(library.active_root())}:
+            raise IntegrityError("AMKL transfer seed was not installed")
+        library.view(settings.transfer.root)
     if library.directory.as_posix() != publication["library"]:
         raise IntegrityError("AMKL cycle names a different library")
     if not settings.mode.library and (plan["input_root"] is not None or publication["admitted"]):

@@ -167,6 +167,12 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
                  "AMKL settings differ from the authorized formal policy")
         formal["amkl_condition"] = {"mode": settings.mode.value, "policy_sha256": settings.fingerprint,
                                     "environment_sha256": settings.environment}
+        if settings.transfer is not None:
+            seed = settings.transfer
+            formal["amkl_condition"]["transfer"] = {
+                "attempt": seed.attempt, "run": seed.run, "cycle": seed.cycle,
+                "event_tip_sha256": seed.event_tip_sha256, "root": seed.root,
+            }
         events = TransactionalFinalizer(root).store.read_events(run_id)
         for cycle in range(record.cycle_id + 1):
             planned = _one(events, "CYCLE_PLANNED", cycle)

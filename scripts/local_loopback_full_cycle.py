@@ -444,6 +444,8 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
             settings.verifier()
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise LocalCycleError("AMKL policy or pinned Lean environment is invalid") from error
+        if settings.transfer is not None and amkl_cycles != 1:
+            raise LocalCycleError("AMKL transfer uses exactly one cycle per new attempt")
     max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
     source_zip = _contained(ROOT, ZIP_RELATIVE)
     zip_identity = None

@@ -47,6 +47,8 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
    exercitar uma promoção M10 real na regressão M8 sem depender da AMKL.
 6. Elaborar os mesmos alvos configurados nas três condições e expor resultados
    por alvo a partir da publicação de ciclo verificada pelo auditor M13.
+7. Permitir uma rodada de transferência em uma nova tentativa, fixando a
+   vista de uma tentativa de construção encerrada e auditando a origem local.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 

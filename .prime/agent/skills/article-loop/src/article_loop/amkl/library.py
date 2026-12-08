@@ -247,6 +247,42 @@ class Library:
     def active_view(self) -> View:
         return self.view(self.active_root())
 
+    def _install_seed(self, source: Library, root: str, guard: Callable[[], None]) -> None:
+        """Stage a previously audited view before the initial active pointer."""
+        if source.project == self.project or source.environment != self.environment:
+            raise IntegrityError("AMKL seed has an incompatible origin")
+        source.view(root)
+        with self._lock():
+            self.require_running()
+            guard()
+            active = self.active_root()
+            if active == root:
+                self.view(root)
+                return
+            if active is not None:
+                raise IntegrityError("AMKL transfer expects an empty destination")
+            copied = set()
+
+            def copy(kind, digest):
+                if (kind, digest) not in copied:
+                    guard()
+                    self._put(kind, source._get(kind, digest))
+                    copied.add((kind, digest))
+
+            for identifier, manifest in source.history(root):
+                copy("attempts", manifest["attempt"])
+                for receipt in manifest["receipts"]:
+                    copy("receipts", receipt)
+                    copy("submissions", source._get("receipts", receipt)["submission"])
+                for lemma in manifest["accepted"]:
+                    copy("lemmas", lemma)
+                    copy("proofs", source._get("lemmas", lemma)["proof_sha256"])
+                copy("roots", identifier)
+            self.view(root)
+            self.require_running()
+            guard()
+            self._write(Path("active.json"), {"root": root}, immutable=False)
+
     @staticmethod
     def _proof(record: Mapping[str, Any]) -> Proof:
         return Proof(record["core"]["name"], record["core"]["statement"], record["proof"])

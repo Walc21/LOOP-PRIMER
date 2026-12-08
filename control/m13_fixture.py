@@ -34,6 +34,11 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def inventory(root):
+    return {path.relative_to(root).as_posix(): (digest(path), path.stat().st_mode)
+            for path in root.rglob("*") if path.is_file() and not path.is_symlink()}
+
+
 def synthetic_pdf():
     """A fixed, valid one-page PDF; no clock, user input, or generator dependency."""
     stream = b"BT /F1 12 Tf 72 720 Td (Synthetic lemma: if x = 1, then x + x = 2. Proof: substitute 1.) Tj ET\n"

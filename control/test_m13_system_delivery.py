@@ -17,7 +17,7 @@ from unittest.mock import patch
 import yaml
 
 from control.m13_fixture import (
-    ROOT, BETTER_TEX, SyntheticCycle, canonical, digest, fake_policy, remove_fixture,
+    ROOT, BETTER_TEX, SyntheticCycle, canonical, digest, fake_policy, inventory, remove_fixture,
 )
 from article_loop.delivery import DeliveryError, verify_delivery, verify_extra_judgment_checkpoint
 from article_loop.diagnosis import DiagnosisError, diagnose_cycle, verify_published_diagnosis
@@ -29,10 +29,6 @@ from article_loop.gates import REQUIRED_GATES, run_gates
 from article_loop.inference import InferenceRequest, InferenceRoutingError, ModelRegistry, ModelRouter
 from article_loop.policy import PolicyError, decide
 from article_loop.synthesis import SynthesisError
-
-
-def inventory(root):
-    return {p.relative_to(root).as_posix(): (digest(p), p.stat().st_mode) for p in root.rglob("*") if p.is_file() and not p.is_symlink()}
 
 
 class M13SystemTests(unittest.TestCase):

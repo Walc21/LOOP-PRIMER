@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import yaml
 
-from control.m13_fixture import DEPARTMENTS, PayloadBackend, SyntheticCycle, fake_policy, remove_fixture
+from control.m13_fixture import DEPARTMENTS, PayloadBackend, SyntheticCycle, fake_policy, inventory, remove_fixture
 from article_loop.activation import ActivationPlanner
 from article_loop.amkl.evidence import EXTRACT_PREFIX, SCOPE_PREFIX
 from article_loop.amkl.operational import OperationalAMKL, RunSettings
@@ -41,6 +41,8 @@ PROOF = "by intro x h; rw [h]"
 
 
 class FormalProposalBackend(PayloadBackend):
+    transfer_goal = False
+
     def complete(self, request, target):
         self.calls.append(request)
         role = request.role_id
@@ -54,14 +56,18 @@ class FormalProposalBackend(PayloadBackend):
         if role == "W31":
             keys = []
             proof = PROOF
-            if request.cycle_id and formal["library_lemmas"]:
+            statement = STATEMENT
+            if (request.cycle_id or self.transfer_goal) and formal["library_lemmas"]:
                 found = next(item for item in formal["library_lemmas"] if item["name"] == "AMKL.Premise")
                 keys = [found["id"]]
                 proof = found["name"]
+            if self.transfer_goal:
+                statement = f"True ∧ ({STATEMENT})"
+                proof = "And.intro True.intro " + proof
             data = EXTRACT_PREFIX + canonical({
                 "claim": claim, "locator": "page:1",
-                "name": "AMKL.Premise" if request.cycle_id == 0 else "AMKL.Follow",
-                "statement": STATEMENT, "proof": proof, "dependencies": keys,
+                "name": "AMKL.Follow" if request.cycle_id or self.transfer_goal else "AMKL.Premise",
+                "statement": statement, "proof": proof, "dependencies": keys,
             }).decode()
         elif role == "W32" and request.cycle_id and formal["ready_reductions"]:
             matched = formal["ready_reductions"][0]["matching"][0]
@@ -92,10 +98,12 @@ class OperationalAMKLIntegration(unittest.TestCase):
         cls.lean_path = Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"])
         cls.context = LeanVerifier(cls.lean_path).context_id
 
-    def setup_mode(self, mode):
-        destination = TemporaryDirectory(prefix="amkl-operational-")
-        self.addCleanup(destination.cleanup)
-        fixture = SyntheticCycle(Path(destination.name) / "run", persist_activation=False)
+    def setup_mode(self, mode, *, root=None, transfer=None):
+        if root is None:
+            destination = TemporaryDirectory(prefix="amkl-operational-")
+            self.addCleanup(destination.cleanup)
+            root = Path(destination.name) / "run"
+        fixture = SyntheticCycle(root, persist_activation=False)
         self.addCleanup(remove_fixture, fixture.root)
         config = fixture.root / "config"
         budgets_path = config / "budgets.yaml"
@@ -111,7 +119,7 @@ class OperationalAMKLIntegration(unittest.TestCase):
         budgets["budget"]["limits"] = asdict(BudgetLimits(total_tokens=1000000, max_calls=60,
                                                          max_wall_time_seconds=900, max_cycles=2))
         budgets_path.write_text(yaml.safe_dump(budgets))
-        (config / "amkl.json").write_bytes(canonical({
+        settings_doc = {
             "version": 1, "mode": mode.value, "lean_toolchain": str(self.lean_path),
             "environment_sha256": self.context, "timeout_seconds": 20,
             "imports": [], "import_roots": [],
@@ -120,7 +128,11 @@ class OperationalAMKLIntegration(unittest.TestCase):
             "reductions": [{"goal": f"True ∧ ({STATEMENT})", "premises": [STATEMENT],
                             "conditional_proof": "fun p => And.intro True.intro p",
                             "claim": "$source", "worker": "W32", "family": "synthetic"}],
-        }))
+        }
+        if transfer is not None:
+            settings_doc["transfer"] = transfer
+            settings_doc["targets"][0]["statement"] = f"True ∧ ({STATEMENT})"
+        (config / "amkl.json").write_bytes(canonical(settings_doc))
         settings = RunSettings.from_project(fixture.root)
         deadline = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
         ledger = BudgetLedger.from_project(fixture.root, fixture.run_id, deadline_at=deadline)
@@ -135,19 +147,19 @@ class OperationalAMKLIntegration(unittest.TestCase):
         fixture.orchestrator = Orchestrator(fixture.root, adapter)
         registry = ModelRegistry.from_project(fixture.root)
         backend = FormalProposalBackend(fixture)
+        backend.transfer_goal = transfer is not None
         runtime = InferenceRuntime(fixture.root, ledger, registry, {"fake": backend})
         controller = DualExecutionController(fixture.root, execution, registry)
         return fixture, settings, runtime, controller, backend
 
-    def exercise(self, mode, *, promote_first=False):
-        fixture, settings, runtime, controller, backend = self.setup_mode(mode)
+    def complete_first(self, fixture, settings, runtime, controller, backend, *, promote_first=False):
         orchestrator = fixture.orchestrator
         impact = Impact((fixture.claim_id,), ("proof",), (), (), ("W41",), 50)
         first = OperationalAMKL(runtime.ledger, settings, 0, guard=lambda: None)
         first.prepare(orchestrator, impact=impact, planner=ActivationPlanner())
         state, publication = asyncio.run(first.dispatch(
             orchestrator, controller, runtime, live=False, allow_test_doubles=True))
-        self.assertEqual(len(publication["admitted"]), int(mode.library))
+        self.assertEqual(len(publication["admitted"]), int(settings.mode.library))
         self.assertEqual(len(publication["receipts"]), 1)
 
         fixture.synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)
@@ -166,13 +178,20 @@ class OperationalAMKLIntegration(unittest.TestCase):
         self.assertEqual(report["routed_inference"]["amkl_cycle"], publication)
         self.assertGreaterEqual(report["routed_inference"]["formal_verification"]["operations"], 1)
         self.assertEqual(report["routed_inference"]["calls"], len(backend.calls))
+        return publication, report
+
+    def exercise(self, mode, *, promote_first=False):
+        fixture, settings, runtime, controller, backend = self.setup_mode(mode)
+        orchestrator = fixture.orchestrator
+        publication, _ = self.complete_first(fixture, settings, runtime, controller, backend,
+                                             promote_first=promote_first)
 
         board = Blackboard(fixture.root)
         claim = board.claims(fixture.run_id)[fixture.claim_id]
         if promote_first:
             from article_loop.amkl.operational import _champion
 
-            _, champion_hash = _champion(fixture.root)
+            _, champion_hash = _champion(fixture.root, run=fixture.run_id)
             claim = {key: value for key, value in claim.items() if key != "claim_id"}
             claim["source_hash"] = champion_hash
         claim = board.append(fixture.run_id, "claims", {**claim, "last_validated_cycle": 1})
@@ -260,6 +279,30 @@ class OperationalAMKLIntegration(unittest.TestCase):
 
     def test_promoted_champion_can_be_revalidated_in_a_later_cycle(self):
         self.exercise(Mode.PARTIAL, promote_first=True)
+
+    def test_transfer_reuses_a_certified_view_and_checks_the_independent_origin(self):
+        attempts = TemporaryDirectory(prefix="amkl-transfer-")
+        self.addCleanup(attempts.cleanup)
+        parent = Path(attempts.name)
+        origin = self.setup_mode(Mode.PARTIAL, root=parent / "construction")
+        origin_publication, report = self.complete_first(*origin)
+        source = origin[0]
+        source_before = inventory(source.root)
+        transfer = {"attempt": source.root.name, "run": source.run_id, "cycle": 0,
+                    "event_tip_sha256": report["event_tip_sha256"],
+                    "root": origin_publication["publication_root"]}
+        target = self.setup_mode(Mode.PARTIAL, root=parent / "transfer", transfer=transfer)
+        destination_publication, result = self.complete_first(*target)
+        self.assertEqual(destination_publication["input_root"], transfer["root"])
+        routed = result["routed_inference"]
+        self.assertEqual(routed["amkl_condition"]["transfer"], transfer)
+        certificate, = routed["amkl_target_cycles"][0]["targets"][0]["certificates"]
+        self.assertEqual(certificate["dependencies"], origin_publication["admitted"])
+        self.assertEqual(inventory(source.root), source_before)
+        formal = next((source.root / "state/formal" / source.run_id / "receipts").glob("*.json"))
+        formal.write_bytes(b"{}")
+        with self.assertRaises(DeliveryError):
+            verify_delivery(target[0].root, target[0].run_id)
 
     def test_local_cli_runs_the_formal_pipeline_with_stubbed_backend(self):
         from unittest.mock import patch

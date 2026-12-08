@@ -2225,3 +2225,15 @@ baseline. O M13 verifica o recibo do ciclo correspondente. O sucesso observado e
 com o tipo do alvo e a afirmação e o papel registrados no plano. A inspeção de
 tipo não equivale a certificar o alvo. Planos legados continuam auditáveis e
 não produzem essa medição por alvo sem o novo vínculo.
+
+Para a fase de transferência, uma política AMKL pode vincular uma origem
+irmã, o ID da execução, o ciclo final, o hash do último evento e a raiz
+certificada. A fase usa um ciclo numa tentativa independente. Antes do
+planejamento, M13 revalida a origem e a nova biblioteca instala somente os
+objetos por hash necessários para reconstruir a vista. Os recibos M6 e o
+histórico científico da origem permanecem na raiz original. M13 repete a
+auditoria da origem ao verificar o destino. A raiz inicial só fica visível
+depois de validar sua integridade no destino. Ausência ou alteração da
+origem invalida a transferência. A origem deve ser uma tentativa de
+construção sem uma transferência própria, o que limita a cadeia de auditoria.
+Baseline continua sem carregar uma vista da biblioteca.
