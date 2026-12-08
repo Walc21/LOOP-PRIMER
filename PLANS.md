@@ -63,6 +63,21 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
     formal, antes da construção do challenger, para comparar custo até a
     certificação e custo integral do ciclo em separado.
 
+### Fase 3 — inferência configurável da AMKL
+
+1. Ampliar a entrada do runner com uma política congelada que escolhe Ollama,
+   OpenRouter ou Command Code por papel, com seleção única e autorização
+   explícita por tentativa. Manter a execução e a certificação Lean locais.
+2. Vincular identidade observada, consumo e custo ao recibo M12 e ao ledger.
+   O teto comum cobre reservas e débitos. Custos sem valor confirmado em moeda
+   compatível conservam o débito conservador. Rejeitar identidade divergente,
+   resposta inválida e extrapolação da reserva antes da publicação científica.
+3. Conservar o contexto fechado do M6, a vista cega do M8, a transferência e a
+   agenda adaptativa. Auditar a relação entre papel, rota, recibo e ledger no
+   M13 e demonstrar as três modalidades com HTTP simulado e Lean real.
+4. Permitir reconciliação contábil por evidência durável após interrupção,
+   sem novo despacho nem reabertura de tentativa congelada. ADR-055.
+
 ### Prontidão experimental — inventário de 2026-12-08
 
 Estado inicial conferido: `feature/amkl` em `afadd9d`, remoto em `ed78e4f`,

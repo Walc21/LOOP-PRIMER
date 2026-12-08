@@ -2518,3 +2518,32 @@ M13 continua a verificá-los. Sem evidência durável de despacho não se
 infere consumo zero. A troca do ponteiro permanece a fronteira de
 visibilidade. Pendências distinguem ausência, rejeição, indisponibilidade,
 ciclo e dependência de outro bloqueio.
+
+## ADR-055 — Inferência por papel no runner AMKL
+
+**Data:** 2026-12-08
+
+Uma tentativa AMKL configurável congela catálogo fechado, um alvo por papel,
+permissão explícita de envio por papel, moeda e teto monetário. M5 a M13 e Lean
+continuam no host. O M6 transmite apenas a tarefa e vista autorizadas. O M8
+transmite a publicação cega ou os resumos neutros canônicos do júri. Os modelos
+e grupos declarados de produtores e avaliadores são disjuntos. A rota
+OpenRouter fixa um upstream, exige parâmetros estruturados e desativa fallback.
+O preflight local consulta a identidade por digest e recusa encaminhamento
+Ollama reconhecido para a nuvem. O serviço e os pesos pertencem à base de
+confiança do operador.
+
+Recibos novos carregam identidade solicitada e observada, tokens, custo
+informado, cotação, reserva e débito. O ledger vincula o hash do recibo.
+Preço informado em moeda conhecida é confirmado no sentido de declaração do
+provedor. Na ausência dele, o ledger mantém o teto da chamada como débito e a
+cotação permanece estimativa separada. Custo desconhecido jamais libera saldo.
+Recibos históricos mantêm seus esquemas. Identidade divergente, custo acima da
+reserva, envelope ambíguo e incerteza bloqueiam continuidade científica.
+
+A entrada configurável usa autorização humana para o hash do plano e uma
+admissão durável de uso único. Nenhuma via repete uma operação admitida.
+A reconciliação contábil pós-interrupção usa apenas recibos ou saídas duráveis
+vinculados à admissão original, sem rede, sem estender tetos e sem reabrir o
+ciclo. As verificações da fase são offline e não atestam disponibilidade,
+cobrança real, pesos remotos ou qualidade científica de modelos.
