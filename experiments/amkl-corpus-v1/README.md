@@ -10,7 +10,8 @@ com ele.
 |---|---|---|
 | `public/problems.json` | público | enunciado informal, enunciado Lean, hipóteses, fonte, ambiente lógico, critério de sucesso, dificuldade, dependências, estrutura, equivalentes no núcleo ou no Mathlib, elegibilidade |
 | `reserved/reference-solutions.json` | reservado | provas de referência, uma ou mais rotas por problema |
-| `validation/lean-core-v4.28.0.json` | público | resultado da certificação das rotas reservadas pelo verificador AMKL, vinculado aos hashes dos dois arquivos |
+| `validation/lean-core-v4.28.0-phase-01.json` | público | recertificação das 17 rotas no ambiente da fase 1 |
+| `validation/lean-core-v4.28.0.json` | público | registro histórico da certificação com o ambiente anterior |
 | `schemas/` | público | esquemas JSON dos arquivos público e reservado |
 | `MANIFEST.json` | público | SHA-256 dos arquivos congelados |
 
@@ -42,7 +43,7 @@ experimentais.
 Todos os problemas usam o núcleo do Lean 4.28.0, sem importações, com a
 política `kernel-checked-closed-propositions-v1` e os axiomas
 `Classical.choice`, `Quot.sound` e `propext`. O identificador do ambiente é
-`6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d`. Uma
+`a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a`. Uma
 máquina com outro binário ou outra biblioteca do Lean produz outro
 identificador, e a validação recusa a execução.
 
@@ -85,10 +86,9 @@ referência foi certificada no fragmento aceito pelo verificador:
   polinômio resultante.
 - `4 · Σ_{i ≤ n} i³ = (n(n + 1))²`: o `simp` esgota o limite de heartbeats.
 
-O verificador rejeita hoje provas com `omega` (o núcleo usa o ambiente lógico
-capturado antes da elaboração) e não aceita `←`, argumentos nomeados, `%` e
-`∃`. Essas limitações restringem os problemas e as provas possíveis e estão
-registradas como pendência no relatório de prontidão.
+O ambiente da fase 1 admite `omega`, `rw [← h]`, existenciais com ligadores
+explícitos, `%` e `∣`. Os candidatos excluídos acima continuam fora do corpus
+congelado.
 
 ## Comandos
 

@@ -4,7 +4,7 @@
   "status": "preparado; nenhuma run científica executada",
   "corpus": {
     "id": "amkl-corpus-v1",
-    "manifest_sha256": "288ead95fee0684290a176671d77bcfafa76d5dd38bfee689915e1f745f80592",
+    "manifest_sha256": "c825c4d597a2f71362a4bf9981f1c52c8a8da0c22354111d7ff6fd7ced6a13e4",
     "problem_order": [
       "P01",
       "P02",
@@ -64,7 +64,7 @@
   },
   "controlled": {
     "lean_toolchain": "leanprover/lean4:v4.28.0",
-    "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+    "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
     "lean_timeout_seconds": 60,
     "amkl_cycles": 2,
     "target_worker": "W31",

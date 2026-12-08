@@ -26,10 +26,11 @@ if str(SRC) not in sys.path:
 CORPUS = ROOT / "experiments/amkl-corpus-v1"
 PUBLIC = "public/problems.json"
 RESERVED = "reserved/reference-solutions.json"
-VALIDATION = "validation/lean-core-v4.28.0.json"
+VALIDATION = "validation/lean-core-v4.28.0-phase-01.json"
 MANIFEST = "MANIFEST.json"
 FROZEN = ("README.md", "schemas/problems.schema.json",
-          "schemas/reference-solutions.schema.json", PUBLIC, RESERVED, VALIDATION)
+          "schemas/reference-solutions.schema.json", PUBLIC, RESERVED,
+          "validation/lean-core-v4.28.0.json", VALIDATION)
 
 
 class CorpusError(RuntimeError):
@@ -132,13 +133,17 @@ def check(corpus: Path = CORPUS) -> dict[str, Any]:
         raise CorpusError("corpus bytes differ from MANIFEST.json")
     validation = _json(corpus / VALIDATION)
     if (validation.get("public_sha256") != recorded["files"][PUBLIC]
-            or validation.get("reserved_sha256") != recorded["files"][RESERVED]):
+            or validation.get("reserved_sha256") != recorded["files"][RESERVED]
+            or validation.get("environment_sha256")
+            != public["problems"][0]["logical_environment"]["environment_sha256"]):
         raise CorpusError("validation report is not bound to the frozen corpus")
-    failed = [pid for pid, item in validation["problems"].items()
-              if not any(route["status"] == "certified" for route in item["routes"].values())]
     eligible = {p["id"] for p in public["problems"] if p["eligibility"]["status"] == "eligible"}
-    if failed or set(validation["problems"]) != eligible:
-        raise CorpusError("an eligible problem lacks a certified reference route")
+    certified = {pid: set(item["routes"]) for pid, item in validation["problems"].items()
+                 if all(route["status"] == "certified" for route in item["routes"].values())}
+    expected = {item["problem"]: {route["route"] for route in item["routes"]}
+                for item in reserved["solutions"] if item["problem"] in eligible}
+    if certified != expected or set(validation["problems"]) != eligible:
+        raise CorpusError("an eligible problem lacks certification of every reference route")
     return summary | {"manifest": "ok", "validation": "bound"}
 
 

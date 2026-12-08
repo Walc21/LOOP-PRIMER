@@ -60,6 +60,37 @@ class LeanKernelIntegration(unittest.TestCase):
         self.assertIn("Classical.choice", result.axioms)
         self.assertNotIn("sorryAx", result.axioms)
 
+    def test_scoped_arithmetic_syntax_and_omega(self):
+        results = self.verifier.verify([
+            Proof("AMKL.LowerBound", "∀ (n : Nat), n ≤ n + 1", "by\n  intro n\n  omega"),
+            Proof("AMKL.Reverse", "∀ (a b : Nat), a = b → b = a", "by intro a b h; rw [← h]"),
+            Proof("AMKL.Exists", "∃ (n : Nat), n = 0", "⟨0, rfl⟩"),
+            Proof("AMKL.ExistsPair", "∃ n m : Nat, n = m", "⟨0, 0, rfl⟩"),
+            Proof("AMKL.Mod", "5 % 2 = 1", "rfl"),
+            Proof("AMKL.Divides", "2 ∣ (4 : Nat)", "⟨2, rfl⟩"),
+            Proof("AMKL.AfterOmega", "∀ (n : Nat), n ≤ n + 1", "AMKL.LowerBound"),
+        ])
+        self.assertEqual(results[-1].dependencies, ("AMKL.LowerBound",))
+        self.assertEqual(results[0].type_sha256, results[-1].type_sha256)
+        self.assertNotIn("sorryAx", results[0].axioms)
+
+    def test_arithmetic_syntax_does_not_bypass_ast_kernel_or_axioms(self):
+        for statement, term in [
+            ("∀ (n : Nat), n + 1 ≤ n", "by\n  intro n\n  omega"),
+            ("∃ (n : Nat), n = 0", "⟨1, rfl⟩"),
+            ("5 % 2 = 0", "rfl"),
+            ("2 ∣ (3 : Nat)", "by omega"),
+            ("∀ (a b : Nat), a = b → b = a", "by intro a b h; rw [← (by sorry)]"),
+            ("∃ (n : Nat), n = 0", "⟨0, by native_decide⟩"),
+            ("∃ (n : Nat), n = 0", "⟨?_ , rfl⟩"),
+            ("∃ (n : Nat), True", "⟨0, testViaExtraAxiom⟩"),
+            ("∃ (n : Nat), True", "⟨0, testViaSorry⟩"),
+            ("∃ (n : Nat), n = 0", "⟨0, rfl⟩\naxiom injected : False"),
+            ("True", "do\n  let p ← pure True.intro\n  pure p"),
+        ]:
+            with self.subTest(statement=statement, term=term), self.assertRaises(ProofRejected):
+                self.verifier.verify([Proof("AMKL.ArithmeticProbe", statement, term)])
+
     def test_proof_reduction_and_composition(self):
         result = self.verifier.verify([
             Proof("AMKL.Premise", "1 = 1", "rfl"),

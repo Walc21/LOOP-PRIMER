@@ -18,7 +18,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -63,7 +63,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -110,7 +110,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -159,7 +159,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -208,7 +208,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -255,7 +255,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -305,7 +305,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -351,7 +351,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -400,7 +400,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -446,7 +446,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -494,7 +494,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -542,7 +542,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
@@ -588,7 +588,7 @@
       "logical_environment": {
         "lean_toolchain": "leanprover/lean4:v4.28.0",
         "imports": [],
-        "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
         "verifier_policy": "kernel-checked-closed-propositions-v1",
         "allowed_axioms": [
           "Classical.choice",
