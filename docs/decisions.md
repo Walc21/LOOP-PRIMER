@@ -2299,11 +2299,16 @@ identidade de um modelo constasse como verificador.
 3. Uma atestação `lean_kernel` é aceita quando o recibo de inspeção vincula o
    enunciado registrado a um tipo elaborado e o recibo de prova certifica uma
    declaração do mesmo tipo, no ambiente e na política AMKL autorizados. Um
-   lema intermediário tem outro tipo e não aprova a afirmação.
+   lema intermediário não aprova a afirmação. A declaração final do recibo
+   deve ser o certificado do alvo publicado e auditado no mesmo ciclo.
 4. Uma revisão humana nomeia um revisor registrado e o hash de conteúdo do
-   challenger revisado. Um programa é recalculado pelo gate a partir dos
-   bytes registrados. A troca da política, do programa ou dos bytes do
-   challenger invalida a aprovação.
+   challenger revisado. Um programa exige recibo Ed25519 assinado pelo
+   executor independente cuja chave pública foi congelada na política.
+   Entrada e saída canônicas, código de saída zero e conclusão positiva
+   integram o recibo, com vínculo ao programa, política, challenger,
+   afirmação e W22. O gate verifica offline e não executa o programa. A
+   custódia da chave e a fidelidade do executor ao cálculo são premissas.
+   Evidência legada de programa não pode aprovar.
 5. Em todos os modos, papéis do LOOP, modelos, alvos e provedores presentes
    nos recibos de inferência da execução não podem aprovar. O modo legado
    continua aceitando a evidência 1.0.0 dos testes existentes, exceto o método
@@ -2312,6 +2317,11 @@ identidade de um modelo constasse como verificador.
    localizar os certificados por alvo. Quando não há certificado do alvo
    registrado, nenhuma evidência é escrita e o gate permanece fechado. A
    biblioteca conserva os lemas admitidos sob a rejeição global.
+7. O modo exclusivamente Lean usa listas vazias de programas e de
+   revisores autorizados para aprovar. A formalização fixa bytes da fonte
+   e âncora literal revisados por uma pessoa identificada. Para usar a
+   mesma formalização nas duas versões, ambas precisam de vínculo
+   pré-registrado e a âncora precisa coincidir.
 
 A fidelidade entre a afirmação informal e o enunciado Lean continua sendo uma
 responsabilidade humana registrada na política. O gate verifica os vínculos
@@ -2337,28 +2347,42 @@ quais afirmações podem ser reutilizadas pelo novo champion.
    `GATES_PASSED`, do relatório de gates verificado e das aprovações do gate
    `correctness_math`. Na primeira execução, o ponteiro do champion também
    precisa coincidir com o recibo.
-3. Cada afirmação do champion anterior recebe um estado: `carried` quando a
-   proposta promovida não a afeta; `revalidated` quando foi afetada e tem
-   aprovação matemática do M7 para o challenger; `blocked` quando foi tornada
-   obsoleta pela síntese, alterada sem aprovação ou depende de uma afirmação
-   bloqueada ou desconhecida. Afirmações reutilizáveis ganham um novo
-   identificador vinculado ao novo hash, com `supersedes`,
-   `last_validated_cycle` e dependências remapeadas.
+3. Cada afirmação do champion anterior exige uma âncora literal na fonte
+   efetiva. A continuidade direta exige a mesma âncora e a mesma árvore de
+   conteúdo. Para uma árvore alterada, uma aprovação M7 com os dois
+   vínculos formais revisados ou com revisão humana explícita de
+   correspondência pode revalidar a afirmação. Obsolescência, ausência de
+   âncora, remoção, ambiguidade e dependências bloqueadas ou desconhecidas
+   impedem o reuso. Afirmações reutilizáveis ganham um identificador
+   vinculado ao novo hash, com `supersedes`, `last_validated_cycle` e
+   dependências remapeadas.
 4. O registro `state/claims/<run>/revalidation-c####.json` é canônico,
    somente leitura e contém o recibo, a decisão e o hash do relatório de
    gates. A repetição recalcula o plano a partir do histórico do M10 e exige
    os mesmos bytes, mesmo depois de promoções posteriores. Um registro ou um
    ponteiro alterado é rejeitado.
-5. `require_claims` recusa a reutilização de afirmações bloqueadas. O comando
-   local revalida antes de preparar cada ciclo AMKL posterior e só aceita a
-   afirmação de origem quando ela está vinculada ao champion planejado.
+5. `require_claims` recusa a reutilização de afirmações bloqueadas. O
+   planejamento e a auditoria AMKL conferem a linhagem após a promoção.
+   Regravar uma afirmação com o hash do champion promovido não produz essa
+   linhagem.
 6. A biblioteca AMKL não é alterada: lemas certificados permanecem
    reutilizáveis porque dependem do ambiente lógico e não do texto do
    manuscrito. A evidência M7 do ciclo anterior não é reaproveitada, pois
    está vinculada ao challenger anterior.
 
 A revalidação herda a limitação do ADR-049: a correspondência semântica entre
-o texto alterado e a afirmação é tão boa quanto a aprovação registrada.
+o texto alterado e a afirmação depende de revisão. A comparação de bytes é
+conservadora e não tenta decidir equivalência de TeX ou de linguagem natural.
+
+## ADR-053 — Fragmento Lean 4.28.0 da fase 1
+
+O verificador aceita as formas AST específicas de reescrita inversa,
+existenciais com binders explícitos, módulo e divisibilidade. Na elaboração de
+uma prova, só teoremas auxiliares efetivamente referenciados são reapresentados,
+em ordem de dependência, ao kernel no ambiente original. A política de axiomas
+e a coleta de dependências incluem os auxiliares. O hash do harness altera a
+identidade do ambiente e requer recertificação do corpus sem migrar recibos
+históricos.
 
 ## ADR-051 — Catálogo fechado de provedores de inferência
 

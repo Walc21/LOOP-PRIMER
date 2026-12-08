@@ -123,6 +123,18 @@ ampliar o fragmento aceito pelo verificador (ambiente do núcleo para
 `omega`, `←`, `∃`) e confirmar com uma run piloto o número real de chamadas
 por ciclo. Relatório: `docs/relatorio-prontidao-experimental-amkl.md`.
 
+## Integridade matemática AMKL — fase 1
+
+- P1-05: autenticar recibos externos de programa com uma chave pública
+  pré-registrada, bytes de entrada e saída e conclusão positiva. O gate
+  verifica localmente e nunca despacha o programa.
+- P2-01: validar as quatro formas pela AST e conferir no kernel apenas os
+  teoremas auxiliares elaborados que a prova usa. Recertificar as 17 rotas
+  com a identidade resultante do harness.
+- P2-03: conferir âncoras literais e os bytes do contexto efetivo nas duas
+  versões. Mover ou alterar a afirmação requer correspondência explícita.
+  Bloquear a continuidade ambígua e preservar o registro histórico.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação
