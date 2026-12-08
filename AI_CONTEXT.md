@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `539eca0213da33828fbf0252a3bfb89162d568239e16dfac8d1dd7ebcea75067`
-- Baseline da última sessão: `539eca0213da33828fbf0252a3bfb89162d568239e16dfac8d1dd7ebcea75067`
-- Inventário: 388 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (538776 bytes; SHA-256 `a9ad2d92014d7082`).
+- Fingerprint atual das fontes: `76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c`
+- Baseline da última sessão: `76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c`
+- Inventário: 391 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (543858 bytes; SHA-256 `268044ab7505afc8`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 84.
-- `session-3f6d784d12c3c544f5de` — Auditada a publicação formal AMKL mesmo no encerramento por gate M7.
-  - mudança: A CLI revalida evidência nesse checkpoint e as novas medições trazem subtotal até SYNTHESIS_READY.
-  - decisão: Manter separadas certificação por alvo, tempo observado e disposição científica, com os mesmos verificadores M12–M13.
-  - risco: Corpus real e aprovação matemática independente M7 permanecem sem definição. O backend local não vincula uma semente de amostragem.
-  - próximo: Obter seleção do corpus e decisão sobre a verificação independente. Pré-registrar a regra de comparação antes de autorizar execução científica.
+- Sessões estruturadas registradas: 85.
 - `session-107dcbae9653216620cc` — Prontidão experimental da AMKL preparada e validada offline e com Lean real: atestação M7 independente, revalidação de afirmações após promoção, catálogo fechado de provedores, corpus certificado de 13 problemas e planejamento isolado das condições A/B/C com …
   - mudança: M7: evidência atestada 1.1.0, política matemática por tentativa e recusa de modelos e papéis como verificadores (ADR-049).
   - decisão: Verify.lean não foi alterado; as limitações do fragmento (omega, ←, ∃) ficam como pendência.
@@ -46,6 +41,11 @@
   - decisão: Preservar a política exclusivamente Lean, os recibos históricos e o relatório de auditoria independente.
   - risco: A correspondência informal depende de conferência humana e o executor detém a chave usada para assinar recibos de programa.
   - próximo: Aguardar instrução explícita para a próxima fase ou publicação.
+- `session-88544305db892f00617f` — Fase 2 da AMKL concluída com validação pareada B e C e duas cadeias P01 → P02 → P03 com Lean real.
+  - mudança: O protocolo v2 implementa reativação adaptativa, transferência encadeada, memória auxiliar e recuperação por estágio.
+  - decisão: As duas condições da integração usaram a semente 102 e dois ciclos por célula, com respostas de inferência determinísticas.
+  - risco: Rotas adaptativas pré-registradas para P03 e P10. Eficácia com modelos permanece sem medição.
+  - próximo: Aguardar instruções para a próxima fase.
 
 ## Roteamento obrigatório por escopo
 
