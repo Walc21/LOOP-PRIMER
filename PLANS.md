@@ -778,7 +778,7 @@ classificando-as como runtime sem ler, resumir ou publicar seus conteúdos. O
 `git add -A`; nenhuma correção dessa fronteira move, apaga ou reescreve a
 evidência existente.
 
-## Contratos de interação harness–modelo — 2026-12-08 (IMPLEMENTAÇÃO AUTORIZADA)
+## Contratos de interação harness–modelo — 2026-12-08 (IMPLEMENTADO OFFLINE)
 
 Origem: piloto P02 bloqueado e diagnósticos local e remoto. Em 2026-12-08 o
 usuário autorizou implementar os ADRs 056 a 061, na ordem 058, 056, 057, 059,
