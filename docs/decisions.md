@@ -2316,3 +2316,46 @@ identidade de um modelo constasse como verificador.
 A fidelidade entre a afirmação informal e o enunciado Lean continua sendo uma
 responsabilidade humana registrada na política. O gate verifica os vínculos
 dessa decisão, não a sua adequação semântica.
+
+## ADR-050 — Revalidação de afirmações após a promoção
+
+**Data:** 2026-12-08
+
+**Status:** Aceito para implementação local e validação offline
+
+O identificador de uma afirmação depende do hash da fonte em que foi
+extraída. Depois de uma promoção no M10, as afirmações do quadro continuam
+vinculadas ao champion anterior, e o planejamento AMKL do ciclo seguinte
+recusa alvos fora da base planejada. Faltava uma regra explícita para decidir
+quais afirmações podem ser reutilizadas pelo novo champion.
+
+1. `revalidate_claims(root, run, cycle)` só atua depois de um snapshot
+   `CYCLE_COMPLETE` do ciclo anterior. Sem promoção, devolve `current` e não
+   escreve registro.
+2. A promoção é lida do recibo de finalização do M10 (`PROMOTE`, destino,
+   hash de conteúdo), do manifesto do challenger, do evento único
+   `GATES_PASSED`, do relatório de gates verificado e das aprovações do gate
+   `correctness_math`. Na primeira execução, o ponteiro do champion também
+   precisa coincidir com o recibo.
+3. Cada afirmação do champion anterior recebe um estado: `carried` quando a
+   proposta promovida não a afeta; `revalidated` quando foi afetada e tem
+   aprovação matemática do M7 para o challenger; `blocked` quando foi tornada
+   obsoleta pela síntese, alterada sem aprovação ou depende de uma afirmação
+   bloqueada ou desconhecida. Afirmações reutilizáveis ganham um novo
+   identificador vinculado ao novo hash, com `supersedes`,
+   `last_validated_cycle` e dependências remapeadas.
+4. O registro `state/claims/<run>/revalidation-c####.json` é canônico,
+   somente leitura e contém o recibo, a decisão e o hash do relatório de
+   gates. A repetição recalcula o plano a partir do histórico do M10 e exige
+   os mesmos bytes, mesmo depois de promoções posteriores. Um registro ou um
+   ponteiro alterado é rejeitado.
+5. `require_claims` recusa a reutilização de afirmações bloqueadas. O comando
+   local revalida antes de preparar cada ciclo AMKL posterior e só aceita a
+   afirmação de origem quando ela está vinculada ao champion planejado.
+6. A biblioteca AMKL não é alterada: lemas certificados permanecem
+   reutilizáveis porque dependem do ambiente lógico e não do texto do
+   manuscrito. A evidência M7 do ciclo anterior não é reaproveitada, pois
+   está vinculada ao challenger anterior.
+
+A revalidação herda a limitação do ADR-049: a correspondência semântica entre
+o texto alterado e a afirmação é tão boa quanto a aprovação registrada.

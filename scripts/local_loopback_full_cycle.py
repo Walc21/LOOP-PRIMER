@@ -45,6 +45,7 @@ from article_loop.amkl.operational import OperationalAMKL, RunSettings, cycle_bi
 from article_loop.amkl.timing import PhaseClock, plan_digest
 from article_loop.amkl.verification import identity
 from article_loop.blackboard import Blackboard, Impact
+from article_loop.claim_revalidation import require_claims, revalidate_claims
 from article_loop.budget import BudgetLedger, MAX_EXPLICIT_WALL_EXTENSIONS, RunAuthorization
 from article_loop.control_center import run_detail
 from article_loop.delivery import verify_delivery
@@ -62,7 +63,7 @@ from article_loop.ingestion import ingest
 from article_loop.orchestrator import Orchestrator
 from article_loop.policy import decide
 from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewerAdapter
-from article_loop.store import DurableStore, StoreError
+from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError
 from article_loop.gates import run_gates
 from scripts.synthetic_article import APPROVED_REVISIONS, BASE_SOURCE, CLAIM, REVISED_SOURCE, verify_synthetic_candidate
@@ -1100,15 +1101,24 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                     asyncio.run(controller.execute_routed_department(orchestrator, run_id, department, manager, runtime, live=True, allow_test_doubles=False))
                 state = asyncio.run(orchestrator.status(run_id))
             else:
+                if cycle:
+                    # A PROMOTE rebinds claims to the new champion from M10/M7
+                    # evidence; a blocked source claim stops the attempt.
+                    revalidation = revalidate_claims(attempt, run_id, cycle)
+                    try:
+                        (source_claim_id,) = require_claims(revalidation, [amkl_claim["claim_id"]]).values()
+                    except IntegrityError as error:
+                        raise LocalCycleError("source claim cannot be reused after the promotion") from error
+                    amkl_claim = Blackboard(attempt).claims(run_id)[source_claim_id]
+                    amkl_impact = replace(amkl_impact, claims=(source_claim_id,))
                 formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase)
                 bound = formal.prepare(orchestrator, impact=amkl_impact, planner=amkl_planner)
                 champion = bound["champion"]
                 if cycle:
                     board = Blackboard(attempt)
-                    source_claim_id = amkl_claim["claim_id"]
-                    claim = board.claims(run_id)[source_claim_id]
+                    claim = board.claims(run_id)[amkl_claim["claim_id"]]
                     if bound["base_hash"] != claim["source_hash"]:
-                        raise LocalCycleError("new champion requires a scope review of the source claim")
+                        raise LocalCycleError("source claim is not bound to the planned champion")
                     board.append(run_id, "claims", {**claim, "last_validated_cycle": cycle})
                 timing.switch("generation")
                 state, _ = asyncio.run(formal.dispatch(orchestrator, controller, runtime, live=True))
