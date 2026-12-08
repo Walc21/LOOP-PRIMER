@@ -17,18 +17,22 @@ from article_loop.amkl.library import Library
 from article_loop.amkl.metrics import library_counts
 from article_loop.amkl.search import Mode, impacted, plan_cycle, read_reduction
 from article_loop.amkl.verification import AMKLError, LeanVerifier
+from article_loop.delivery import DeliveryError, verify_delivery
 from article_loop.store import StoreError
 
 
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, default=PROJECT)
-    cli.add_argument("--lean-toolchain", type=Path, required=True)
+    cli.add_argument("--lean-toolchain", type=Path)
     cli.add_argument("--import-module", action="append", default=[])
     cli.add_argument("--import-root", action="append", type=Path, default=[])
-    cli.add_argument("--library-id", required=True)
+    cli.add_argument("--library-id")
     commands = cli.add_subparsers(dest="command", required=True)
     commands.add_parser("status")
+    audit = commands.add_parser("audit", help="Reaudit a completed AMKL cycle without calling a model or Lean")
+    audit.add_argument("--run-id", required=True)
+    audit.add_argument("--cycle", type=int, required=True)
     preview = commands.add_parser("plan")
     preview.add_argument("--mode", type=Mode, choices=list(Mode), required=True)
     preview.add_argument("--cycle", type=int, required=True)
@@ -45,6 +49,16 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.command == "audit":
+            if args.lean_toolchain or args.library_id or args.import_module or args.import_root:
+                raise AMKLError("audit uses only the run's frozen policy")
+            payload = verify_delivery(args.project, args.run_id, cycle_id=args.cycle)
+            if "amkl_condition" not in payload["routed_inference"]:
+                raise AMKLError("the audited cycle uses no AMKL policy")
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+            return 0
+        if args.lean_toolchain is None or args.library_id is None:
+            raise AMKLError("status and plan require --lean-toolchain and --library-id")
         verifier = LeanVerifier(args.lean_toolchain, imports=args.import_module,
                                 import_roots=args.import_root)
         library = Library(args.project, args.library_id, verifier)
@@ -82,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
                 "plan": plan.activation_map(), "adaptive_decisions": decisions,
                 "execution": "preview",
             }
-    except (OSError, ValueError, StoreError, KeyError, TypeError) as error:
+    except (OSError, ValueError, StoreError, DeliveryError, KeyError, TypeError) as error:
         print(json.dumps({"status": "error", "reason": str(error)}, ensure_ascii=False),
               file=sys.stderr)
         return 1

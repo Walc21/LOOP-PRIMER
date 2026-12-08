@@ -106,6 +106,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     from .execution import ExecutionPolicy
     from .inference import InferenceStore, canonical_bytes, sha256
     from .amkl.formal_receipts import receipt_dir, read_receipt, validate_reservation
+    from .amkl.metrics import audited_usage
     from .amkl.operational import RunSettings, verify_publication
 
     directory = root / "state/inference" / run_id
@@ -164,19 +165,27 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         _require(settings is not None and projected["authorization"] is not None
                  and settings.fingerprint == projected["authorization"].get("formal_policy_sha256"),
                  "AMKL settings differ from the authorized formal policy")
+        formal["amkl_condition"] = {"mode": settings.mode.value, "policy_sha256": settings.fingerprint,
+                                    "environment_sha256": settings.environment}
         events = TransactionalFinalizer(root).store.read_events(run_id)
         for cycle in range(record.cycle_id + 1):
             planned = _one(events, "CYCLE_PLANNED", cycle)
             frozen = _one(events, "SYNTHESIS_READY", cycle)
-            formal["amkl_cycle"] = verify_publication(
+            publication, targets = verify_publication(
                 root, run_id, cycle, plan_sha256=planned["payload"]["amkl_plan_sha256"],
                 publication_sha256=frozen["payload"]["amkl_publication_sha256"], formal_items=items,
             )
+            formal["amkl_cycle"] = publication
+            if targets is not None:
+                formal.setdefault("amkl_target_cycles", []).append({"cycle_id": cycle, "targets": targets})
     reservations = {key: value for key, value in reservations.items()
                     if value.get("operation_kind") != "lean"}
     if not directory.exists():
         _require(not expected_roles and not reservations and (items or not ledger_path.exists()),
                  "missing required routed inference evidence")
+        if settings is not None:
+            formal["amkl_operation_costs"] = audited_usage(
+                record.cycle_id + 1, [], list(settled_formal.values()))
         return {"calls": 0, "receipt_ids": [], "assurance": "no_routed_inference", **formal}
     for location in ("routes", "receipts", "outputs"):
         _require(_contained(root, f"state/inference/{run_id}/{location}", exists=True).is_dir(),
@@ -272,6 +281,9 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         )
         for field in ("input_tokens", "output_tokens", "cache_tokens", "wall_time_seconds", "cost_microunits", "currency"):
             _require(settled[0]["payload"].get(field) == receipt.get(field), "budget usage differs from inference receipt")
+    if settings is not None:
+        formal["amkl_operation_costs"] = audited_usage(
+            record.cycle_id + 1, receipts, list(settled_formal.values()))
     return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts),
             "assurance": "reported_usage", **formal}
 

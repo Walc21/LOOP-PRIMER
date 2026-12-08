@@ -16,6 +16,37 @@ from .verification import AMKLError, identity, require_hash
 _PHASES = {"planning", "retrieval", "generation", "review", "verification"}
 
 
+def audited_usage(cycles: int, inference: Sequence[Mapping[str, Any]],
+                  formal: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Project reconciled operations once, retaining their native time units."""
+    result = []
+    for cycle in range(cycles):
+        calls = [item for item in inference if item["cycle_id"] == cycle]
+        lean = [item for item in formal if item["cycle_id"] == cycle]
+        reviews = [item for item in calls if item.get("actor_kind") == "evaluator"
+                   or item["role_id"] in {"W21", "W22"}]
+        scopes = Counter(item["request"]["purpose"] for item in lean)
+        known_costs = Counter()
+        for item in calls:
+            if item["cost_microunits"] is not None:
+                known_costs[item["currency"]] += item["cost_microunits"]
+        review_seconds = sum(item["wall_time_seconds"] for item in reviews)
+        result.append({
+            "cycle_id": cycle, "inference_calls": len(calls), "lean_operations": dict(scopes),
+            "inference_generation_seconds": sum(item["wall_time_seconds"] for item in calls) - review_seconds,
+            "inference_review_seconds": review_seconds,
+            "lean_inspection_ms": sum(item["elapsed_ms"] for item in lean if item["request"]["purpose"] == "inspect"),
+            "lean_verification_ms": sum(item["elapsed_ms"] for item in lean if item["request"]["purpose"] == "verify"),
+            "lean_budget_seconds": sum(item["wall_time_seconds"] for item in lean),
+            "tokens": {field: {"reported": sum(item[field] for item in calls if item[field] is not None),
+                                "unreported_calls": sum(item[field] is None for item in calls)}
+                       for field in ("input_tokens", "output_tokens", "cache_tokens")},
+            "cost_microunits_by_currency": dict(known_costs),
+            "calls_without_reported_cost": sum(item["cost_microunits"] is None for item in calls),
+        })
+    return result
+
+
 @dataclass(frozen=True)
 class Observation:
     task: str

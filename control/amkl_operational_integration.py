@@ -1,8 +1,10 @@
 """Operational AMKL through actual routed, durable M5–M13 interfaces."""
 
 import asyncio
+from contextlib import redirect_stdout
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -113,7 +115,8 @@ class OperationalAMKLIntegration(unittest.TestCase):
             "version": 1, "mode": mode.value, "lean_toolchain": str(self.lean_path),
             "environment_sha256": self.context, "timeout_seconds": 20,
             "imports": [], "import_roots": [],
-            "targets": [{"worker": "W31", "claim": "$source", "statement": STATEMENT}],
+            "targets": [{"worker": "W31", "claim": "$source", "statement": statement}
+                        for statement in (STATEMENT, "True")],
             "reductions": [{"goal": f"True ∧ ({STATEMENT})", "premises": [STATEMENT],
                             "conditional_proof": "fun p => And.intro True.intro p",
                             "claim": "$source", "worker": "W32", "family": "synthetic"}],
@@ -218,6 +221,28 @@ class OperationalAMKLIntegration(unittest.TestCase):
         final_audit = verify_delivery(fixture.root, fixture.run_id, cycle_id=1)
         self.assertEqual(final_audit["routed_inference"]["amkl_cycle"], published)
         self.assertEqual(final_audit["routed_inference"]["calls"], len(backend.calls))
+        audited = final_audit["routed_inference"]
+        self.assertEqual(audited["amkl_condition"]["mode"], mode.value)
+        target_cycles = audited["amkl_target_cycles"]
+        self.assertEqual([item["cycle_id"] for item in target_cycles], [0, 1])
+        target_first, target_second = [item["targets"][0] for item in target_cycles]
+        self.assertEqual(target_first["type_sha256"], target_second["type_sha256"])
+        self.assertEqual([len(item["certificates"]) for item in (target_first, target_second)], [1, 1])
+        self.assertTrue(all(not item["targets"][1]["certificates"] for item in target_cycles))
+        self.assertEqual(target_second["certificates"][0]["dependencies"], publication["admitted"])
+        costs = audited["amkl_operation_costs"]
+        self.assertEqual(sum(item["inference_calls"] for item in costs), len(backend.calls))
+        self.assertEqual(sum(item["lean_budget_seconds"] for item in costs),
+                         audited["formal_verification"]["wall_time_seconds"])
+        self.assertTrue(all(item["lean_operations"]["inspect"] >= 1 for item in costs))
+        if mode is Mode.BASELINE:
+            from scripts.amkl import main
+
+            output = StringIO()
+            with redirect_stdout(output), patch.object(LeanVerifier, "_execute", side_effect=AssertionError):
+                self.assertEqual(main(["--project", str(fixture.root), "audit", "--run-id", fixture.run_id,
+                                       "--cycle", "1"]), 0)
+            self.assertEqual(json.loads(output.getvalue()), final_audit)
         if mode.adaptive:
             proof_receipt = next((fixture.root / "state/formal" / fixture.run_id / "receipts").glob("*.json"))
             proof_receipt.write_bytes(b"{}")

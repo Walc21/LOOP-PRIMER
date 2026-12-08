@@ -45,6 +45,8 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
    pelo M10 no merge, nos gates M7 e no M8. O baseline M3 conserva seu hash próprio.
    Vincular novos ciclos M6 ao champion publicado antes de admitir tarefas e
    exercitar uma promoção M10 real na regressão M8 sem depender da AMKL.
+6. Elaborar os mesmos alvos configurados nas três condições e expor resultados
+   por alvo a partir da publicação de ciclo verificada pelo auditor M13.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 

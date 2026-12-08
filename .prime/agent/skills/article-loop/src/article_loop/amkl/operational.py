@@ -163,7 +163,8 @@ def cycle_binding(root: Path, run: str, cycle: int, *,
             raise IntegrityError("AMKL cycle plan exists without its authorized configuration")
         return None
     plan = _read(_location(root, run, cycle, "plan.json"), sealed=True)
-    if (plan.get("policy") != settings.fingerprint or plan.get("run") != run
+    if (plan.get("version") not in (1, 2)
+            or plan.get("policy") != settings.fingerprint or plan.get("run") != run
             or plan.get("cycle") != cycle or plan.get("mode") != settings.mode.value
             or plan.get("environment") != settings.environment
             or (activation_sha256 is not None and plan.get("activation") != activation_sha256)):
@@ -343,19 +344,23 @@ class OperationalAMKL:
         impact = Impact(tuple(sorted({*impact.claims, *common_claims})), impact.sections,
                         impact.equations, impact.references, tuple(sorted(active_roles)),
                         impact.severity)
+        target_types = self.library.verifier.type_keys([item["statement"] for item in targets]) if targets else ()
         available = self.ledger.status(read_only=True)["available"]["wall_time_seconds"]
         if type(available) is not int:
             raise AMKLError("AMKL requires a finite planning balance")
         activation, choices = plan_cycle(mode, planner, cycle_id=cycle, impact=impact,
                                          events=events, available_seconds=available, history=history)
+        targets = tuple({**item, "type_sha256": key}
+                        for item, key in zip(targets, target_types, strict=True))
         views = self._producer_views(view, choices, route_ids, targets)
         raw = activation.activation_map()
         plan = {
-            "version": 1, "policy": self.settings.fingerprint, "mode": mode.value,
+            "version": 2, "policy": self.settings.fingerprint, "mode": mode.value,
             "run": self.run, "cycle": cycle, "environment": self.settings.environment,
             "input_root": view.root, "champion": champion, "base_hash": base_hash,
             "activation": identity(raw), "activation_map": raw, "adaptive": choices,
             "reductions": route_ids, "views": views, "profile": self.ledger.profile,
+            "targets": list(targets),
         }
         self._guard()
         _freeze(self.root, path, plan)
@@ -380,9 +385,8 @@ class OperationalAMKL:
             role_targets = [target for target in targets if target["worker"] == role]
             relevant = set()
             if view.lemmas and role_targets:
-                keys = self.library.verifier.type_keys([item["statement"] for item in role_targets])
-                for item, key in zip(role_targets, keys, strict=True):
-                    relevant.update(retrieve(view, statement=item["statement"], type_sha256=key, limit=3))
+                for item in role_targets:
+                    relevant.update(retrieve(view, statement=item["statement"], type_sha256=item["type_sha256"], limit=3))
             assigned = []
             for item in choices:
                 if item["worker"] != role:
@@ -512,8 +516,43 @@ def read_publication(root: Path, run: str, cycle: int) -> dict[str, Any] | None:
     return result
 
 
+def _audit_targets(settings, plan, claims, views, formal_receipts):
+    if plan["version"] == 1:
+        return None
+    targets = plan["targets"]
+    if not isinstance(targets, list) or len(targets) != len(settings.targets):
+        raise IntegrityError("AMKL target list differs from configured targets")
+    source_claims = set()
+    for configured, target in zip(settings.targets, targets, strict=True):
+        if (set(target) != {"worker", "claim", "statement", "type_sha256"}
+                or target["worker"] != configured["worker"]
+                or target["statement"] != configured["statement"]
+                or target["claim"] not in claims
+                or claims[target["claim"]]["source_hash"] != plan["base_hash"]):
+            raise IntegrityError("AMKL target scope differs from its policy and base")
+        if configured["claim"] == "$source":
+            source_claims.add(target["claim"])
+        elif target["claim"] != configured["claim"]:
+            raise IntegrityError("AMKL target claim differs from policy")
+        require_hash(target["type_sha256"])
+    if len(source_claims) > 1 or any(view["targets"] != [target for target in targets if target["worker"] == role]
+                                   for role, view in views.items()):
+        raise IntegrityError("AMKL target assignments differ from frozen views")
+    if targets:
+        commands = [LeanVerifier._command("amkl_inspect", f"AMKL.Inspect{i}", target["statement"])
+                    for i, target in enumerate(targets)]
+        inspections = [item for item in formal_receipts if item["cycle_id"] == plan["cycle"]
+                       and item["outcome"] == "verified" and item["request"]["purpose"] == "inspect"
+                       and item["request"]["environment"] == settings.environment
+                       and item["request"]["input_sha256"] == identity(commands)]
+        if (len(inspections) != 1 or [item["type_sha256"] for item in inspections[0]["results"]]
+                != [target["type_sha256"] for target in targets]):
+            raise IntegrityError("AMKL configured targets lack reconciled type evidence")
+    return [{**target, "certificates": []} for target in targets]
+
+
 def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
-                       publication_sha256: str, formal_items: list[Mapping[str, Any]]) -> dict[str, Any]:
+                       publication_sha256: str, formal_items: list[Mapping[str, Any]]) -> tuple[dict, list | None]:
     from ..orchestrator import Orchestrator
 
     settings = RunSettings.from_project(root)
@@ -530,12 +569,11 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
         expected_root = (previous["publication_root"] or prior["input_root"]) if previous else None
         if plan["input_root"] != expected_root:
             raise IntegrityError("AMKL view is not the preceding audited publication")
-    for role, expected in plan["views"].items():
-        if (role not in _PRODUCERS
-                or identity(_read(_location(root, run, cycle, role + ".json"), sealed=True)) != expected):
-            raise IntegrityError("audited AMKL producer view differs")
     if set(plan["views"]) != set(_PRODUCERS):
         raise IntegrityError("AMKL cycle is missing producer views")
+    views = {role: _read(_location(root, run, cycle, role + ".json"), sealed=True) for role in _PRODUCERS}
+    if {role: identity(view) for role, view in views.items()} != plan["views"]:
+        raise IntegrityError("audited AMKL producer view differs")
     library_id = "run-" + identity([run, settings.fingerprint])[:32]
     library = Library(root, library_id, settings.verifier())
     if library.directory.as_posix() != publication["library"]:
@@ -544,11 +582,10 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
         raise IntegrityError("baseline exposed or retained a library")
     if not settings.mode.adaptive and plan["adaptive"]:
         raise IntegrityError("non-adaptive condition changed activation")
+    formal_receipts = [read_receipt(root, run, item["receipt_id"]) for item in formal_items
+                       if item["cycle_id"] <= cycle and item["status"] == "RECONCILED"]
+    targets = _audit_targets(settings, plan, Blackboard(root).claims(run), views, formal_receipts)
     if settings.mode.adaptive:
-        formal_receipts = [
-            read_receipt(root, run, item["receipt_id"])
-            for item in formal_items if item["cycle_id"] <= cycle and item["status"] == "RECONCILED"
-        ]
         routes = [read_reduction(library, reduction_id) for reduction_id in plan["reductions"]]
         for route in routes:
             reduction = route.reduction
@@ -608,7 +645,7 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     if root_id is None:
         if publication["admitted"] or publication["receipts"] or reviewed:
             raise IntegrityError("AMKL receipt coverage differs from the published root")
-        return publication
+        return publication, targets
     view = library.view(root_id)
     manifest = library.history(root_id)[-1][1]
     authorization = library._get("attempts", manifest["attempt"])["authority"]
@@ -647,6 +684,12 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
                 or receipt["request"]["input_sha256"] != identity(commands)
                 or receipt["results"][-1] != result):
             raise IntegrityError("Lean proof receipt differs from the admitted proof")
+        for target in targets or ():
+            origin = submission["origin"]
+            if (target["type_sha256"] == result["type_sha256"] and target["claim"] == origin["claim"]
+                    and target["worker"] == origin["role"]):
+                target["certificates"].append({"receipt": receipt_id, "lean": receipt["receipt_id"],
+                                               "lemma": entry["lemma"], "dependencies": closure})
     if matched != reviewed.keys():
         raise IntegrityError("AMKL publication is missing a reviewed extract receipt")
-    return publication
+    return publication, targets

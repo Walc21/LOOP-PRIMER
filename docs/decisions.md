@@ -2218,3 +2218,10 @@ publicado no evento de planejamento antes do despacho. A repetição usa os
 compromissos já registrados, inclusive quando a escrita do espelho M6 foi
 interrompida. Eventos antigos continuam legíveis com a base original. O
 júri M8 recebe a base que consta do challenger, mesmo após nova promoção.
+
+Planos AMKL versão 2 acrescentam o tipo Lean dos alvos configurados. Todas as
+condições elaboram esses alvos pelo ledger M12 em cada ciclo, inclusive o
+baseline. O M13 verifica o recibo do ciclo correspondente. O sucesso observado exige uma certificação
+com o tipo do alvo e a afirmação e o papel registrados no plano. A inspeção de
+tipo não equivale a certificar o alvo. Planos legados continuam auditáveis e
+não produzem essa medição por alvo sem o novo vínculo.
