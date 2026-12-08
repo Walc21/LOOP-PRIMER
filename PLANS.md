@@ -10,6 +10,22 @@ champion, challengers e arquivo Pareto.
 A fonte normativa de arquitetura é `docs/architecture.md`; a autoridade da
 integração Prime Agent continua sendo `docs/compatibility.md`.
 
+## AMKL — implementação incremental
+
+1. Delimitar a entrada do Lean 4, verificar o enunciado e a prova com o kernel,
+   extrair axiomas e dependências e emitir evidência formal.
+2. Publicar registros imutáveis por ambiente com revisão de escopo, vínculo aos
+   recibos, ordenação por dependências e recuperação após interrupção.
+3. Recuperar lemas de uma vista fixada, verificar aplicações e reduções, e
+   alimentar o M5 com impacto auditável dentro dos limites existentes.
+4. Selecionar baseline, AMKL parcial ou completa por configuração explícita e
+   instrumentar os contrastes propostos, sem iniciar o estudo.
+5. Testar o núcleo Lean, os caminhos adversariais, a recuperação, a composição
+   com M5–M10 e a regressão M0–M14.
+
+O manuscrito teórico e o documento de contratos definem o escopo. O ADR-047
+registra as fronteiras de certificação, publicação e integração.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação

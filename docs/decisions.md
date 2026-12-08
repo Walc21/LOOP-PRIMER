@@ -2135,3 +2135,34 @@ despachar a mesma inferência novamente sem prova de não consumo. Os cinco
 receipts M8 reconciliados duraram de 553 a 590 segundos no teto de saída;
 targets de júri em planos novos usam 900 segundos para permitir folga, mantendo
 600 segundos nos targets produtores. O plano congelado não é alterado.
+
+## ADR-047 — Camada de conhecimento matemático adaptativo
+
+**Data:** 2026-12-07
+
+**Status:** Aceito para implementação local e validação offline
+
+O modelo teórico e o contrato da biblioteca adaptativa vinculam a admissão
+matemática a um ambiente lógico, a uma revisão de escopo e a evidências de
+origem. O destino do manuscrito segue a política e o finalizador existentes.
+
+1. O verificador recebe pares tipo/prova em Lean, sem comandos de arquivo
+   vindos de propostas. A sintaxe aceita tem fronteira explícita e a execução
+   local usa isolamento de rede e sistema de arquivos, tempo e memória
+   limitados. O kernel verifica a declaração proposicional fechada. O recibo
+   registra o tipo elaborado, axiomas alcançáveis e dependências diretas. A
+   revisão científica é uma condição adicional, ligada à mesma entrada.
+2. A identidade usa SHA-256 canônico com codificação versionada. O núcleo do
+   lema é independente da proveniência. Uma raiz imutável vincula pai,
+   ambiente, alterações e recibos. Um escritor serializado publica a raiz
+   ativa depois dos objetos e da sincronização durável. Cada tentativa tem
+   identidade própria e a recuperação consulta o histórico publicado.
+3. O ramo local usa os recibos M6 congelados e a autorização e STOP vigentes.
+   A biblioteca fica fora da autoridade de merge, dos treze gates do
+   manuscrito, da rubrica e da decisão M10. M5 consome impacto validado como
+   entrada da política existente e M6 conserva o filtro de admissibilidade.
+4. Baseline, AMKL parcial e AMKL completa são modos explícitos de planejamento.
+   As condições conservam o verificador e a política de axiomas. O controle
+   de contexto de igual volume é uma política de seleção experimental separada
+   dos três modos. A comparação usa recibos e começa somente em nova etapa
+   autorizada pelo usuário.
