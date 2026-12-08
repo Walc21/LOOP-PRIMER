@@ -2175,3 +2175,26 @@ inferência. O ramo Lean local fica sem despacho no ciclo principal até que
 exista um contrato de trabalho local compartilhado pelo orçamento e pelo
 auditor. As evidências offline exercitam o kernel, os recibos congelados M6,
 a disposição M10 e o planejamento M5 em raízes descartáveis.
+
+## ADR-048 — Contabilização e auditoria de operações formais AMKL
+
+**Data:** 2026-12-08
+
+Reservas Lean entram no ledger M12 com identidade do trabalho formal.
+Eventos anteriores sem essa identidade continuam sendo reservas de inferência.
+O limite de chamadas permanece em unidades de inferência. Ambas as operações
+consomem tempo no mesmo saldo e obedecem ao prazo, STOP, pausa e incerteza.
+O trabalho formal é serializado com as reservas abertas da execução e exige
+configuração e autorização vinculadas à execução. O custo monetário e os
+tokens da verificação local são zero.
+
+A admissão precede o subprocesso. O resultado imutável identifica o ambiente
+Lean, a entrada, a reserva e a duração observada. A recuperação pode reconciliar
+um recibo já publicado. Admissão interrompida sem recibo conserva a reserva e
+bloqueia novo despacho. A auditoria exige cobertura bijetiva por tipo e
+preserva a verificação de rotas, resultados e recibos de inferência.
+
+A condição experimental e as vistas passam pelos contratos canônicos de
+planejamento e orquestração. M6 continua a única fronteira de despacho dos
+papéis. O ciclo do manuscrito preserva seus gates e disposição. Testes de
+integração usam Lean local e dublês explícitos de inferência.

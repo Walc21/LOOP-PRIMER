@@ -88,6 +88,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     from .budget import BudgetLedger
     from .execution import ExecutionPolicy
     from .inference import InferenceStore, canonical_bytes, sha256
+    from .amkl.formal_receipts import receipt_dir, read_receipt, validate_reservation
 
     directory = root / "state/inference" / run_id
     ledger_path = root / "state/budgets" / f"{run_id}.jsonl"
@@ -97,18 +98,58 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         for receipt in synthesis["decision"]["proposal_receipts"].values()
         if execution.enabled and execution.departments.get(f"S{receipt['sender_role'][1]}0") == "routed"
     }
-    if not directory.exists():
-        _require(not expected_roles and not ledger_path.exists(), "missing required routed inference evidence")
+    formal_dir = receipt_dir(root, run_id)
+    if not directory.exists() and not ledger_path.exists() and not formal_dir.exists():
+        _require(not expected_roles, "missing required routed inference evidence")
         return {"calls": 0, "receipt_ids": [], "assurance": "no_routed_inference"}
-    for relative in (f"state/inference/{run_id}/routes", f"state/inference/{run_id}/receipts", f"state/inference/{run_id}/outputs", "state/budgets", "logs"):
+    for relative in ("state/budgets", "logs"):
         _require(_contained(root, relative, exists=True).is_dir(), "missing routed evidence directory")
     _bounded_tree(root, "logs")
     ledger = BudgetLedger.from_project(root, run_id, read_only=True)
     budget_events = ledger.read_events()
     # status() emits threshold alerts. Audit uses the pure ledger projection.
-    reservations = ledger._state_locked(budget_events)["reservations"]
+    projected = ledger._state_locked(budget_events)
+    reservations = projected["reservations"]
     ledger.logger.read_events()
     _require(not any(ledger._open(item) for item in reservations.values()), "unreconciled budget reservation")
+    items = [item for item in reservations.values() if item.get("operation_kind") == "lean"]
+    formal = {}
+    settled_formal = {}
+    for item in items:
+        if item["status"] == "RELEASED":
+            _require(item.get("admitted") is False and bool(item.get("proof")),
+                     "formal release lacks non-admission evidence")
+            continue
+        receipt_id = item["receipt_id"]
+        _require(receipt_id not in settled_formal, "formal receipt covers multiple reservations")
+        receipt = read_receipt(root, run_id, receipt_id)
+        validate_reservation(receipt, item)
+        _require(receipt["request"]["policy"] == projected["authorization"]["formal_policy_sha256"]
+                 and receipt["sha256"] == item["formal_receipt_sha256"]
+                 and receipt["wall_time_seconds"] == item["wall_time_seconds"]
+                 and not item["over_wall_reserve"]
+                 and item["wall_time_seconds"] <= item["estimated_wall_time_seconds"],
+                 "formal usage differs from the reconciled reservation")
+        settled_formal[receipt_id] = receipt
+    entries = {entry.name for entry in formal_dir.iterdir()} if formal_dir.exists() else set()
+    _require(entries == {receipt + ".json" for receipt in settled_formal},
+             "budget/formal receipt coverage differs")
+    if items or (projected["authorization"] or {}).get("formal_policy_sha256"):
+        formal = {"formal_verification": {
+            "operations": len(settled_formal), "released": len(items) - len(settled_formal),
+            "receipt_ids": sorted(settled_formal),
+            "receipt_hashes": sorted(item["sha256"] for item in settled_formal.values()),
+            "wall_time_seconds": sum(item["wall_time_seconds"] for item in settled_formal.values()),
+        }}
+    reservations = {key: value for key, value in reservations.items()
+                    if value.get("operation_kind") != "lean"}
+    if not directory.exists():
+        _require(not expected_roles and not reservations and (items or not ledger_path.exists()),
+                 "missing required routed inference evidence")
+        return {"calls": 0, "receipt_ids": [], "assurance": "no_routed_inference", **formal}
+    for location in ("routes", "receipts", "outputs"):
+        _require(_contained(root, f"state/inference/{run_id}/{location}", exists=True).is_dir(),
+                 "missing routed evidence directory")
     storage = InferenceStore(root, run_id)
     routes = {route["route_decision_hash"]: route for route in storage.routes()}
     receipts = storage.receipts()
@@ -172,7 +213,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         )
         for field in ("input_tokens", "output_tokens", "cache_tokens", "wall_time_seconds", "cost_microunits", "currency"):
             _require(settled[0]["payload"].get(field) == receipt.get(field), "budget usage differs from inference receipt")
-    return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts), "assurance": "reported_usage"}
+    return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts),
+            "assurance": "reported_usage", **formal}
 
 
 def verify_delivery(root: str | Path, run_id: str, *, cycle_id: int = 0) -> dict:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass
 from hashlib import file_digest, sha256
 import json
@@ -12,7 +13,7 @@ import stat
 import subprocess
 from tempfile import TemporaryDirectory
 import time
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 
 class AMKLError(ValueError):
@@ -91,9 +92,12 @@ class FormalResult:
     type_sha256: str
     axioms: tuple[str, ...]
     dependencies: tuple[str, ...]
+    receipt_sha256: str | None = None
 
     def __post_init__(self) -> None:
         require_hash(self.type_sha256)
+        if self.receipt_sha256 is not None:
+            require_hash(self.receipt_sha256)
         if not _LEMMA.fullmatch(self.name) or any(
                 not isinstance(name, str) or not _LEMMA.fullmatch(name)
                 for name in self.dependencies):
@@ -169,7 +173,14 @@ class LeanVerifier:
             "policy": "kernel-checked-closed-propositions-v1",
         }
         self.context_id = identity(self.environment)
+        self._dispatch = None
         self._check_inputs()
+
+    def budgeted(self, dispatcher: Callable) -> LeanVerifier:
+        """Reuse the pinned environment with a run-specific dispatch boundary."""
+        bound = copy(self)
+        bound._dispatch = dispatcher
+        return bound
 
     def _input_state(self) -> dict[Path, tuple[int, ...]]:
         paths = [self.binary]
@@ -214,7 +225,7 @@ class LeanVerifier:
         if len(set(names)) != len(names):
             raise AMKLError("duplicate declaration name in certification input")
         lines = [self._command("amkl_verify", p.name, p.statement, p.term) for p in declarations]
-        return self._execute(lines, names, deadline_seconds)
+        return self._run("verify", lines, names, deadline_seconds)
 
     def type_keys(self, statements: Sequence[str], *, deadline_seconds: float | None = None
                   ) -> tuple[str, ...]:
@@ -224,12 +235,20 @@ class LeanVerifier:
         declarations = [Proof(f"AMKL.Inspect{i}", statement, "unused")
                         for i, statement in enumerate(statements)]
         lines = [self._command("amkl_inspect", p.name, p.statement) for p in declarations]
-        records = self._execute(lines, [p.name for p in declarations], deadline_seconds)
+        records = self._run("inspect", lines, [p.name for p in declarations], deadline_seconds)
         return tuple(result.type_sha256 for result in records)
 
     @staticmethod
     def _command(command: str, *arguments: str) -> str:
         return command + " " + " ".join(json.dumps(part, ensure_ascii=False) for part in arguments)
+
+    def _run(self, purpose: str, lines: list[str], names: list[str],
+             deadline_seconds: float | None) -> list[FormalResult]:
+        timeout = self.timeout if deadline_seconds is None else min(self.timeout, deadline_seconds)
+        if self._dispatch is None:
+            return self._execute(lines, names, timeout)
+        return self._dispatch(self.context_id, self.allowed_axioms, purpose, lines, names, timeout,
+                              lambda allowed: self._execute(lines, names, allowed))
 
     def _execute(self, lines: list[str], names: list[str],
                  deadline_seconds: float | None) -> list[FormalResult]:

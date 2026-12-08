@@ -31,6 +31,18 @@ compartilhado. O M13 atual exige correspondência de um para um entre reservas
 M12 e recibos de inferência. A etapa offline cobre certificação, armazenamento,
 leitura de evidências M6 e simulação de planejamento pelo M5.
 
+### Integração operacional M12–M13
+
+1. Tipar reservas Lean no ledger existente. Aplicar tempo, prazo, STOP e
+   incerteza em comum, e preservar a contagem histórica de inferência.
+2. Publicar recibos de verificação formal e ligar solicitação, reserva,
+   resultado, tempo medido, raízes e reconciliação por hash.
+3. Vincular M5 e M6 à condição experimental, à vista certificada e à revisão
+   do extrato. Exercitar o despacho e o impacto entre ciclos com dublês nas
+   fronteiras de inferência e Lean real.
+4. Auditar os dois tipos de evidência no M13, repetir a regressão e atualizar
+   o relatório técnico.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação
