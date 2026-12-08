@@ -209,6 +209,11 @@ class OperationalAMKLIntegration(unittest.TestCase):
             orchestrator, controller, runtime, live=False, allow_test_doubles=True))
         self.assertEqual(any(call.cycle_id == 1 and call.role_id == "W32" for call in backend.calls),
                          mode.adaptive)
+        history = fixture.root / "state/formal" / fixture.run_id / "cycles/c0001/history-W31.json"
+        view = json.loads(history.read_bytes())
+        prior = orchestrator._state(fixture.run_id)["receipts_by_cycle"]["0"]["W31"]
+        self.assertEqual(view["role_id"], "W31")
+        self.assertEqual([row["receipt_sha256"] for row in view["receipts"]], [prior["sha256"]])
         roots = second.library.active_view().lemmas
         if mode.library:
             follow, = [item for item in roots.values() if item["core"]["name"] == "AMKL.Follow"]

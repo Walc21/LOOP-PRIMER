@@ -173,7 +173,7 @@ def cycle_binding(root: Path, run: str, cycle: int, *,
             raise IntegrityError("AMKL cycle plan exists without its authorized configuration")
         return None
     plan = _read(_location(root, run, cycle, "plan.json"), sealed=True)
-    if (plan.get("version") not in (1, 2)
+    if (plan.get("version") not in (1, 2, 3)
             or plan.get("policy") != settings.fingerprint or plan.get("run") != run
             or plan.get("cycle") != cycle or plan.get("mode") != settings.mode.value
             or plan.get("environment") != settings.environment
@@ -256,6 +256,23 @@ def task_view(orchestrator, state, role, plan):
     else:
         return None
     return f"readonly:amkl:{digest}:{path}"
+
+
+def task_history(orchestrator, state, role):
+    """Freeze a bounded projection of the worker's own completed receipts."""
+    root, run, cycle = orchestrator.root, state["run_id"], state["cycle_id"]
+    rows = []
+    for previous in sorted(map(int, state["receipts_by_cycle"])):
+        if previous >= cycle:
+            break
+        receipt = state["receipts_by_cycle"][str(previous)].get(role)
+        if receipt is not None:
+            rows.append({"cycle_id": previous, "receipt_sha256": receipt["sha256"],
+                         "activation_mode": state["activation_by_cycle"][str(previous)][role]})
+    path = _location(root, run, cycle, f"history-{role}.json")
+    digest = _freeze(root, path, {"version": 1, "run_id": run, "cycle_id": cycle,
+                                 "role_id": role, "receipts": rows[-8:]})
+    return f"readonly:history:sha256:{digest}:{path}"
 
 
 class OperationalAMKL:
@@ -373,7 +390,7 @@ class OperationalAMKL:
         views = self._producer_views(view, choices, route_ids, targets)
         raw = activation.activation_map()
         plan = {
-            "version": 2, "policy": self.settings.fingerprint, "mode": mode.value,
+            "version": 3, "policy": self.settings.fingerprint, "mode": mode.value,
             "run": self.run, "cycle": cycle, "environment": self.settings.environment,
             "input_root": view.root, "champion": champion, "base_hash": base_hash,
             "activation": identity(raw), "activation_map": raw, "adaptive": choices,

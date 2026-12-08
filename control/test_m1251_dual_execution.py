@@ -181,6 +181,21 @@ class ContextAndConfigurationTests(unittest.TestCase):
         self.assertEqual(context.omitted_binary_locators, (f"readonly:{pdf}",))
         self.assertEqual(len(context.context_hash), 64)
 
+    def test_materializer_rejects_changed_worker_history(self):
+        history = self.root / "history-W11.json"
+        history.write_bytes(b'{"role_id":"W11","receipts":[]}')
+        digest = hashlib.sha256(history.read_bytes()).hexdigest()
+        locator = f"readonly:history:sha256:{digest}:{history}"
+        admitted = task(self.root, locator=locator)
+        view = {"task": admitted, "excerpts": [locator]}
+        options = dict(privacy_mode="scoped_remote", context_limit=1000,
+                       max_output_tokens=10, overhead_tokens=0)
+        materializer = ContextMaterializer(self.root)
+        self.assertEqual(materializer.materialize(admitted, view, **options).items[0].sha256, digest)
+        history.write_bytes(b'{"role_id":"W12","receipts":[]}')
+        with self.assertRaisesRegex(ExecutionError, "historical task view differs"):
+            materializer.materialize(admitted, view, **options)
+
     def test_materializer_rejects_traversal_symlink_unlisted_locator_and_overflow(self):
         materializer = ContextMaterializer(self.root)
         outside = task(self.root, locator="readonly:/etc/hosts")

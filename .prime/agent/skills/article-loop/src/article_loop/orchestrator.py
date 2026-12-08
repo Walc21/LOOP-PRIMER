@@ -607,7 +607,7 @@ class Orchestrator:
 
     def _context(self, task: Mapping[str, Any]) -> dict[str, Any]: return {k:task[k] for k in ("run_id","cycle_id","base_hash","activation_mode","scope","input_locators")}
     def _task(self, state: Mapping[str, Any], role: str, workspace: Path) -> dict[str, Any]:
-        from .amkl.operational import cycle_binding, task_view
+        from .amkl.operational import cycle_binding, task_history, task_view
 
         schema="department-packet.schema.json" if role.startswith("S") else "agent-proposal.schema.json"
         amkl = cycle_binding(self.root, state["run_id"], state["cycle_id"],
@@ -626,7 +626,10 @@ class Orchestrator:
             # A specialist sees only the immutable source context and its own
             # local blackboard slice; its output workspace is deliberately not
             # advertised as an input locator.
-            inputs.append(f"readonly:history:{self._dir(state['run_id']) / 'snapshot.json'}")
+            if amkl is not None and amkl["version"] >= 3:
+                inputs.append(task_history(self, state, role))
+            else:
+                inputs.append(f"readonly:history:{self._dir(state['run_id']) / 'snapshot.json'}")
             if amkl is not None:
                 locator = task_view(self, state, role, amkl)
                 if locator:

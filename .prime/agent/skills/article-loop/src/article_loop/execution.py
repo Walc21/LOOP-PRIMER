@@ -300,7 +300,12 @@ class ContextMaterializer:
         items: list[ContextItem] = []
         omitted: list[str] = []
         for locator in sorted(view_locators):
-            if locator.startswith("readonly:history:"):
+            if locator.startswith("readonly:history:sha256:"):
+                _, _, _, digest, path = locator.split(":", 4)
+                resolved, binary = self._path_items(locator, path, maximum_bytes=remaining_source_bytes)
+                if binary or len(resolved) != 1 or resolved[0].sha256 != digest:
+                    raise ExecutionError("historical task view differs from its admitted hash")
+            elif locator.startswith("readonly:history:"):
                 resolved, binary = self._path_items(
                     locator, locator[len("readonly:history:"):],
                     maximum_bytes=remaining_source_bytes,
