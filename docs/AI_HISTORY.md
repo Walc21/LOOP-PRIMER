@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c`
-- Registrado em: `2026-12-08T09:22:34Z`
-- Git: branch `feature/amkl`, HEAD `bfbbf9c2568b`
-- Arquivos relevantes: 391
+- Fingerprint das fontes: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
+- Registrado em: `2026-12-08T10:02:22Z`
+- Git: branch `feature/amkl`, HEAD `35353ab3a085`
+- Arquivos relevantes: 396
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 130 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 135 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13 | 3 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -268,6 +268,11 @@
 | `9e8c6e337` | 2026-12-08 | sem marco explícito | perf(amkl): reuse a pinned verifier within each chain audit | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/amkl/transfer.py, .prime/agent/skills/article-loop/src/art… |
 | `e3629fd11` | 2026-12-08 | sem marco explícito | test(amkl): pair cumulative transfer chains across conditions | control/amkl_cumulative_integration.py |
 | `bfbbf9c25` | 2026-12-08 | sem marco explícito | docs(amkl): report validated cumulative phase two | docs/amkl-fase-02.md |
+| `7880bc3aa` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint validated AMKL phase two | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `e1501bd41` | 2026-12-08 | sem marco explícito | docs(amkl): specify phase three inference contracts | PLANS.md, docs/decisions.md |
+| `65775bf37` | 2026-12-08 | sem marco explícito | feat(amkl): route inference by role across the closed provider catalog | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/infer… |
+| `9634f7a00` | 2026-12-08 | sem marco explícito | fix(amkl): round provider charges exactly at ledger limits | .prime/agent/skills/article-loop/src/article_loop/inference.py, control/test_amkl_inference_configured.py |
+| `35353ab3a` | 2026-12-08 | sem marco explícito | docs(amkl): report validated phase three inference | docs/amkl-fase-03.md |
 
 ## Decisões arquiteturais
 
@@ -327,6 +332,7 @@
 - ADR-051 — Catálogo fechado de provedores de inferência
 - ADR-052 — Condições experimentais isoladas e métricas pareadas da AMKL
 - ADR-054 — Agência cumulativa, transferência e estágio formal
+- ADR-055 — Inferência por papel no runner AMKL
 
 ## Atualizações de sessão
 
@@ -5421,3 +5427,53 @@
 | modified | `docs/decisions.md` | `9d10d2d84733` | `533fd0d782b1` |
 | modified | `scripts/amkl_experiment.py` | `86c464dae188` | `e114ebfa0dbe` |
 | modified | `scripts/local_loopback_full_cycle.py` | `6e754956f0b5` | `0a7dced45555` |
+
+### 2026-12-08T10:02:22Z — Fase 3 da AMKL concluída. P1-04 resolvido na validação de compatibilidade offline.
+
+- Session ID: `session-80e6f8a84df41473df75`
+- Fingerprint final: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
+- Git final: `35353ab3a085`; status relevante: 1 item(ns)
+- Delta factual: 5 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- O runner seleciona Ollama, OpenRouter e Command Code por papel nas modalidades local, remota e híbrida. M12 vincula a evidência do provedor ao ledger, e M13 a verifica.
+
+**Decisões**
+
+- A tentativa configurável tem um destino por papel e admissão de uso único. A reconciliação offline fecha chamadas comprovadas sem reabrir a execução científica.
+
+**Validações**
+
+- Seis células, 12 ciclos e 138 chamadas HTTP simuladas concluídas com Lean 4.28.0 real e M13. As cadeias B/C, a reativação e a reconciliação após interrupção passaram.
+- As suítes direcionadas de modelos, autorização, orçamento, avaliação e M13 passaram. A sonda legada por socket foi pulada pelo sandbox externo.
+
+**Riscos/limites**
+
+- A disponibilidade real das rotas, o custo em fatura, a identidade dos pesos e o contrato estruturado do Command Code exigem validação em serviço autorizado.
+
+**Próximos passos**
+
+- Aguardar o escopo da fase seguinte. A inferência real permaneceu fora da fase 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_inference_configured.py` | `-` | `09c45da5c476` |
+| added | `docs/amkl-fase-03.md` | `-` | `ab13edd37cc3` |
+| added | `docs/examples/amkl-inference-hybrid.yaml` | `-` | `9995d455d3a7` |
+| added | `docs/examples/amkl-inference-local.yaml` | `-` | `fe162fb6ebb0` |
+| added | `docs/examples/amkl-inference-remote.yaml` | `-` | `ef4d53e444a8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `229c64e4e3b9` | `1388e957a7df` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `f66e1aab03f1` | `1a6b93f5056e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `325c06ca4fd3` | `930c4e42b0f7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `3317dcf61f24` | `5a6b98787917` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `a9cc5b7dd1a0` | `384f24d58872` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/ingestion.py` | `e4ab281984e4` | `fccf4779068a` |
+| modified | `PLANS.md` | `59c168bb7a1d` | `4b1e772035e4` |
+| modified | `config/schemas/budget-event.schema.json` | `fbb6fa70af37` | `558e82462d36` |
+| modified | `config/schemas/inference-receipt.schema.json` | `04326435eee4` | `b99a7b3f8765` |
+| modified | `control/amkl_cumulative_integration.py` | `d98f2da9193b` | `62695d01251e` |
+| modified | `docs/decisions.md` | `533fd0d782b1` | `ae45d5087cc0` |
+| modified | `scripts/local_loopback_full_cycle.py` | `0a7dced45555` | `5d7bd05506cc` |

@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c`
-- Baseline da última sessão: `76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c`
-- Inventário: 391 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (543858 bytes; SHA-256 `268044ab7505afc8`).
+- Fingerprint atual das fontes: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
+- Baseline da última sessão: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
+- Inventário: 396 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (547923 bytes; SHA-256 `d743c662fb29e85b`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 85.
-- `session-107dcbae9653216620cc` — Prontidão experimental da AMKL preparada e validada offline e com Lean real: atestação M7 independente, revalidação de afirmações após promoção, catálogo fechado de provedores, corpus certificado de 13 problemas e planejamento isolado das condições A/B/C com …
-  - mudança: M7: evidência atestada 1.1.0, política matemática por tentativa e recusa de modelos e papéis como verificadores (ADR-049).
-  - decisão: Verify.lean não foi alterado; as limitações do fragmento (omega, ←, ∃) ficam como pendência.
-  - risco: Disponibilidade real dos provedores não verificada; nenhuma inferência real executada.
-  - próximo: Aguardar autorização explícita para publicação e para a run piloto.
+- Sessões estruturadas registradas: 86.
 - `session-d67dcd2521c71f1a8c23` — Fase 1 da AMKL concluída: atestação de programas, expressividade Lean e continuidade semântica verificadas localmente.
   - mudança: M7 autentica recibos Ed25519 de programas, verifica a publicação Lean por alvo e vincula afirmações às fontes revisadas.
   - decisão: Preservar a política exclusivamente Lean, os recibos históricos e o relatório de auditoria independente.
@@ -46,6 +41,11 @@
   - decisão: As duas condições da integração usaram a semente 102 e dois ciclos por célula, com respostas de inferência determinísticas.
   - risco: Rotas adaptativas pré-registradas para P03 e P10. Eficácia com modelos permanece sem medição.
   - próximo: Aguardar instruções para a próxima fase.
+- `session-80e6f8a84df41473df75` — Fase 3 da AMKL concluída. P1-04 resolvido na validação de compatibilidade offline.
+  - mudança: O runner seleciona Ollama, OpenRouter e Command Code por papel nas modalidades local, remota e híbrida. M12 vincula a evidência do provedor ao ledger, e M13 a verifica.
+  - decisão: A tentativa configurável tem um destino por papel e admissão de uso único. A reconciliação offline fecha chamadas comprovadas sem reabrir a execução científica.
+  - risco: A disponibilidade real das rotas, o custo em fatura, a identidade dos pesos e o contrato estruturado do Command Code exigem validação em serviço autorizado.
+  - próximo: Aguardar o escopo da fase seguinte. A inferência real permaneceu fora da fase 3.
 
 ## Roteamento obrigatório por escopo
 

@@ -241,10 +241,10 @@
       "sha256": "764d6a1441a9f233f336310eec067147f4a824a293920b88aef19a75ae732df2"
     },
     ".prime/agent/skills/article-loop/src/article_loop/budget.py": {
-      "bytes": 104598,
+      "bytes": 105323,
       "kind": "text",
-      "lines": 1945,
-      "sha256": "229c64e4e3b9e7b33b42a8ea77c0ca8d7ab5bfce843fc2760a13ec8c4723cb0a"
+      "lines": 1955,
+      "sha256": "1388e957a7df77f39bb30e44bdb7a0ed17f7536ef50e6ef5da32ea0651e0dbf3"
     },
     ".prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py": {
       "bytes": 16497,
@@ -283,10 +283,10 @@
       "sha256": "bf08db5bcb11ac80b5be276ae77d79609ee9a9a82381a43c0d28abda0a7f53cf"
     },
     ".prime/agent/skills/article-loop/src/article_loop/delivery.py": {
-      "bytes": 32699,
+      "bytes": 36200,
       "kind": "text",
-      "lines": 503,
-      "sha256": "f66e1aab03f15da9122daebbed101c4695cafde691dac626cb0cd280c438a9a2"
+      "lines": 556,
+      "sha256": "1a6b93f5056ecd903e4fd67b87261ae5c5ddeebf5fe7cb661ba03bbed8abea1b"
     },
     ".prime/agent/skills/article-loop/src/article_loop/diagnosis.py": {
       "bytes": 52815,
@@ -319,28 +319,28 @@
       "sha256": "d74e73770cb6e984d9c952b7ef298cb366e747c9214f3da544168436f2209be0"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference.py": {
-      "bytes": 88085,
+      "bytes": 102062,
       "kind": "text",
-      "lines": 1726,
-      "sha256": "325c06ca4fd392eb56bb73514e79d10ced9fdce9c323dfb892196b586c9521ff"
+      "lines": 1964,
+      "sha256": "930c4e42b0f77cc75eb8a28451273cb0cc4c49e4e7d586a6e9636f0070ea59cd"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_backends.py": {
-      "bytes": 25117,
+      "bytes": 27151,
       "kind": "text",
-      "lines": 532,
-      "sha256": "3317dcf61f2415668dfbdce1889e811093a44763f567ad8f12f890c48f6eaa63"
+      "lines": 569,
+      "sha256": "5a6b987879176e85a8b1c8093cfc880fa1b3eb2736b6194d1ff996fd71b003c7"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_providers.py": {
-      "bytes": 7233,
+      "bytes": 14809,
       "kind": "text",
-      "lines": 163,
-      "sha256": "a9cc5b7dd1a0f781ed5c8063219ada0fc86ca800ebb1cb2fb2622a313751241e"
+      "lines": 274,
+      "sha256": "384f24d58872461c06a38686b41bbc75ad409dc66d0a575acdb6924007e564fa"
     },
     ".prime/agent/skills/article-loop/src/article_loop/ingestion.py": {
-      "bytes": 39812,
+      "bytes": 40052,
       "kind": "text",
-      "lines": 731,
-      "sha256": "e4ab281984e41723b4466f875cddc0830653351ae0e82c165a5e2e46bca4c67d"
+      "lines": 735,
+      "sha256": "fccf4779068af845786192965266a5d6bd205732d4b996a18cba778fc4b0965c"
     },
     ".prime/agent/skills/article-loop/src/article_loop/m6_smoke.py": {
       "bytes": 53693,
@@ -535,10 +535,10 @@
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
     "PLANS.md": {
-      "bytes": 111068,
+      "bytes": 112063,
       "kind": "text",
-      "lines": 1569,
-      "sha256": "59c168bb7a1d26f9aed6cc864393323e0b44b0b6f51e4e004d522a0ad81b9edd"
+      "lines": 1584,
+      "sha256": "4b1e772035e4ea4d401a3558672022ddfea8cdaec70d27ad135cbaa885a77c9b"
     },
     "README.md": {
       "bytes": 50357,
@@ -769,10 +769,10 @@
       "sha256": "902377791bc41c6e32cc46b1941d278e1ce5de4f4c94bcbf9460c1ed4c7f3a94"
     },
     "config/schemas/budget-event.schema.json": {
-      "bytes": 2409,
+      "bytes": 2763,
       "kind": "text",
-      "lines": 50,
-      "sha256": "fbb6fa70af37a14ecdfc51c387c1887ab1b003f2fbb610558c9a1a9af870e1b9"
+      "lines": 59,
+      "sha256": "558e82462d36190bf66755c0ea4fe1e1f4455579ed009bbbd37f6084b6d78664"
     },
     "config/schemas/candidate-manifest.schema.json": {
       "bytes": 3732,
@@ -865,10 +865,10 @@
       "sha256": "c71be17e4ef0ef37f3df37dd22ba52c557fd5e60faa89cc8e14f948985be80c2"
     },
     "config/schemas/inference-receipt.schema.json": {
-      "bytes": 5805,
+      "bytes": 7644,
       "kind": "text",
-      "lines": 110,
-      "sha256": "04326435eee4a449bbaa4c194ce70e51f366b2af3f2a2071696e27ee4b92a398"
+      "lines": 137,
+      "sha256": "b99a7b3f87651cfd362bda5913db94f64240d517fa5394c6e0a6ae4a133c5af3"
     },
     "config/schemas/jury-verdict.schema.json": {
       "bytes": 3127,
@@ -967,10 +967,10 @@
       "sha256": "6d6d644680d875d8babde678e85c69d3cf7b43e9c021516619342430dfcb3fdb"
     },
     "control/amkl_cumulative_integration.py": {
-      "bytes": 13303,
+      "bytes": 23553,
       "kind": "text",
-      "lines": 223,
-      "sha256": "d98f2da9193b5ca9342098c394c91b1e2cc34d09ea2e2455ede26555328f638f"
+      "lines": 389,
+      "sha256": "62695d01251e70d7eae2a07b5f8ec9d7d71d2caf1fab2f76fe42ee8949467d62"
     },
     "control/amkl_lean_integration.py": {
       "bytes": 25861,
@@ -1055,6 +1055,12 @@
       "kind": "text",
       "lines": 167,
       "sha256": "48f638ad6a463a4ff1d9267dee4657f4c72ca4a0a4f6299a13c0f05bcb59fd3a"
+    },
+    "control/test_amkl_inference_configured.py": {
+      "bytes": 17316,
+      "kind": "text",
+      "lines": 329,
+      "sha256": "09c45da5c47655b3b56416b945a6e433803623eb60497551f8583e9158fa91d1"
     },
     "control/test_claim_revalidation.py": {
       "bytes": 10315,
@@ -1224,6 +1230,12 @@
       "lines": 195,
       "sha256": "34a51baa605e4be9ce17e6b329ad40d8195b4a1f037531759cd81bb644f3d2d0"
     },
+    "docs/amkl-fase-03.md": {
+      "bytes": 14215,
+      "kind": "text",
+      "lines": 234,
+      "sha256": "ab13edd37cc3b8c2ce004e9d656de79a98e704bbd3eb2fdcc973ed81979f3dfb"
+    },
     "docs/architecture.md": {
       "bytes": 28537,
       "kind": "text",
@@ -1249,10 +1261,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 150128,
+      "bytes": 151866,
       "kind": "text",
-      "lines": 2520,
-      "sha256": "533fd0d782b1d565a281b67579cf7e5a12e597a984c047e064de5753103ebb2b"
+      "lines": 2549,
+      "sha256": "ae45d5087cc0322609892491e8f4f148eff49e7e994ac69f1aad4b05b6979c48"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3428,
@@ -1343,6 +1355,24 @@
       "kind": "text",
       "lines": 92,
       "sha256": "64d00b2623ba72c7d361e79463814b0760211c243a0f993ff2768f7f0ae9bb97"
+    },
+    "docs/examples/amkl-inference-hybrid.yaml": {
+      "bytes": 1910,
+      "kind": "text",
+      "lines": 74,
+      "sha256": "9995d455d3a72cddb048be3c4e8332c57c1a6c33d19c6332b09bab33ffee7e5a"
+    },
+    "docs/examples/amkl-inference-local.yaml": {
+      "bytes": 1522,
+      "kind": "text",
+      "lines": 58,
+      "sha256": "fe162fb6ebb0ad5be0338ba9e9d249a5dca57a5479e2976a36ad300170ecbfe7"
+    },
+    "docs/examples/amkl-inference-remote.yaml": {
+      "bytes": 2331,
+      "kind": "text",
+      "lines": 99,
+      "sha256": "ef4d53e444a83fa8760329c02e865c2f863408cc70e16654e2300827f9227073"
     },
     "docs/examples/m1251-human-configuration.yaml": {
       "bytes": 917,
@@ -2233,10 +2263,10 @@
       "sha256": "f847bdc092e9b61cce25a8f1e096b69141b93bf445ef40de6703ebce9f31a8ab"
     },
     "scripts/local_loopback_full_cycle.py": {
-      "bytes": 70263,
+      "bytes": 81954,
       "kind": "text",
-      "lines": 1327,
-      "sha256": "0a7dced45555663b218c93aceef11dfc6bba701485981505dc850bb017d7d77f"
+      "lines": 1532,
+      "sha256": "5d7bd05506cc0368ba44b1d0631b8a60bbc58323a834d3b1539987614ddcc915"
     },
     "scripts/m13_system_check.py": {
       "bytes": 3626,
@@ -2347,16 +2377,16 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c",
+  "fingerprint": "3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "bfbbf9c2568bb8c9cd4a68c439bc18c0b4fdc5a4",
+    "head": "35353ab3a08517b3c547c168d600ef64053c145b",
     "status": [
       "?? docs/auditoria-independente-amkl.md"
     ]
   },
-  "recorded_at": "2026-12-08T09:22:34Z",
+  "recorded_at": "2026-12-08T10:02:22Z",
   "schema_version": "1.0.0",
-  "session_id": "session-88544305db892f00617f"
+  "session_id": "session-80e6f8a84df41473df75"
 }
