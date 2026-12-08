@@ -637,6 +637,12 @@ class DualExecutionController:
             raise ExecutionError("M6 task workspace documents must be objects")
         return task, view, compiled_prompt
 
+    def _without_local_paths(self, prompt: str) -> str:
+        """Alias the operator's project path; item and context hashes stay those of the local bytes."""
+        for path in (str(self.root), json.dumps(str(self.root))[1:-1]):
+            prompt = prompt.replace(path, "project:")
+        return prompt
+
     async def execute_routed_department(
         self, orchestrator: Orchestrator, run_id: str, department: str,
         adapter: RoutedControlAdapter, runtime: InferenceRuntime, *,
@@ -688,6 +694,8 @@ class DualExecutionController:
                     "no change to the article, set patch_or_operations to kind no_op "
                     "with a justification; never invent an edit.\n"
                 )
+            if any(not target.local for target in targets):
+                prompt = self._without_local_paths(prompt)
             estimate_tokens = (len(prompt.encode("utf-8")) + 3) // 4
             if estimate_tokens + max_output > context_limit:
                 raise ExecutionError("compiled prompt and context exceed target context limit")

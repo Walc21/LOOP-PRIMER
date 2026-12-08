@@ -182,6 +182,7 @@ def build_openai_structured_request(
     schema_name: str, schema: Mapping[str, Any],
     reasoning_effort: str | None = None,
     openrouter_upstream: str | None = None,
+    data_collection: str = "deny",
 ) -> StructuredHTTPBody:
     """Purely build the exact OpenAI-compatible JSON Schema request body."""
     if dialect != OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA:
@@ -239,7 +240,7 @@ def build_openai_structured_request(
         body["provider"] = {
             "only": [openrouter_upstream], "order": [openrouter_upstream],
             "allow_fallbacks": False, "require_parameters": True,
-            "data_collection": "deny",
+            "data_collection": data_collection,
         }
     prompt_bytes = prompt.encode("utf-8")
     messages_bytes = _http_json_bytes(messages)
@@ -408,6 +409,7 @@ class LocalOpenAICompatibleBackend:
                         schema_name=schema_name, schema=schema,
                         reasoning_effort=self.reasoning_effort,
                         openrouter_upstream=target.serving.upstream if target.serving else None,
+                        data_collection=target.data_policy or "deny",
                     )
                     body = structured.body_bytes
             except InferenceIntegrityError as error:

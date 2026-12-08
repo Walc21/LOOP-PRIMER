@@ -19,6 +19,7 @@ targets:
     max_output_tokens: 2048
     timeout_seconds: 30
     schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
     pricing:
       currency: USD
       input_microunits_per_million: 2000000
@@ -33,6 +34,7 @@ targets:
     max_output_tokens: 2048
     timeout_seconds: 30
     schema_dialect: json_schema_subset_v1
+    data_policy: deny
     pricing:
       currency: USD
       input_microunits_per_million: 2000000

@@ -11,7 +11,7 @@ import yaml
 
 from article_loop.budget import BudgetExceeded, BudgetStateError
 from article_loop.inference import (
-    InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError, InferenceRuntime, ModelRegistry,
+    InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError, InferenceRoutingError, InferenceRuntime, ModelRegistry,
     canonical_bytes, sha256, validate_provider_receipt,
 )
 from article_loop.inference_providers import amkl_inference_policy, inference_policy, provider_target
@@ -83,19 +83,23 @@ class ConfiguredRuntimeTests(M125Base):
         self.block_network.start()
         self.addCleanup(self.block_network.stop)
 
-    def setup_runtime(self, opener, *, limit=30_000, provider="openrouter", dialect=None):
+    def setup_runtime(self, opener, *, limit=30_000, provider="openrouter", dialect=None, free=False, valid_until=None):
         target = provider_target(
             provider, target_id="prod", model="vendor/model-a", independence_group="production",
-            context_limit=8192, max_output_tokens=100, timeout_seconds=1, paid=True,
+            context_limit=8192, max_output_tokens=100, timeout_seconds=1, paid=not free,
             accept_unverified_structured_output=True,
-            pricing={"currency": "USD", "input_microunits_per_million": 1_000_000,
-                     "output_microunits_per_million": 3_000_000},
+            pricing={"currency": "USD", "input_microunits_per_million": 0 if free else 1_000_000,
+                     "output_microunits_per_million": 0 if free else 3_000_000},
         )
         target["serving"] = {
             "local_digest": None,
             "upstream": "fixture" if provider == "openrouter" else None,
             "reported_upstream": "Fixture" if provider == "openrouter" else None,
         }
+        if valid_until is not None:
+            target["valid_until"] = valid_until
+        if free:
+            limit = 0
         if dialect is not None:
             target["schema_dialect"] = dialect
         route_policy = inference_policy([target], {"W41": ["prod"]}, privacy_mode="scoped_remote")
@@ -217,6 +221,33 @@ class ConfiguredRuntimeTests(M125Base):
             self.dispatch()
         receipt, = self.runtime.store.receipts()
         self.assertEqual(receipt["finish_reason"], "schema_invalid")
+
+    def test_free_route_dispatches_with_a_zero_ceiling_and_any_charge_blocks(self):
+        opener = _Opener(_Response(self.envelope().replace(b"0.000123", b"0")))
+        self.setup_runtime(opener, free=True)
+        receipt = self.dispatch()["receipt"]
+        self.assertEqual((receipt["cost_microunits"], receipt["provider_evidence"]["cost_status"]), (0, "confirmed"))
+        self.assertEqual(self.reservations()[0]["status"], "RECONCILED")
+        opener.response = _Response(self.envelope())
+        with self.assertRaisesRegex(InferenceOutputError, "COST_OVERRUN"):
+            self.dispatch(replace(self.req, task_id="second-task"))
+        with self.assertRaises(BudgetExceeded):
+            self.dispatch(replace(self.req, task_id="third-task"))
+        self.assertEqual(len(opener.requests), 2)
+
+    def test_expired_model_or_local_path_never_reserves_or_sends(self):
+        for options, leak in (({"valid_until": "2000-01-01"}, False), ({}, True)):
+            with self.subTest(options=options, leak=leak), M125BaseContext(self):
+                opener = _Opener(_Response(self.envelope()))
+                self.setup_runtime(opener, **options)
+                request = self.req
+                if leak:
+                    prompt = f"see {self.root}/state"
+                    request = replace(request, prompt=prompt, prompt_hash=sha256(prompt.encode()))
+                with self.assertRaises(InferenceRoutingError):
+                    self.dispatch(request)
+                self.assertEqual(self.reservations(), [])
+                self.assertEqual(opener.requests, [])
 
     def test_reported_fraction_rounds_up_at_the_integer_accounting_limit(self):
         raw = self.envelope().replace(b"0.000123", b"9223372036854.775806000000000001")

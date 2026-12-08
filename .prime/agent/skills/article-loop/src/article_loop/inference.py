@@ -11,7 +11,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -205,6 +205,10 @@ def _safe_endpoint(endpoint: str, *, local: bool) -> None:
         raise InferenceConfigError("remote endpoint must use HTTPS")
 
 
+# What each provider can be told about retention of the prompt.
+DATA_POLICIES = {"openrouter": ("deny", "allow"), "command_code": ("provider_default",)}
+
+
 @dataclass(frozen=True)
 class TargetPricing:
     """Integer microunits per one million tokens."""
@@ -213,6 +217,11 @@ class TargetPricing:
     input_microunits_per_million: int
     output_microunits_per_million: int
     cached_input_microunits_per_million: int = 0
+
+    @property
+    def free(self) -> bool:
+        return not (self.input_microunits_per_million or self.output_microunits_per_million
+                    or self.cached_input_microunits_per_million)
 
     def ceiling(self, context_limit: int, output_limit: int) -> int:
         input_price = max(self.input_microunits_per_million, self.cached_input_microunits_per_million)
@@ -265,6 +274,8 @@ class InferenceTarget:
     pricing: TargetPricing | None = None
     serving: ServingIdentity | None = None
     schema_dialect: str | None = None
+    data_policy: str | None = None
+    valid_until: str | None = None
 
     def public(self) -> dict[str, Any]:
         return {
@@ -280,6 +291,8 @@ class InferenceTarget:
             "fallback_target": self.fallback_target,
             **({"serving": dict(vars(self.serving))} if self.serving else {}),
             **({"schema_dialect": self.schema_dialect} if self.schema_dialect else {}),
+            **({"data_policy": self.data_policy} if self.data_policy else {}),
+            **({"valid_until": self.valid_until} if self.valid_until else {}),
             "pricing": None if self.pricing is None else {
                 "currency": self.pricing.currency,
                 "input_microunits_per_million": self.pricing.input_microunits_per_million,
@@ -381,7 +394,7 @@ class ModelRegistry:
         expected = set(self._TARGET_FIELDS)
         if set(raw).issubset(expected) and expected - set(raw) <= {"fallback_target", "pricing"}:
             raw = {**raw, "fallback_target": raw.get("fallback_target"), "pricing": raw.get("pricing")}
-        if set(raw) - {"serving", "schema_dialect"} != expected:
+        if set(raw) - {"serving", "schema_dialect", "data_policy", "valid_until"} != expected:
             raise InferenceConfigError("inference target fields are invalid")
         target_id = _safe_id(raw.get("target_id"), "target_id")
         if key != target_id:
@@ -458,17 +471,29 @@ class ModelRegistry:
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
             elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
                 raise InferenceConfigError("serving identity is incompatible with the provider")
-            if fallback is not None or (not raw["local"] and (not raw["paid"] or pricing.currency != "USD")):
+            # A remote route is either priced or declared free with explicit zeros.
+            if fallback is not None or (not raw["local"] and (
+                    pricing is None or pricing.currency != "USD" or raw["paid"] == pricing.free)):
                 raise InferenceConfigError("serving identity requires a single route and bounded USD pricing for remote")
             serving = ServingIdentity(digest, upstream, reported)
         dialect = raw.get("schema_dialect")
         if "schema_dialect" in raw and (dialect not in SCHEMA_DIALECTS or raw["local"] or serving is None):
             raise InferenceConfigError("schema dialect requires a closed value on an identified remote target")
+        data_policy, valid_until = raw.get("data_policy"), raw.get("valid_until")
+        if "data_policy" in raw and (raw["local"] or serving is None or data_policy not in
+                                     DATA_POLICIES.get(provider, ())):
+            raise InferenceConfigError("data policy is not available for this provider")
+        if "valid_until" in raw:
+            try:
+                if raw["local"] or date.fromisoformat(valid_until).isoformat() != valid_until:
+                    raise ValueError
+            except (TypeError, ValueError) as error:
+                raise InferenceConfigError("model validity must be a remote ISO date") from error
         return InferenceTarget(
             target_id, provider, model, backend_type, raw["enabled"], raw["local"],
             raw["paid"], raw["tier"], tuple(capabilities), context_limit,
             max_output_tokens, group, endpoint, env_name, timeout_seconds, fallback,
-            pricing, serving, dialect,
+            pricing, serving, dialect, data_policy, valid_until,
         )
 
     def _validate_fallbacks(self) -> None:
@@ -1747,12 +1772,18 @@ class InferenceRuntime:
             or self.ledger.currency != target.pricing.currency
         ):
             raise InferenceRoutingError("paid routing lacks matching monetary enforcement")
+        if not target.local:
+            if any(str(path) in request.prompt for path in (self.root, self.contract_root, Path.home())):
+                raise InferenceRoutingError("remote prompt carries a local filesystem path")
         durable_output = self.store.output_for_call(call_id)
         backend = None
         if durable_output is None:
             backend = self.backends.get(target.backend_type)
             if backend is None:
                 raise InferenceBackendError("BACKEND_FAILURE", "selected backend is not registered", sent=False)
+            now = self.clock.now_utc() if self.clock is not None else _now()
+            if target.valid_until is not None and str(now)[:10] > target.valid_until:
+                raise InferenceRoutingError("the declared model validity has expired")
             is_test_double = getattr(backend, "is_test_double", False)
             if is_test_double:
                 if not allow_test_doubles or live:

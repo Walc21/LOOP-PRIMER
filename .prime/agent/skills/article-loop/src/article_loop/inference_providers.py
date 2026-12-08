@@ -92,6 +92,9 @@ def provider_target(
         )
     if paid and pricing is None:
         raise InferenceConfigError("a paid provider target requires explicit pricing")
+    if not selected.local and not paid and pricing is not None and any(
+            value for key, value in pricing.items() if key != "currency"):
+        raise InferenceConfigError("a free target must declare zero prices only")
     if selected.local and (paid or pricing is not None):
         raise InferenceConfigError("the local provider is not billed")
     if not structured_chat_path_allowed(selected.endpoint):
@@ -169,6 +172,12 @@ AMKL_REVIEW_ROLES = {
 }
 
 
+def _declared_free(pricing: Any) -> bool:
+    keys = ("input_microunits_per_million", "output_microunits_per_million")
+    return isinstance(pricing, Mapping) and all(type(pricing.get(key)) is int and not pricing[key] for key in keys) \
+        and not pricing.get("cached_input_microunits_per_million", 0)
+
+
 def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile an operator's AMKL selection into the existing M12 policy."""
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
@@ -185,7 +194,7 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
     allowed = {
         "provider", "model", "independence_group", "context_limit", "max_output_tokens", "timeout_seconds",
         "pricing", "local_digest", "upstream", "reported_upstream", "accept_unverified_structured_output",
-        "schema_dialect",
+        "schema_dialect", "data_policy", "valid_until",
     }
     for target_id, raw in raw_targets.items():
         if (not isinstance(raw, Mapping) or set(raw) - allowed
@@ -201,12 +210,15 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
         target = provider_target(
             provider.name, target_id=target_id, model=model, independence_group=raw["independence_group"],
             context_limit=raw["context_limit"], max_output_tokens=raw["max_output_tokens"],
-            timeout_seconds=raw["timeout_seconds"], paid=not provider.local, pricing=raw.get("pricing"),
+            timeout_seconds=raw["timeout_seconds"], paid=not provider.local and not _declared_free(raw.get("pricing")),
+            pricing=raw.get("pricing"),
             accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
         )
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
-        if "schema_dialect" in raw:
-            target["schema_dialect"] = raw["schema_dialect"]
+        for key in ("schema_dialect", "data_policy", "valid_until"):
+            if key in raw:
+                value = raw[key]
+                target[key] = value.isoformat() if hasattr(value, "isoformat") else value
         targets[target_id] = target
     remote_roles = {role for role, target_id in roles.items() if not targets[target_id]["local"]}
     remote_scope = document["remote_context_roles"]
@@ -216,7 +228,7 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
     modality = "local" if not remote_roles else "remote" if remote_roles == role_ids else "hybrid"
     limit = document["max_run_cost_microunits"]
     if (document["modality"] != modality or type(limit) is not int or not 0 <= limit <= 2**63 - 1
-            or bool(limit) != bool(remote_roles)):
+            or bool(limit) != any(item["paid"] for item in targets.values())):
         raise InferenceConfigError("AMKL modality or shared USD limit differs from the declared routes")
     privacy = "deny_remote" if modality == "local" else "scoped_remote"
     policy = inference_policy(
@@ -252,17 +264,21 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
     limit = scope.get("max_run_cost_microunits")
     if (scope.get("modality") != modality or scope.get("remote_context_roles") != remote
             or scope.get("privacy") != privacy or registry.privacy_mode != privacy or scope.get("currency") != "USD"
-            or type(limit) is not int or not 0 <= limit <= 2**63 - 1 or bool(limit) != bool(remote)):
+            or type(limit) is not int or not 0 <= limit <= 2**63 - 1
+            or bool(limit) != any(target.paid for target in registry.targets.values())):
         raise InferenceConfigError("AMKL inference modality, privacy or budget scope is invalid")
     for target in registry.targets.values():
         expected = preset(target.provider)
         if (not target.enabled or target.serving is None or target.fallback_target is not None
                 or target.endpoint != expected.endpoint or target.api_key_env != expected.api_key_env
                 or target.backend_type != expected.backend_type or target.local != expected.local
-                or target.paid == target.local or "structured_output" not in target.capabilities):
+                or (target.paid if target.local else target.pricing is None or target.paid == target.pricing.free)
+                or "structured_output" not in target.capabilities):
             raise InferenceConfigError("AMKL target differs from the closed provider catalog")
         if not target.local and target.schema_dialect is None:
             raise InferenceConfigError("AMKL remote targets must declare their schema dialect")
+        if not target.local and target.data_policy is None:
+            raise InferenceConfigError("AMKL remote targets must declare their data policy")
         if target.paid and not 0 < target.pricing.ceiling(target.context_limit, target.max_output_tokens) <= limit:
             raise InferenceConfigError("AMKL pricing must yield a positive call ceiling within the shared limit")
 

@@ -622,7 +622,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["models"] = {key: value["model"] for key, value in selection[0]["targets"].items()}
             plan.pop("endpoint")
             plan["execution"].update(backend="catalog", remote_allowed=scope["modality"] != "local",
-                                     paid_allowed=scope["modality"] != "local")
+                                     paid_allowed=selection[0]["allow_paid"])
             plan["limits"]["external_cost_microunits"] = scope["max_run_cost_microunits"]
         if settings is not None:
             plan["amkl_policy_sha256"] = settings.fingerprint

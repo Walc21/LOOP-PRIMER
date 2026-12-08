@@ -196,3 +196,46 @@ class GenerationBoundTests(TestCase):
         self.assertTrue(official.is_valid({**payload(), "scope": ["x" * 2049]}))
         self.assertFalse(jsonschema.Draft202012Validator(canonical["properties"]["scope"]).is_valid(["x" * 2049]))
         self.assertNotIn('"maxLength": 200000', json.dumps(official.schema))
+
+
+def free_remote():
+    document = example("remote")
+    for target in document["targets"].values():
+        target["pricing"] = {"currency": "USD", "input_microunits_per_million": 0,
+                             "output_microunits_per_million": 0}
+    document["max_run_cost_microunits"] = 0
+    return document
+
+
+class ExplicitRemoteRouteTests(TestCase):
+    def registry(self, document):
+        policy, scope = amkl_inference_policy(document)
+        return ModelRegistry(policy, privacy_mode=scope["privacy"]), policy
+
+    def test_free_routes_need_zero_prices_and_no_budget_fiction(self):
+        registry, policy = self.registry(free_remote())
+        self.assertFalse(policy["allow_paid"])
+        for target in registry.targets.values():
+            self.assertFalse(target.paid or target.local)
+            self.assertEqual(target.pricing.ceiling(target.context_limit, target.max_output_tokens), 0)
+        for broken in ({"max_run_cost_microunits": 1}, {}):
+            document = {**free_remote(), **broken}
+            if not broken:
+                del document["targets"]["producer"]["pricing"]
+            with self.assertRaises(InferenceConfigError):
+                amkl_inference_policy(document)
+
+    def test_data_policy_and_validity_are_declared_per_target(self):
+        for field, value in (("data_policy", None), ("data_policy", "anything"), ("valid_until", "soon")):
+            document = example("remote")
+            if value is None:
+                del document["targets"]["producer"][field]
+            else:
+                document["targets"]["producer"][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(InferenceConfigError):
+                amkl_inference_policy(document)
+        document = example("remote")
+        document["targets"]["producer"].update(data_policy="allow", valid_until="2027-01-31")
+        registry, _ = self.registry(document)
+        public = next(item.public() for key, item in registry.targets.items() if key == "producer")
+        self.assertEqual((public["data_policy"], public["valid_until"]), ("allow", "2027-01-31"))

@@ -2841,7 +2841,7 @@ júri mantêm os limites que já tinham.
 
 ## ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
 
-**Data:** 2026-12-08 · **Status:** PROPOSTO
+**Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
 
 **Motivação.** A rota configurável existe, mas não cobre o que o primeiro ensaio
 real precisaria declarar.
@@ -2869,3 +2869,18 @@ divergente bloqueia; credencial só no ambiente do processo.
 
 **Riscos de regressão.** Enfraquecer o teto monetário ou a privacidade; quebrar
 planos congelados; alias mudar a identidade do contexto.
+
+**Implementação.** Rota remota gratuita é `paid: false` com preços zero
+declarados em USD; não há preço fictício, o teto monetário é zero e qualquer
+cobrança informada vira `PROVIDER_COST_OVERRUN` e bloqueia novas reservas. Os
+limites de chamadas e tokens da execução continuam valendo. Alvos remotos do
+AMKL declaram `data_policy` (`deny`/`allow` no OpenRouter, `provider_default` no
+Command Code) e, opcionalmente, `valid_until`, recusado antes da reserva. Nos
+prompts remotos, o caminho do projeto vira `project:`; hashes de contexto e de
+itens são os dos bytes locais; um caminho local remanescente recusa o despacho.
+Modelo e upstream exatos e ausência de fallback já existiam.
+
+**Residual.** O ensaio de compatibilidade antes do plano é procedimento do
+operador, não é imposto pelo código. Um provedor gratuito que informe custo sem
+moeda continua bloqueado. Gratuidade e retenção de dados são declarações do
+operador; o harness não as verifica no provedor.
