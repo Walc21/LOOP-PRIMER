@@ -2258,3 +2258,11 @@ não depende da ordem de admissão de outros trabalhadores no ciclo atual.
 O snapshot global continua sendo evidência operacional do M6. Planos AMKL
 versões 1 e 2 e o fluxo legado preservam suas vistas anteriores. O limite de
 contexto e o gate independente de correção do manuscrito permanecem vigentes.
+
+A coleta pode auditar um checkpoint de gate M7 com `CANDIDATE_BUILT` e
+resultado terminal `gates_failed` vinculado ao relatório e ao evento. Ela
+revalida a fonte, a síntese, a publicação formal e os mesmos vínculos de
+recibos e orçamento do M13. O checkpoint exige ausência de chamadas de
+julgamento naquele ciclo. A leitura conserva a evidência formal e os custos
+de tentativas que não chegaram ao júri. Seu escopo não é uma disposição
+científica e não autoriza avanço, retomada ou transferência da vista.

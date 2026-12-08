@@ -18,7 +18,7 @@ from article_loop.amkl.metrics import library_counts
 from article_loop.amkl.search import Mode, impacted, plan_cycle, read_reduction
 from article_loop.amkl.timing import read_timing
 from article_loop.amkl.verification import AMKLError, LeanVerifier
-from article_loop.delivery import DeliveryError, verify_delivery
+from article_loop.delivery import DeliveryError, verify_amkl_gate_checkpoint, verify_delivery
 from article_loop.store import StoreError
 
 
@@ -34,6 +34,8 @@ def parser() -> argparse.ArgumentParser:
     audit = commands.add_parser("audit", help="Reaudit a completed AMKL cycle without calling a model or Lean")
     audit.add_argument("--run-id", required=True)
     audit.add_argument("--cycle", type=int, required=True)
+    audit.add_argument("--gate-checkpoint", action="store_true",
+                       help="Audit formal evidence from a terminal M7 gate failure")
     timing = commands.add_parser("timing", help="Read phase timings from a terminal local attempt")
     timing.add_argument("--run-id", required=True)
     preview = commands.add_parser("plan")
@@ -58,7 +60,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.command == "timing":
                 payload = read_timing(args.project, args.run_id)
             else:
-                payload = verify_delivery(args.project, args.run_id, cycle_id=args.cycle)
+                inspect = verify_amkl_gate_checkpoint if args.gate_checkpoint else verify_delivery
+                payload = inspect(args.project, args.run_id, cycle_id=args.cycle)
                 if "amkl_condition" not in payload["routed_inference"]:
                     raise AMKLError("the audited cycle uses no AMKL policy")
             print(json.dumps(payload, indent=2, ensure_ascii=False))

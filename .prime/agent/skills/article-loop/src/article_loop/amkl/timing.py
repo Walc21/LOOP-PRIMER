@@ -75,6 +75,11 @@ def plan_digest(root: Path) -> str:
 
 def read_timing(root: Path, run_id: str) -> dict:
     """Check recorded measurements against the plan and canonical event chain."""
+    timing, _ = _read_attempt_measurement(root, run_id)
+    return timing
+
+
+def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | None]:
     from .operational import RunSettings
 
     attempt = root.absolute()
@@ -123,6 +128,7 @@ def read_timing(root: Path, run_id: str) -> dict:
         previous_sequence = event["sequence"]
     if rows[-1]["status"] != outcome.get("status") or previous_sequence != len(history) - 1:
         raise IntegrityError("AMKL measurement differs from the terminal attempt")
+    report = None
     if rows[-1]["status"] == "gates_failed":
         from ..gates import verify_gate_report
 
@@ -134,4 +140,4 @@ def read_timing(root: Path, run_id: str) -> dict:
         if (report["run_id"] != run_id or report["cycle_id"] != rows[-1]["cycle_id"]
                 or report["report_hash"] != outcome.get("gate_report_hash") or report["overall_pass"]):
             raise IntegrityError("AMKL gate failure differs from its report")
-    return measurement
+    return measurement, report

@@ -25,7 +25,7 @@ from article_loop.amkl.timing import read_timing
 from article_loop.amkl.verification import LeanVerifier, canonical, identity
 from article_loop.blackboard import Blackboard, Impact
 from article_loop.budget import BudgetLedger, BudgetLimits, RunAuthorization
-from article_loop.delivery import DeliveryError, verify_delivery
+from article_loop.delivery import DeliveryError, verify_amkl_gate_checkpoint, verify_delivery
 from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate, FakeMetaReviewerAdapter
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
@@ -453,6 +453,34 @@ class OperationalAMKLIntegration(unittest.TestCase):
             self.assertEqual(row["status"], "gates_failed")
             self.assertEqual(row["phase_ns"]["retrieval"], 0)
             self.assertGreater(row["phase_ns"]["verification"], 0)
+
+            from scripts.amkl import main
+
+            before = inventory(attempt)
+            output = StringIO()
+            with redirect_stdout(output), patch.object(LeanVerifier, "_execute", side_effect=AssertionError):
+                self.assertEqual(main(["--project", str(attempt), "audit", "--run-id", run_id,
+                                       "--cycle", "0", "--gate-checkpoint"]), 0)
+            audited = json.loads(output.getvalue())
+            self.assertEqual(inventory(attempt), before)
+            self.assertEqual(audited["scope"], "amkl_gate_checkpoint")
+            self.assertEqual(audited["state"], "CANDIDATE_BUILT")
+            self.assertIn("correctness_math", audited["failed_gates"])
+            self.assertNotIn("action", audited)
+            self.assertEqual(audited["amkl_timing"], timing)
+            routed = audited["routed_inference"]
+            target, = routed["amkl_target_cycles"][0]["targets"]
+            certificate, = target["certificates"]
+            self.assertEqual(certificate["lean"], verified["receipt_id"])
+            self.assertEqual(routed["amkl_cycle"]["admitted"], [])
+            with self.assertRaises(DeliveryError):
+                verify_delivery(attempt, run_id)
+            formal_path = receipts / (verified["receipt_id"] + ".json")
+            original = formal_path.read_bytes()
+            formal_path.write_bytes(b"{}")
+            with self.assertRaises(DeliveryError):
+                verify_amkl_gate_checkpoint(attempt, run_id)
+            formal_path.write_bytes(original)
 
             row["event_tip_sha256"] = "0" * 64
             body = {k: v for k, v in timing.items() if k != "sha256"}

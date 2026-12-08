@@ -56,6 +56,9 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
 9. Vincular o histórico entregue a um especialista AMKL aos próprios recibos
    anteriores. Medir o fluxo de manuscrito genérico sem afrouxar o limite de
    contexto nem trocar a verificação matemática independente por um certificado local.
+10. Auditar a publicação AMKL de uma tentativa encerrada no M7, preservando
+    a distinção entre certificação formal, custo observado e disposição do
+    manuscrito. Usar os mesmos verificadores de recibos e orçamento.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 

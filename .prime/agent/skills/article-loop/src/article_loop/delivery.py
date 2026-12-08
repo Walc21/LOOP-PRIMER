@@ -18,6 +18,7 @@ from .evaluation import EVALUATION_SCHEMA, META_VERDICT_SCHEMA
 from .finalization import TransactionalFinalizer
 from .ingestion import _verify_artifacts, _verify_champion
 from .policy import _contained, _read_canonical_json, _validate_schema
+from .store import DurableStore
 from .synthesis import M7Pipeline, tree_hash
 
 
@@ -100,7 +101,7 @@ def _verify_input(root, events, run_id):
     return {"sha256": digest, "size_bytes": pdf.stat().st_size, "unchanged": True, "original_locator": original_locator}, manifest
 
 
-def _verify_routed(root, run_id, synthesis, record: CycleRecord):
+def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     """Bind inference and budget evidence to the published M6 and M8 outputs."""
     from .budget import BudgetLedger
     from .execution import ExecutionPolicy
@@ -113,6 +114,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     ledger_path = root / "state/budgets" / f"{run_id}.jsonl"
     execution = ExecutionPolicy.from_project(root)
     settings = RunSettings.from_project(root)
+    cycle_id = synthesis["cycle_id"]
+    _require(record is None or record.cycle_id == cycle_id, "routed synthesis cycle differs from the evaluation")
     expected_roles = {
         receipt["sender_role"]
         for receipt in synthesis["decision"]["proposal_receipts"].values()
@@ -132,6 +135,9 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     reservations = projected["reservations"]
     ledger.logger.read_events()
     _require(not any(ledger._open(item) for item in reservations.values()), "unreconciled budget reservation")
+    if record is None:
+        _require(all(item["cycle_id"] <= cycle_id for item in reservations.values()),
+                 "budget reservation is outside the gate checkpoint")
     items = [item for item in reservations.values() if item.get("operation_kind") == "lean"]
     formal = {}
     settled_formal = {}
@@ -173,8 +179,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
                 "attempt": seed.attempt, "run": seed.run, "cycle": seed.cycle,
                 "event_tip_sha256": seed.event_tip_sha256, "root": seed.root,
             }
-        events = TransactionalFinalizer(root).store.read_events(run_id)
-        for cycle in range(record.cycle_id + 1):
+        for cycle in range(cycle_id + 1):
             planned = _one(events, "CYCLE_PLANNED", cycle)
             frozen = _one(events, "SYNTHESIS_READY", cycle)
             publication, targets = verify_publication(
@@ -190,8 +195,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         _require(not expected_roles and not reservations and (items or not ledger_path.exists()),
                  "missing required routed inference evidence")
         if settings is not None:
-            formal["amkl_operation_costs"] = audited_usage(
-                record.cycle_id + 1, [], list(settled_formal.values()))
+            formal["amkl_operation_costs"] = audited_usage(cycle_id + 1, [], list(settled_formal.values()))
         return {"calls": 0, "receipt_ids": [], "assurance": "no_routed_inference", **formal}
     for location in ("routes", "receipts", "outputs"):
         _require(_contained(root, f"state/inference/{run_id}/{location}", exists=True).is_dir(),
@@ -202,12 +206,14 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
     _require(bool(receipts), "routed evidence has no receipts")
     calls = {item["call_id"] for item in receipts}
     _require(len(calls) == len(receipts) == len(reservations), "budget/inference call coverage differs")
-    contexts = {record.cycle_id: (synthesis, record)}
-    if settings is not None:
+    contexts = {cycle_id: (synthesis, record)}
+    if settings is not None and cycle_id:
+        for relative in ("state/checkpoints", "state/decisions", "state/locks", "state/snapshots",
+                         "versions/champion", "versions/pareto", "versions/rejected"):
+            _require(_contained(root, relative, exists=True).is_dir(), "missing historical delivery directory")
         finalizer = TransactionalFinalizer(root)
-        events = finalizer.store.read_events(run_id)
         current_store = finalizer.store
-        for cycle in range(record.cycle_id):
+        for cycle in range(cycle_id):
             decision, decision_hash = finalizer._load_decision(run_id, cycle)
             finalizer.store = _HistoricalStore(current_store, cycle)
             past, manifest, _ = finalizer._revalidate_evidence(decision, run_id, cycle)
@@ -239,6 +245,10 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         observed = {item["role_id"] for item in receipts if item.get("actor_kind") != "evaluator"
                     and item["cycle_id"] == cycle}
         _require(observed == expected, "routed role coverage differs")
+        if cycle_record is None:
+            _require(not any(item.get("actor_kind") == "evaluator" and item["cycle_id"] == cycle
+                             for item in receipts), "gate checkpoint contains evaluator inference")
+            continue
         for verdict in cycle_record.verdicts:
             key = (cycle, EVALUATION_SCHEMA, sha256(canonical_bytes(verdict) + b"\n"))
             judgments[key] = verdict["juror_id"]
@@ -288,8 +298,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord):
         for field in ("input_tokens", "output_tokens", "cache_tokens", "wall_time_seconds", "cost_microunits", "currency"):
             _require(settled[0]["payload"].get(field) == receipt.get(field), "budget usage differs from inference receipt")
     if settings is not None:
-        formal["amkl_operation_costs"] = audited_usage(
-            record.cycle_id + 1, receipts, list(settled_formal.values()))
+        formal["amkl_operation_costs"] = audited_usage(cycle_id + 1, receipts, list(settled_formal.values()))
     return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts),
             "assurance": "reported_usage", **formal}
 
@@ -302,6 +311,57 @@ def verify_delivery(root: str | Path, run_id: str, *, cycle_id: int = 0) -> dict
 def verify_extra_judgment_checkpoint(root: str | Path, run_id: str, *, cycle_id: int = 0) -> dict:
     """Audit an applied request for an extra judgment and its earlier evidence."""
     return _verify_completed_cycle(root, run_id, cycle_id=cycle_id, judgment_checkpoint=True)
+
+
+def verify_amkl_gate_checkpoint(root: str | Path, run_id: str, *, cycle_id: int = 0) -> dict:
+    """Audit AMKL evidence at a terminal gate failure without authorizing advancement."""
+    from .amkl.timing import _read_attempt_measurement
+    from .gates import _manifest, _synthesis
+
+    supplied = Path(root)
+    _require(supplied.is_dir() and supplied.absolute() == supplied.resolve(), "missing or unsafe project root")
+    _require(type(cycle_id) is int and 0 <= cycle_id < 10, "invalid AMKL cycle_id")
+    root = supplied.resolve()
+    try:
+        for relative in ("state", "versions", "artifacts", "input/inbox", "config", "prompts"):
+            _bounded_tree(root, relative)
+        for relative in ("state/synthesis", "versions/challengers", "workspaces"):
+            _require(_contained(root, relative, exists=True).is_dir(), "missing gate evidence directory")
+        store = DurableStore(root, read_only=True)
+        events = store.read_events(run_id)
+        _require(events and events[-1]["state_to"] == "CANDIDATE_BUILT"
+                 and events[-1]["cycle_id"] == cycle_id, "gate checkpoint requires CANDIDATE_BUILT")
+        timing, gate_report = _read_attempt_measurement(root, run_id)
+        _require(gate_report is not None and gate_report["cycle_id"] == cycle_id
+                 and timing["cycles"][-1]["event_tip_sha256"] == events[-1]["event_hash"],
+                 "AMKL measurement is not bound to this gate checkpoint")
+        input_identity, baseline = _verify_input(root, events, run_id)
+        candidate = _contained(root, f"versions/challengers/{gate_report['candidate_id']}", exists=True)
+        manifest = _manifest(root, candidate)
+        synthesis = _synthesis(root, manifest)
+        frozen = _one(events, "SYNTHESIS_READY", cycle_id)
+        _require(frozen["payload"].get("synthesis_hash") == manifest["synthesis_hash"]
+                 and frozen["artifact_hashes"] == [manifest["synthesis_hash"]],
+                 "checkpoint synthesis event differs from the candidate")
+        routed = _verify_routed(root, run_id, synthesis, None, events)
+        _require("amkl_condition" in routed, "gate checkpoint has no authorized AMKL policy")
+        _require(store.read_events(run_id) == events, "event log changed during gate checkpoint audit")
+        return {
+            "schema_version": "1.0.0", "milestone": "M13", "scope": "amkl_gate_checkpoint",
+            "status": "pass", "run_id": run_id, "cycle_id": cycle_id,
+            "original_pdf": input_identity,
+            "baseline": {"candidate_id": baseline["candidate_id"], "content_hash": baseline["content_hash"]},
+            "candidate": {"candidate_id": manifest["candidate_id"], "content_hash": manifest["content_hash"],
+                          "manifest_sha256": _hash(candidate / "manifest.json")},
+            "state": events[-1]["state_to"], "event_tip_sha256": events[-1]["event_hash"],
+            "gate_report_hash": gate_report["report_hash"], "gate_report_locator": gate_report["report_locator"],
+            "failed_gates": [gate["gate_id"] for gate in gate_report["gates"] if not gate["passed"]],
+            "routed_inference": routed, "amkl_timing": timing,
+        }
+    except DeliveryError:
+        raise
+    except Exception as exc:
+        raise DeliveryError(f"gate checkpoint evidence failed verification: {type(exc).__name__}: {exc}") from exc
 
 
 def _verify_completed_cycle(root: str | Path, run_id: str, *, cycle_id: int, judgment_checkpoint: bool) -> dict:
@@ -392,7 +452,7 @@ def _verify_completed_cycle(root: str | Path, run_id: str, *, cycle_id: int, jud
         else:
             # An operational checkpoint is not a scientific deliverable.
             raise DeliveryError("delivery audit supports PROMOTE, ARCHIVE_PARETO and REJECT dispositions")
-        routed = _verify_routed(root, run_id, synthesis, record)
+        routed = _verify_routed(root, run_id, synthesis, record, events)
         _require(finalizer.store.read_events(run_id) == events, "event log changed during delivery audit")
         return {
             "schema_version": "1.0.0", "milestone": "M13", "status": "pass",
