@@ -459,7 +459,11 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
             settings.verifier()
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise LocalCycleError("AMKL policy or pinned Lean environment is invalid") from error
-        if settings.transfer is not None and amkl_cycles != 1:
+        if settings.experiment is not None:
+            if (amkl_cycles != settings.experiment.cycles
+                    or attempt_id != settings.experiment.attempt_id(settings.experiment.problem)):
+                raise LocalCycleError("AMKL attempt or cycle ceiling differs from its experiment cell")
+        if settings.transfer is not None and settings.experiment is None and amkl_cycles != 1:
             raise LocalCycleError("AMKL transfer uses exactly one cycle per new attempt")
     policy_doc = None
     if math_policy is not None:
@@ -601,6 +605,10 @@ def _amkl_settings(attempt: Path, plan: Mapping[str, Any]) -> RunSettings | None
     settings = RunSettings.from_project(attempt)
     if (settings.fingerprint if settings else None) != plan.get("amkl_policy_sha256"):
         raise LocalCycleError("AMKL policy identity differs from the isolated attempt plan")
+    if settings is not None and settings.experiment is not None:
+        cell = settings.experiment
+        if attempt.name != cell.attempt_id(cell.problem) or plan["limits"]["max_cycles"] != cell.cycles:
+            raise LocalCycleError("AMKL execution plan differs from the experiment cell")
     path = _contained(attempt, Path(MATH_POLICY_PATH))
     recorded = plan.get("math_evidence_policy_sha256")
     present = path.exists() or path.is_symlink()

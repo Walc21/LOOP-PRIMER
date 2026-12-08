@@ -42,6 +42,8 @@ class Reduction:
     gain: int = 1
     exploration: int = 0
     estimate_seconds: int = 120
+    applications: tuple[str | None, ...] = ()
+    premise_sources: tuple[str | None, ...] = ()
 
     def __post_init__(self):
         if (not isinstance(self.worker, str) or not re.fullmatch(r"W3[1-3]", self.worker)
@@ -56,6 +58,15 @@ class Reduction:
         ):
             if type(value) is not int or not minimum <= value <= maximum:
                 raise AMKLError("reduction priority inputs are outside policy limits")
+        if (self.applications and (len(self.applications) != len(self.premises)
+                or any(item is not None and (not isinstance(item, str)
+                       or len(item) > 1024 or item.count("{lemma}") != 1)
+                       for item in self.applications))):
+            raise AMKLError("invalid AMKL premise application templates")
+        if self.premise_sources and (len(self.premise_sources) != len(self.premises)
+                or any(item is not None and (not isinstance(item, str) or len(item) > 16_384)
+                       for item in self.premise_sources)):
+            raise AMKLError("invalid AMKL premise retrieval hints")
         Proof("AMKL.Conditional", self.conditional_type(), self.conditional_proof)
 
     def conditional_type(self) -> str:
@@ -73,9 +84,16 @@ class CheckedReduction:
     type_sha256: str
     premise_keys: tuple[str, ...]
 
+    def document(self):
+        document = asdict(self)
+        for key in ("applications", "premise_sources"):
+            if not document["reduction"][key]:
+                del document["reduction"][key]
+        return document
+
     @property
     def route_id(self) -> str:
-        return identity(asdict(self))
+        return identity(self.document())
 
 
 def check_reduction(library: Library, reduction: Reduction, *, wall_seconds: int
@@ -100,13 +118,15 @@ def record_reduction(library: Library, reduction: Reduction, *, wall_seconds: in
     with library._lock():
         library.require_running()
         guard()
-        return library._put("reductions", {"checked": asdict(checked), "origin": dict(origin)})
+        return library._put("reductions", {"checked": checked.document(), "origin": dict(origin)})
 
 
 def read_reduction(library: Library, reduction_id: str) -> CheckedReduction:
     value = library._get("reductions", reduction_id)["checked"]
     raw = value["reduction"]
-    reduction = Reduction(**{**raw, "premises": tuple(raw["premises"])})
+    reduction = Reduction(**{**raw, "premises": tuple(raw["premises"]),
+                             "applications": tuple(raw.get("applications", ())),
+                             "premise_sources": tuple(raw.get("premise_sources", ()))})
     return CheckedReduction(reduction, value["environment"], value["type_sha256"],
                             tuple(value["premise_keys"]))
 
@@ -117,7 +137,7 @@ def record_investigation(library: Library, *, goal: str, strategy: str, root: st
     """Store an open investigation without changing the certified library."""
     Proof("AMKL.Investigation", goal, "unused")
     if (not isinstance(strategy, str) or not 1 <= len(strategy) <= 4096
-            or outcome not in {"open", "blocked", "failed"}
+            or outcome not in {"open", "blocked", "failed", "verified", "refuted"}
             or type(wall_seconds) is not int or not 0 <= wall_seconds <= 3600):
         raise AMKLError("invalid open investigation evidence")
     library.view(root)
@@ -136,7 +156,7 @@ def _tokens(text: str) -> set[str]:
 
 
 def retrieve(view: View, *, statement: str, type_sha256: str, limit: int,
-             seed: int | None = None) -> tuple[str, ...]:
+             seed: int | None = None, source_hint: str | None = None) -> tuple[str, ...]:
     """Select a bounded context in the pinned view. An optional seed ignores relevance."""
     require_hash(type_sha256)
     if type(limit) is not int or not 1 <= limit <= 16:
@@ -150,7 +170,8 @@ def retrieve(view: View, *, statement: str, type_sha256: str, limit: int,
             return identity([seed, lemma]), lemma
         record = view.lemmas[lemma]
         overlap = len(target & _tokens(record["core"]["statement"]))
-        return record["type_sha256"] != type_sha256, -overlap, lemma
+        return (record["type_sha256"] != type_sha256,
+                source_hint is not None and record["core"]["statement"] != source_hint, -overlap, lemma)
 
     return tuple(sorted(view.lemmas, key=rank)[:limit])
 
@@ -170,8 +191,9 @@ def check_application(library: Library, view: View, goal: str, application: str,
 
 
 def impacted(library: Library, root: str | None, *, since: str | None,
-             routes: Sequence[CheckedReduction], coverage: bool = False) -> list[dict[str, Any]]:
-    """Project immutable root publications through a reverse premise index."""
+             routes: Sequence[CheckedReduction], coverage: bool = False,
+             probe: Callable[[str, str, str, str], bool] | None = None) -> list[dict[str, Any]]:
+    """Project immutable publications with optional Lean-checked premise applications."""
     if (type(coverage) is not bool or len(routes) > 128
             or len({route.route_id for route in routes}) != len(routes)):
         raise AMKLError("invalid set of reduction routes")
@@ -193,17 +215,40 @@ def impacted(library: Library, root: str | None, *, since: str | None,
         matching[record["type_sha256"]].append(lemma)
     touched = {route for lemma in added for route in index[records[lemma]["type_sha256"]]}
     result = []
+    view = View(root, records)
     for route in sorted(routes, key=lambda item: (-item.reduction.score(), item.route_id)):
-        if route.route_id not in touched and not coverage:
+        reduction = route.reduction
+        touched_route = route.route_id in touched
+        chosen = [min(matching[key], key=lambda lemma: (probe is not None and lemma not in added, lemma))
+                  if matching[key] else None for key in route.premise_keys]
+        terms = [None] * len(chosen)
+        if probe is not None:
+            for i, template in enumerate(reduction.applications):
+                if chosen[i] is not None or template is None:
+                    continue
+                premise, type_key = reduction.premises[i], route.premise_keys[i]
+                hint = reduction.premise_sources[i] if reduction.premise_sources else None
+                for lemma in retrieve(view, statement=premise, type_sha256=type_key,
+                                      source_hint=hint, limit=3):
+                    if lemma not in added and not (coverage or touched_route):
+                        continue
+                    term = template.replace("{lemma}", records[lemma]["core"]["name"])
+                    if probe(premise, term, lemma, type_key):
+                        chosen[i], terms[i] = lemma, term
+                        touched_route |= lemma in added
+                        break
+        if not touched_route and not coverage:
             continue
-        chosen = [min(matching[key]) if matching[key] else None for key in route.premise_keys]
-        result.append({
-            "route": route.route_id, "root": root, "worker": route.reduction.worker,
-            "claim": route.reduction.claim, "family": route.reduction.family,
+        event = {
+            "route": route.route_id, "root": root, "worker": reduction.worker,
+            "claim": reduction.claim, "family": reduction.family,
             "pending": [index for index, lemma in enumerate(chosen) if lemma is None],
-            "matching": chosen, "estimate_seconds": route.reduction.estimate_seconds,
-            "priority": str(route.reduction.score()),
-        })
+            "matching": chosen, "estimate_seconds": reduction.estimate_seconds,
+            "priority": str(reduction.score()),
+        }
+        if probe is not None:
+            event.update(applications=terms, periodic=not touched_route)
+        result.append(event)
     return result
 
 
@@ -215,10 +260,25 @@ def composition(library: Library, view: View, route: CheckedReduction, event: Ma
             or event.get("pending") or len(event.get("matching", ())) != len(route.premise_keys)):
         raise AMKLError("reduction is not eligible for composition in this view")
     lemmas = event["matching"]
-    for statement_key, lemma in zip(route.premise_keys, lemmas, strict=True):
-        if lemma not in view.lemmas or view.lemmas[lemma]["type_sha256"] != statement_key:
+    terms = event.get("applications", [None] * len(lemmas))
+    arguments = []
+    for index, (statement_key, lemma, term) in enumerate(zip(route.premise_keys, lemmas, terms, strict=True)):
+        if lemma not in view.lemmas:
             raise ProofRejected("composition premise differs from the checked reduction")
-    premises = " ".join(view.lemmas[lemma]["core"]["name"] for lemma in lemmas)
+        record = view.lemmas[lemma]
+        name = record["core"]["name"]
+        if term is None:
+            if record["type_sha256"] != statement_key:
+                raise ProofRejected("composition premise differs from the checked reduction")
+            arguments.append(name)
+        else:
+            template = route.reduction.applications[index] if route.reduction.applications else None
+            if template is None or term != template.replace("{lemma}", name):
+                raise ProofRejected("composition application differs from the configured template")
+            # This constructs an untrusted candidate. Admission rechecks the
+            # complete term, including its applications, with the kernel.
+            arguments.append(f"({term})")
+    premises = " ".join(arguments)
     reduction = route.reduction
     composed = (f"(show {reduction.conditional_type()} from {reduction.conditional_proof})"
                 f" {premises}").strip()
@@ -237,18 +297,25 @@ def plan_cycle(mode: Mode, planner: ActivationPlanner, *, cycle_id: int, impact:
     if not mode.adaptive or plan.paused:
         return plan, decisions
     charged = 0
-    families = set()
-    for event in events:
+    families, assigned = set(), set()
+    periodic_used = False
+    ordered = sorted(events, key=lambda event: event.get("periodic", False))
+    for event in ordered:
         role, family = event["worker"], event["family"]
-        if (event["pending"] or role in impact.roles or family in families
+        periodic = event.get("periodic", False)
+        if (event["pending"] or role in assigned or family in families or periodic and periodic_used
                 or charged + event["estimate_seconds"] > available_seconds):
             continue
-        proposed = Impact(
-            claims=tuple(sorted({*impact.claims, event["claim"]})), sections=impact.sections,
-            equations=impact.equations, references=impact.references,
-            roles=tuple(sorted({*impact.roles, role})), severity=max(50, impact.severity),
-        )
-        candidate = planner.plan(cycle_id=cycle_id, impact=proposed, history=history)
+        was_active = any(entry.role_id == role and entry.mode != "FREEZE" for entry in plan.entries)
+        proposed = impact
+        candidate = plan
+        if not was_active:
+            proposed = Impact(
+                claims=tuple(sorted({*impact.claims, event["claim"]})), sections=impact.sections,
+                equations=impact.equations, references=impact.references,
+                roles=tuple(sorted({*impact.roles, role})), severity=max(50, impact.severity),
+            )
+            candidate = planner.plan(cycle_id=cycle_id, impact=proposed, history=history)
         if candidate.paused:
             continue
         old_wall = plan.activation_map()["budget"]["wall_time_seconds"]
@@ -259,6 +326,8 @@ def plan_cycle(mode: Mode, planner: ActivationPlanner, *, cycle_id: int, impact:
         plan, impact = candidate, proposed
         charged += charge
         families.add(family)
+        assigned.add(role)
+        periodic_used |= periodic
         decisions.append({**event, "reserved_estimate_seconds": charge,
-                          "reason": "all_checked_premises_available"})
+                          "reason": "periodic_coverage" if periodic else "all_checked_premises_available"})
     return plan, decisions

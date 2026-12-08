@@ -23,15 +23,23 @@ from .evidence import EXTRACT_PREFIX, SCOPE_PREFIX, bind_extract, make_review, p
 from .formal_execution import FormalExecution
 from .formal_receipts import read_receipt
 from .library import Library, View
-from .search import Mode, Reduction, impacted, plan_cycle, read_reduction, record_reduction, retrieve
-from .transfer import TransferSeed
-from .verification import AMKLError, LeanVerifier, canonical, identity, require_hash
+from .search import (
+    Mode, Reduction, check_application, composition, impacted, plan_cycle, read_reduction,
+    record_investigation, record_reduction, retrieve,
+)
+from .transfer import ExperimentCell, TransferSeed
+from .verification import (
+    AMKLError, LeanVerifier, Proof, ProofRejected, VerificationUnavailable, canonical, identity,
+    require_hash,
+)
 
 
 _PRODUCERS = ("W31", "W32", "W33")
 _REVIEWERS = ("W21", "W22")
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _LIMIT = 524288
+_APPLICATION_LIMIT = 2
+_APPLICATION_SECONDS = 5
 
 
 def _read(path: Path, *, sealed: bool = False) -> dict[str, Any]:
@@ -95,13 +103,14 @@ class RunSettings:
     reductions: tuple[Reduction, ...]
     source_claim: Mapping[str, Any] | None
     transfer: TransferSeed | None
+    experiment: ExperimentCell | None
     fingerprint: str
 
     @classmethod
     def from_document(cls, value: Mapping[str, Any]) -> RunSettings:
         required = {"version", "mode", "lean_toolchain", "environment_sha256", "timeout_seconds",
                     "imports", "import_roots", "targets", "reductions"}
-        if set(value) - {"source_claim", "transfer"} != required or value["version"] != 1:
+        if set(value) - {"source_claim", "transfer", "experiment"} != required or value["version"] != 1:
             raise AMKLError("invalid AMKL settings")
         require_hash(value["environment_sha256"])
         if (type(value["timeout_seconds"]) is not int
@@ -123,7 +132,10 @@ class RunSettings:
         for item in value["reductions"]:
             if not isinstance(item, dict) or not isinstance(item.get("premises"), list):
                 raise AMKLError("invalid configured proof reduction")
-            reductions.append(Reduction(**{**item, "premises": tuple(item["premises"])}))
+            selectors = ("premises", "applications", "premise_sources")
+            if any(key in item and not isinstance(item[key], list) for key in selectors):
+                raise AMKLError("invalid AMKL premise applications")
+            reductions.append(Reduction(**{**item, **{key: tuple(item.get(key, ())) for key in selectors}}))
         source_claim = value.get("source_claim")
         if source_claim is not None:
             if (not isinstance(source_claim, dict)
@@ -140,10 +152,17 @@ class RunSettings:
         transfer = TransferSeed.from_document(value["transfer"]) if "transfer" in value else None
         if transfer is not None and not mode.library:
             raise AMKLError("baseline cannot import a transfer view")
+        experiment = ExperimentCell.from_document(value["experiment"]) if "experiment" in value else None
+        if experiment is not None:
+            expected = {"A": Mode.BASELINE, "B": Mode.PARTIAL, "C": Mode.COMPLETE}
+            if (mode != expected[experiment.condition]
+                    or transfer is not None and (transfer.attempt not in experiment.predecessors()
+                                                or transfer.cycle != experiment.cycles - 1)):
+                raise AMKLError("AMKL settings differ from the experiment cell")
         return cls(mode, Path(value["lean_toolchain"]), value["environment_sha256"],
                    value["timeout_seconds"], tuple(value["imports"]),
                    tuple(Path(root) for root in value["import_roots"]), tuple(targets),
-                   tuple(reductions), source_claim, transfer, identity(value))
+                   tuple(reductions), source_claim, transfer, experiment, identity(value))
 
     @classmethod
     def from_project(cls, root: Path) -> RunSettings | None:
@@ -173,7 +192,7 @@ def cycle_binding(root: Path, run: str, cycle: int, *,
             raise IntegrityError("AMKL cycle plan exists without its authorized configuration")
         return None
     plan = _read(_location(root, run, cycle, "plan.json"), sealed=True)
-    if (plan.get("version") not in (1, 2, 3)
+    if (plan.get("version") not in (1, 2, 3, 4)
             or plan.get("policy") != settings.fingerprint or plan.get("run") != run
             or plan.get("cycle") != cycle or plan.get("mode") != settings.mode.value
             or plan.get("environment") != settings.environment
@@ -275,6 +294,59 @@ def task_history(orchestrator, state, role):
     return f"readonly:history:sha256:{digest}:{path}"
 
 
+def _application_command(library, view, goal, term, lemma):
+    closure = library.ancestors(view.lemmas, [lemma])
+    if len(closure) >= 32 or any(view.lemmas[key]["core"]["name"] == "AMKL.Application"
+                                  for key in closure):
+        return None
+    proofs = [library._proof(view.lemmas[key]) for key in closure]
+    proofs.append(Proof("AMKL.Application", goal, term))
+    return identity([library.verifier._command("amkl_verify", proof.name, proof.statement, proof.term)
+                     for proof in proofs])
+
+
+def _application_outcome(receipt, view, lemma, type_key):
+    if receipt["outcome"] != "verified":
+        return receipt["outcome"]
+    result = receipt["results"][-1]
+    if (result["dependencies"] != [view.lemmas[lemma]["core"]["name"]]
+            or result["type_sha256"] != type_key):
+        return "rejected"
+    return "verified"
+
+
+def _assigned_route(library, view, route, decision):
+    proof, dependencies = composition(
+        library, view, route, decision, "AMKL.Reduction" + route.route_id[:16]
+    )
+    reduction = route.reduction
+    return {
+        "goal": reduction.goal, "premises": list(reduction.premises),
+        "conditional_proof": reduction.conditional_proof, "claim": reduction.claim,
+        "matching": decision["matching"], "route": decision["route"],
+        "reason": decision["reason"], "candidate": {
+            "name": proof.name, "statement": proof.statement, "proof": proof.term,
+            "dependencies": list(dependencies),
+        },
+    }
+
+
+def _attempt_notes(materials, items):
+    for _, extract in materials:
+        digest = identity(extract)
+        receipt, status = items.get(digest, (None, "unreviewed"))
+        outcome = {
+            "certified": "verified", "rejected": "failed", "pending": "blocked",
+            "blocked": "blocked", "unreviewed": "open",
+        }[status]
+        if status == "certified" and extract["statement"].lstrip().startswith("¬"):
+            outcome = "refuted"
+        yield extract, {
+            "phase": "attempt", "extract": digest, "receipt": receipt,
+            "role": extract["role"], "claim": extract["claim"],
+        }, outcome
+
+
 class OperationalAMKL:
     """Canonical AMKL coordinator for the normal M5/M6/M7 entry points."""
 
@@ -286,7 +358,11 @@ class OperationalAMKL:
         loaded = RunSettings.from_project(self.root)
         if loaded is None or loaded.fingerprint != settings.fingerprint:
             raise AMKLError("AMKL settings differ from the execution root")
-        if settings.transfer is not None and cycle_id != 0:
+        if settings.experiment is not None and (
+                self.root.name != settings.experiment.attempt_id(settings.experiment.problem)
+                or cycle_id >= settings.experiment.cycles):
+            raise AMKLError("AMKL execution differs from the experiment cell")
+        if settings.transfer is not None and settings.experiment is None and cycle_id != 0:
             raise AMKLError("AMKL transfer uses a single cycle in a new attempt")
         authorization = ledger._state_locked()["authorization"] or {}
         if authorization.get("formal_policy_sha256") != settings.fingerprint:
@@ -364,57 +440,108 @@ class OperationalAMKL:
         view = View(None, {})
         if mode.library:
             with self.phase("retrieval"):
-                if transfer is not None:
-                    source = transfer.verified_library(self.root, self.settings.environment)
-                    self.library._install_seed(source, transfer.root, self._guard)
+                if transfer is not None and cycle == 0:
+                    source = transfer.verified_library(self.root, self.settings)
+                    if transfer.root is not None:
+                        self.library._install_seed(source, transfer.root, self._guard)
                     initial_root = transfer.root
                 view = self.library.active_view()
                 previous = read_publication(self.root, self.run, cycle - 1) if cycle else None
                 expected_root = (previous["publication_root"] or prior["input_root"]) if previous else initial_root
                 if view.root != expected_root:
                     raise IntegrityError("AMKL active root is outside the preceding published cycle")
-        route_ids, events = [], []
-        if mode.adaptive:
-            if prior:
-                route_ids = prior["reductions"]
-            elif reductions:
-                with self.phase("verification"):
-                    route_ids = [record_reduction(
-                        self.library, reduction, wall_seconds=3 * self.settings.timeout,
-                        origin={"run": self.run, "cycle": cycle}, guard=self._guard,
-                    ) for reduction in reductions]
-            with self.phase("retrieval"):
-                events = impacted(self.library, view.root, since=prior["input_root"] if prior else None,
-                                  routes=[read_reduction(self.library, key) for key in route_ids])
-        configured_roles = {target["worker"] for target in targets}
-        active_roles = {*impact.roles, *configured_roles}
-        if configured_roles or active_roles.intersection(_PRODUCERS) or events:
-            active_roles.update(_REVIEWERS)
-        common_claims = {target["claim"] for target in targets}
-        impact = Impact(tuple(sorted({*impact.claims, *common_claims})), impact.sections,
-                        impact.equations, impact.references, tuple(sorted(active_roles)),
-                        impact.severity)
+        route_ids = []
+        initial_roles = {*impact.roles, *(target["worker"] for target in targets)}
+        if initial_roles.intersection(_PRODUCERS) or (mode.adaptive and reductions):
+            initial_roles.update(_REVIEWERS)
+        impact = Impact(tuple(sorted({*impact.claims, *(target["claim"] for target in targets)})),
+                        impact.sections, impact.equations, impact.references,
+                        tuple(sorted(initial_roles)), impact.severity)
         target_types = ()
         if targets:
             with self.phase("verification"):
                 target_types = self.library.verifier.type_keys([item["statement"] for item in targets])
-        available = self.ledger.status(read_only=True)["available"]["wall_time_seconds"]
-        if type(available) is not int:
-            raise AMKLError("AMKL requires a finite planning balance")
-        activation, choices = plan_cycle(mode, planner, cycle_id=cycle, impact=impact,
-                                         events=events, available_seconds=available, history=history)
         targets = tuple({**item, "type_sha256": key}
                         for item, key in zip(targets, target_types, strict=True))
+        routine = planner.plan(cycle_id=cycle, impact=impact, history=history)
+        routine_seconds = routine.activation_map()["budget"]["wall_time_seconds"]
+
+        def surplus():
+            available = self.ledger.status(read_only=True)["available"]["wall_time_seconds"]
+            if type(available) is not int:
+                raise AMKLError("AMKL requires a finite planning balance")
+            return max(0, available - routine_seconds)
+
+        reads, events, probes, investigations = [], [], {}, []
+        coverage = mode.adaptive and cycle % 2 == 1
+        if mode.adaptive and reductions:
+            prior_routes = {read_reduction(self.library, key).reduction: key
+                            for key in prior["reductions"]} if prior else {}
+            for reduction in reductions:
+                key = prior_routes.get(reduction)
+                if key is None:
+                    with self.phase("verification"):
+                        key = record_reduction(
+                            self.library, reduction, wall_seconds=3 * self.settings.timeout,
+                            origin={"run": self.run, "cycle": cycle}, guard=self._guard,
+                        )
+                route_ids.append(key)
+                reads.append(read_reduction(self.library, key))
+
+            def probe(goal, term, lemma, type_key):
+                digest = _application_command(self.library, view, goal, term, lemma)
+                if digest is None:
+                    return False
+                if digest not in probes:
+                    if (len(probes) >= _APPLICATION_LIMIT
+                            or surplus() < _APPLICATION_SECONDS + 2 + 120):
+                        return False
+                    with self.phase("verification"):
+                        try:
+                            formal = check_application(self.library, view, goal, term, [lemma],
+                                                       wall_seconds=_APPLICATION_SECONDS)
+                            outcome = "verified" if formal["type_sha256"] == type_key else "rejected"
+                        except ProofRejected:
+                            outcome = "rejected"
+                        except VerificationUnavailable:
+                            outcome = "unavailable"
+                    probes[digest] = outcome
+                    investigations.append(self._investigation(
+                        view.root, goal, term, {"input_sha256": digest, "lemma": lemma,
+                                               "phase": "application"},
+                        {"verified": "verified", "rejected": "failed", "unavailable": "blocked"}[outcome],
+                    ))
+                return probes[digest] == "verified"
+
+            with self.phase("retrieval"):
+                # Prior knowledge must be newly visible or reached by periodic coverage.
+                events = impacted(self.library, view.root, since=prior["input_root"] if prior else None,
+                                  routes=reads, coverage=coverage, probe=probe)
+
+        planning_surplus = surplus()
+        activation, choices = plan_cycle(mode, planner, cycle_id=cycle, impact=impact,
+                                         events=events, available_seconds=planning_surplus, history=history)
+        for route in reads:
+            reduction = route.reduction
+            investigations.append(self._investigation(
+                view.root, reduction.goal, reduction.conditional_proof,
+                {"phase": "hypothesis", "route": route.route_id, "role": reduction.worker,
+                 "claim": reduction.claim},
+                "open" if any(choice["route"] == route.route_id for choice in choices) else "blocked",
+            ))
         with self.phase("retrieval" if mode.library else "planning"):
-            views = self._producer_views(view, choices, route_ids, targets)
+            views = self._producer_views(view, choices, reads, targets, prior)
         raw = activation.activation_map()
         plan = {
-            "version": 3, "policy": self.settings.fingerprint, "mode": mode.value,
+            "version": 4, "policy": self.settings.fingerprint, "mode": mode.value,
             "run": self.run, "cycle": cycle, "environment": self.settings.environment,
             "input_root": view.root, "champion": champion, "base_hash": base_hash,
             "activation": identity(raw), "activation_map": raw, "adaptive": choices,
             "reductions": route_ids, "views": views, "profile": self.ledger.profile,
-            "targets": list(targets),
+            "targets": list(targets), "application_probes": probes,
+            "coverage": coverage, "investigations": investigations,
+            "premise_events": events, "planning_surplus_seconds": planning_surplus,
+            "source_claim": source_claims[0] if needs_source else None,
         }
         self._guard()
         _freeze(self.root, path, plan)
@@ -428,12 +555,19 @@ class OperationalAMKL:
             _freeze(self.root, path, plan["activation_map"])
         return plan
 
-    def _producer_views(self, view, choices, route_ids, targets):
-        known_routes = {}
-        if choices:
-            for reduction_id in route_ids:
-                route = read_reduction(self.library, reduction_id)
-                known_routes[route.route_id] = route.reduction
+    def _investigation(self, root, goal, strategy, origin, outcome):
+        return record_investigation(
+            self.library, goal=goal, strategy=strategy[:4096], root=root, outcome=outcome,
+            wall_seconds=0, origin={"run": self.run, "cycle": self.cycle, **origin},
+            guard=self._guard,
+        )
+
+    def _producer_views(self, view, choices, routes, targets, prior):
+        known_routes = {route.route_id: route for route in routes}
+        previous = (read_publication(self.root, self.run, self.cycle - 1)
+                    if prior and self.settings.mode.library else None)
+        history = [self.library._get("investigations", key)
+                   for key in previous.get("investigations", ())] if previous else []
         views = {}
         for role in _PRODUCERS:
             role_targets = [target for target in targets if target["worker"] == role]
@@ -445,10 +579,7 @@ class OperationalAMKL:
             for item in choices:
                 if item["worker"] != role:
                     continue
-                route = known_routes[item["route"]]
-                assigned.append({"goal": route.goal, "premises": route.premises,
-                                 "conditional_proof": route.conditional_proof,
-                                 "claim": route.claim, "matching": item["matching"]})
+                assigned.append(_assigned_route(self.library, view, known_routes[item["route"]], item))
                 relevant.update(item["matching"])
             lemmas = [{"id": key, **view.lemmas[key]["core"]} for key in sorted(relevant)]
             document = {
@@ -458,7 +589,14 @@ class OperationalAMKL:
                           '"proof":"<Lean proof term>","dependencies":["<library lemma id>"]}',
                 "instructions": "Place the encoded extract in evidence_locators. Also include the "
                                 "source locator and affected claim independently. A referenced lemma "
-                                "must appear in the proof or type. Continue the ordinary proposal.",
+                                "must appear in the proof or type. Continue the ordinary proposal. "
+                                "When assigned a ready reduction, address that obligation first and "
+                                "submit its candidate or explain why it does not fit the claim. "
+                                "Investigation history is observational and has no proof authority.",
+                "investigation_history": [
+                    {key: entry[key] for key in ("goal", "outcome", "strategy")}
+                    for entry in history if entry["origin"]["role"] == role
+                ][:3],
                 "root": view.root, "environment": self.settings.environment, "targets": role_targets,
                 "ready_reductions": assigned, "library_lemmas": lemmas,
             }
@@ -555,6 +693,16 @@ class OperationalAMKL:
                                  - {identity(extract) for extract, _ in reviewed}),
             "library": self.library.directory.as_posix(),
         }
+        if plan["version"] >= 4 and self.settings.mode.library:
+            items = {}
+            for receipt in payload["receipts"]:
+                entry = self.library._get("receipts", receipt)
+                extract = self.library._get("submissions", entry["submission"])["origin"]["extract"]
+                items[extract] = (receipt, entry["status"])
+            payload["investigations"] = [
+                self._investigation(plan["input_root"], extract["statement"], extract["proof"], origin, outcome)
+                for extract, origin, outcome in _attempt_notes(materials, items)
+            ]
         guard_published_root()
         if self.ledger.status(read_only=True)["open_reservations"]:
             raise BudgetStateError("AMKL publication requires all budget reservations to be settled")
@@ -621,14 +769,17 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
         raise IntegrityError("durable AMKL cycle commitments differ")
     if publication["input_root"] != plan["input_root"]:
         raise IntegrityError("AMKL publication uses a different initial view")
+    cell = settings.experiment
+    if cell is not None and (root.name != cell.attempt_id(cell.problem) or not 0 <= cycle < cell.cycles):
+        raise IntegrityError("AMKL publication differs from the experiment cell")
     if settings.mode.library:
         transfer = settings.transfer
         initial_root = None
-        if transfer is not None:
-            if cycle != 0:
-                raise IntegrityError("AMKL transfer cannot use later cycles")
-            transfer.verified_library(root, settings.environment)
+        if transfer is not None and cycle == 0:
+            transfer.verified_library(root, settings)
             initial_root = transfer.root
+        if transfer is not None and cycle and settings.experiment is None:
+            raise IntegrityError("unscoped AMKL transfer cannot use later cycles")
         prior = cycle_binding(root, run, cycle - 1) if cycle else None
         previous = read_publication(root, run, cycle - 1) if cycle else None
         expected_root = (previous["publication_root"] or prior["input_root"]) if previous else initial_root
@@ -640,7 +791,7 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     if {role: identity(view) for role, view in views.items()} != plan["views"]:
         raise IntegrityError("audited AMKL producer view differs")
     library = Library(root, library_id(run, settings), settings.verifier())
-    if settings.transfer is not None:
+    if settings.transfer is not None and settings.transfer.root is not None:
         if settings.transfer.root not in {key for key, _ in library.history(library.active_root())}:
             raise IntegrityError("AMKL transfer seed was not installed")
         library.view(settings.transfer.root)
@@ -658,7 +809,26 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     })
     if settings.mode.adaptive:
         routes = [read_reduction(library, reduction_id) for reduction_id in plan["reductions"]]
-        for route in routes:
+        modern = plan["version"] >= 4
+        if modern:
+            source = plan["source_claim"]
+            expected = [replace(item, claim=source) if item.claim == "$source" else item
+                        for item in settings.reductions]
+            claims = Blackboard(root).claims(run)
+            if ([route.reduction for route in routes] != expected
+                    or any(item.claim not in claims or claims[item.claim]["source_hash"] != plan["base_hash"]
+                           for item in expected)
+                    or any(target["claim"] != source for configured, target in
+                           zip(settings.targets, plan["targets"], strict=True) if configured["claim"] == "$source")
+                    or plan["coverage"] != (cycle % 2 == 1)):
+                raise IntegrityError("AMKL reduction scope or coverage differs from policy")
+            require_promoted_claims(root, run, cycle, plan["champion"], {item.claim for item in expected})
+        for reduction_id, route in zip(plan["reductions"], routes, strict=True):
+            origin = library._get("reductions", reduction_id)["origin"]
+            recorded_cycle = origin.get("cycle") if modern else 0
+            if modern and (origin.get("run") != run or type(recorded_cycle) is not int
+                           or not 0 <= recorded_cycle <= cycle):
+                raise IntegrityError("AMKL reduction was checked outside the run and cycle")
             reduction = route.reduction
             condition = library.verifier._command(
                 "amkl_verify", "AMKL.Conditional", reduction.conditional_type(),
@@ -667,11 +837,11 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
                 library.verifier._command("amkl_inspect", f"AMKL.Inspect{index}", statement)
                 for index, statement in enumerate((*reduction.premises, reduction.goal))
             ]
-            condition_receipts = [item for item in formal_receipts if item["cycle_id"] == 0
+            condition_receipts = [item for item in formal_receipts if item["cycle_id"] == recorded_cycle
                                   and item["outcome"] == "verified"
                                   and item["request"]["environment"] == settings.environment
                                   and item["request"]["input_sha256"] == identity([condition])]
-            type_receipts = [item for item in formal_receipts if item["cycle_id"] == 0
+            type_receipts = [item for item in formal_receipts if item["cycle_id"] == recorded_cycle
                              and item["outcome"] == "verified"
                              and item["request"]["environment"] == settings.environment
                              and item["request"]["input_sha256"] == identity(inspect)]
@@ -683,15 +853,66 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
                     != route.premise_keys):
                 raise IntegrityError("AMKL reduction is missing its checked formal evidence")
         prior = cycle_binding(root, run, cycle - 1) if cycle else None
+        probe, coverage = None, False
+        if modern:
+            pinned = library.view(plan["input_root"])
+            probes = plan["application_probes"]
+            coverage = plan["coverage"]
+            if not isinstance(probes, dict) or len(probes) > _APPLICATION_LIMIT:
+                raise IntegrityError("AMKL explored beyond its application limit")
+            used = set()
+            operations = {item["request"]["input_sha256"]: item for item in formal_receipts
+                          if item["cycle_id"] == cycle and item["request"]["purpose"] == "verify"}
+
+            def probe(goal, term, lemma, type_key):
+                digest = _application_command(library, pinned, goal, term, lemma)
+                if digest not in probes:
+                    return False
+                formal = operations.get(digest)
+                if (formal is None or formal["request"]["environment"] != settings.environment
+                        or _application_outcome(formal, pinned, lemma, type_key) != probes[digest]):
+                    raise IntegrityError("AMKL premise application lacks reconciled kernel evidence")
+                used.add(digest)
+                return probes[digest] == "verified"
+
         impact_events = impacted(library, plan["input_root"],
-                                 since=prior["input_root"] if prior else None, routes=routes)
+                                 since=prior["input_root"] if prior else None, routes=routes,
+                                 coverage=coverage, probe=probe)
+        if modern and (used != probes.keys() or impact_events != plan["premise_events"]):
+            raise IntegrityError("AMKL impact events differ from the planned search")
         by_route = {event["route"]: event for event in impact_events}
+        workers, families, periodic = set(), set(), 0
+        active = {entry["role_id"] for entry in plan["activation_map"]["roles"]
+                  if entry["mode"] != "FREEZE"}
         for decision in plan["adaptive"]:
             expected = by_route.get(decision["route"])
+            reason = "periodic_coverage" if decision.get("periodic") else "all_checked_premises_available"
             if (expected is None or expected["pending"]
                     or any(decision.get(key) != value for key, value in expected.items())
-                    or decision.get("reason") != "all_checked_premises_available"):
+                    or decision.get("reason") != reason):
                 raise IntegrityError("AMKL adaptive activation differs from certified impact")
+            if modern:
+                worker, family = decision["worker"], decision["family"]
+                periodic += int(decision["periodic"])
+                if (worker not in active or worker in workers or family in families or periodic > 1
+                        or decision["reserved_estimate_seconds"] < decision["estimate_seconds"]):
+                    raise IntegrityError("AMKL assignment exceeds its plan constraints")
+                workers.add(worker)
+                families.add(family)
+        if modern:
+            if sum(item["reserved_estimate_seconds"] for item in plan["adaptive"]) > plan["planning_surplus_seconds"]:
+                raise IntegrityError("AMKL agenda exceeds the planning surplus")
+            by_id = {route.route_id: route for route in routes}
+            for role, view in views.items():
+                if view["ready_reductions"] != [
+                        _assigned_route(library, pinned, by_id[item["route"]], item)
+                        for item in plan["adaptive"] if item["worker"] == role]:
+                    raise IntegrityError("AMKL producer work differs from its adaptive decision")
+            for key in plan["investigations"]:
+                note = library._get("investigations", key)
+                if (note["root"] != pinned.root or note["origin"]["run"] != run
+                        or note["origin"]["cycle"] != cycle):
+                    raise IntegrityError("AMKL exploration memory differs from its cycle")
     orchestrator = Orchestrator(root)
     state = orchestrator._state(run)
     historic = {**state, "cycle_id": cycle, "base_hash": plan["base_hash"],
@@ -704,7 +925,8 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
             or m6_plan["base_hash"] != plan["base_hash"]):
         raise IntegrityError("M6 journal differs from the audited AMKL plan")
     reviewed = {identity(extract): review for extract, review in cycle_reviews(orchestrator, historic, plan)}
-    observed = sorted(identity(extract) for _, extract in _producer_material(orchestrator, historic, plan))
+    materials = _producer_material(orchestrator, historic, plan)
+    observed = sorted(identity(extract) for _, extract in materials)
     if publication["extracts"] != observed or publication["unreviewed"] != sorted(set(observed) - reviewed.keys()):
         raise IntegrityError("AMKL publication omitted or substituted frozen extracts")
     s20 = historic["receipts"]["S20"]
@@ -712,6 +934,19 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
     for review in reviewed.values():
         if "amkl:review:" + identity(review) not in packet["evidence_locators"]:
             raise IntegrityError("scope agreement is absent from the frozen S20 packet")
+    if plan["version"] >= 4 and settings.mode.library:
+        items = {}
+        for receipt in publication["receipts"]:
+            entry = library._get("receipts", receipt)
+            extract = library._get("submissions", entry["submission"])["origin"]["extract"]
+            items[extract] = (receipt, entry["status"])
+        notes = [library._get("investigations", key) for key in publication["investigations"]]
+        if notes != [{
+                "version": 1, "environment": settings.environment, "root": plan["input_root"],
+                "goal": extract["statement"], "strategy": extract["proof"][:4096], "outcome": outcome,
+                "wall_seconds": 0, "origin": {"run": run, "cycle": cycle, **origin},
+        } for extract, origin, outcome in _attempt_notes(materials, items)]:
+            raise IntegrityError("AMKL investigation memory differs from frozen evidence")
     root_id = publication["publication_root"]
     if root_id is None:
         if publication["admitted"] or publication["receipts"] or reviewed:

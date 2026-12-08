@@ -33,7 +33,7 @@ for path in (SRC, ROOT / "scripts"):
 import amkl_corpus  # noqa: E402
 from article_loop.claim_source import single_file_source_hash  # noqa: E402
 
-PROTOCOL = ROOT / "experiments/amkl-protocol-v1/protocol.json"
+PROTOCOL = ROOT / "experiments/amkl-protocol-v2/protocol.json"
 _HUMAN = re.compile(r"human:[A-Za-z0-9][A-Za-z0-9_.@-]{0,127}\Z")
 _UNITS = ("inference_calls", "input_tokens", "output_tokens", "lean_inspection_ms",
           "lean_verification_ms", "inference_generation_seconds", "inference_review_seconds")
@@ -144,7 +144,7 @@ def claim_anchor(problem: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def settings_document(protocol: Mapping[str, Any], condition: str, problem: Mapping[str, Any],
-                      lean_toolchain: Path, transfer: Mapping[str, Any] | None) -> dict[str, Any]:
+                      lean_toolchain: Path, transfer: Mapping[str, Any] | None, *, seed: int) -> dict[str, Any]:
     controlled = protocol["controlled"]
     spec = protocol["conditions"][condition]
     if transfer is not None and not spec["chain"]:
@@ -155,11 +155,23 @@ def settings_document(protocol: Mapping[str, Any], condition: str, problem: Mapp
         "timeout_seconds": controlled["lean_timeout_seconds"], "imports": [], "import_roots": [],
         "targets": [{"worker": controlled["target_worker"], "claim": "$source",
                      "statement": problem["lean_statement"]}],
-        "reductions": [],
+        "reductions": [
+            {**{key: value for key, value in route.items() if key != "premise_problems"},
+             "goal": problem["lean_statement"], "claim": "$source",
+             "premise_sources": [amkl_corpus.producer_view(key)["lean_statement"]
+                                 for key in route["premise_problems"]]}
+            for route in protocol.get("reductions", {}).get(problem["id"], ())
+        ] if spec["adaptive"] else [],
         "source_claim": {"text": problem["statement"], "type": controlled["claim_type"],
                          "location": {"page": 1, "section": "thm:main", "source_anchor": claim_anchor(problem)},
                          "evidence": ["page:1"]},
     }
+    if protocol["version"] >= 2:
+        value["experiment"] = {
+            "protocol": protocol["protocol_id"], "protocol_sha256": sha256(canonical(protocol)),
+            "condition": condition, "problem": problem["id"], "seed": seed,
+            "order": protocol["corpus"]["problem_order"], "cycles": controlled["amkl_cycles"],
+        }
     if transfer is not None:
         value["transfer"] = dict(transfer)
     return value
@@ -181,9 +193,18 @@ def policy_document(protocol: Mapping[str, Any], problem: Mapping[str, Any], rev
 
 def transfer_seed(attempt: Path, run_id: str, cycle: int) -> dict[str, Any]:
     """Pin the library of a finished attempt through its M13 audit."""
-    from article_loop.delivery import verify_delivery
+    from article_loop.amkl.operational import RunSettings
+    from article_loop.delivery import DeliveryError, verify_delivery
 
-    audit = verify_delivery(attempt, run_id, cycle_id=cycle)
+    settings = RunSettings.from_project(attempt)
+    if settings is None or not settings.mode.library:
+        raise ExperimentError("a transfer needs a completed library condition")
+    if settings.experiment is not None and cycle != settings.experiment.cycles - 1:
+        raise ExperimentError("a transfer needs the final scheduled cycle")
+    try:
+        audit = verify_delivery(attempt, run_id, cycle_id=cycle)
+    except DeliveryError as error:
+        raise ExperimentError("the transfer source did not pass M13") from error
     published = audit["routed_inference"]["amkl_cycle"]
     return {"attempt": attempt.name, "run": run_id, "cycle": cycle,
             "event_tip_sha256": audit["event_tip_sha256"],
@@ -201,11 +222,13 @@ def plan(protocol: Mapping[str, Any], *, condition: str, problem_id: str, seed: 
         raise ExperimentError("problem is not part of the protocol order")
     if transfer is not None and transfer.get("attempt") not in chain_sources(protocol, condition, problem_id, seed):
         raise ExperimentError("a chain may only import an earlier attempt of its own condition and seed")
+    if transfer is not None and protocol["version"] >= 2 and transfer.get("cycle") != protocol["controlled"]["amkl_cycles"] - 1:
+        raise ExperimentError("a transfer needs the final scheduled cycle")
     problem = amkl_corpus.producer_view(problem_id)
     if out.exists():
         raise ExperimentError("plan destination already exists")
     out.mkdir(parents=True)
-    settings = settings_document(protocol, condition, problem, lean_toolchain, transfer)
+    settings = settings_document(protocol, condition, problem, lean_toolchain, transfer, seed=seed)
     policy = policy_document(protocol, problem, reviewer)
     (out / "amkl.json").write_bytes(canonical(settings))
     (out / "math-policy.json").write_bytes(canonical(policy))
@@ -219,7 +242,7 @@ def plan(protocol: Mapping[str, Any], *, condition: str, problem_id: str, seed: 
     index = protocol["seeds"]["sampling"].index(seed)
     document = {
         "version": 1, "protocol_id": protocol["protocol_id"],
-        "protocol_sha256": sha256(PROTOCOL.read_bytes()),
+        "protocol_sha256": sha256(canonical(protocol)),
         "corpus_manifest_sha256": protocol["corpus"]["manifest_sha256"],
         "condition": condition, "mode": protocol["conditions"][condition]["mode"],
         "problem": problem_id, "position": protocol["corpus"]["problem_order"].index(problem_id),
@@ -261,6 +284,10 @@ def check_isolation(plans: Sequence[Mapping[str, Any]], protocol: Mapping[str, A
         raise ExperimentError("two plans share an attempt identity")
     by_pair: dict[tuple[str, int], dict[str, Mapping[str, Any]]] = {}
     for item in plans:
+        if (item["protocol_sha256"] != sha256(canonical(protocol))
+                or item["controlled"] != protocol["controlled"]
+                or item["corpus_manifest_sha256"] != protocol["corpus"]["manifest_sha256"]):
+            raise ExperimentError("plan controls differ from the protocol")
         if item["condition"] == "A" and item["transfer"] is not None:
             raise ExperimentError("the baseline condition imports a library")
         if item["attempt_id"] != attempt_id(protocol, item["condition"], item["problem"], item["seed"]):
