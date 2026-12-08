@@ -2474,3 +2474,39 @@ desligada.
 Limitações registradas no protocolo: os clientes compatíveis com OpenAI não
 enviam `seed`, a ordem do júri é fixa no código atual e as sementes
 identificam réplicas pareadas, sem garantir reprodutibilidade bit a bit.
+
+
+## ADR-054 — Agência cumulativa, transferência e estágio formal
+
+**Data:** 2026-12-08
+
+O protocolo da fase 2 preserva o corpus e o protocolo histórico. As
+três condições têm o mesmo teto de dois ciclos. B e C podem instalar a
+vista final auditada de uma célula anterior do mesmo protocolo, condição
+e semente. O destino fixa a identidade da célula, e o M13 verifica cada
+elo e os compromissos de evento e raiz. A rejeição científica conserva
+o que foi certificado. A vista pode estar vazia. Políticas legadas sem
+identidade experimental conservam a transferência de um ciclo e um elo.
+
+Em C, uma redução pública usa apenas enunciados e uma implicação
+verificável pelo Lean. Premissas instanciadas exigem recibos formais
+do ciclo. Uma atribuição por produtor e por família pode acrescentar
+uma rota ou mudar a tarefa M6 de um papel já ativo. A cobertura
+periódica considera até uma atribuição adicional, no mesmo limite de
+planejamento. As verificações usam o ledger M12. Os planos e as vistas
+M6 congelam a obrigação e a prova composta proposta. Admissão continua
+a exigir revisão e Lean. B recupera lemas, sem atribuição adaptativa.
+
+A memória de investigação registra hipóteses de trabalho, estratégia e
+disposição dos extratos e das buscas. Persiste separada da biblioteca
+certificada, com origem ligada ao ciclo, aos recibos ou à redução.
+Uma refutação só tem força formal se a negação tiver certificado próprio.
+
+Antes de publicar uma nova raiz, a admissão salva por submissão o
+resultado sob o digest da entrada, do pai e da autoridade. A retomada
+reconstrói o lote a partir desse estágio, com os mesmos pré-requisitos.
+A execução M12 precisa reconciliar os recibos antes da publicação e o
+M13 continua a verificá-los. Sem evidência durável de despacho não se
+infere consumo zero. A troca do ponteiro permanece a fronteira de
+visibilidade. Pendências distinguem ausência, rejeição, indisponibilidade,
+ciclo e dependência de outro bloqueio.

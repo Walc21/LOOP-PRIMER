@@ -135,6 +135,18 @@ por ciclo. Relatório: `docs/relatorio-prontidao-experimental-amkl.md`.
   versões. Mover ou alterar a afirmação requer correspondência explícita.
   Bloquear a continuidade ambígua e preservar o registro histórico.
 
+## Agência matemática cumulativa AMKL — fase 2
+
+- P1-01: registrar reduções públicas derivadas dos enunciados, processar
+  premissas certificadas ou instanciadas pelo Lean e atribuir uma obrigação
+  executável no contexto M6, inclusive para um produtor que já está ativo.
+- P1-02: manter dois ciclos nas três condições do protocolo novo e auditar
+  recursivamente as transferências por célula, publicação e disposição final.
+- P2-02: registrar investigações locais fora da vista certificada e limitar
+  exploração e checagem de instanciações pelo saldo.
+- P2-04: persistir o resultado por submissão antes da montagem da publicação,
+  preservar o ponteiro atômico e distinguir as causas de bloqueio do grafo.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação
