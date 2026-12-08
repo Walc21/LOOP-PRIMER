@@ -26,7 +26,7 @@ from .store import DurableStore
 from .synthesis import (
     IntegrityError, M7Pipeline, SynthesisError, _atomic, _contained,
     _inventory, _json, _m6_receipt, _regular, _sha, _validate_schema,
-    _walk, tree_hash,
+    _walk, recorded_root, tree_hash,
 )
 
 REQUIRED_GATES = (
@@ -89,7 +89,17 @@ def _manifest(root: Path, candidate: Path) -> dict[str, Any]:
     return manifest
 
 
-def _synthesis(root: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
+def _receipt_origin(manifest: Mapping[str, Any], synthesis: Mapping[str, Any]) -> Path:
+    """Root that recorded the frozen M6 receipts of a hash-bound synthesis."""
+    try:
+        decision = synthesis["decision"]
+        receipts = [*decision["packet_receipts"].values(), *decision["proposal_receipts"].values()]
+        return recorded_root(manifest["run_id"], receipts)
+    except (KeyError, AttributeError, TypeError, SynthesisError) as exc:
+        raise IntegrityError("frozen M6 receipts do not name one canonical recording root") from exc
+
+
+def _synthesis(root: Path, manifest: Mapping[str, Any], *, restored: bool = False) -> dict[str, Any]:
     expected = f"state/synthesis/{manifest.get('synthesis_hash')}/synthesis.json"
     if manifest.get("merge_receipt_locator") != expected:
         raise IntegrityError("synthesis locator is not canonical")
@@ -98,7 +108,8 @@ def _synthesis(root: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
     if _sha(raw) != manifest.get("synthesis_hash") or raw != _json(synthesis):
         raise IntegrityError("frozen synthesis bytes/hash failed")
     try:
-        rebuilt = M7Pipeline(root)._validated_synthesis({"synthesis_hash": _sha(raw), "frozen_bytes": raw})
+        origin = _receipt_origin(manifest, synthesis) if restored else None
+        rebuilt = M7Pipeline(root, origin=origin)._validated_synthesis({"synthesis_hash": _sha(raw), "frozen_bytes": raw})
     except SynthesisError as exc:
         raise IntegrityError("frozen synthesis cannot be rebuilt") from exc
     if raw != rebuilt["frozen_bytes"]:
@@ -117,12 +128,14 @@ def _synthesis(root: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
     return synthesis
 
 
-def _proposals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+def _proposals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any], *,
+               origin: Path | None = None) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     receipts = synthesis["decision"]["proposal_receipts"]
     for proposal_id in synthesis["decision"]["application_order"]:
         try:
-            proposal, raw = _m6_receipt(root, manifest["run_id"], receipts[proposal_id], "agent-proposal.schema.json")
+            proposal, raw = _m6_receipt(root, manifest["run_id"], receipts[proposal_id], "agent-proposal.schema.json",
+                                        origin=origin)
         except (KeyError, SynthesisError) as exc:
             raise IntegrityError("proposal receipt unavailable") from exc
         if (_sha(raw) != synthesis["decision"]["proposal_hashes"].get(proposal_id)
@@ -601,8 +614,12 @@ def verify_gate_report(root: str | Path, report_locator: str | Path, *,
             or path != root / canonical):
         raise SynthesisError("gate report hash/id/locator is not canonical")
     if correctness:
-        synthesis = _synthesis(root, manifest)
-        approvals = _math_approvals(root, manifest, synthesis, _proposals(root, manifest, synthesis))
+        # A published report may be reread after the attempt is restored under
+        # another path; its frozen M6 receipts keep naming the recording root.
+        # Their bytes are still read from this root's canonical store by hash.
+        synthesis = _synthesis(root, manifest, restored=True)
+        proposals = _proposals(root, manifest, synthesis, origin=_receipt_origin(manifest, synthesis))
+        approvals = _math_approvals(root, manifest, synthesis, proposals)
         if approvals != gates[REQUIRED_GATES.index("correctness_math")]["evidence_locators"]:
             raise IntegrityError("mathematical gate report differs from the independently verified approvals")
     if require_candidate_built:

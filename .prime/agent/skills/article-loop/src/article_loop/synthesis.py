@@ -99,15 +99,42 @@ def _discard_stage(root: Path):
         for name in dirs: os.chmod(Path(base)/name,0o700)
     os.chmod(root,0o700); shutil.rmtree(root)
 
-def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,sender: str|None=None) -> tuple[dict[str,Any],bytes]:
-    """Read exact M6 frozen bytes once; parsing happens only after SHA verification."""
+def _receipt_artifact(base: Path,run_id: str,digest: str) -> Path:
+    return base/"state"/"orchestration"/run_id/"receipts"/digest/"artifact.json"
+def recorded_root(run_id: str,receipts) -> Path:
+    """Absolute root that published a frozen M6 receipt set.
+
+    Each receipt must advertise exactly the canonical artifact path of its own
+    hash beneath one shared absolute root.  The path is part of hash-bound frozen
+    bytes, so a restored tree keeps naming the root that recorded it.
+    """
+    roots=set()
+    for receipt in receipts:
+        digest=receipt.get("sha256") if isinstance(receipt,Mapping) else None
+        advertised=receipt.get("immutable_path") if isinstance(receipt,Mapping) else None
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest) or not isinstance(advertised,str): raise SynthesisError("M6 receipt path is not canonical")
+        path=Path(advertised); base=Path(*path.parts[:-6]) if len(path.parts)>6 else Path()
+        if (not path.is_absolute() or not base.is_absolute() or ".." in path.parts or not isinstance(run_id,str)
+                or path.parts[-6:]!=("state","orchestration",run_id,"receipts",digest,"artifact.json")
+                or _receipt_artifact(base,run_id,digest)!=path): raise SynthesisError("M6 receipt path is not canonical")
+        roots.add(base)
+    if len(roots)!=1: raise SynthesisError("M6 receipts do not name one recording root")
+    return roots.pop()
+def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,sender: str|None=None,origin: Path|None=None) -> tuple[dict[str,Any],bytes]:
+    """Read exact M6 frozen bytes once; parsing happens only after SHA verification.
+
+    Bytes are always read from this root's canonical store.  ``origin`` is only
+    for rereading published evidence after a restore: the advertised path must
+    then be canonical beneath the root that recorded it (see ``recorded_root``).
+    """
     digest=receipt.get("sha256") if isinstance(receipt,Mapping) else None
     if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest): raise SynthesisError("invalid M6 receipt hash")
     managed=(Path(root).resolve()/"state"/"orchestration"/run_id/"receipts"/digest).resolve()
     try: managed.relative_to(Path(root).resolve())
     except ValueError as e: raise SynthesisError("M6 receipt escapes managed root") from e
     expected=managed/"artifact.json"; advertised=receipt.get("immutable_path")
-    if not isinstance(advertised,str) or not Path(advertised).is_absolute() or Path(advertised)!=expected: raise SynthesisError("M6 receipt path is not canonical")
+    published=expected if origin is None else _receipt_artifact(Path(origin),run_id,digest)
+    if not isinstance(advertised,str) or not Path(advertised).is_absolute() or Path(advertised)!=published: raise SynthesisError("M6 receipt path is not canonical")
     try: info=expected.lstat()
     except OSError as e: raise SynthesisError("M6 receipt is missing") from e
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode): raise SynthesisError("M6 receipt is not a regular file")
@@ -120,8 +147,8 @@ def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,s
 
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
-    def __init__(self,root: str|Path,*,fault=None):
-        self.root=Path(root).resolve(); self.fault=fault
+    def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
+        self.root=Path(root).resolve(); self.fault=fault; self.origin=origin
         for item in ("state/synthesis","versions/challengers","workspaces"): (self.root/item).mkdir(parents=True,exist_ok=True)
     def _hit(self,name):
         if self.fault: self.fault(name)
@@ -148,7 +175,7 @@ class M7Pipeline:
         """Derive packets and proposals solely from the M6 receipt registry."""
         packets=[]; packet_hashes={}; packet_receipts={}
         for department in DEPARTMENTS:
-            packet,raw=_m6_receipt(self.root,run_id,receipts.get(department,{}),"department-packet.schema.json",sender=department)
+            packet,raw=_m6_receipt(self.root,run_id,receipts.get(department,{}),"department-packet.schema.json",sender=department,origin=self.origin)
             if packet.get("run_id")!=run_id or packet.get("department_id")!=department: raise SynthesisError("packet run or department differs")
             packets.append(packet); packet_hashes[department]=_sha(raw); packet_receipts[department]=dict(receipts[department])
         identity={(p["cycle_id"],p["base_hash"],p["schema_version"]) for p in packets}
@@ -162,7 +189,7 @@ class M7Pipeline:
         proposals={}; hashes={}; proposal_receipts={}
         for role,receipt in receipts.items():
             if not isinstance(role,str) or not role.startswith("W"): continue
-            proposal,raw=_m6_receipt(self.root,run_id,receipt,"agent-proposal.schema.json",sender=role); proposal_id=proposal.get("proposal_id")
+            proposal,raw=_m6_receipt(self.root,run_id,receipt,"agent-proposal.schema.json",sender=role,origin=self.origin); proposal_id=proposal.get("proposal_id")
             if proposal_id in proposals: raise SynthesisError("duplicate M6 proposal id")
             proposals[proposal_id]=proposal; hashes[proposal_id]=_sha(raw); proposal_receipts[proposal_id]=dict(receipt)
         if set(proposals)!=set(accepted): raise SynthesisError("accepted proposals are not exactly M6 receipts")

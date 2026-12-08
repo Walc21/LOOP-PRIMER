@@ -9,8 +9,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from control.test_m7_synthesis_gates import M7ReceiptIntegrationTests as _Fixture
@@ -19,7 +21,7 @@ from article_loop.math_attestation import (
     POLICY_PATH, digest, program_execution_input, program_execution_message, text_digest, write_policy,
 )
 from article_loop.store import IntegrityError
-from article_loop.synthesis import SynthesisError
+from article_loop.synthesis import SynthesisError, recorded_root
 
 
 def _policy(**changes):
@@ -235,6 +237,48 @@ class MathAttestationTests(unittest.TestCase):
                                      verifier_id="amkl-lean-kernel", verifier_version="2" * 64,
                                      method="formal", summary="kernel", attestation=attestation)
 
+    def test_approved_report_is_reverified_after_restore_under_another_root(self):
+        from article_loop.gates import _manifest, _synthesis
+        _, _, _, manifest, candidate = self._candidate_state()
+        write_policy(self.root, _policy())
+        self.human(candidate, manifest)
+        approved = run_gates(candidate)
+        self.assertTrue(approved["correctness_math_pass"])
+        locator = approved["report_locator"]
+        self.assertEqual(verify_gate_report(self.root, locator), approved)
+        snapshot = tempfile.TemporaryDirectory()
+        self.addCleanup(snapshot.cleanup)
+
+        def restored(name):
+            target = Path(snapshot.name) / name
+            shutil.copytree(self.root, target)
+            return target.resolve()
+
+        # Rereading the published report from a restored copy re-verifies the
+        # same mathematical approvals against bytes found under the new root.
+        moved = restored("moved")
+        self.assertEqual(verify_gate_report(moved, locator), approved)
+        # Producing new evidence still requires receipts recorded under this root.
+        moved_manifest = _manifest(moved, moved / "versions/challengers" / manifest["candidate_id"])
+        with self.assertRaises(IntegrityError):
+            _synthesis(moved, moved_manifest)
+        # Mathematical evidence changed in the copy is still refused.
+        policy = restored("policy")
+        os.chmod(policy / POLICY_PATH, 0o644)
+        (policy / POLICY_PATH).write_bytes(self._canonical(_policy(human_reviewers=["human:revisor-a", "human:b"])))
+        with self.assertRaises(IntegrityError):
+            verify_gate_report(policy, locator)
+        # M6 receipt bytes are read from the new root and checked by hash.
+        receipts = restored("receipts")
+        frozen = json.loads((receipts / manifest["merge_receipt_locator"]).read_bytes())
+        artifact = Path(frozen["decision"]["proposal_receipts"]["p-W22"]["immutable_path"])
+        self.assertEqual(artifact.parents[5], self.root.resolve())
+        target = receipts / artifact.relative_to(self.root.resolve())
+        os.chmod(target, 0o644)
+        target.write_bytes(target.read_bytes().replace(b"}", b" }", 1))
+        with self.assertRaises(IntegrityError):
+            verify_gate_report(receipts, locator)
+
     def test_policy_is_frozen_and_validated(self):
         write_policy(self.root, _policy())
         self.assertEqual(digest(_policy()), digest(json.loads((self.root / POLICY_PATH).read_bytes())))
@@ -247,6 +291,33 @@ class MathAttestationTests(unittest.TestCase):
                                        "locator": "../escape.py", "sha256": "0" * 64}])):
             with self.subTest(policy=bad), self.assertRaises(IntegrityError):
                 write_policy(Path(self.temp.name) / "state", bad)
+
+
+class RecordedRootTests(unittest.TestCase):
+    run_id = "run-fixture"
+
+    def receipt(self, base, digest="a" * 64, run_id=None):
+        path = f"{base}/state/orchestration/{run_id or self.run_id}/receipts/{digest}/artifact.json"
+        return {"sha256": digest, "immutable_path": path}
+
+    def test_one_exact_canonical_recording_root_is_required(self):
+        receipts = [self.receipt("/srv/attempt"), self.receipt("/srv/attempt", "b" * 64)]
+        self.assertEqual(recorded_root(self.run_id, receipts), Path("/srv/attempt"))
+        for bad in (
+            [],
+            [self.receipt("/srv/attempt"), self.receipt("/srv/other", "b" * 64)],
+            [self.receipt("srv/attempt")],
+            [self.receipt("/srv/../attempt")],
+            [self.receipt("/srv/attempt", run_id="run-other")],
+            [dict(self.receipt("/srv/attempt"), sha256="b" * 64)],
+            [dict(self.receipt("/srv/attempt"), sha256="A" * 64)],
+            [{"sha256": "a" * 64, "immutable_path": f"/state/orchestration/{self.run_id}/receipts/{'a' * 64}/artifact.json/x"}],
+            [{"sha256": "a" * 64, "immutable_path": f"/srv/state/orchestration/{self.run_id}/receipts/{'a' * 64}/other.json"}],
+            [{"sha256": "a" * 64}],
+            ["not a receipt"],
+        ):
+            with self.subTest(receipts=bad), self.assertRaises(SynthesisError):
+                recorded_root(self.run_id, bad)
 
 
 # Keep the borrowed fixture class out of this module's test discovery.
