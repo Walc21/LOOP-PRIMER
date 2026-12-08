@@ -33,7 +33,11 @@ from article_loop import (
 )
 from article_loop.activation import ActivationPlanner
 from article_loop.blackboard import Blackboard, Impact
+from article_loop.diagnosis import diagnose_cycle
+from article_loop.finalization import finalize_decision
 from article_loop.gates import REQUIRED_GATES, record_math_verification, run_gates
+from article_loop.policy import decide
+from control.m13_fixture import RecordingJuror
 from article_loop.evaluation import (
     DIMENSIONS,
     BlindComparisonBundle,
@@ -137,21 +141,22 @@ class M8EvaluationTests(unittest.TestCase):
         child = asyncio.run(self.orchestrator.status(self.run_id))["children"][department]
         return self.fake.for_child(child["child_id"], actor_role=department)
 
-    def _proposal(self, role):
-        target = f"evidence/{role.lower()}.txt"
+    def _proposal(self, role, *, cycle, base_hash):
+        suffix = f"-c{cycle}" if cycle else ""
+        target = f"evidence/{role.lower()}{suffix}.txt"
         value = f"M8 evidence for {role}\n"
         return {
-            "schema_version": "1.1.0", "proposal_id": f"p-{role}", "role_id": role, "cycle_id": 0,
-            "base_hash": self.initial["base_hash"], "scope": ["proof"], "evidence_locators": ["page:1"],
+            "schema_version": "1.1.0", "proposal_id": f"p-{role}", "role_id": role, "cycle_id": cycle,
+            "base_hash": base_hash, "scope": ["proof"], "evidence_locators": ["page:1"],
             "patch_or_operations": {"kind": "operations", "operations": [{"op": "add", "target": target, "value": value}]},
             "affected_claims": [self.claim_id] if role == "W22" else [], "dependencies": [],
             "risk": {"level": "low", "factors": [], "technical_effect_possible": False}, "confidence": 1,
             "requested_validations": ["correctness_math"] if role == "W22" else [], "prompt_version": "m8-integration",
         }
 
-    def _m6_state(self):
-        asyncio.run(self.orchestrator.run_cycle(
-            run_id=self.run_id, plan=self.plan, allow_test_doubles=True,
+    def _m6_state(self, cycle=0):
+        state = asyncio.run(self.orchestrator.run_cycle(
+            run_id=self.run_id, plan=self.plan, cycle_id=cycle, allow_test_doubles=True,
         ))
         for department in ("S10", "S20", "S30", "S40", "S50"):
             asyncio.run(self.orchestrator.advance_department(self.run_id, department, adapter=self._manager(department)))
@@ -159,8 +164,9 @@ class M8EvaluationTests(unittest.TestCase):
             department = f"S{number}0"
             for suffix in (1, 2, 3):
                 role = f"W{number}{suffix}"
-                path = self.root / "workspaces" / self.run_id / "cycle-0000" / role / "receipt.json"
-                path.write_bytes(json.dumps(self._proposal(role), sort_keys=True, separators=(",", ":")).encode() + b"\n")
+                path = self.root / "workspaces" / self.run_id / f"cycle-{cycle:04d}" / role / "receipt.json"
+                proposal = self._proposal(role, cycle=cycle, base_hash=state["base_hash"])
+                path.write_bytes(json.dumps(proposal, sort_keys=True, separators=(",", ":")).encode() + b"\n")
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
                 asyncio.run(self.orchestrator.receipt(self.run_id, sender_role=role, parent_role=department, path=path, sha256=digest))
         for department in ("S20", "S10", "S30", "S40", "S50"):
@@ -173,9 +179,9 @@ class M8EvaluationTests(unittest.TestCase):
             verifier_version="1.0.0", method="manual-proof-check", summary="Fixture identity checked independently.",
         )
 
-    def _setup_m7_gates_passed(self, champion: Path | None = None) -> dict[str, Any]:
+    def _setup_m7_gates_passed(self, champion: Path | None = None, *, cycle=0) -> dict[str, Any]:
         """Run pipeline through M6 and M7 up to GATES_PASSED."""
-        state = self._m6_state()
+        state = self._m6_state(cycle)
         pipe = M7Pipeline(self.root)
         synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id)
         store = DurableStore(self.root)
@@ -313,16 +319,45 @@ class M8EvaluationTests(unittest.TestCase):
                 self.assertRegex(fname, r"^document_\d{4}\.(tex|txt|bib)$")
 
     def test_evaluation_uses_challenger_bound_champion_not_v0000(self):
-        promoted = self.root / "versions/champion/v0001"
-        shutil.copytree(self.root / "versions/champion/v0000", promoted)
-        promoted_manifest_path = promoted / "manifest.json"
-        os.chmod(promoted_manifest_path, 0o644)
-        promoted_manifest = json.loads(promoted_manifest_path.read_text(encoding="utf-8"))
-        promoted_manifest["candidate_id"] = "v0001"
-        promoted_manifest_path.write_text(json.dumps(promoted_manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
-        os.chmod(promoted_manifest_path, 0o444)
+        first = self._setup_m7_gates_passed()
+        first_id = first["candidate"]["candidate_id"]
+        jurors = {
+            name: RecordingJuror(juror_id=name, specialty=specialty, model_family=f"m8-fixture-{i}",
+                                 preferred_winner="B", math_pass=(True, True), base_scores=(3, 5))
+            for i, (name, specialty) in enumerate((
+                ("juror-math", "correctness_math"), ("juror-contrib", "scientific_contribution"),
+                ("juror-clarity", "clarity"),
+            ))
+        }
+        evaluate_candidate(self.root, self.run_id, cycle_id=0, candidate_id=first_id,
+                           juror_adapters=jurors, meta_adapter=FakeMetaReviewerAdapter(),
+                           allow_test_doubles=True)
+        diagnose_cycle(self.root, self.run_id, cycle_id=0, candidate_id=first_id, window_size=1)
+        self.assertEqual(decide(self.root, self.run_id, cycle_id=0)["action"], "PROMOTE")
+        self.assertEqual(finalize_decision(self.root, self.run_id, cycle_id=0)["action"], "PROMOTE")
 
-        m7_out = self._setup_m7_gates_passed(champion=promoted)
+        promoted = self.root / "versions/champion/v0001"
+        promoted_manifest = json.loads((promoted / "manifest.json").read_bytes())
+        original_claim = Blackboard(self.root).claims(self.run_id)[self.claim_id]
+        claim = {key: value for key, value in original_claim.items() if key != "claim_id"}
+        claim.update(source_hash=promoted_manifest["content_hash"], last_validated_cycle=1)
+        self.claim_id = Blackboard(self.root).append(self.run_id, "claims", claim)["claim_id"]
+        impact = Impact((self.claim_id,), ("section:proof",), ("equation:1",), ("reference:1",),
+                        tuple(f"W{i}{j}" for i in range(1, 6) for j in range(1, 4)), 10)
+        self.plan = ActivationPlanner().plan(cycle_id=1, impact=impact).activation_map()
+        board = self.root / "state/blackboard" / self.run_id
+        (board / "activation-c0001.json").write_text(json.dumps(self.plan), encoding="utf-8")
+        # Interrupt between the canonical commit and the M6 journal mirror.
+        with patch.object(self.orchestrator, "_append", side_effect=OSError("fixture interruption")):
+            with self.assertRaisesRegex(OSError, "fixture interruption"):
+                asyncio.run(self.orchestrator.run_cycle(run_id=self.run_id, cycle_id=1,
+                                                       plan=self.plan, allow_test_doubles=True))
+        admitted = DurableStore(self.root).snapshot(self.run_id)
+        self.assertEqual((admitted["cycle_id"], admitted["state"]), (1, State.CYCLE_PLANNED))
+        m7_out = self._setup_m7_gates_passed(champion=promoted, cycle=1)
+        self.assertEqual(m7_out["candidate"]["base_candidate_id"], "v0001")
+        task = self.root / "workspaces" / self.run_id / "cycle-0001/W22/task.json"
+        self.assertEqual(json.loads(task.read_bytes())["base_hash"], promoted_manifest["content_hash"])
         legacy = self.root / "versions/champion/v0000/baseline.pdf"
         os.chmod(legacy, 0o644)
         legacy.write_bytes(b"obsolete champion must not be read")
@@ -330,6 +365,7 @@ class M8EvaluationTests(unittest.TestCase):
         report = evaluate_candidate(
             self.root,
             self.run_id,
+            cycle_id=1,
             candidate_id=m7_out["candidate"]["candidate_id"],
             juror_adapters=jurors,
             meta_adapter=meta,

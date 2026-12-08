@@ -2212,3 +2212,9 @@ copiados para aplicar as operações. A origem permanece somente leitura e a
 As transições M7 em ciclos posteriores incluem o ciclo na chave idempotente,
 pois dois challengers distintos podem ter o mesmo conteúdo. A primeira chave
 histórica é preservada e toda repetição revalida identidade, payload e ciclo.
+
+Nos ciclos posteriores sem AMKL, M6 fixa a identidade e o hash do champion
+publicado no evento de planejamento antes do despacho. A repetição usa os
+compromissos já registrados, inclusive quando a escrita do espelho M6 foi
+interrompida. Eventos antigos continuam legíveis com a base original. O
+júri M8 recebe a base que consta do challenger, mesmo após nova promoção.

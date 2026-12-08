@@ -153,10 +153,15 @@ class Orchestrator:
         if kind == "CANCELLED":
             if not keys.issubset({"role_id", "pending_owner"}) or "role_id" not in keys:
                 raise OrchestrationError("invalid CANCELLED payload")
-        elif kind == "PLAN" and keys == required[kind] | {"amkl_plan_sha256", "base_hash"}:
-            if any(not isinstance(payload[field], str) or not _SHA.fullmatch(payload[field])
-                   for field in ("amkl_plan_sha256", "base_hash")):
-                raise OrchestrationError("invalid AMKL PLAN commitments")
+        elif kind == "PLAN" and keys in (
+                required[kind] | {"amkl_plan_sha256", "base_hash"},
+                required[kind] | {"champion", "base_hash"}):
+            if not _SHA.fullmatch(str(payload["base_hash"])):
+                raise OrchestrationError("invalid PLAN base hash")
+            if "amkl_plan_sha256" in payload and not _SHA.fullmatch(str(payload["amkl_plan_sha256"])):
+                raise OrchestrationError("invalid AMKL PLAN commitment")
+            if "champion" in payload and not re.fullmatch(r"v[0-9]{4,}", str(payload["champion"])):
+                raise OrchestrationError("invalid PLAN champion")
         elif keys != required[kind]:
             raise OrchestrationError("invalid orchestration event payload")
         if kind in {"PLAN", "ADMISSION_PREPARED", "SPAWN_INTENT", "HANDLE", "RECEIPT"} and type(payload.get("cycle_id")) is not int:
@@ -202,6 +207,8 @@ class Orchestrator:
                               "children": state["children_by_cycle"].setdefault(cycle, {}), "receipts": state["receipts_by_cycle"].setdefault(cycle, {})})
                 if "amkl_plan_sha256" in p:
                     state.update(amkl_plan_sha256=p["amkl_plan_sha256"], base_hash=p["base_hash"])
+                elif "champion" in p:
+                    state.update(champion=p["champion"], base_hash=p["base_hash"])
             elif k == "DEPARTMENTS_RUNNING": state["state"] = "DEPARTMENTS_RUNNING"
             elif k == "HANDLE":
                 state["children_by_cycle"].setdefault(str(p["cycle_id"]), {})[p["role_id"]] = p
@@ -470,7 +477,7 @@ class Orchestrator:
         digest = _hash(_bytes(raw))
         if _hash(_bytes(persisted)) != digest:
             raise OrchestrationError("ActivationPlan hash differs from persisted M5 artifact")
-        from .amkl.operational import cycle_binding
+        from .amkl.operational import _champion, cycle_binding
 
         amkl = cycle_binding(self.root, run, cycle, activation_sha256=digest)
         amkl_context = ({"amkl_plan_sha256": _hash(_bytes(amkl)), "base_hash": amkl["base_hash"]}
@@ -483,16 +490,34 @@ class Orchestrator:
             preview = self._file(run, f"preview-c{cycle:04d}.json")
             if dry_run:
                 self._atomic(preview, {"dry_run":True,"activation_hash":digest,"activation_map":raw}); return self._snapshot(run)
+            store = DurableStore(self.root)
+            key = f"{run}:m6:c{cycle}:planned"
+            committed = next((event for event in store.read_events(run) if event["event_id"] == key), None)
+            context = amkl_context
+            if committed is not None:
+                recorded = committed["payload"]
+                context = {name: value for name, value in recorded.items() if name != "activation_hash"}
+                if (committed["cycle_id"] != cycle or recorded.get("activation_hash") != digest
+                        or (amkl is not None and context != amkl_context)
+                        or (amkl is None and set(context) not in (set(), {"champion", "base_hash"}))):
+                    raise OrchestrationError("canonical cycle plan conflicts with the requested plan")
+            elif amkl is None and cycle:
+                champion, base_hash = _champion(self.root)
+                context = {"champion": champion, "base_hash": base_hash}
             if not old_hash:
-                if cycle != state["cycle_id"] and DurableStore(self.root).snapshot(run)["state"] != State.CYCLE_COMPLETE.value: raise OrchestrationError("prior cycle is not complete")
+                if (committed is None and cycle != state["cycle_id"]
+                        and store.snapshot(run)["state"] != State.CYCLE_COMPLETE.value):
+                    raise OrchestrationError("prior cycle is not complete")
                 plan_file=self._file(run, f"activation-c{cycle:04d}.json")
                 if plan_file.exists() and plan_file.read_bytes() != _bytes(raw) + b"\n": raise OrchestrationError("immutable PLAN artifact conflicts")
                 if not plan_file.exists(): self._atomic(plan_file, raw)
             # Reconcile either side of an interrupted mirror before treating
             # the cycle as ready.  The DurableStore idempotency key makes this
             # safe for normal reentry and for a crash after its commit.
-            self._canonical(run, State.CYCLE_PLANNED, event_id=f"{run}:m6:c{cycle}:planned", event_type="M6_CYCLE_PLANNED", payload={"activation_hash":digest, **amkl_context})
-            self._append(run,"PLAN",f"{run}:c{cycle}:plan",{"cycle_id":cycle,"activation":mapping,"activation_hash":digest,"raw":raw, **amkl_context})
+            mirror = {"cycle_id":cycle,"activation":mapping,"activation_hash":digest,"raw":raw, **context}
+            self._validate_event("PLAN", mirror)
+            self._canonical(run, State.CYCLE_PLANNED, event_id=key, event_type="M6_CYCLE_PLANNED", payload={"activation_hash":digest, **context})
+            self._append(run,"PLAN",f"{run}:c{cycle}:plan",mirror)
         if paused:
             # A paused M5 plan is recorded as CYCLE_PLANNED, then paused with
             # the same concrete transition rules as an operator request.
@@ -589,7 +614,7 @@ class Orchestrator:
                              activation_sha256=state["activation_hash"])
         if amkl is not None and _hash(_bytes(amkl)) != state.get("amkl_plan_sha256"):
             raise OrchestrationError("AMKL plan differs from the admitted task context")
-        champion=self.root / "versions" / "champion" / (amkl["champion"] if amkl else "v0000")
+        champion=self.root / "versions" / "champion" / (amkl["champion"] if amkl else state.get("champion", "v0000"))
         extracted=self.root / "artifacts" / "extracted" / str(state["pdf_sha256"])
         rendered=self.root / "artifacts" / "rendered" / str(state["pdf_sha256"])
         rubric=self.root / "config" / "rubrics" / "evaluation.yaml"
@@ -779,7 +804,7 @@ class Orchestrator:
                 if valid: reviews.append(review)
                 else: missing_review=True
             status="no_change" if not workers else ("blocked" if missing_review else "complete")
-            packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":"no active worker exists for this department" if not workers else None,"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers] or [str(self.root / "versions" / "champion" / "v0000" / "manifest.json")],"created_at":_now()}
+            packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":"no active worker exists for this department" if not workers else None,"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers] or [str(self.root / "versions" / "champion" / state.get("champion", "v0000") / "manifest.json")],"created_at":_now()}
             if department == "S20" and state.get("amkl_plan_sha256"):
                 from .amkl.operational import cycle_binding, cycle_reviews
 

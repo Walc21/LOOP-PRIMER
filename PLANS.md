@@ -43,6 +43,8 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
    o relatório técnico.
 5. Na reutilização de champion promovido, verificar o hash de árvore publicado
    pelo M10 no merge, nos gates M7 e no M8. O baseline M3 conserva seu hash próprio.
+   Vincular novos ciclos M6 ao champion publicado antes de admitir tarefas e
+   exercitar uma promoção M10 real na regressão M8 sem depender da AMKL.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 
