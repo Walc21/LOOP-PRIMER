@@ -59,6 +59,9 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
 10. Auditar a publicação AMKL de uma tentativa encerrada no M7, preservando
     a distinção entre certificação formal, custo observado e disposição do
     manuscrito. Usar os mesmos verificadores de recibos e orçamento.
+11. Registrar um subtotal da medição no evento que vincula a publicação
+    formal, antes da construção do challenger, para comparar custo até a
+    certificação e custo integral do ciclo em separado.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 

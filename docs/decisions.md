@@ -2266,3 +2266,11 @@ recibos e orçamento do M13. O checkpoint exige ausência de chamadas de
 julgamento naquele ciclo. A leitura conserva a evidência formal e os custos
 de tentativas que não chegaram ao júri. Seu escopo não é uma disposição
 científica e não autoriza avanço, retomada ou transferência da vista.
+
+Medidas versão 2 registram o subtotal até o commit de `SYNTHESIS_READY`,
+que fixa a publicação formal antes de construir o challenger. Cada parcela
+do subtotal tem a mesma unidade e classificação do total por fase. A auditoria
+vincula o subtotal ao evento e ao hash da publicação, e rejeita parcelas
+superiores ao total. Um subtotal ausente em tentativa interrompida não é
+imputado. A medição não implica que um alvo foi certificado. O certificado
+por alvo continua sendo revalidado pelo auditor correspondente.

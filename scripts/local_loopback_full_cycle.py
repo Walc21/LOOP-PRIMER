@@ -1001,6 +1001,7 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
     orchestrator: Orchestrator | None = None
     cycle = 0
     timings: list[dict[str, Any]] = []
+    publication_timing = None
 
     def record_timing(result):
         if timing is None or len(timings) != cycle:
@@ -1015,12 +1016,13 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                 # A failed integrity read must not replace the original failure.
                 tip = None
         timings.append({"cycle_id": cycle, "status": result["status"],
-                        "event_tip_sha256": tip, "phase_ns": phases})
+                        "event_tip_sha256": tip, "phase_ns": phases,
+                        "formal_publication": publication_timing})
 
     def publish_outcome(result):
         record_timing(result)
         if timing is not None:
-            measured = {"version": 1, "run_id": run_id, "plan_sha256": frozen_plan,
+            measured = {"version": 2, "run_id": run_id, "plan_sha256": frozen_plan,
                         "policy_sha256": settings.fingerprint, "cycles": timings}
             result["amkl_timing"] = {**measured, "sha256": identity(measured)}
         _atomic_json(attempt / "outcome.json", result)
@@ -1083,6 +1085,7 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
         _atomic_json(attempt / "runtime-preflight.json", runtime_preflight)
         controller = DualExecutionController(attempt, policy, registry)
         for cycle in range(plan["limits"]["max_cycles"] if settings else 1):
+            publication_timing = None
             champion = "v0000"
             if settings is None:
                 asyncio.run(orchestrator.run_cycle(run_id=run_id, cycle_id=0, allow_test_doubles=False))
@@ -1115,7 +1118,13 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
             if synthetic_article:
                 _check_synthetic_operations(pipe._frozen_proposals(synthesis))
             store = DurableStore(attempt)
-            pipe.record_synthesis(store, synthesis)
+            synthesis_event = pipe.record_synthesis(store, synthesis)
+            if timing is not None:
+                publication_timing = {
+                    "event_sha256": synthesis_event["event_hash"],
+                    "publication_sha256": synthesis_event["payload"]["amkl_publication_sha256"],
+                    "phase_ns": timing.sample(),
+                }
             candidate = pipe.build(synthesis, attempt / "versions/champion" / champion)
             pipe.record_candidate(store, candidate)
             if timing is not None:

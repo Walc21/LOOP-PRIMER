@@ -430,6 +430,9 @@ class OperationalAMKLIntegration(unittest.TestCase):
                 self.assertEqual([row["cycle_id"] for row in timing["cycles"]], [0, 1])
                 self.assertTrue(all(elapsed > 0 for row in timing["cycles"]
                                     for elapsed in row["phase_ns"].values()))
+                for row in timing["cycles"]:
+                    bound = row["formal_publication"]
+                    self.assertLess(sum(bound["phase_ns"].values()), sum(row["phase_ns"].values()))
                 return
 
             # An ordinary manuscript gets no synthetic verifier, even when a
@@ -473,6 +476,10 @@ class OperationalAMKLIntegration(unittest.TestCase):
             certificate, = target["certificates"]
             self.assertEqual(certificate["lean"], verified["receipt_id"])
             self.assertEqual(routed["amkl_cycle"]["admitted"], [])
+            sample = row["formal_publication"]
+            self.assertEqual(timing["version"], 2)
+            self.assertEqual(sample["publication_sha256"], identity(routed["amkl_cycle"]))
+            self.assertLess(sum(sample["phase_ns"].values()), sum(row["phase_ns"].values()))
             with self.assertRaises(DeliveryError):
                 verify_delivery(attempt, run_id)
             formal_path = receipts / (verified["receipt_id"] + ".json")
@@ -482,9 +489,18 @@ class OperationalAMKLIntegration(unittest.TestCase):
                 verify_amkl_gate_checkpoint(attempt, run_id)
             formal_path.write_bytes(original)
 
+            def write_timing():
+                body = {k: v for k, v in timing.items() if k != "sha256"}
+                blocked["amkl_timing"] = {**body, "sha256": identity(body)}
+                (attempt / "outcome.json").write_bytes(canonical(blocked))
+
+            measured = sample["phase_ns"]["verification"]
+            sample["phase_ns"]["verification"] = row["phase_ns"]["verification"] + 1
+            write_timing()
+            with self.assertRaisesRegex(IntegrityError, "exceeds the cycle"):
+                read_timing(attempt, run_id)
+            sample["phase_ns"]["verification"] = measured
             row["event_tip_sha256"] = "0" * 64
-            body = {k: v for k, v in timing.items() if k != "sha256"}
-            blocked["amkl_timing"] = {**body, "sha256": identity(body)}
-            (attempt / "outcome.json").write_bytes(canonical(blocked))
+            write_timing()
             with self.assertRaisesRegex(IntegrityError, "event binding"):
                 read_timing(attempt, blocked["run_id"])

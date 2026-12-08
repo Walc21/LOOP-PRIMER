@@ -79,12 +79,14 @@ class AMKLContracts(unittest.TestCase):
                         "b" * 64, "a" * 64, None, None)
 
     def test_monotonic_phases_are_exclusive_across_nesting_and_cycles(self):
-        clock = PhaseClock(iter([0, 20, 50, 60, 70, 90, 100, 110]).__next__)
+        clock = PhaseClock(iter([0, 20, 50, 60, 70, 90, 95, 100, 110]).__next__)
         clock.switch("generation")
         with clock.phase("review"), self.assertRaises(RuntimeError):
             with clock.phase("verification"):
                 raise RuntimeError("interruption")
+        subtotal = clock.sample()
         first, second = clock.finish_cycle(), clock.finish_cycle()
+        self.assertEqual(subtotal, dict(planning=20, retrieval=0, generation=35, review=30, verification=10))
         self.assertEqual(first, dict(planning=20, retrieval=0, generation=40, review=30, verification=10))
         self.assertEqual(second, dict(planning=10, retrieval=0, generation=0, review=0, verification=0))
 

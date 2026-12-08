@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import time
 from typing import Callable, Iterator
@@ -52,6 +53,10 @@ class PhaseClock:
         self._counts = dict.fromkeys(PHASES, 0)
         return result
 
+    def sample(self) -> dict[str, int]:
+        self.switch(self._phase)
+        return dict(self._counts)
+
 
 def _read(root: Path, name: str) -> bytes:
     try:
@@ -79,6 +84,33 @@ def read_timing(root: Path, run_id: str) -> dict:
     return timing
 
 
+def _valid_phases(values) -> bool:
+    return (isinstance(values, dict) and set(values) == set(PHASES)
+            and all(type(value) is int and value >= 0 for value in values.values()))
+
+
+def _check_publication_timing(row: dict, events: dict, tip: dict | None) -> None:
+    publication = row["formal_publication"]
+    if publication is None:
+        if row["status"] in {"complete", "gates_failed"}:
+            raise IntegrityError("AMKL cycle measurement omits its formal publication")
+        return
+    if not isinstance(publication, dict) or set(publication) != {
+        "event_sha256", "publication_sha256", "phase_ns",
+    } or not _valid_phases(publication["phase_ns"]):
+        raise IntegrityError("invalid AMKL publication measurement")
+    event_hash, digest = publication["event_sha256"], publication["publication_sha256"]
+    event = events.get(event_hash) if isinstance(event_hash, str) else None
+    if (tip is None or event is None or event["sequence"] > tip["sequence"]
+            or event["cycle_id"] != row["cycle_id"] or event["state_to"] != "SYNTHESIS_READY"
+            or event["event_type"] != "M7_ARTIFACT"
+            or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
+            or event["payload"].get("amkl_publication_sha256") != digest):
+        raise IntegrityError("AMKL publication measurement lost its canonical event binding")
+    if any(value > row["phase_ns"][phase] for phase, value in publication["phase_ns"].items()):
+        raise IntegrityError("AMKL publication measurement exceeds the cycle duration")
+
+
 def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | None]:
     from .operational import RunSettings
 
@@ -95,9 +127,10 @@ def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | Non
         raise IntegrityError("AMKL outcome has no phase measurement")
     settings = RunSettings.from_project(attempt)
     rows = measurement["cycles"]
+    version = measurement["version"]
     if (settings is None or measurement["policy_sha256"] != settings.fingerprint
             or measurement["run_id"] != run_id or outcome.get("run_id") != run_id
-            or measurement["plan_sha256"] != plan_digest(attempt) or measurement["version"] != 1
+            or measurement["plan_sha256"] != plan_digest(attempt) or type(version) is not int or version not in (1, 2)
             or not isinstance(rows, list) or not 1 <= len(rows) <= 10
             or identity({k: v for k, v in measurement.items() if k != "sha256"}) != measurement["sha256"]):
         raise IntegrityError("AMKL phase measurement identity differs")
@@ -105,21 +138,25 @@ def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | Non
     history = store.read_events(run_id)
     events = {item["event_hash"]: item for item in history}
     previous_sequence = -1
+    fields = {"cycle_id", "status", "event_tip_sha256", "phase_ns"}
+    if version == 2:
+        fields.add("formal_publication")
     for cycle, row in enumerate(rows):
-        if not isinstance(row, dict) or set(row) != {"cycle_id", "status", "event_tip_sha256", "phase_ns"}:
+        if not isinstance(row, dict) or set(row) != fields:
             raise IntegrityError("invalid AMKL phase row")
         values = row["phase_ns"]
         status = row["status"]
         if (type(row["cycle_id"]) is not int or row["cycle_id"] != cycle
                 or not isinstance(status, str) or status not in _TERMINAL
-                or not isinstance(values, dict) or set(values) != set(PHASES)
-                or any(type(value) is not int or value < 0 for value in values.values())
+                or not _valid_phases(values)
                 or (cycle < len(rows) - 1 and status != "complete")):
             raise IntegrityError("invalid AMKL phase duration or disposition")
         tip = row["event_tip_sha256"]
+        event = events.get(tip) if isinstance(tip, str) else None
+        if version == 2:
+            _check_publication_timing(row, events, event)
         if not history and tip is None and cycle == 0 and status == "blocked":
             continue
-        event = events.get(tip) if isinstance(tip, str) else None
         if (event is None or event["cycle_id"] not in {cycle - 1, cycle}
                 or event["sequence"] < previous_sequence
                 or (status == "complete" and (event["cycle_id"] != cycle
