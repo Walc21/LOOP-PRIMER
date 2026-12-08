@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import file_digest, sha256
 import json
 import math
@@ -110,13 +111,6 @@ def _directory(path: Path) -> Path:
     return path
 
 
-def _digest(path: Path) -> str:
-    if path.is_symlink() or not path.is_file():
-        raise VerificationUnavailable("Lean input is missing or is not a regular file")
-    with path.open("rb") as stream:
-        return file_digest(stream, "sha256").hexdigest()
-
-
 def _module_paths(directory: Path) -> list[Path]:
     files = []
     for path in sorted(directory.rglob("*")):
@@ -134,6 +128,17 @@ def _file_version(path: Path) -> tuple[int, ...]:
     if not stat.S_ISREG(info.st_mode):
         raise VerificationUnavailable("Lean input is not a regular file")
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+@lru_cache(maxsize=16_384)
+def _digest(path: Path, version: tuple[int, ...]) -> str:
+    if _file_version(path) != version:
+        raise VerificationUnavailable("Lean input changed before hashing")
+    with path.open("rb") as stream:
+        result = file_digest(stream, "sha256").hexdigest()
+    if _file_version(path) != version:
+        raise VerificationUnavailable("Lean input changed while hashing")
+    return result
 
 
 class LeanVerifier:
@@ -156,15 +161,18 @@ class LeanVerifier:
         self.allowed_axioms = frozenset(allowed_axioms)
         self.timeout = timeout
         self._source = "".join(f"import {module}\n" for module in imports) + _HARNESS.read_text()
-        self._input_versions = self._input_state()
+        roots = (self.core, *self.import_roots)
+        modules = [_module_paths(root) for root in roots]
+        self._input_versions = {self.binary: _file_version(self.binary)}
+        self._input_versions.update({path: _file_version(path) for tree in modules for path in tree})
         inventories = [
-            identity([[path.relative_to(root).as_posix(), _digest(path)]
-                      for path in _module_paths(root)])
-            for root in (self.core, *self.import_roots)
+            identity([[path.relative_to(root).as_posix(), _digest(path, self._input_versions[path])]
+                      for path in tree])
+            for root, tree in zip(roots, modules, strict=True)
         ]
         self.environment = {
             "version": 1,
-            "compiler": _digest(self.binary),
+            "compiler": _digest(self.binary, self._input_versions[self.binary]),
             "core": inventories[0],
             "imports": list(imports),
             "import_trees": inventories[1:],

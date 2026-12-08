@@ -31,6 +31,21 @@ class AMKLContracts(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(AMKLError):
                 Proof(name, "True", term)
 
+    def test_digest_cache_invalidates_when_bytes_change_with_preserved_mtime(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from article_loop.amkl.verification import _digest, _file_version
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "module.olean"
+            path.write_bytes(b"original")
+            original = path.stat()
+            first = _digest(path, _file_version(path))
+            path.write_bytes(b"modified")
+            os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+            self.assertNotEqual(first, _digest(path, _file_version(path)))
+
     def test_explicit_modes_keep_original_m5_and_respect_budgets(self):
         impact = Impact((), (), (), (), (), 0)
         planner = ActivationPlanner()
