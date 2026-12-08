@@ -32,6 +32,45 @@ from .inference import (
 OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA = "openai_chat_completions_json_schema"
 STRUCTURED_OUTPUT_DIALECTS = frozenset({OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA})
 _SCHEMA_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\Z")
+# HTTPS providers may mount the OpenAI-compatible API under a fixed prefix
+# (for example ``/api/v1/chat/completions``); loopback stays exact.
+_REMOTE_CHAT_PATH = re.compile(r"(/[A-Za-z0-9_-]{1,32}){0,3}/v1/chat/completions\Z")
+_DECIMAL_COST = re.compile(r"(0|[1-9][0-9]{0,17})(\.[0-9]{1,18})?\Z")
+
+
+def structured_chat_path_allowed(endpoint: str) -> bool:
+    """Return whether ``endpoint`` names an allowed chat-completions path."""
+    try:
+        parsed = urlsplit(endpoint)
+    except (TypeError, ValueError):
+        return False
+    if parsed.query or parsed.fragment:
+        return False
+    if parsed.path == "/v1/chat/completions":
+        return True
+    return parsed.scheme == "https" and _REMOTE_CHAT_PATH.fullmatch(parsed.path) is not None
+
+
+def _http_failure_detail(code: int) -> str:
+    if code == 429:
+        return "http_429_rate_limited"
+    if code in {401, 403}:
+        return f"http_{code}_auth_rejected"
+    if code == 408:
+        return "http_408_timeout"
+    if 500 <= code <= 599:
+        return f"http_{code}_provider_error"
+    return f"http_{code}" if 100 <= code <= 999 else "http_invalid_status"
+
+
+def _provider_cost(value: Any) -> str | None:
+    """Normalize a provider-reported cost number to a bounded decimal string."""
+    if type(value) is int and 0 <= value < 10**18:
+        return str(value)
+    if type(value) is float and math.isfinite(value) and 0 <= value < 10**18:
+        text = format(value, ".12f").rstrip("0").rstrip(".") or "0"
+        return text if _DECIMAL_COST.fullmatch(text) else None
+    return None
 
 
 def _http_json_bytes(value: Any) -> bytes:
@@ -141,7 +180,7 @@ def build_openai_structured_request(
         parsed = urlsplit(endpoint)
     except (TypeError, ValueError) as error:
         raise InferenceIntegrityError("structured output endpoint is invalid") from error
-    if parsed.path != "/v1/chat/completions" or parsed.query or parsed.fragment:
+    if not structured_chat_path_allowed(endpoint):
         raise InferenceIntegrityError(
             "OpenAI-compatible JSON Schema requires exact /v1/chat/completions endpoint",
         )
@@ -387,7 +426,12 @@ class LocalOpenAICompatibleBackend:
                     raise InferenceBackendError("BACKEND_FAILURE", "backend response exceeds size limit", sent=True)
         except urllib.error.HTTPError as error:
             with error:
-                raise InferenceBackendError("BACKEND_FAILURE", f"backend returned HTTP {error.code}", sent=True) from error
+                code = error.code if type(error.code) is int else 0
+                raise InferenceBackendError(
+                    "TIMEOUT" if code == 408 else "BACKEND_FAILURE",
+                    f"backend returned HTTP {code}", sent=True,
+                    detail=_http_failure_detail(code),
+                ) from error
         except (TimeoutError, socket.timeout) as error:
             raise InferenceBackendError("TIMEOUT", "local backend timed out", sent=True) from error
         except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError) as error:
@@ -399,6 +443,11 @@ class LocalOpenAICompatibleBackend:
         elapsed = max(0, math.ceil(time.monotonic() - started))
         try:
             envelope = json.loads(raw.decode("utf-8"))
+            if isinstance(envelope, Mapping) and "error" in envelope and "choices" not in envelope:
+                raise InferenceBackendError(
+                    "BACKEND_FAILURE", "backend returned an error body", sent=True,
+                    detail="provider_error_body",
+                )
             if self.native_ollama_chat:
                 content = envelope["message"]["content"]
                 finish = envelope.get("done_reason")
@@ -434,10 +483,16 @@ class LocalOpenAICompatibleBackend:
                 usage_available = input_tokens is not None and output_tokens is not None and cache_tokens is not None
                 if not usage_available:
                     input_tokens = output_tokens = cache_tokens = None
+        served = envelope.get("model")
+        if not isinstance(served, str) or not served or len(served) > 256 or any(ord(char) < 32 for char in served):
+            served = None
+        usage_value = envelope.get("usage")
+        provider_cost = _provider_cost(usage_value.get("cost")) if isinstance(usage_value, Mapping) else None
         return InferenceResult(
             content, input_tokens, output_tokens, cache_tokens,
             usage_available, wall_time_seconds=elapsed,
             finish_reason=normalized_finish,
+            served_model=served, provider_cost=provider_cost,
         )
 
 
@@ -473,4 +528,5 @@ __all__ = [
     "OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA", "RemoteOpenAICompatibleBackend",
     "STRUCTURED_OUTPUT_DIALECTS", "StructuredHTTPBody",
     "build_ollama_native_structured_request", "build_openai_structured_request",
+    "structured_chat_path_allowed",
 ]

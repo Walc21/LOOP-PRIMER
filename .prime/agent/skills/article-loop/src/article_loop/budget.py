@@ -63,6 +63,9 @@ from .observability import StructuredLogger
 SCHEMA_VERSION = "1.0.0"
 MAX_INTEGER = 2**63 - 1
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
+# Model identifiers may carry a vendor namespace (``vendor/model``); they are
+# never used to build paths.
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 _EVENT_TYPES = frozenset({
     "AUTHORIZATION", "RESERVED", "ADMITTED", "RECONCILED", "RELEASED",
@@ -121,6 +124,14 @@ def _timestamp(value: Any, label: str = "timestamp") -> str:
         raise BudgetError(f"{label} is invalid") from error
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise BudgetError(f"{label} must contain a timezone")
+    return value
+
+
+def _safe_model(value: Any, label: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 128 or _MODEL_ID.fullmatch(value) is None:
+        raise BudgetError(f"{label} is invalid")
     return value
 
 
@@ -224,7 +235,7 @@ class RunAuthorization:
         if not isinstance(config_hash, str) or _SHA.fullmatch(config_hash) is None:
             raise BudgetAuthorizationError("authorization.config_hash is invalid")
         provider = _safe_id(value.get("provider"), "authorization.provider", allow_none=True)
-        model = _safe_id(value.get("model"), "authorization.model", allow_none=True)
+        model = _safe_model(value.get("model"), "authorization.model")
         token_limit = _integer(value.get("token_limit"), "authorization.token_limit")
         approved_at = _timestamp(value.get("approved_at"), "authorization.approved_at")
         reference = value.get("approval_reference")
@@ -1271,7 +1282,7 @@ class BudgetLedger:
         routing_role_id = _safe_id(routing_role_id, "routing_role_id", allow_none=True)
         effective_routing_role_id = routing_role_id if routing_role_id is not None else role_id
         provider = _safe_id(provider, "provider", allow_none=True)
-        model = _safe_id(model, "model", allow_none=True)
+        model = _safe_model(model, "model")
         estimated_wall_time_seconds = _integer(estimated_wall_time_seconds, "estimated_wall_time_seconds")
         estimated_cost_microunits = _integer(estimated_cost_microunits, "estimated_cost_microunits")
         children = _integer(children, "children")

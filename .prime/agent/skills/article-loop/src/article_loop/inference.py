@@ -53,8 +53,12 @@ BACKEND_TYPES = frozenset({"fake", "local_openai_compatible", "remote_openai_com
 TIERS = frozenset({"low", "mid", "high", "high_assurance"})
 FINISH_REASONS = frozenset({"stop", "length", "tool_call", "error", "unknown", "schema_invalid"})
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
+# Model identifiers may carry a vendor namespace (``vendor/model``); they are
+# never used to build paths.
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 _ENV = re.compile(r"[A-Z_][A-Z0-9_]{0,127}\Z")
+_DECIMAL = re.compile(r"(0|[1-9][0-9]{0,17})(\.[0-9]{1,18})?\Z")
 
 
 class InferenceError(RuntimeError):
@@ -76,12 +80,18 @@ class InferenceIntegrityError(InferenceError):
 class InferenceBackendError(InferenceError):
     """A backend failed; ``sent`` indicates whether consumption is possible."""
 
-    def __init__(self, reason_code: str, message: str, *, sent: bool):
+    def __init__(self, reason_code: str, message: str, *, sent: bool,
+                 detail: str | None = None):
         if reason_code not in ESCALATION_REASONS:
             raise ValueError("invalid backend reason code")
+        if detail is not None and (not isinstance(detail, str) or _ID.fullmatch(detail) is None):
+            raise ValueError("invalid backend failure detail")
         super().__init__(message)
         self.reason_code = reason_code
         self.sent = sent
+        # Provider-level classification (for example ``http_429``); it is
+        # logged for diagnosis and never relaxes the fail-closed accounting.
+        self.detail = detail
 
 
 class InferenceOutputError(InferenceError):
@@ -349,7 +359,9 @@ class ModelRegistry:
         if key != target_id:
             raise InferenceConfigError("target key and target_id differ")
         provider = _safe_id(raw.get("provider"), "provider")
-        model = _safe_id(raw.get("model"), "model")
+        model = raw.get("model")
+        if not isinstance(model, str) or len(model) > 128 or _MODEL_ID.fullmatch(model) is None:
+            raise InferenceConfigError("model is invalid")
         backend_type = raw.get("backend_type")
         if backend_type not in BACKEND_TYPES:
             raise InferenceConfigError("backend_type is invalid")
@@ -981,10 +993,24 @@ class InferenceResult:
     currency: str | None = None
     wall_time_seconds: int = 0
     finish_reason: str = "unknown"
+    # Diagnostic provider data, logged but not part of the receipt contract:
+    # the model identity reported by the server and its own cost figure.
+    served_model: str | None = None
+    provider_cost: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.response, str) or "\x00" in self.response:
             raise InferenceBackendError("BACKEND_FAILURE", "backend response is invalid", sent=True)
+        if self.served_model is not None and (
+            not isinstance(self.served_model, str) or not self.served_model
+            or len(self.served_model) > 256 or any(ord(char) < 32 for char in self.served_model)
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend served model is invalid", sent=True)
+        if self.provider_cost is not None and (
+            not isinstance(self.provider_cost, str)
+            or _DECIMAL.fullmatch(self.provider_cost) is None
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend provider cost is invalid", sent=True)
         for name in ("input_tokens", "output_tokens", "cache_tokens", "cost_microunits", "wall_time_seconds"):
             value = getattr(self, name)
             if value is not None and (type(value) is not int or value < 0 or value > 2**63 - 1):
@@ -1499,6 +1525,13 @@ class InferenceRuntime:
                     raise InferenceBackendError("BACKEND_FAILURE", "test double is not authorized", sent=False)
             elif not live:
                 raise InferenceBackendError("BACKEND_FAILURE", "real inference requires live authorization", sent=False)
+            if not is_test_double and target.api_key_env is not None and not os.environ.get(target.api_key_env):
+                # Refuse before reserve/admit: a missing credential is provably
+                # not a sent request and must not leave an UNCERTAIN call.
+                raise InferenceBackendError(
+                    "BACKEND_FAILURE", "configured credential environment variable is unavailable",
+                    sent=False, detail="credential_missing",
+                )
         self.ledger.logger.emit("inference_routed", {
             "call_id": call_id, "target_id": target.target_id,
             "provider": target.provider, "model": target.model,
@@ -1605,6 +1638,8 @@ class InferenceRuntime:
                 "output_tokens": result.output_tokens,
                 "cache_tokens": result.cache_tokens,
                 "wall_time_seconds": result.wall_time_seconds,
+                **({"served_model": result.served_model} if result.served_model is not None else {}),
+                **({"provider_cost": result.provider_cost} if result.provider_cost is not None else {}),
             })
             if self.fault is not None:
                 self.fault("after_receipt")
@@ -1622,6 +1657,7 @@ class InferenceRuntime:
                     "call_id": call_id, "receipt_id": receipt_id,
                     "target_id": target.target_id, "reason_code": reason,
                     "attempt": request.attempt,
+                    **({"detail": error.detail} if getattr(error, "detail", None) else {}),
                 }, level="WARNING")
             raise
         if not schema_valid:

@@ -2359,3 +2359,47 @@ quais afirmações podem ser reutilizadas pelo novo champion.
 
 A revalidação herda a limitação do ADR-049: a correspondência semântica entre
 o texto alterado e a afirmação é tão boa quanto a aprovação registrada.
+
+## ADR-051 — Catálogo fechado de provedores de inferência
+
+**Data:** 2026-12-08
+
+**Status:** Aceito para implementação local e validação offline
+
+O runtime M12.5 já tinha clientes HTTP compatíveis com a API da OpenAI para
+loopback e HTTPS, com reserva, admissão, recibo e reconciliação. Para usar a
+OpenRouter, a Provider API da Command Code ou o Ollama local faltavam o
+caminho com prefixo `/api/v1/chat/completions`, identificadores de modelo com
+namespace, a recusa de credencial ausente antes da reserva e a classificação
+das falhas do provedor.
+
+1. `article_loop/inference_providers.py` define um catálogo fechado
+   (`ollama`, `openrouter`, `command_code`). Cada entrada fixa o endpoint, o
+   tipo de backend e o nome da variável de ambiente da credencial. Quem chama
+   escolhe o provedor pelo nome e informa apenas o modelo e os limites. Um alvo
+   que não veio do catálogo é recusado. Provedores remotos exigem modo de
+   privacidade remoto explícito, e um alvo pago exige preço.
+2. O suporte a JSON Schema estrito da Command Code não foi observado: o alvo
+   com `structured_output` exige reconhecimento explícito. A disponibilidade
+   real de todos os provedores permanece "não verificada".
+3. O caminho do endpoint estruturado continua exato em loopback
+   (`/v1/chat/completions`). Em HTTPS, aceita até três segmentos de prefixo
+   antes desse sufixo, sem consulta, fragmento ou `..`.
+4. Modelos podem ter um namespace (`fornecedor/modelo`) no registro e no
+   ledger. O identificador não forma caminhos.
+5. Uma credencial ausente é recusada antes da reserva, com `sent=False`, sem
+   reserva incerta. Erros HTTP 429, 401/403, 408 e 5xx e corpos de erro com
+   status 200 recebem um `detail` diagnóstico. A contabilidade continua
+   conservadora: depois da admissão, qualquer falha deixa a chamada incerta e
+   não há nova tentativa automática.
+6. O modelo informado pelo servidor e o custo informado pelo provedor
+   (`usage.cost`) são registrados no log estruturado, que só aceita chaves da
+   lista permitida. O custo canônico continua vindo da tabela de preços do
+   alvo. O recibo não muda de esquema.
+7. `.env.example` lista apenas os nomes `OPENROUTER_API_KEY` e
+   `COMMAND_CODE_API_KEY`. Nenhum teste usa credencial real ou rede: as
+   respostas HTTP são simuladas.
+
+O comando `scripts/local_loopback_full_cycle.py` continua restrito ao Ollama
+em loopback. A seleção de provedores remotos para as runs experimentais é
+feita pela configuração das condições, depois de autorização explícita.

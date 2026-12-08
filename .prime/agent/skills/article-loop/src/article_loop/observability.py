@@ -45,6 +45,8 @@ _SAFE_KEYS = frozenset({
     "previous_limits_hash", "new_limits_hash", "max_calls",
     "max_wall_time_seconds",
     "route_decision_hash", "routing_policy_hash", "target_id", "usage_available",
+    # Provider diagnostics (ADR-051): failure class, served model, reported cost.
+    "detail", "served_model", "provider_cost",
 })
 
 
