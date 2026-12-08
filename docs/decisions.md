@@ -2487,6 +2487,10 @@ e semente. O destino fixa a identidade da célula, e o M13 verifica cada
 elo e os compromissos de evento e raiz. A rejeição científica conserva
 o que foi certificado. A vista pode estar vazia. Políticas legadas sem
 identidade experimental conservam a transferência de um ciclo e um elo.
+As releituras da cadeia podem reutilizar em memória o SHA-256 de um
+arquivo Lean se dispositivo, inode, tamanho, mtime e ctime coincidirem
+com a leitura validada. A identidade formal continua calculada sobre
+os mesmos hashes, e arquivos modificados são reabertos.
 
 Em C, uma redução pública usa apenas enunciados e uma implicação
 verificável pelo Lean. Premissas instanciadas exigem recibos formais
