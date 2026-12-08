@@ -53,7 +53,7 @@ indica que há implementação para parte do requisito e explicita o que falta.
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{library.py,evidence.py}` | Certificação em lote, raiz ativa, recuperação, revogação e releitura dos recibos M6. |
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{search.py,metrics.py}` | Grafo de justificações, reduções independentes, prévia de impacto e métricas ligadas a recibos. |
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{operational.py,formal_execution.py,formal_receipts.py,transfer.py}` | Coordenação de ciclos, reserva, recibos Lean e auditoria da vista de origem. |
-| `.prime/agent/skills/article-loop/src/article_loop/amkl/timing.py` | Relógio por fase e leitura da medição vinculada aos eventos. |
+| `.prime/agent/skills/article-loop/src/article_loop/amkl/timing.py` | Relógio por fase, subtotal até a publicação formal e leitura da medição vinculada aos eventos. |
 | `.prime/agent/skills/article-loop/src/article_loop/{budget.py,delivery.py,evaluation.py,execution.py,gates.py,orchestrator.py,synthesis.py}` | Ledger compartilhado, integração M5–M13 e verificação de champions promovidos. |
 | `config/schemas/{budget-event.schema.json,formal-receipt.schema.json}` | Contratos de eventos e recibos formais. |
 | `scripts/local_loopback_full_cycle.py` | Preparação e despacho local configuráveis para AMKL. |
@@ -134,6 +134,12 @@ as durações exclusivas do relógio monotônico em `phase_ns`. Some essas cinco
 parcelas para obter o tempo de parede medido do ciclo, desde a preparação local
 até a conclusão ou interrupção reconhecida. Compare os recibos M12 em suas
 unidades originais. Eles medem operações que já estão dentro das fases.
+Na versão 2, `formal_publication.phase_ns` mede o prefixo até `SYNTHESIS_READY`,
+que fixa o hash da publicação formal antes da construção do challenger. Esse
+subtotal está dentro do total. Ele pode ser associado aos certificados por alvo
+para estimar certificação até um orçamento de tempo declarado previamente.
+Medições versionadas anteriores conservam o total disponível, com subtotal
+indisponível. Ciclos interrompidos antes da publicação também ficam sem subtotal.
 O preflight operacional e a publicação do arquivo de medição ficam fora da
 janela. Uma interrupção abrupta antes de publicar `outcome.json` deixa o
 tempo de fase indisponível. O pareamento de contexto da condição D e a
@@ -157,6 +163,11 @@ se referir ao hash do challenger construído, à afirmação e ao recibo da
 solicitação W22. O schema aceita evidência formal, simbólica, revisão manual
 da prova e recálculo independente. A escolha do método e o modo de integrar
 essa evidência à tentativa real ainda precisam ser definidos.
+
+O backend local envia temperatura zero e não envia uma semente de amostragem.
+A semente de ordenação do júri M8 controla a apresentação cega. O pareamento
+de sementes da inferência pede confirmação de suporte do provedor e uma
+política de execução que vincule essa semente à requisição auditada.
 
 Após promoção de um novo champion, o claim precisa ser revisto e vinculado ao
 novo conteúdo antes de outro ciclo AMKL. A execução local fecha nesse ponto
@@ -251,6 +262,20 @@ em uma tentativa concluída. A auditoria lê os recibos existentes.
 .venv/bin/python scripts/amkl.py --project "$TENTATIVA" timing --run-id "$RUN_ID"
 ```
 
+Se o ciclo encerrou com `gates_failed`, use a auditoria de checkpoint.
+
+```bash
+.venv/bin/python scripts/amkl.py --project "$TENTATIVA" audit --run-id "$RUN_ID" --cycle "$CICLO" --gate-checkpoint
+```
+
+O escopo `amkl_gate_checkpoint` revalida candidato, fonte, publicação e
+recibos reconciliados, identifica os gates reprovados e inclui os certificados
+por alvo e as duas janelas de custo disponíveis. Uma falha no M7 permanece em
+`CANDIDATE_BUILT`, sem julgamento e sem disposição científica. Na comparação,
+inclua o custo desses casos e relate separadamente qual alvo foi certificado e
+qual foi a disposição do manuscrito. Uma interrupção anterior ao checkpoint
+não produz essa evidência formal completa.
+
 `timing` lê a medição de todos os ciclos da tentativa, inclusive um ciclo
 encerrado por gate. O comando confere o hash do plano, a política e os eventos
 canônicos. O M13 continua sendo a fonte para determinar quais alvos foram
@@ -279,11 +304,13 @@ usa a política sem o campo `transfer`. Preserve a origem no caminho original.
 | Regressão após a correção M8 | 604 casos em 400,775 s, com 603 aprovações, 1 exceção M6 e 0 falhas. |
 | Regressão após medição por alvo e transferência | 604 casos em 427,832 s, com 603 aprovações, 1 exceção M6 e 0 falhas. |
 | Regressão após medição por fase e histórico por papel | 606 casos em 483,611 s, com 605 aprovações, 1 exceção M6 e 0 falhas. |
+| Regressão após auditoria de checkpoint e subtotal formal | 606 casos em 457,032 s, com 605 aprovações, 1 exceção M6 e 0 falhas. |
 | Integração explícita com Lean 4.28.0 | 11 testes aprovados, 0 ignorados e 0 falhas. O caso M6–M13 também foi reexecutado com a comparação integral da auditoria antes e depois da admissão. |
 | Integração operacional M5–M13 com Lean e inferência simulada | 5 testes aprovados em 265,563 s: três modos em dois ciclos, comando local com backend simulado e revalidação após promoção. |
 | Integração final Lean e M5–M13 | 17 testes aprovados em 467,669 s, incluindo os três modos, métricas por alvo, auditoria sem subprocesso Lean e transferência com recusa após adulteração na origem. |
 | Integração após medição por fase e histórico por papel | 18 testes aprovados em 530,186 s. Inclui os três modos, a transferência, a medição em ciclos completos e o encerramento genérico no M7 com lema Lean válido e sem aprovação independente. |
-| Exemplo da seção 8 com Mathlib | 1 teste aprovado, com repetição em 79,915 s. O kernel aceitou três declarações e confirmou as dependências abaixo. |
+| Integração após auditoria de checkpoint e subtotal formal | 18 testes aprovados em 507,727 s. Inclui exportação da evidência em `CANDIDATE_BUILT`, recusa de recibo adulterado e recusa de subtotal incompatível com o ciclo. |
+| Exemplo da seção 8 com Mathlib | 1 teste aprovado, com repetição em 68,174 s. O kernel aceitou três declarações e confirmou as dependências abaixo. |
 | Inspeção estática e sintaxe | `git diff --check` e `compileall` passaram. O analisador da skill Lean registrou zero ocorrências de `sorry` em `Verify.lean`. |
 | Prévia experimental | As três configurações foram selecionadas pela CLI e emitiram as combinações de biblioteca e reativação previstas. |
 
@@ -361,5 +388,7 @@ condição original de aceitação e a regressão foi aprovada.
 | `e1b2ac2a8ea84bdb40f65a32bed76e6ce8587f2e` | Certificação do exemplo de somas finitas com Mathlib e reuso transitivo. |
 | `f77ec58ec8d18248b81002c57624b9916c340961` | Histórico enxuto e vinculado aos recibos de cada especialista. |
 | `ee49374ecb98c8a504c54be810f3660d467a9e8b` | Medição exclusiva por fase e prova offline da fronteira M7. |
+| `1544fd04731db95aa6720bce0f1fd035cf4d7ea5` | Auditoria de evidência formal em tentativa encerrada no M7. |
+| `ed78e4f473f0dbba40eff29482d1a7698839c119` | Medição até a publicação formal, vinculada ao evento de síntese. |
 
 A comparação científica requer a conclusão das pendências metodológicas e autorização explícita para as chamadas reais.

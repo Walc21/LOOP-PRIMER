@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `5e58e57abbef803078864b5b44898c28f2387d73a381345b8880415419bc5603`
-- Baseline da última sessão: `5e58e57abbef803078864b5b44898c28f2387d73a381345b8880415419bc5603`
+- Fingerprint atual das fontes: `1ee6c5710f305380e1299b2555cbe6df1714e4beaa492bee320598ae672e968c`
+- Baseline da última sessão: `1ee6c5710f305380e1299b2555cbe6df1714e4beaa492bee320598ae672e968c`
 - Inventário: 360 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (522668 bytes; SHA-256 `277b1f11da8da68b`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (525407 bytes; SHA-256 `a5f8442a2474ff8d`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 81.
-- `session-33f55ee0aabfe9cc0f57` — Integração operacional AMKL local com auditoria M12–M13; regressão com uma fixture M8 incompatível.
-  - mudança: Orçamento formal compartilhado, recibos Lean e ciclos roteados com modos configuráveis.
-  - decisão: Manter verificação de hash de árvore de champions promovidos e preservar os testes existentes.
-  - risco: Fixture M8 simula promoção por cópia de v0000 sem hash M10 válido; transferência entre execuções e métricas completas de ablação pendentes.
-  - próximo: Reconstruir a fixture M8 com promoção real e novo ciclo, repetir a regressão e tratar as pendências experimentais antes da publicação ou execução.
+- Sessões estruturadas registradas: 82.
 - `session-7e3118c32edbccf8fdac` — Corrigida a regressão M8 e ampliada a validação offline da integração AMKL.
   - mudança: M6 fixa o champion de ciclos posteriores e recupera o espelho após interrupção.
   - decisão: A vista de transferência fixa a origem M13 e preserva os recibos no caminho original.
@@ -46,6 +41,11 @@
   - decisão: Preservar os limites de contexto e a aprovação matemática independente do challenger.
   - risco: A fonte disponível na caixa de entrada é sintética e o método de aprovação independente para o corpus real não está definido.
   - próximo: Selecionar manuscritos e alvos reais e definir o fluxo de aprovação M7 antes de preparar o experimento científico.
+- `session-3f6d784d12c3c544f5de` — Auditada a publicação formal AMKL mesmo no encerramento por gate M7.
+  - mudança: A CLI revalida evidência nesse checkpoint e as novas medições trazem subtotal até SYNTHESIS_READY.
+  - decisão: Manter separadas certificação por alvo, tempo observado e disposição científica, com os mesmos verificadores M12–M13.
+  - risco: Corpus real e aprovação matemática independente M7 permanecem sem definição. O backend local não vincula uma semente de amostragem.
+  - próximo: Obter seleção do corpus e decisão sobre a verificação independente. Pré-registrar a regra de comparação antes de autorizar execução científica.
 
 ## Roteamento obrigatório por escopo
 
