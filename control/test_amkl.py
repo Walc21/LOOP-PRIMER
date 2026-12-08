@@ -46,6 +46,29 @@ class AMKLContracts(unittest.TestCase):
             os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
             self.assertNotEqual(first, _digest(path, _file_version(path)))
 
+    def test_inventory_scope_reopens_and_rechecks_the_harness(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        from article_loop.amkl import verification
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "harness.lean"
+            path.write_text("first", encoding="utf-8")
+            with patch.object(verification, "_HARNESS", path), patch.object(verification, "LeanVerifier") as build:
+                build.return_value._source = "first"
+                with self.assertRaisesRegex(verification.VerificationUnavailable, "harness changed"):
+                    with verification.verifier_audit_scope():
+                        original = verification.audit_verifier(path.parent, (), (), 30)
+                        self.assertIs(verification.audit_verifier(path.parent, (), (), 30), original)
+                        path.write_text("second", encoding="utf-8")
+                self.assertEqual(build.call_count, 1)
+                build.return_value._source = "second"
+                with verification.verifier_audit_scope():
+                    verification.audit_verifier(path.parent, (), (), 30)
+                self.assertEqual(build.call_count, 2)
+
     def test_explicit_modes_keep_original_m5_and_respect_budgets(self):
         impact = Impact((), (), (), (), (), 0)
         planner = ActivationPlanner()

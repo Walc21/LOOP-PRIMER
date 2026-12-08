@@ -12,7 +12,7 @@ from uuid import NAMESPACE_URL, uuid5
 from ..store import IntegrityError
 from ..synthesis import _contained
 from .library import Library
-from .verification import AMKLError, require_hash
+from .verification import AMKLError, require_hash, verifier_audit_scope
 
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _audit_chain = ContextVar("amkl_transfer_audit", default=None)
@@ -28,7 +28,8 @@ def transfer_audit_scope():
     current = {}
     token = _audit_chain.set(current)
     try:
-        yield current
+        with verifier_audit_scope():
+            yield current
     finally:
         _audit_chain.reset(token)
 

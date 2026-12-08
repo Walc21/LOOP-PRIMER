@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import copy
 from dataclasses import dataclass
 from functools import lru_cache
@@ -139,6 +141,38 @@ def _digest(path: Path, version: tuple[int, ...]) -> str:
     if _file_version(path) != version:
         raise VerificationUnavailable("Lean input changed while hashing")
     return result
+
+
+_audit_verifiers = ContextVar("amkl_audit_verifiers", default=None)
+
+
+@contextmanager
+def verifier_audit_scope():
+    """Pin each Lean inventory for one read-only audit and recheck at exit."""
+    if _audit_verifiers.get() is not None:
+        yield
+        return
+    verifiers = {}
+    token = _audit_verifiers.set(verifiers)
+    try:
+        yield
+        for (_, imports, _, _), verifier in verifiers.items():
+            verifier._check_inputs()
+            if verifier._source != "".join(f"import {module}\n" for module in imports) + _HARNESS.read_text():
+                raise VerificationUnavailable("Lean harness changed during the audit")
+    finally:
+        _audit_verifiers.reset(token)
+
+
+def audit_verifier(toolchain: Path, imports: tuple[str, ...], roots: tuple[Path, ...], timeout: int):
+    options = {"imports": imports, "import_roots": roots, "timeout": timeout}
+    verifiers = _audit_verifiers.get()
+    if verifiers is None:
+        return LeanVerifier(toolchain, **options)
+    key = (toolchain, imports, roots, timeout)
+    if key not in verifiers:
+        verifiers[key] = LeanVerifier(toolchain, **options)
+    return verifiers[key]
 
 
 class LeanVerifier:

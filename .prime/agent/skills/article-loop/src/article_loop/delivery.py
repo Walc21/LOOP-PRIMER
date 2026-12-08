@@ -306,9 +306,13 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
 def verify_delivery(root: str | Path, run_id: str, *, cycle_id: int = 0) -> dict:
     """Audit a scientific disposition without invoking any model or publisher."""
     from .amkl.transfer import transfer_audit_scope
+    from .amkl.verification import VerificationUnavailable
 
-    with transfer_audit_scope():
-        return _verify_completed_cycle(root, run_id, cycle_id=cycle_id, judgment_checkpoint=False)
+    try:
+        with transfer_audit_scope():
+            return _verify_completed_cycle(root, run_id, cycle_id=cycle_id, judgment_checkpoint=False)
+    except VerificationUnavailable as error:
+        raise DeliveryError(str(error)) from error
 
 
 def verify_extra_judgment_checkpoint(root: str | Path, run_id: str, *, cycle_id: int = 0) -> dict:

@@ -29,7 +29,7 @@ from .search import (
 )
 from .transfer import ExperimentCell, TransferSeed
 from .verification import (
-    AMKLError, LeanVerifier, Proof, ProofRejected, VerificationUnavailable, canonical, identity,
+    AMKLError, LeanVerifier, Proof, ProofRejected, VerificationUnavailable, audit_verifier, canonical, identity,
     require_hash,
 )
 
@@ -172,8 +172,7 @@ class RunSettings:
         return cls.from_document(_read(path))
 
     def verifier(self) -> LeanVerifier:
-        result = LeanVerifier(self.toolchain, imports=self.imports, import_roots=self.import_roots,
-                              timeout=self.timeout)
+        result = audit_verifier(self.toolchain, self.imports, self.import_roots, self.timeout)
         if result.context_id != self.environment:
             raise AMKLError("configured Lean environment differs from its verified fingerprint")
         return result
