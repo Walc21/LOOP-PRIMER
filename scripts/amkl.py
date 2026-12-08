@@ -16,6 +16,7 @@ from article_loop.blackboard import Impact
 from article_loop.amkl.library import Library
 from article_loop.amkl.metrics import library_counts
 from article_loop.amkl.search import Mode, impacted, plan_cycle, read_reduction
+from article_loop.amkl.timing import read_timing
 from article_loop.amkl.verification import AMKLError, LeanVerifier
 from article_loop.delivery import DeliveryError, verify_delivery
 from article_loop.store import StoreError
@@ -33,6 +34,8 @@ def parser() -> argparse.ArgumentParser:
     audit = commands.add_parser("audit", help="Reaudit a completed AMKL cycle without calling a model or Lean")
     audit.add_argument("--run-id", required=True)
     audit.add_argument("--cycle", type=int, required=True)
+    timing = commands.add_parser("timing", help="Read phase timings from a terminal local attempt")
+    timing.add_argument("--run-id", required=True)
     preview = commands.add_parser("plan")
     preview.add_argument("--mode", type=Mode, choices=list(Mode), required=True)
     preview.add_argument("--cycle", type=int, required=True)
@@ -49,12 +52,15 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        if args.command == "audit":
+        if args.command in {"audit", "timing"}:
             if args.lean_toolchain or args.library_id or args.import_module or args.import_root:
-                raise AMKLError("audit uses only the run's frozen policy")
-            payload = verify_delivery(args.project, args.run_id, cycle_id=args.cycle)
-            if "amkl_condition" not in payload["routed_inference"]:
-                raise AMKLError("the audited cycle uses no AMKL policy")
+                raise AMKLError("inspection uses only the run's frozen policy")
+            if args.command == "timing":
+                payload = read_timing(args.project, args.run_id)
+            else:
+                payload = verify_delivery(args.project, args.run_id, cycle_id=args.cycle)
+                if "amkl_condition" not in payload["routed_inference"]:
+                    raise AMKLError("the audited cycle uses no AMKL policy")
             print(json.dumps(payload, indent=2, ensure_ascii=False))
             return 0
         if args.lean_toolchain is None or args.library_id is None:

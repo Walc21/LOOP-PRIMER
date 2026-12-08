@@ -13,6 +13,7 @@ from article_loop.amkl.library import View
 from article_loop.amkl.metrics import Observation, _ratio
 from article_loop.amkl.operational import RunSettings
 from article_loop.amkl.search import Mode, Reduction, plan_cycle, retrieve
+from article_loop.amkl.timing import PhaseClock
 from article_loop.amkl.verification import AMKLError, Proof, identity
 from article_loop.blackboard import Impact
 
@@ -76,6 +77,16 @@ class AMKLContracts(unittest.TestCase):
         with self.assertRaises(AMKLError):
             Observation("T1", "logic", 1, Mode.BASELINE, 20, costs,
                         "b" * 64, "a" * 64, None, None)
+
+    def test_monotonic_phases_are_exclusive_across_nesting_and_cycles(self):
+        clock = PhaseClock(iter([0, 20, 50, 60, 70, 90, 100, 110]).__next__)
+        clock.switch("generation")
+        with clock.phase("review"), self.assertRaises(RuntimeError):
+            with clock.phase("verification"):
+                raise RuntimeError("interruption")
+        first, second = clock.finish_cycle(), clock.finish_cycle()
+        self.assertEqual(first, dict(planning=20, retrieval=0, generation=40, review=30, verification=10))
+        self.assertEqual(second, dict(planning=10, retrieval=0, generation=0, review=0, verification=0))
 
     def test_reductions_have_conjunctive_antecedents_and_closed_budget(self):
         reduction = Reduction("True", ("True", "1 = 1"), "fun _ _ => True.intro",

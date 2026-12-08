@@ -10,10 +10,8 @@ from typing import Any, Callable, Mapping, Sequence
 from ..store import DurableStore
 from .library import Library
 from .search import Mode
+from .timing import PHASES
 from .verification import AMKLError, identity, require_hash
-
-
-_PHASES = {"planning", "retrieval", "generation", "review", "verification"}
 
 
 def audited_usage(cycles: int, inference: Sequence[Mapping[str, Any]],
@@ -68,7 +66,7 @@ class Observation:
                 or not isinstance(self.family, str) or not self.family
                 or type(self.seed) is not int or type(self.mode) is not Mode
                 or type(self.budget_ms) is not int or self.budget_ms <= 0
-                or set(self.costs_ms) != _PHASES
+                or set(self.costs_ms) != set(PHASES)
                 or any(type(value) is not int or value < 0 for value in self.costs_ms.values())
                 or type(self.gaps_total) is not int or type(self.gaps_closed) is not int
                 or not 0 <= self.gaps_closed <= self.gaps_total):

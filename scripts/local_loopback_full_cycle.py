@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import nullcontext
 from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
@@ -41,6 +42,8 @@ if str(SRC) not in sys.path:
 
 from article_loop.activation import ActivationPlanner, PlanningLimits
 from article_loop.amkl.operational import OperationalAMKL, RunSettings, cycle_binding
+from article_loop.amkl.timing import PhaseClock, plan_digest
+from article_loop.amkl.verification import identity
 from article_loop.blackboard import Blackboard, Impact
 from article_loop.budget import BudgetLedger, MAX_EXPLICIT_WALL_EXTENSIONS, RunAuthorization
 from article_loop.control_center import run_detail
@@ -59,7 +62,7 @@ from article_loop.ingestion import ingest
 from article_loop.orchestrator import Orchestrator
 from article_loop.policy import decide
 from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewerAdapter
-from article_loop.store import DurableStore
+from article_loop.store import DurableStore, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError
 from article_loop.gates import run_gates
 from scripts.synthetic_article import APPROVED_REVISIONS, BASE_SOURCE, CLAIM, REVISED_SOURCE, verify_synthetic_candidate
@@ -653,7 +656,7 @@ class _GuardedMetaReviewer:
 def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locator: str,
                     jurors: Mapping[str, Any], meta: Any, model_family: str,
                     guard: Any, *, allow_test_doubles: bool = False,
-                    cycle_id: int = 0) -> dict[str, Any]:
+                    cycle_id: int = 0, phase=nullcontext) -> dict[str, Any]:
     guard()
     evaluate_candidate(
         attempt, run_id, cycle_id=cycle_id, candidate_id=candidate_id,
@@ -673,7 +676,8 @@ def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locato
         return {"status": "stopped", "run_id": run_id, "action": receipt["action"],
                 "state": receipt["state_after"]}
     guard()
-    audit = verify_delivery(attempt, run_id, cycle_id=cycle_id)
+    with phase("verification"):
+        audit = verify_delivery(attempt, run_id, cycle_id=cycle_id)
     guard()
     return {"status": "complete", "run_id": run_id, "candidate_id": candidate_id,
             "action": decision["action"], "state": audit["state"], "audit": audit}
@@ -972,6 +976,9 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
         raise LocalCycleError("attempt already has a terminal outcome record; inspect status")
     preflight(attempt_id)
     started = time.monotonic()
+    timing = PhaseClock() if settings is not None else None
+    phase = timing.phase if timing is not None else nullcontext
+    frozen_plan = plan_digest(attempt) if timing is not None else None
     interrupted = {"value": False}
 
     def on_sigint(_signum: int, _frame: Any) -> None:
@@ -992,6 +999,33 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
     # known even when SOURCE_READY cannot form.
     run_id: str | None = "ingest-" + source_hash
     orchestrator: Orchestrator | None = None
+    cycle = 0
+    timings: list[dict[str, Any]] = []
+
+    def record_timing(result):
+        if timing is None or len(timings) != cycle:
+            return
+        phases = timing.finish_cycle()
+        tip = result.get("audit", {}).get("event_tip_sha256")
+        if tip is None:
+            try:
+                events = DurableStore(attempt, read_only=True).read_events(run_id)
+                tip = events[-1]["event_hash"] if events else None
+            except (OSError, StoreError):
+                # A failed integrity read must not replace the original failure.
+                tip = None
+        timings.append({"cycle_id": cycle, "status": result["status"],
+                        "event_tip_sha256": tip, "phase_ns": phases})
+
+    def publish_outcome(result):
+        record_timing(result)
+        if timing is not None:
+            measured = {"version": 1, "run_id": run_id, "plan_sha256": frozen_plan,
+                        "policy_sha256": settings.fingerprint, "cycles": timings}
+            result["amkl_timing"] = {**measured, "sha256": identity(measured)}
+        _atomic_json(attempt / "outcome.json", result)
+        return result
+
     try:
         _require_no_stop(ROOT)
         _require_no_stop(attempt)
@@ -1063,7 +1097,7 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                     asyncio.run(controller.execute_routed_department(orchestrator, run_id, department, manager, runtime, live=True, allow_test_doubles=False))
                 state = asyncio.run(orchestrator.status(run_id))
             else:
-                formal = OperationalAMKL(ledger, settings, cycle, guard)
+                formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase)
                 bound = formal.prepare(orchestrator, impact=amkl_impact, planner=amkl_planner)
                 champion = bound["champion"]
                 if cycle:
@@ -1073,6 +1107,7 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                     if bound["base_hash"] != claim["source_hash"]:
                         raise LocalCycleError("new champion requires a scope review of the source claim")
                     board.append(run_id, "claims", {**claim, "last_validated_cycle": cycle})
+                timing.switch("generation")
                 state, _ = asyncio.run(formal.dispatch(orchestrator, controller, runtime, live=True))
             guard()
             pipe = M7Pipeline(attempt)
@@ -1083,6 +1118,8 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
             pipe.record_synthesis(store, synthesis)
             candidate = pipe.build(synthesis, attempt / "versions/champion" / champion)
             pipe.record_candidate(store, candidate)
+            if timing is not None:
+                timing.switch("verification")
             if synthetic_article:
                 guard()
                 verify_synthetic_candidate(attempt / "versions/challengers" / candidate["candidate_id"])
@@ -1093,8 +1130,9 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                 # A failed hard scientific gate is canonical evidence.  It cannot
                 # advance to jury/decision without fabricated math verification.
                 outcome = {"status": "gates_failed", "run_id": run_id, "candidate_id": candidate["candidate_id"], "gate_report_locator": report["report_locator"], "gate_report_hash": report["report_hash"], "cause": str(error), "state": DurableStore(attempt).snapshot(run_id)["state"], "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
-                _atomic_json(attempt / "outcome.json", outcome)
-                return outcome
+                break
+            if timing is not None:
+                timing.switch("review")
             judge = registry.target("juror")
             jury_context_variants = ((registry.target("juror-32k"),)
                                      if "juror-32k" in registry.targets else ())
@@ -1109,11 +1147,10 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                       for name in ("juror-math", "juror-contrib", "juror-clarity")}
             meta = RoutedMetaReviewerAdapter(attempt, runtime, routing_role_id="S10", **options)
             outcome = _complete_cycle(attempt, run_id, candidate["candidate_id"], report["report_locator"],
-                                      jurors, meta, judge.model, guard, cycle_id=cycle)
+                                      jurors, meta, judge.model, guard, cycle_id=cycle, phase=phase)
+            record_timing(outcome)
             if outcome["status"] != "complete":
                 break
-        _atomic_json(attempt / "outcome.json", outcome)
-        return outcome
     except Exception as error:
         outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": True, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
         if orchestrator is not None and run_id is not None:
@@ -1121,10 +1158,9 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                 outcome["orchestration"] = asyncio.run(orchestrator.status(run_id))
             except Exception as status_error:
                 outcome["status_error"] = f"{type(status_error).__name__}: {status_error}"
-        _atomic_json(attempt / "outcome.json", outcome)
-        return outcome
     finally:
         signal.signal(signal.SIGINT, previous)
+    return publish_outcome(outcome)
 
 
 def status(attempt_id: str) -> dict[str, Any]:

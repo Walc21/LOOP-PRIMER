@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 import fcntl
 import json
@@ -279,9 +279,10 @@ class OperationalAMKL:
     """Canonical AMKL coordinator for the normal M5/M6/M7 entry points."""
 
     def __init__(self, ledger: BudgetLedger, settings: RunSettings, cycle_id: int,
-                 guard: Callable[[], None]):
+                 guard: Callable[[], None], *, phase=nullcontext):
         self.ledger, self.settings, self.cycle = ledger, settings, cycle_id
         self.root, self.run, self.guard = ledger.root, ledger.run_id, guard
+        self.phase = phase
         loaded = RunSettings.from_project(self.root)
         if loaded is None or loaded.fingerprint != settings.fingerprint:
             raise AMKLError("AMKL settings differ from the execution root")
@@ -353,24 +354,32 @@ class OperationalAMKL:
             raise AMKLError("AMKL targets must refer to claims in the current champion")
         transfer = self.settings.transfer
         initial_root = None
-        if transfer is not None:
-            source = transfer.verified_library(self.root, self.settings.environment)
-            self.library._install_seed(source, transfer.root, self._guard)
-            initial_root = transfer.root
-        view = self.library.active_view() if mode.library else View(None, {})
         prior = cycle_binding(self.root, self.run, cycle - 1) if cycle else None
+        view = View(None, {})
         if mode.library:
-            previous = read_publication(self.root, self.run, cycle - 1) if cycle else None
-            expected_root = (previous["publication_root"] or prior["input_root"]) if previous else initial_root
-            if view.root != expected_root:
-                raise IntegrityError("AMKL active root is outside the preceding published cycle")
-        route_ids = (prior["reductions"] if prior else [
-            record_reduction(self.library, reduction, wall_seconds=3 * self.settings.timeout,
-                             origin={"run": self.run, "cycle": cycle}, guard=self._guard)
-            for reduction in reductions
-        ]) if mode.adaptive else []
-        events = impacted(self.library, view.root, since=prior["input_root"] if prior else None,
-                          routes=[read_reduction(self.library, key) for key in route_ids]) if mode.adaptive else []
+            with self.phase("retrieval"):
+                if transfer is not None:
+                    source = transfer.verified_library(self.root, self.settings.environment)
+                    self.library._install_seed(source, transfer.root, self._guard)
+                    initial_root = transfer.root
+                view = self.library.active_view()
+                previous = read_publication(self.root, self.run, cycle - 1) if cycle else None
+                expected_root = (previous["publication_root"] or prior["input_root"]) if previous else initial_root
+                if view.root != expected_root:
+                    raise IntegrityError("AMKL active root is outside the preceding published cycle")
+        route_ids, events = [], []
+        if mode.adaptive:
+            if prior:
+                route_ids = prior["reductions"]
+            elif reductions:
+                with self.phase("verification"):
+                    route_ids = [record_reduction(
+                        self.library, reduction, wall_seconds=3 * self.settings.timeout,
+                        origin={"run": self.run, "cycle": cycle}, guard=self._guard,
+                    ) for reduction in reductions]
+            with self.phase("retrieval"):
+                events = impacted(self.library, view.root, since=prior["input_root"] if prior else None,
+                                  routes=[read_reduction(self.library, key) for key in route_ids])
         configured_roles = {target["worker"] for target in targets}
         active_roles = {*impact.roles, *configured_roles}
         if configured_roles or active_roles.intersection(_PRODUCERS) or events:
@@ -379,7 +388,10 @@ class OperationalAMKL:
         impact = Impact(tuple(sorted({*impact.claims, *common_claims})), impact.sections,
                         impact.equations, impact.references, tuple(sorted(active_roles)),
                         impact.severity)
-        target_types = self.library.verifier.type_keys([item["statement"] for item in targets]) if targets else ()
+        target_types = ()
+        if targets:
+            with self.phase("verification"):
+                target_types = self.library.verifier.type_keys([item["statement"] for item in targets])
         available = self.ledger.status(read_only=True)["available"]["wall_time_seconds"]
         if type(available) is not int:
             raise AMKLError("AMKL requires a finite planning balance")
@@ -387,7 +399,8 @@ class OperationalAMKL:
                                          events=events, available_seconds=available, history=history)
         targets = tuple({**item, "type_sha256": key}
                         for item, key in zip(targets, target_types, strict=True))
-        views = self._producer_views(view, choices, route_ids, targets)
+        with self.phase("retrieval" if mode.library else "planning"):
+            views = self._producer_views(view, choices, route_ids, targets)
         raw = activation.activation_map()
         plan = {
             "version": 3, "policy": self.settings.fingerprint, "mode": mode.value,
@@ -455,8 +468,9 @@ class OperationalAMKL:
         departments = ("S30", "S20", "S10", "S40", "S50")
         if any(controller.policy.layer(role) != "routed" for role in departments):
             raise AMKLError("operational AMKL requires routed departments")
-        state = await orchestrator.run_cycle(run_id=self.run, cycle_id=self.cycle,
-                                             allow_test_doubles=allow_test_doubles)
+        with self.phase("planning"):
+            state = await orchestrator.run_cycle(run_id=self.run, cycle_id=self.cycle,
+                                                 allow_test_doubles=allow_test_doubles)
         if state["paused"]:
             raise BudgetStateError("M5 paused the AMKL cycle")
         for department in departments:
@@ -466,14 +480,16 @@ class OperationalAMKL:
                 state = await orchestrator.status(self.run)
                 continue
             manager = orchestrator.adapter.department_adapter(state["children"][department])
-            state = await controller.execute_routed_department(
-                orchestrator, self.run, department, manager, runtime, live=live,
-                allow_test_doubles=allow_test_doubles, consolidate=department != "S30",
-            )
-            if department == "S20" and state["activation"]["S30"] != "FREEZE":
-                producer = orchestrator.adapter.department_adapter(state["children"]["S30"])
-                state = await orchestrator.consolidate_department(self.run, "S30", adapter=producer)
-        publication = self.publish(orchestrator)
+            with self.phase("review" if department == "S20" else "generation"):
+                state = await controller.execute_routed_department(
+                    orchestrator, self.run, department, manager, runtime, live=live,
+                    allow_test_doubles=allow_test_doubles, consolidate=department != "S30",
+                )
+                if department == "S20" and state["activation"]["S30"] != "FREEZE":
+                    producer = orchestrator.adapter.department_adapter(state["children"]["S30"])
+                    state = await orchestrator.consolidate_department(self.run, "S30", adapter=producer)
+        with self.phase("verification"):
+            publication = self.publish(orchestrator)
         return state, publication
 
     def publish(self, orchestrator):

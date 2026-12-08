@@ -17,10 +17,12 @@ import yaml
 from control.m13_fixture import DEPARTMENTS, PayloadBackend, SyntheticCycle, fake_policy, inventory, remove_fixture
 from article_loop.activation import ActivationPlanner
 from article_loop.amkl.evidence import EXTRACT_PREFIX, SCOPE_PREFIX
+from article_loop.amkl.formal_receipts import read_receipt
 from article_loop.amkl.operational import OperationalAMKL, RunSettings
 from article_loop.amkl.library import View
 from article_loop.amkl.search import Mode
-from article_loop.amkl.verification import LeanVerifier, canonical
+from article_loop.amkl.timing import read_timing
+from article_loop.amkl.verification import LeanVerifier, canonical, identity
 from article_loop.blackboard import Blackboard, Impact
 from article_loop.budget import BudgetLedger, BudgetLimits, RunAuthorization
 from article_loop.delivery import DeliveryError, verify_delivery
@@ -207,13 +209,13 @@ class OperationalAMKLIntegration(unittest.TestCase):
         self.assertEqual(bool(plan["input_root"]), mode.library)
         state, published = asyncio.run(second.dispatch(
             orchestrator, controller, runtime, live=False, allow_test_doubles=True))
-        self.assertEqual(any(call.cycle_id == 1 and call.role_id == "W32" for call in backend.calls),
-                         mode.adaptive)
         history = fixture.root / "state/formal" / fixture.run_id / "cycles/c0001/history-W31.json"
         view = json.loads(history.read_bytes())
         prior = orchestrator._state(fixture.run_id)["receipts_by_cycle"]["0"]["W31"]
         self.assertEqual(view["role_id"], "W31")
         self.assertEqual([row["receipt_sha256"] for row in view["receipts"]], [prior["sha256"]])
+        self.assertEqual(any(call.cycle_id == 1 and call.role_id == "W32" for call in backend.calls),
+                         mode.adaptive)
         roots = second.library.active_view().lemmas
         if mode.library:
             follow, = [item for item in roots.values() if item["core"]["name"] == "AMKL.Follow"]
@@ -310,6 +312,12 @@ class OperationalAMKLIntegration(unittest.TestCase):
             verify_delivery(target[0].root, target[0].run_id)
 
     def test_local_cli_runs_the_formal_pipeline_with_stubbed_backend(self):
+        self.exercise_local_cli(synthetic_article=True)
+
+    def test_local_cli_generic_challenger_stops_without_independent_approval(self):
+        self.exercise_local_cli(synthetic_article=False)
+
+    def exercise_local_cli(self, *, synthetic_article):
         from unittest.mock import patch
         from uuid import uuid4
         from zipfile import ZipFile
@@ -332,9 +340,12 @@ class OperationalAMKLIntegration(unittest.TestCase):
             archive.writestr("paper.tex", runner.BASE_SOURCE)
         config = root / "amkl-policy.json"
         config.write_bytes(canonical({
-            "version": 1, "mode": "complete", "lean_toolchain": str(self.lean_path),
+            "version": 1, "mode": "complete" if synthetic_article else "baseline",
+            "lean_toolchain": str(self.lean_path),
             "environment_sha256": self.context, "timeout_seconds": 20,
             "imports": [], "import_roots": [],
+            "source_claim": {"text": runner.CLAIM, "type": "theorem", "location": {"page": 1},
+                             "evidence": ["page:1"]},
             "targets": [{"worker": "W31", "claim": "$source", "statement": STATEMENT}],
             "reductions": [{"goal": f"True ∧ ({STATEMENT})", "premises": [STATEMENT],
                             "conditional_proof": "fun p => And.intro True.intro p",
@@ -396,17 +407,56 @@ class OperationalAMKLIntegration(unittest.TestCase):
                                    wall_time_seconds=0, finish_reason="stop")
 
         with patch.object(runner, "ROOT", root), patch.object(
-                runner, "_loopback_models", return_value=["producer-local", "juror-local"]), patch.object(
+                runner, "_loopback_models", return_value=["producer-local", "juror-local",
+                                                          "producer-local-32k", "juror-local-32k"]), patch.object(
                 runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete):
+            variant = {} if synthetic_article else {"producer_context_32k": "producer-local-32k",
+                                                     "juror_context_32k": "juror-local-32k"}
             plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
                                   attempt_id="attempt-" + str(uuid4()), amkl_config=config,
-                                  amkl_cycles=2)
+                                  amkl_cycles=2 if synthetic_article else 1, **variant)
             attempt = root / runner.RUNTIME_RELATIVE / plan["attempt_id"]
-            self.addCleanup(lambda: remove_fixture(attempt) if attempt.exists() else None)
+            self.addCleanup(remove_fixture, attempt)
             deadline = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
             outcome = runner.run(plan["attempt_id"], human_authorized=True, deadline=deadline,
-                                 synthetic_article=True)
-            self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
-            self.assertEqual(outcome["action"], "REJECT")
-            self.assertEqual(outcome["audit"]["cycle_id"], 1)
-            self.assertEqual(len(outcome["audit"]["routed_inference"]["amkl_cycle"]["admitted"]), 2)
+                                 synthetic_article=synthetic_article)
+            if synthetic_article:
+                self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
+                self.assertEqual(outcome["action"], "REJECT")
+                self.assertEqual(outcome["audit"]["cycle_id"], 1)
+                self.assertEqual(len(outcome["audit"]["routed_inference"]["amkl_cycle"]["admitted"]), 2)
+                timing = read_timing(attempt, outcome["run_id"])
+                self.assertEqual(timing, outcome["amkl_timing"])
+                self.assertEqual([row["cycle_id"] for row in timing["cycles"]], [0, 1])
+                self.assertTrue(all(elapsed > 0 for row in timing["cycles"]
+                                    for elapsed in row["phase_ns"].values()))
+                return
+
+            # An ordinary manuscript gets no synthetic verifier, even when a
+            # worker supplies the same kernel-checked lemma.
+            blocked = outcome
+            self.assertEqual(blocked["status"], "gates_failed", blocked.get("cause"))
+            self.assertEqual(jury.calls, [])
+            gate = json.loads((attempt / blocked["gate_report_locator"]).read_bytes())
+            math, = [item for item in gate["gates"] if item["gate_id"] == "correctness_math"]
+            self.assertIn("independent approvals", math["output"])
+            self.assertFalse(math["passed"])
+            self.assertEqual(blocked["state"], "CANDIDATE_BUILT")
+            run_id = blocked["run_id"]
+            receipts = attempt / "state/formal" / run_id / "receipts"
+            recorded = [read_receipt(attempt, run_id, path.stem) for path in receipts.glob("*.json")]
+            verified, = [receipt for receipt in recorded if receipt["request"]["purpose"] == "verify"]
+            self.assertEqual(verified["outcome"], "verified")
+            self.assertEqual(verified["results"][0]["name"], "AMKL.Premise")
+            timing = read_timing(attempt, blocked["run_id"])
+            row, = timing["cycles"]
+            self.assertEqual(row["status"], "gates_failed")
+            self.assertEqual(row["phase_ns"]["retrieval"], 0)
+            self.assertGreater(row["phase_ns"]["verification"], 0)
+
+            row["event_tip_sha256"] = "0" * 64
+            body = {k: v for k, v in timing.items() if k != "sha256"}
+            blocked["amkl_timing"] = {**body, "sha256": identity(body)}
+            (attempt / "outcome.json").write_bytes(canonical(blocked))
+            with self.assertRaisesRegex(IntegrityError, "event binding"):
+                read_timing(attempt, blocked["run_id"])

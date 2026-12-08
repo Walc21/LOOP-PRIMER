@@ -2237,3 +2237,24 @@ depois de validar sua integridade no destino. Ausência ou alteração da
 origem invalida a transferência. A origem deve ser uma tentativa de
 construção sem uma transferência própria, o que limita a cadeia de auditoria.
 Baseline continua sem carregar uma vista da biblioteca.
+
+O comando local registra a medição experimental em nanossegundos do relógio
+monotônico. Cada intervalo é atribuído uma vez às cinco fases dos contratos.
+A preparação local após o preflight entra no planejamento do primeiro
+ciclo. A recuperação inclui releitura e seleção da vista de biblioteca,
+incluindo a instalação de uma vista transferida. Inspeção e prova Lean entram
+em verificação. A revisão inclui S20 e M8–M10. A checagem M7 e a auditoria M13
+também entram em verificação. A medição termina antes de publicar o resultado
+final da tentativa e conserva fases parciais em falhas registradas. O
+documento de medição pertence ao resultado imutável da tentativa e vincula
+política, execução, ciclo e evento canônico quando este existe. Não é uma
+segunda cobrança: o M12 preserva o saldo, os recibos e o prazo anteriores.
+Ausência de medição em uma interrupção abrupta não implica custo zero.
+
+Novos planos AMKL versão 3 entregam aos trabalhadores uma vista histórica
+imóvel com seus próprios recibos de ciclos anteriores, com até oito entradas.
+O hash dos bytes entra no locator e é conferido antes do despacho. A vista
+não depende da ordem de admissão de outros trabalhadores no ciclo atual.
+O snapshot global continua sendo evidência operacional do M6. Planos AMKL
+versões 1 e 2 e o fluxo legado preservam suas vistas anteriores. O limite de
+contexto e o gate independente de correção do manuscrito permanecem vigentes.

@@ -49,6 +49,13 @@ o contrato compartilhado e a validação de histórico para ciclos sucessivos.
    por alvo a partir da publicação de ciclo verificada pelo auditor M13.
 7. Permitir uma rodada de transferência em uma nova tentativa, fixando a
    vista de uma tentativa de construção encerrada e auditando a origem local.
+8. Medir tempo de parede exclusivo em planejamento, recuperação, geração,
+   revisão e verificação para os três modos no comando local. Preservar os
+   custos das tentativas encerradas por gate ou erro e expor a medição junto
+   aos compromissos de eventos, sem debitá-la novamente no M12.
+9. Vincular o histórico entregue a um especialista AMKL aos próprios recibos
+   anteriores. Medir o fluxo de manuscrito genérico sem afrouxar o limite de
+   contexto nem trocar a verificação matemática independente por um certificado local.
 
 ## Auditoria de segurança e privacidade — 2026-11-18
 
