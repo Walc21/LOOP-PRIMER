@@ -2403,3 +2403,49 @@ das falhas do provedor.
 O comando `scripts/local_loopback_full_cycle.py` continua restrito ao Ollama
 em loopback. A seleção de provedores remotos para as runs experimentais é
 feita pela configuração das condições, depois de autorização explícita.
+
+## ADR-052 — Condições experimentais isoladas e métricas pareadas da AMKL
+
+**Data:** 2026-12-08
+
+**Status:** Aceito para implementação local e validação offline
+
+O experimento compara três condições sobre o corpus `amkl-corpus-v1`: A
+(Baseline: biblioteca, recuperação e adaptação desligadas, certificação
+ligada), B (Parcial: biblioteca e recuperação ligadas) e C (Completa). A
+condição D fica reservada. A tag `amkl-experimental-base` é referência
+histórica e não substitui A, que roda o código atual com a biblioteca
+desligada.
+
+1. `experiments/amkl-protocol-v1/protocol.json` fixa o corpus (pelo hash do
+   manifesto), a ordem dos problemas, as variáveis controladas, as sementes de
+   amostragem e de ordem do júri (listas distintas) e os orçamentos reduzido,
+   intermediário e estendido.
+2. `scripts/amkl_experiment.py plan` gera, para cada célula (condição,
+   problema, semente), as configurações AMKL, a política matemática atestada,
+   o manuscrito e o plano. A identidade da tentativa é
+   `attempt-<uuid5 do rótulo da célula>`. Nada é executado.
+3. Cada problema vira uma tentativa com uma afirmação de origem e um alvo
+   `$source` com o enunciado Lean do corpus. O revisor de fidelidade da
+   formalização precisa ser uma pessoa identificada (`human:`); o plano recusa
+   papéis e modelos.
+4. Isolamento: diretório, estado, ledger e biblioteca próprios por tentativa.
+   B e C formam cadeias que só podem importar, por semente de transferência
+   verificada pelo M13, uma tentativa anterior da mesma condição e semente. A
+   nunca importa biblioteca. `isolation` recalcula as identidades a partir do
+   protocolo e recusa diferenças nas variáveis controladas, no manuscrito, na
+   política ou na semente do júri entre condições de uma mesma célula.
+5. O comando local ganhou `--math-policy`, que congela a política atestada na
+   tentativa e liga a atestação Lean do ADR-049 antes dos gates, e
+   `--source-dir`, que lê o manuscrito de um diretório explícito sem tocar em
+   `input/inbox`.
+6. `row_from_audit` projeta cada tentativa uma vez a partir da auditoria M13
+   (custos por ciclo e certificados por alvo). Tentativas interrompidas usam o
+   ledger e entram no denominador, assim como as rejeitadas e as bloqueadas
+   por gate. `summarize` informa taxa de certificação, uso por objetivo
+   certificado, reutilização de lemas, amortização acumulada e os contrastes
+   pareados B−A, C−B e C−A, sempre em unidades originais.
+
+Limitações registradas no protocolo: os clientes compatíveis com OpenAI não
+enviam `seed`, a ordem do júri é fixa no código atual e as sementes
+identificam réplicas pareadas, sem garantir reprodutibilidade bit a bit.

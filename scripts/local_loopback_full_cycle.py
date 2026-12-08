@@ -66,6 +66,7 @@ from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewe
 from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError
 from article_loop.gates import run_gates
+from article_loop.math_attestation import POLICY_PATH as MATH_POLICY_PATH, attest_formal_claims, load_policy, validate_policy, write_policy
 from scripts.synthetic_article import APPROVED_REVISIONS, BASE_SOURCE, CLAIM, REVISED_SOURCE, verify_synthetic_candidate
 
 
@@ -245,8 +246,8 @@ def _contained(root: Path, relative: Path) -> Path:
     return path
 
 
-def _source_pdf() -> tuple[Path, int, str]:
-    path = _contained(ROOT, PDF_RELATIVE)
+def _source_pdf(source_dir: Path | None = None) -> tuple[Path, int, str]:
+    path = _contained(ROOT, PDF_RELATIVE) if source_dir is None else source_dir / PDF_RELATIVE.name
     info = _regular(path, label="input PDF")
     return path, info.st_size, _hash_bytes(path.read_bytes())
 
@@ -425,7 +426,9 @@ def _configure(attempt: Path, producer_model: str, juror_model: str, approval_re
 def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = None,
             producer_context_32k: str | None = None,
             juror_context_32k: str | None = None,
-            amkl_config: Path | None = None, amkl_cycles: int = 1) -> dict[str, Any]:
+            amkl_config: Path | None = None, amkl_cycles: int = 1,
+            math_policy: Path | None = None,
+            source_dir: Path | None = None) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     if (producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
             or len([model for model in models if model is not None]) != len(set(model for model in models if model is not None))):
@@ -433,7 +436,13 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
     if any(SAFE_MODEL.fullmatch(model) is None for model in models if model is not None):
         raise LocalCycleError("model identifier is invalid")
     _require_no_stop(ROOT)
-    source, size, digest = _source_pdf()
+    if source_dir is not None:
+        # An experiment stages one manuscript per attempt from an explicit
+        # directory; the shared input/inbox is left untouched.
+        if source_dir.is_symlink() or not source_dir.is_dir():
+            raise LocalCycleError("manuscript source directory is unsafe")
+        source_dir = source_dir.resolve()
+    source, size, digest = _source_pdf(source_dir)
     if type(amkl_cycles) is not int or not 1 <= amkl_cycles <= 10 or (amkl_config is None and amkl_cycles != 1):
         raise LocalCycleError("invalid configured AMKL cycle ceiling")
     settings_doc = None
@@ -450,8 +459,21 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
             raise LocalCycleError("AMKL policy or pinned Lean environment is invalid") from error
         if settings.transfer is not None and amkl_cycles != 1:
             raise LocalCycleError("AMKL transfer uses exactly one cycle per new attempt")
+    policy_doc = None
+    if math_policy is not None:
+        if settings is None:
+            raise LocalCycleError("an attested mathematical policy requires AMKL settings")
+        try:
+            info = _regular(math_policy, label="mathematical evidence policy")
+            if info.st_size > 524288:
+                raise LocalCycleError("mathematical evidence policy exceeds its file limit")
+            policy_doc = validate_policy(json.loads(math_policy.read_bytes()))
+        except (OSError, ValueError, TypeError, KeyError, IntegrityError) as error:
+            raise LocalCycleError("mathematical evidence policy is invalid") from error
+        if policy_doc["mode"] != "attested" or policy_doc["environment_sha256"] != settings.environment:
+            raise LocalCycleError("mathematical evidence policy must be attested for the AMKL environment")
     max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
-    source_zip = _contained(ROOT, ZIP_RELATIVE)
+    source_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
     zip_identity = None
     if source_zip.exists() or source_zip.is_symlink():
         zip_info = _regular(source_zip, label="source ZIP")
@@ -469,6 +491,10 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
             raise LocalCycleError("pass AMKL settings explicitly for an isolated attempt")
         if settings is not None:
             _atomic_json(frozen_amkl, settings_doc)
+        frozen_policy = staging / MATH_POLICY_PATH
+        if frozen_policy.exists() or frozen_policy.is_symlink():
+            raise LocalCycleError("pass the mathematical evidence policy explicitly for an isolated attempt")
+        policy_sha256 = write_policy(staging, policy_doc) if policy_doc is not None else None
         shutil.copytree(ROOT / "prompts", staging / "prompts")
         (staging / "input/inbox").mkdir(parents=True)
         shutil.copy2(source, staging / PDF_RELATIVE)
@@ -506,6 +532,8 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
         }
         if settings is not None:
             plan["amkl_policy_sha256"] = settings.fingerprint
+        if policy_sha256 is not None:
+            plan["math_evidence_policy_sha256"] = policy_sha256
         _atomic_json(staging / "run-plan.json", plan)
         _fsync_directory(staging)
         os.replace(staging, attempt)
@@ -570,6 +598,15 @@ def _amkl_settings(attempt: Path, plan: Mapping[str, Any]) -> RunSettings | None
     settings = RunSettings.from_project(attempt)
     if (settings.fingerprint if settings else None) != plan.get("amkl_policy_sha256"):
         raise LocalCycleError("AMKL policy identity differs from the isolated attempt plan")
+    path = _contained(attempt, Path(MATH_POLICY_PATH))
+    recorded = plan.get("math_evidence_policy_sha256")
+    present = path.exists() or path.is_symlink()
+    if present != (recorded is not None):
+        raise LocalCycleError("mathematical evidence policy presence differs from the attempt plan")
+    if present:
+        _regular(path, label="mathematical evidence policy")
+        if _hash_bytes(path.read_bytes()) != recorded or load_policy(attempt) is None:
+            raise LocalCycleError("mathematical evidence policy differs from the attempt plan")
     return settings
 
 
@@ -1142,6 +1179,10 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
             if synthetic_article:
                 guard()
                 verify_synthetic_candidate(attempt / "versions/challengers" / candidate["candidate_id"])
+            if settings is not None and plan.get("math_evidence_policy_sha256") is not None:
+                # ADR-049: certified registered targets become Lean-kernel
+                # evidence; uncertified claims keep the hard gate closed.
+                attest_formal_claims(attempt / "versions/challengers" / candidate["candidate_id"])
             report = run_gates(attempt / "versions/challengers" / candidate["candidate_id"])
             try:
                 pipe.record_gates(store, report["report_locator"])
@@ -1231,6 +1272,8 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--attempt-id")
     prepared.add_argument("--amkl-config", type=Path)
     prepared.add_argument("--amkl-cycles", type=int, default=1)
+    prepared.add_argument("--math-policy", type=Path)
+    prepared.add_argument("--source-dir", type=Path)
     for name in ("preflight", "run", "recover", "status"):
         command = commands.add_parser(name)
         command.add_argument("--attempt-id", required=True)
@@ -1248,7 +1291,8 @@ def main(argv: list[str] | None = None) -> int:
                 producer_context_32k=args.producer_context_32k_model,
                 juror_context_32k=args.juror_context_32k_model,
                 attempt_id=args.attempt_id, amkl_config=args.amkl_config,
-                amkl_cycles=args.amkl_cycles,
+                amkl_cycles=args.amkl_cycles, math_policy=args.math_policy,
+                source_dir=args.source_dir,
             )
         elif args.command == "preflight":
             value = preflight(args.attempt_id)

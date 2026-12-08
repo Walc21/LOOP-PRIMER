@@ -66,6 +66,20 @@ class FormalAttestationIntegration(unittest.TestCase):
         self.assertEqual(audit["routed_inference"]["amkl_cycle"], publication)
         certificates = audit["routed_inference"]["amkl_target_cycles"][0]["targets"][0]["certificates"]
         self.assertEqual(certificates[0]["lean"], stored["attestation"]["proof_receipt_id"])
+        # The experiment metrics read the same audited fields (ADR-052).
+        import hashlib, sys
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        import amkl_experiment
+        row = amkl_experiment.row_from_audit({
+            "attempt_id": "attempt-fixture", "condition": "C", "problem": "P00", "position": 0,
+            "seed": 101, "statement_sha256": hashlib.sha256(STATEMENT.encode("utf-8")).hexdigest(),
+        }, "promoted", audit)
+        self.assertTrue(row["certified"])
+        costs = audit["routed_inference"]["amkl_operation_costs"]
+        self.assertEqual(row["usage"]["inference_calls"], sum(item["inference_calls"] for item in costs))
+        self.assertEqual(row["usage"]["lean_verification_ms"], sum(item["lean_verification_ms"] for item in costs))
+        self.assertGreater(row["usage"]["lean_verification_ms"] + row["usage"]["lean_inspection_ms"], 0)
 
     def test_isolated_lemma_does_not_approve_and_global_rejection_keeps_it(self):
         fixture, publication, cycle = self.build("True")

@@ -212,6 +212,63 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             self.assertIsNone(target.fallback_target)
         self.assertEqual(runner.ExecutionPolicy.from_project(attempt).departments, {item: "routed" for item in runner.DEPARTMENTS})
 
+    def _amkl_inputs(self, *, environment="6" * 64, mode="attested"):
+        settings = {
+            "version": 1, "mode": "complete", "lean_toolchain": str(self.root),
+            "environment_sha256": "6" * 64, "timeout_seconds": 30, "imports": [],
+            "import_roots": [], "targets": [{"worker": "W31", "claim": "claim-fixture",
+                                             "statement": "∀ (n : Nat), n + 0 = n"}],
+            "reductions": [],
+        }
+        policy = {
+            "version": 1, "mode": mode, "environment_sha256": environment,
+            "formalizations": [{"claim_text": "For every natural n, n + 0 = n.",
+                                "claim_type": "theorem", "statement": "∀ (n : Nat), n + 0 = n",
+                                "fidelity_reviewer": "human:fixture-reviewer"}],
+            "human_reviewers": [], "programs": [],
+        }
+        settings_path = self.root / "amkl.json"
+        policy_path = self.root / "math-policy.json"
+        settings_path.write_text(json.dumps(settings), encoding="utf-8")
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        return settings_path, policy_path
+
+    def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
+        settings_path, policy_path = self._amkl_inputs()
+        with patch.object(runner.RunSettings, "verifier", lambda self: None):
+            plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
+                                  attempt_id="attempt-" + str(uuid4()),
+                                  amkl_config=settings_path, math_policy=policy_path)
+            attempt = self.root / "runtime/local-full-cycle" / plan["attempt_id"]
+            frozen = attempt / "config/math-evidence-policy.json"
+            self.assertEqual(runner._hash_bytes(frozen.read_bytes()), plan["math_evidence_policy_sha256"])
+            self.assertIsNotNone(runner._amkl_settings(attempt, plan))
+            frozen.chmod(0o644)
+            document = json.loads(frozen.read_bytes())
+            document["formalizations"][0]["statement"] = "∀ (n : Nat), n = n"
+            frozen.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaises(runner.LocalCycleError):
+                runner._amkl_settings(attempt, plan)
+            frozen.unlink()
+            with self.assertRaises(runner.LocalCycleError):
+                runner._amkl_settings(attempt, plan)
+
+    def test_math_policy_requires_attested_mode_matching_amkl_environment(self):
+        for environment, mode in (("7" * 64, "attested"), ("6" * 64, "legacy")):
+            with self.subTest(environment=environment, mode=mode):
+                settings_path, policy_path = self._amkl_inputs(environment=environment, mode=mode)
+                with patch.object(runner.RunSettings, "verifier", lambda self: None):
+                    with self.assertRaises(runner.LocalCycleError):
+                        runner.prepare(producer_model="producer-local", juror_model="juror-local",
+                                       attempt_id="attempt-" + str(uuid4()),
+                                       amkl_config=settings_path, math_policy=policy_path)
+        _, policy_path = self._amkl_inputs()
+        with self.assertRaises(runner.LocalCycleError):
+            runner.prepare(producer_model="producer-local", juror_model="juror-local",
+                           attempt_id="attempt-" + str(uuid4()), math_policy=policy_path)
+        parent = self.root / "runtime/local-full-cycle"
+        self.assertFalse(parent.exists() and any(parent.iterdir()))
+
     def test_prepare_copies_and_binds_optional_source_zip(self):
         source = self.root / "input/inbox/source.zip"
         source.write_bytes(b"synthetic source bytes")
