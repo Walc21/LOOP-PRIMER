@@ -1,0 +1,12 @@
+{
+  "corpus_id": "amkl-corpus-v1",
+  "files": {
+    "README.md": "ef17c633c20c6a7d6c23a9d2b9710ce61b1623766abd0e6bdd99b3202bd6eb5a",
+    "public/problems.json": "6e19006dd258d8f35f4640f5ff16bdd65ecc416726158a199897c1bc5e761b6a",
+    "reserved/reference-solutions.json": "525095311df339e768d83e76bde9ef3a3fb52913e56c2035b269147034585860",
+    "schemas/problems.schema.json": "7a5c677a1625840e45bcef97693d2c71b61a0facd868eb01b543d3b3f8644900",
+    "schemas/reference-solutions.schema.json": "684e0969ff473772ca2dae47de32be60234949800d92f7d5412d5b1db17fe66c",
+    "validation/lean-core-v4.28.0.json": "91f86442f54ac96062fbed9e338f79f08ebf4647b4b474a045a4c8cf3a6f3e5d"
+  },
+  "version": 1
+}

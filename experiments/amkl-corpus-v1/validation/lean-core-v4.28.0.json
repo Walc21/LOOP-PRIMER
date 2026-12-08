@@ -1,0 +1,238 @@
+{
+  "corpus_id": "amkl-corpus-v1",
+  "environment_sha256": "6619d5c152538e438d36c198ba7d229176be3f94439b59625d981446e6da6a9d",
+  "problems": {
+    "P01": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "f98bf20d04c318e1a0837aba0cc6a4e479ecc95de8e8a06cfc3dcf7d03b7da59"
+        }
+      },
+      "statement_sha256": "591a50001be689d34233de832b35c7428c9cd9883141157bfaa7d93a0462d9e0",
+      "type_sha256": "f98bf20d04c318e1a0837aba0cc6a4e479ecc95de8e8a06cfc3dcf7d03b7da59"
+    },
+    "P02": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "2aa8bbc3fdba63a2a88ed47c48f900382f2a945c0c2dcf8f8f9e04baa176e133"
+        }
+      },
+      "statement_sha256": "62620d97162a5eb43bc9f7a8a4eeaeda3d6b663b8c4c0bb04c3623df179f0143",
+      "type_sha256": "2aa8bbc3fdba63a2a88ed47c48f900382f2a945c0c2dcf8f8f9e04baa176e133"
+    },
+    "P03": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "9fc932b7223c9d4f66c4143540498cf8c270203651d233360a6af315913463a2"
+        },
+        "via:P02": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.SqSum"
+          ],
+          "status": "certified",
+          "type_sha256": "9fc932b7223c9d4f66c4143540498cf8c270203651d233360a6af315913463a2"
+        }
+      },
+      "statement_sha256": "67418e722413e629ecc07352d463cfad23da56bfe578e6ffe20aeb6a62a4ee9f",
+      "type_sha256": "9fc932b7223c9d4f66c4143540498cf8c270203651d233360a6af315913463a2"
+    },
+    "P04": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "2fb99e3daf3e9a5860bafe7c2b809a426471c788404c2a1cae1d7928d084b8a0"
+        },
+        "via:P02": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.SqSum"
+          ],
+          "status": "certified",
+          "type_sha256": "2fb99e3daf3e9a5860bafe7c2b809a426471c788404c2a1cae1d7928d084b8a0"
+        }
+      },
+      "statement_sha256": "2d50a2f27700bcd938428b726986d0556e00e7f45da61d7d5fc5a3f535e09cfe",
+      "type_sha256": "2fb99e3daf3e9a5860bafe7c2b809a426471c788404c2a1cae1d7928d084b8a0"
+    },
+    "P05": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "ad73888cc1341711ee64079d0244fdd594e6119caa467b04f1da27093970ab83"
+        }
+      },
+      "statement_sha256": "ffdcabe8682b5b9340563d811e6c3c0c016b62d668cbec8d63a7169d7a142fe7",
+      "type_sha256": "ad73888cc1341711ee64079d0244fdd594e6119caa467b04f1da27093970ab83"
+    },
+    "P06": {
+      "routes": {
+        "via:P01,P05": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.PowTwo",
+            "AMKL.SqSucc"
+          ],
+          "status": "certified",
+          "type_sha256": "9eb36ce4673173e41b45c81ea4df3737398ab41bc4251a3bd6f62a9339913663"
+        }
+      },
+      "statement_sha256": "3bd34c572c3f49715102696622354389ccde259f0c63a93e05167d7ad8d907b3",
+      "type_sha256": "9eb36ce4673173e41b45c81ea4df3737398ab41bc4251a3bd6f62a9339913663"
+    },
+    "P07": {
+      "routes": {
+        "direct": {
+          "axioms": [],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "5d85a8d4194000fbde32fa81a2b31a9628a858dd823df377cf79b68d736feccc"
+        }
+      },
+      "statement_sha256": "1126862a0875fb302fb0eb0990509fd5ed83d10a31e2e6299c17f593b95434a8",
+      "type_sha256": "5d85a8d4194000fbde32fa81a2b31a9628a858dd823df377cf79b68d736feccc"
+    },
+    "P08": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "c20743d283a9b6c75caf0b9dbd48ecde8504b918fc18c0dea92d03837f669005"
+        },
+        "via:P07": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.TwoPowSucc"
+          ],
+          "status": "certified",
+          "type_sha256": "c20743d283a9b6c75caf0b9dbd48ecde8504b918fc18c0dea92d03837f669005"
+        }
+      },
+      "statement_sha256": "ae3e02b39b8e6053a1a9f2e053fa7d18c1e17135a5e07b76191ed6b9c66d6137",
+      "type_sha256": "c20743d283a9b6c75caf0b9dbd48ecde8504b918fc18c0dea92d03837f669005"
+    },
+    "P09": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "2df652ce4cd3254155c4712845e1541b0de04e52551308f4e1a9a9f878577433"
+        }
+      },
+      "statement_sha256": "3cbb4cbc6f5d522f67b0ddc60467764624576176648cf4c3b69900c4c0fb443a",
+      "type_sha256": "2df652ce4cd3254155c4712845e1541b0de04e52551308f4e1a9a9f878577433"
+    },
+    "P10": {
+      "routes": {
+        "via:P09": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.Gauss"
+          ],
+          "status": "certified",
+          "type_sha256": "a562c7e9936f0eeff987d6a5e3cb2e64e4d26a931f0fb5e00555b4df63a50614"
+        }
+      },
+      "statement_sha256": "debf7e0ed498644aedc8f344cd7df465e3a0923350a29be95b076f4b5e48b302",
+      "type_sha256": "a562c7e9936f0eeff987d6a5e3cb2e64e4d26a931f0fb5e00555b4df63a50614"
+    },
+    "P11": {
+      "routes": {
+        "via:P09": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.Gauss"
+          ],
+          "status": "certified",
+          "type_sha256": "ccc3bb83a7db360566033001d5b20177b452bb9ce069b5c26c28ea6d690a4bc9"
+        }
+      },
+      "statement_sha256": "a77a2c6369e300c48b11b1940260708c9c11d1815ce11e8011ceabb75bb541e1",
+      "type_sha256": "ccc3bb83a7db360566033001d5b20177b452bb9ce069b5c26c28ea6d690a4bc9"
+    },
+    "P12": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "Quot.sound",
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "e1caef5fe5a574708aed4ae0c5ecabe543f1a9771e0520b1cad0845e0bf845a9"
+        }
+      },
+      "statement_sha256": "c5c4ed3daaf68c4f780f2c38bdb99762d071c788e25098c3cbc17cb8e84ef023",
+      "type_sha256": "e1caef5fe5a574708aed4ae0c5ecabe543f1a9771e0520b1cad0845e0bf845a9"
+    },
+    "P13": {
+      "routes": {
+        "direct": {
+          "axioms": [
+            "Quot.sound",
+            "propext"
+          ],
+          "dependencies": [],
+          "status": "certified",
+          "type_sha256": "275743288fd4360e23058bafff1de54d23082e4b634b7a0184ee896c3f7817ca"
+        },
+        "via:P09": {
+          "axioms": [
+            "propext"
+          ],
+          "dependencies": [
+            "AMKL.Gauss"
+          ],
+          "status": "certified",
+          "type_sha256": "275743288fd4360e23058bafff1de54d23082e4b634b7a0184ee896c3f7817ca"
+        }
+      },
+      "statement_sha256": "cf8375c775106b57fd690068da200e04db777de865e02d68ed8250746f9bf184",
+      "type_sha256": "275743288fd4360e23058bafff1de54d23082e4b634b7a0184ee896c3f7817ca"
+    }
+  },
+  "public_sha256": "6e19006dd258d8f35f4640f5ff16bdd65ecc416726158a199897c1bc5e761b6a",
+  "reserved_sha256": "525095311df339e768d83e76bde9ef3a3fb52913e56c2035b269147034585860",
+  "version": 1
+}
