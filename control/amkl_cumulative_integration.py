@@ -46,6 +46,7 @@ class CumulativeExperiment(unittest.TestCase):
             shutil.copytree(experiment.ROOT / folder, project / folder)
         (project / "control").mkdir()
         protocol = experiment.load_protocol()
+        sampling_seed = 102
         lean = Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"])
         deadline = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         jury = JudgmentBackend()
@@ -54,7 +55,7 @@ class CumulativeExperiment(unittest.TestCase):
 
         def run_cell(condition, problem, transfer=None):
             out = Path(temp.name) / (condition + problem)
-            planned = experiment.plan(protocol, condition=condition, problem_id=problem, seed=101,
+            planned = experiment.plan(protocol, condition=condition, problem_id=problem, seed=sampling_seed,
                                       reviewer="human:fixture", lean_toolchain=lean, out=out,
                                       transfer=transfer)
             attempt = project / runner.RUNTIME_RELATIVE / planned["attempt_id"]
@@ -142,10 +143,11 @@ class CumulativeExperiment(unittest.TestCase):
             self.assertEqual(outcome["status"], "complete", (condition, problem, outcome.get("cause"), failures))
             self.assertEqual(outcome["action"], "REJECT")
             run = outcome["run_id"]
+            audit = outcome["audit"]
             with patch.object(LeanVerifier, "_execute", side_effect=AssertionError("M13 reran Lean")):
-                audit = verify_delivery(attempt, run, cycle_id=1)
+                seed = experiment.transfer_seed(attempt, run, 1)
             self.assertEqual(audit["cycle_id"], 1)
-            seed = experiment.transfer_seed(attempt, run, 1)
+            print(f"{condition}/{problem} · 2 ciclos, REJECT, M13 {audit['status']}", flush=True)
             return attempt, run, audit, seed, seen
 
         c1 = run_cell("C", "P01")
@@ -153,10 +155,15 @@ class CumulativeExperiment(unittest.TestCase):
         c2 = run_cell("C", "P02", c1[3])
         c2_before = inventory(c2[0])
         c3 = run_cell("C", "P03", c2[3])
-        b2 = run_cell("B", "P02")
+        b1 = run_cell("B", "P01")
+        b1_before = inventory(b1[0])
+        b2 = run_cell("B", "P02", b1[3])
+        b2_before = inventory(b2[0])
         b3 = run_cell("B", "P03", b2[3])
         self.assertEqual(inventory(c1[0]), c1_before)
         self.assertEqual(inventory(c2[0]), c2_before)
+        self.assertEqual(inventory(b1[0]), b1_before)
+        self.assertEqual(inventory(b2[0]), b2_before)
 
         _, _, c3_audit, _, c_views = c3
         c_plan = cycle_binding(c3[0], c3[1], 0)
@@ -174,9 +181,17 @@ class CumulativeExperiment(unittest.TestCase):
         self.assertEqual(periodic["reason"], "periodic_coverage")
         self.assertEqual(c_plan["input_root"], c2[3]["root"])
         self.assertEqual(cycle_binding(c2[0], c2[1], 0)["input_root"], c1[3]["root"])
-        for cycle in c3_audit["routed_inference"]["amkl_target_cycles"]:
-            certificate, = cycle["targets"][0]["certificates"]
-            self.assertEqual(certificate["dependencies"], choice["matching"])
+        self.assertEqual(b_plan["input_root"], b2[3]["root"])
+        self.assertEqual(cycle_binding(b2[0], b2[1], 0)["input_root"], b1[3]["root"])
+        self.assertEqual({item["id"] for item in c_views[0]["library_lemmas"]},
+                         {item["id"] for item in b3[4][0]["library_lemmas"]})
+        b_routed = b3[2]["routed_inference"]
+        c_routed = c3_audit["routed_inference"]
+        for routed in (b_routed, c_routed):
+            for cycle in routed["amkl_target_cycles"]:
+                certificate, = cycle["targets"][0]["certificates"]
+                self.assertEqual(certificate["dependencies"], choice["matching"])
+        self.assertEqual(b_routed["calls"], c_routed["calls"])
         middle = RunSettings.from_project(c2[0])
         library = Library(c2[0], library_id(c2[1], middle), middle.verifier())
         self.assertEqual({entry["core"]["name"] for entry in library.active_view().lemmas.values()},
@@ -194,7 +209,7 @@ class CumulativeExperiment(unittest.TestCase):
             TransferSeed.from_document(b2[3]).verified_library(c3[0], settings)
         with self.assertRaisesRegex(IntegrityError, "cell boundary"):
             settings.transfer.verified_library(c3[0], replace(settings, experiment=replace(
-                settings.experiment, seed=102
+                settings.experiment, seed=101
             )))
         for field in ("root", "event_tip_sha256"):
             with self.subTest(field=field), self.assertRaisesRegex(IntegrityError, "original finalization"):
@@ -203,3 +218,6 @@ class CumulativeExperiment(unittest.TestCase):
         formal.write_bytes(b"{}")
         with self.assertRaises(DeliveryError):
             verify_delivery(c3[0], c3[1], cycle_id=1)
+        print(f"P03 B × C · chamadas {b_routed['calls']} × {c_routed['calls']}, "
+              f"operações Lean {b_routed['formal_verification']['operations']} × "
+              f"{c_routed['formal_verification']['operations']}", flush=True)
