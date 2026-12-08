@@ -40,7 +40,7 @@ indica que há implementação para parte do requisito e explicita o que falta.
 | Escrita concorrente, interrupção e recuperação. Contratos §5.1 | Lock exclusivo, objetos e recibos por hash, estágio recuperável, publicação atômica e sincronização durável. A troca da raiz ativa é o ponto de visibilidade. | Validados dois escritores concorrentes e uma interrupção antes da troca da raiz. Queda física de energia e ENOSPC não foram exercitados. |
 | Reuso, memória de investigações e reduções conjuntivas. Teoria §§4.2 e 6, Contratos §7 | `amkl/search.py` recupera resultados por ambiente, tipo e relevância textual, mantém registros auxiliares e permite checar aplicações no Lean. O teste `test_impact_closure_plan_and_observed_transfer` compõe e certifica um resultado posterior com dependência real das duas premissas. | Validado offline para casamento de tipo elaborado e composição. Instanciações arbitrárias, varredura periódica e cobertura de domínios amplos permanecem sem validação. |
 | Reativação adaptativa e orçamento. Teoria §6, Contratos §§7.1–7.3 | Índice reverso de formas elaboradas, seleção determinística e retorno ao planejador M5. Testes confirmam elegibilidade após completar as premissas e recusa abaixo do saldo ou do limite de papéis. | Validado offline em dois ciclos, com orçamento M12 compartilhado e reativação por impacto no modo completo. |
-| Três condições e métricas de ablação. Teoria §§7–8, Contratos §9 e matriz do usuário | `scripts/amkl.py` expõe `baseline`, `partial` e `complete`. O M13 vincula resultados ao tipo elaborado do alvo e separa custos de inferência e Lean por ciclo. A métrica de reuso exige dependência da prova aceita. | Os três modos foram exercitados com Lean real e inferência simulada. A condição D e a instrumentação de todo o tempo local de planejamento e recuperação permanecem pendentes. |
+| Três condições e métricas de ablação. Teoria §§7–8, Contratos §9 e matriz do usuário | `scripts/amkl.py` expõe `baseline`, `partial` e `complete`. O M13 vincula resultados ao tipo elaborado do alvo e separa custos de inferência e Lean por ciclo. O comando local mede tempo exclusivo nas cinco fases. A métrica de reuso exige dependência da prova aceita. | Os três modos foram exercitados com Lean real e inferência simulada. O pareamento de contexto da condição D permanece pendente. |
 | Transferência sob vista fixa. Contratos §9 | `amkl/transfer.py` valida um checkpoint de construção no M13. A rodada independente instala por hash a vista inicial autorizada e preserva o vínculo com a evidência original. | Exercitada no mesmo host, com um novo objetivo e dependência real de um lema transferido. A auditoria recusa a origem adulterada. |
 | Evolução e revogação. Contratos §10.1 | Ambiente diferente produz espaço de armazenamento independente. Revogação gera nova raiz, remove descendentes dependentes, conserva a vista histórica e emite fila de revisão vinculada às origens. | Revogação e leitura histórica validadas offline. Ferramenta de migração entre ambientes e revisão automática de candidatos pendentes. |
 | Preservação da trilha científica e compatibilidade de módulos. Teoria §3 e Contratos §§1–3 | A AMKL é aditiva. O leitor usa os esquemas de recibo existentes e o planejador usa o M5. O caso sintético usa os gates, o júri, o finalizador e o auditor existentes. | Validado em fixture M6–M13 e com promoção real M10 e reentrada M6 na regressão M8. Sem demonstração em execução real. |
@@ -53,6 +53,7 @@ indica que há implementação para parte do requisito e explicita o que falta.
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{library.py,evidence.py}` | Certificação em lote, raiz ativa, recuperação, revogação e releitura dos recibos M6. |
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{search.py,metrics.py}` | Grafo de justificações, reduções independentes, prévia de impacto e métricas ligadas a recibos. |
 | `.prime/agent/skills/article-loop/src/article_loop/amkl/{operational.py,formal_execution.py,formal_receipts.py,transfer.py}` | Coordenação de ciclos, reserva, recibos Lean e auditoria da vista de origem. |
+| `.prime/agent/skills/article-loop/src/article_loop/amkl/timing.py` | Relógio por fase e leitura da medição vinculada aos eventos. |
 | `.prime/agent/skills/article-loop/src/article_loop/{budget.py,delivery.py,evaluation.py,execution.py,gates.py,orchestrator.py,synthesis.py}` | Ledger compartilhado, integração M5–M13 e verificação de champions promovidos. |
 | `config/schemas/{budget-event.schema.json,formal-receipt.schema.json}` | Contratos de eventos e recibos formais. |
 | `scripts/local_loopback_full_cycle.py` | Preparação e despacho local configuráveis para AMKL. |
@@ -95,6 +96,13 @@ revisões. A publicação local precede o evento de síntese, que registra o has
 do resultado. No ciclo seguinte, o modo completo usa as premissas
 certificadas para reativar trabalhadores dentro dos limites do M5.
 
+Nos planos AMKL versão 3, o histórico de cada especialista reúne até oito de
+seus próprios recibos anteriores. O locator fixa o hash da vista, que é
+conferido na materialização. Uma primeira tentativa da fixture genérica
+excedeu o contexto padrão. Com a variante já prevista de 32 mil e a vista
+local do papel, a fixture chegou ao M7 sob os limites existentes. Manuscritos
+maiores ainda precisam caber no perfil de contexto autorizado.
+
 A validação operacional empregou Lean 4.28.0, subprocesso isolado e backends
 de inferência substituídos por fixtures. O comando local foi exercitado com um
 backend substituído. O caminho Prime Agent e uma execução com modelos reais
@@ -121,17 +129,34 @@ inclusive o baseline sem retenção. O auditor informa operações e tempos por
 ciclo. `lean_budget_seconds` representa o débito arredondado das mesmas
 operações listadas em milissegundos. Os dois valores não são parcelas aditivas.
 O auditor informa separadamente tempos de inferência de geração e revisão,
-tokens reportados e custos por moeda. A contagem integral dos tempos locais
-e o pareamento de contexto da condição D permanecem pendentes. A recuperação
-especializada de saída estruturada continua restrita à execução sem AMKL.
+tokens reportados e custos por moeda. O resultado da tentativa guarda também
+as durações exclusivas do relógio monotônico em `phase_ns`. Some essas cinco
+parcelas para obter o tempo de parede medido do ciclo, desde a preparação local
+até a conclusão ou interrupção reconhecida. Compare os recibos M12 em suas
+unidades originais. Eles medem operações que já estão dentro das fases.
+O preflight operacional e a publicação do arquivo de medição ficam fora da
+janela. Uma interrupção abrupta antes de publicar `outcome.json` deixa o
+tempo de fase indisponível. O pareamento de contexto da condição D e a
+recuperação especializada de saída estruturada com AMKL permanecem pendentes.
 
 O gate matemático M7 requer aprovações independentes vinculadas aos bytes do
 challenger e aos pedidos W22. A admissão de um lema AMKL certifica seu termo
 Lean. A validação da relação de uma revisão matemática com o manuscrito ainda
 exige evidência própria. Nos testes sintéticos essa evidência vem do verificador
 da fixture. O comando genérico conserva o gate, que recusa um challenger sem
-aprovações. Preparar uma execução científica completa exige fornecer a fonte,
-os alvos e o fluxo de verificação independente aplicável ao manuscrito.
+aprovações. O teste pelo caminho genérico certificou `AMKL.Premise`, preservou
+a falha de `correctness_math` em `CANDIDATE_BUILT`, registrou as durações e
+encerrou sem chamadas ao júri. Na caixa de entrada atual, o `paper.tex` do
+ZIP coincide byte a byte com a fonte da fixture sintética. Preparar uma
+execução científica completa exige selecionar os manuscritos e alvos reais e
+estabelecer como será obtida a verificação independente de cada challenger.
+Para cada caso, congele o PDF e suas fontes, a afirmação com localizador, o
+enunciado Lean e seus imports. Fixe antes do ensaio as famílias pareadas, as
+repetições, os limites de recursos e a regra de custo. A aprovação M7 precisa
+se referir ao hash do challenger construído, à afirmação e ao recibo da
+solicitação W22. O schema aceita evidência formal, simbólica, revisão manual
+da prova e recálculo independente. A escolha do método e o modo de integrar
+essa evidência à tentativa real ainda precisam ser definidos.
 
 Após promoção de um novo champion, o claim precisa ser revisto e vinculado ao
 novo conteúdo antes de outro ciclo AMKL. A execução local fecha nesse ponto
@@ -223,7 +248,17 @@ em uma tentativa concluída. A auditoria lê os recibos existentes.
 
 ```bash
 .venv/bin/python scripts/amkl.py --project "$TENTATIVA" audit --run-id "$RUN_ID" --cycle "$CICLO"
+.venv/bin/python scripts/amkl.py --project "$TENTATIVA" timing --run-id "$RUN_ID"
 ```
+
+`timing` lê a medição de todos os ciclos da tentativa, inclusive um ciclo
+encerrado por gate. O comando confere o hash do plano, a política e os eventos
+canônicos. O M13 continua sendo a fonte para determinar quais alvos foram
+certificados. Para comparar transferência, exporte a medição da construção
+uma vez e as medições de cada rodada posterior. Declare o número de rodadas
+antes do ensaio e informe o custo da construção separado, o custo por rodada
+e o custo amortizado da construção por rodada. Declare também como tratar
+tentativas interrompidas ou sem medição publicada.
 
 Para transferência, selecione a saída M13 de uma tentativa de construção
 concluída. Acrescente o objeto `transfer` à política `partial` ou `complete`
@@ -243,10 +278,12 @@ usa a política sem o campo `transfer`. Preserve a origem no caminho original.
 | Regressão da branch M0–M14 e AMKL | 595 casos em 360,906 s. 594 aprovados, 1 ignorado no M6 e 0 falhas. Inclui cinco testes unitários novos. |
 | Regressão após a correção M8 | 604 casos em 400,775 s, com 603 aprovações, 1 exceção M6 e 0 falhas. |
 | Regressão após medição por alvo e transferência | 604 casos em 427,832 s, com 603 aprovações, 1 exceção M6 e 0 falhas. |
+| Regressão após medição por fase e histórico por papel | 606 casos em 483,611 s, com 605 aprovações, 1 exceção M6 e 0 falhas. |
 | Integração explícita com Lean 4.28.0 | 11 testes aprovados, 0 ignorados e 0 falhas. O caso M6–M13 também foi reexecutado com a comparação integral da auditoria antes e depois da admissão. |
 | Integração operacional M5–M13 com Lean e inferência simulada | 5 testes aprovados em 265,563 s: três modos em dois ciclos, comando local com backend simulado e revalidação após promoção. |
 | Integração final Lean e M5–M13 | 17 testes aprovados em 467,669 s, incluindo os três modos, métricas por alvo, auditoria sem subprocesso Lean e transferência com recusa após adulteração na origem. |
-| Exemplo da seção 8 com Mathlib | 1 teste aprovado em 50,230 s. O kernel aceitou três declarações e confirmou as dependências abaixo. |
+| Integração após medição por fase e histórico por papel | 18 testes aprovados em 530,186 s. Inclui os três modos, a transferência, a medição em ciclos completos e o encerramento genérico no M7 com lema Lean válido e sem aprovação independente. |
+| Exemplo da seção 8 com Mathlib | 1 teste aprovado, com repetição em 79,915 s. O kernel aceitou três declarações e confirmou as dependências abaixo. |
 | Inspeção estática e sintaxe | `git diff --check` e `compileall` passaram. O analisador da skill Lean registrou zero ocorrências de `sorry` em `Verify.lean`. |
 | Prévia experimental | As três configurações foram selecionadas pela CLI e emitiram as combinações de biblioteca e reativação previstas. |
 
@@ -322,5 +359,7 @@ condição original de aceitação e a regressão foi aprovada.
 | `6b5286aa107598d173a8b135fedbb9c59f3b776b` | Identidade formal dos alvos e custos de operações verificados por ciclo. |
 | `a61b226f93e909abb53f94cb5e0d7cc018f2834a` | Transferência entre tentativas irmãs com auditoria de origem. |
 | `e1b2ac2a8ea84bdb40f65a32bed76e6ce8587f2e` | Certificação do exemplo de somas finitas com Mathlib e reuso transitivo. |
+| `f77ec58ec8d18248b81002c57624b9916c340961` | Histórico enxuto e vinculado aos recibos de cada especialista. |
+| `ee49374ecb98c8a504c54be810f3660d467a9e8b` | Medição exclusiva por fase e prova offline da fronteira M7. |
 
 A comparação científica requer a conclusão das pendências metodológicas e autorização explícita para as chamadas reais.

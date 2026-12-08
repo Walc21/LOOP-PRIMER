@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `7e1953d9af9b0fe8e91dbec7701e8eb05b54036912d35c7b64850523d9880ad7`
-- Baseline da última sessão: `7e1953d9af9b0fe8e91dbec7701e8eb05b54036912d35c7b64850523d9880ad7`
-- Inventário: 359 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (519431 bytes; SHA-256 `6cf9e4840724a92e`).
+- Fingerprint atual das fontes: `5e58e57abbef803078864b5b44898c28f2387d73a381345b8880415419bc5603`
+- Baseline da última sessão: `5e58e57abbef803078864b5b44898c28f2387d73a381345b8880415419bc5603`
+- Inventário: 360 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (522668 bytes; SHA-256 `277b1f11da8da68b`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 80.
-- `session-f60f13039a42e8d8e857` — Núcleo AMKL validado offline na branch feature/amkl
-  - mudança: Verificação Lean isolada, biblioteca transacional, recuperação, vínculo de recibos M6, planejamento por impacto e métricas.
-  - decisão: Manter a integração operacional suspensa no contrato entre reservas M12 e recibos de inferência M13.
-  - risco: Despacho, orçamento compartilhado e coleta de ablação real pendentes.
-  - próximo: Acordar o contrato de orçamento e auditoria para trabalho local antes da conexão com o ciclo operacional.
+- Sessões estruturadas registradas: 81.
 - `session-33f55ee0aabfe9cc0f57` — Integração operacional AMKL local com auditoria M12–M13; regressão com uma fixture M8 incompatível.
   - mudança: Orçamento formal compartilhado, recibos Lean e ciclos roteados com modos configuráveis.
   - decisão: Manter verificação de hash de árvore de champions promovidos e preservar os testes existentes.
@@ -46,6 +41,11 @@
   - decisão: A vista de transferência fixa a origem M13 e preserva os recibos no caminho original.
   - risco: O fluxo genérico ainda precisa de verificação matemática independente do challenger e o protocolo ainda não mede integralmente o tempo local por fase.
   - próximo: Definir os casos reais e o caminho de verificação M7, completar a instrumentação experimental e obter autorização própria para publicação ou execução.
+- `session-eee83cc4b3dd0b5d2a9d` — Medição AMKL por fase validada e fronteira M7 do manuscrito genérico confirmada offline.
+  - mudança: O comando local mede cinco fases exclusivas e preserva duração de ciclos encerrados por gate.
+  - decisão: Preservar os limites de contexto e a aprovação matemática independente do challenger.
+  - risco: A fonte disponível na caixa de entrada é sintética e o método de aprovação independente para o corpus real não está definido.
+  - próximo: Selecionar manuscritos e alvos reais e definir o fluxo de aprovação M7 antes de preparar o experimento científico.
 
 ## Roteamento obrigatório por escopo
 
