@@ -3,9 +3,8 @@
 
 ``plan`` writes, for one condition, problem and seed, the frozen inputs of an
 attempt: AMKL settings, attested mathematical policy, manuscript and plan.
-It never runs a model. ``isolation`` checks that planned attempts differ only
-in their condition. ``metrics`` turns audited attempt rows into per-condition
-totals and paired contrasts in original units.
+It never runs a model. The material-study commands delegate to amkl_study.
+The older projection functions are retained for historical fixtures.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -408,12 +407,14 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
                     "rejeitadas e bloqueadas por gate entram no denominador."}
 
 
-def _plans(paths: Iterable[Path]) -> list[dict[str, Any]]:
-    return [json.loads((path / "plan.json").read_text(encoding="utf-8")) for path in paths]
-
-
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in {"register", "prepare-cell", "isolation", "metrics"}:
+        from amkl_study import main as material_study
+
+        return material_study(argv)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Material study: register, prepare-cell, isolation, metrics.")
     sub = parser.add_subparsers(dest="command", required=True)
     planned = sub.add_parser("plan")
     planned.add_argument("--condition", required=True, choices=("A", "B", "C"))
@@ -426,27 +427,18 @@ def main(argv: list[str] | None = None) -> int:
     planned.add_argument("--transfer-run")
     planned.add_argument("--transfer-cycle", type=int)
     planned.add_argument("--no-pdf", action="store_true")
-    isolation = sub.add_parser("isolation")
-    isolation.add_argument("plans", nargs="+", type=Path)
-    metrics = sub.add_parser("metrics")
-    metrics.add_argument("rows", type=Path, help="JSON list of rows produced by row_from_audit")
     args = parser.parse_args(argv)
     try:
         protocol = load_protocol()
-        if args.command == "plan":
-            transfer = None
-            if args.transfer_attempt is not None:
-                if args.transfer_run is None or args.transfer_cycle is None:
-                    raise ExperimentError("a transfer needs its attempt, run and cycle")
-                transfer = transfer_seed(args.transfer_attempt, args.transfer_run, args.transfer_cycle)
-            result: Any = plan(protocol, condition=args.condition, problem_id=args.problem,
-                               seed=args.seed, reviewer=args.fidelity_reviewer,
-                               lean_toolchain=args.lean, out=args.out, transfer=transfer,
-                               compile_pdf=not args.no_pdf)
-        elif args.command == "isolation":
-            result = check_isolation(_plans(args.plans), protocol)
-        else:
-            result = summarize(json.loads(args.rows.read_text(encoding="utf-8")))
+        transfer = None
+        if args.transfer_attempt is not None:
+            if args.transfer_run is None or args.transfer_cycle is None:
+                raise ExperimentError("a transfer needs its attempt, run and cycle")
+            transfer = transfer_seed(args.transfer_attempt, args.transfer_run, args.transfer_cycle)
+        result = plan(protocol, condition=args.condition, problem_id=args.problem,
+                      seed=args.seed, reviewer=args.fidelity_reviewer,
+                      lean_toolchain=args.lean, out=args.out, transfer=transfer,
+                      compile_pdf=not args.no_pdf)
     except (ExperimentError, amkl_corpus.CorpusError) as error:
         print(f"amkl_experiment: {error}", file=sys.stderr)
         return 2

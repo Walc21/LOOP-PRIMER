@@ -12,7 +12,7 @@ import argparse
 import asyncio
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import fcntl
 import http.client
@@ -320,18 +320,21 @@ def _loopback_models() -> list[str]:
     return accepted
 
 
-def _check_ollama_digests(*targets) -> None:
+def _check_ollama_digests(*targets) -> dict[str, str]:
     local = [target for target in targets if target.local]
     if not local:
-        return
+        return {}
     models = _ollama_catalog("http://127.0.0.1:11434/api/tags").get("models")
     if not isinstance(models, list) or any(not isinstance(model, dict) for model in models):
         raise LocalCycleError("Ollama returned an invalid local digest catalog")
+    observed = {}
     for target in local:
         selected = [row for row in models if row.get("model", row.get("name")) == target.model]
         if (len(selected) != 1 or selected[0].get("digest") != target.serving.local_digest
                 or selected[0].get("remote_host") or selected[0].get("remote_model")):
             raise LocalCycleError("Ollama target lacks the pinned local digest")
+        observed[target.target_id] = selected[0]["digest"]
+    return observed
 
 
 def _backends(root: Path, registry: ModelRegistry) -> dict[str, Any]:
@@ -486,7 +489,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             juror_context_32k: str | None = None,
             amkl_config: Path | None = None, amkl_cycles: int = 1,
             math_policy: Path | None = None,
-            source_dir: Path | None = None, inference_config: Path | None = None) -> dict[str, Any]:
+            source_dir: Path | None = None, inference_config: Path | None = None,
+            experiment_registration: str | None = None) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
     if inference_config is not None:
@@ -546,6 +550,12 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         if (policy_doc["mode"] != "attested" or not policy_doc["formalizations"]
                 or policy_doc["environment_sha256"] != settings.environment):
             raise LocalCycleError("mathematical evidence policy must be attested for the AMKL environment")
+    if experiment_registration is not None and (
+        selection is None or settings is None or settings.experiment is None
+        or selection[1]["modality"] != "local" or source_dir is None
+        or re.fullmatch(r"[a-f0-9]{64}", experiment_registration) is None
+    ):
+        raise LocalCycleError("invalid material experiment registration")
     max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
     source_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
     zip_identity = None
@@ -616,6 +626,12 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["amkl_policy_sha256"] = settings.fingerprint
         if policy_sha256 is not None:
             plan["math_evidence_policy_sha256"] = policy_sha256
+        if experiment_registration is not None:
+            from amkl_study_inputs import attempt_inputs, implementation
+
+            plan["experiment"] = {"registration": experiment_registration,
+                                  "inputs": attempt_inputs(staging),
+                                  "implementation": _hash_bytes(_canonical(implementation(ROOT)))}
         _atomic_json(staging / "run-plan.json", plan)
         _fsync_directory(staging)
         os.replace(staging, attempt)
@@ -1113,7 +1129,8 @@ def _execution_lock(attempt: Path):
 
 
 def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None = None,
-        synthetic_article: bool = False, approved_plan_sha256: str | None = None) -> dict[str, Any]:
+        synthetic_article: bool = False, approved_plan_sha256: str | None = None,
+        experiment_directory: Path | None = None, registration_sha256: str | None = None) -> dict[str, Any]:
     if human_authorized is not True or not deadline:
         raise LocalCycleError("run requires explicit human authorization and UTC deadline")
     try:
@@ -1124,6 +1141,32 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
         raise LocalCycleError("deadline must be a future UTC timestamp") from error
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
+    if "experiment" in plan or experiment_directory is not None or registration_sha256 is not None:
+        from amkl_study import Study
+        from amkl_study_inputs import StudyError, safe
+
+        if experiment_directory is None or registration_sha256 is None or synthetic_article:
+            raise LocalCycleError("material AMKL run needs the externally sealed registration")
+        try:
+            with _execution_lock(safe(experiment_directory)):
+                study = Study(experiment_directory, registration_sha256, attempt.parent)
+                study.check(attempt, study.cells[attempt_id])
+                order = study.doc["execution_order"]
+                if any(_contained(attempt.parent, Path(item) / "execution-started.json").exists()
+                       for item in order[order.index(attempt_id) + 1:]):
+                    raise LocalCycleError("material AMKL run violates the registered order")
+                journal = _contained(study.admissions, Path(attempt_id + ".json"))
+                if journal.exists():
+                    raise LocalCycleError("a material admission already exists")
+                return _admitted_run(attempt, plan, parsed_deadline, deadline, False, approved_plan_sha256, journal)
+        except (StudyError, KeyError, OSError) as error:
+            raise LocalCycleError(f"material AMKL admission failed: {error}") from error
+    return _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256)
+
+
+def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256,
+                  journal=None):
+    attempt_id = attempt.name
     settings = _amkl_settings(attempt, plan)
     if (attempt / "outcome.json").exists():
         raise LocalCycleError("attempt already has a terminal outcome record; inspect status")
@@ -1139,13 +1182,31 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
         frozen = plan_digest(attempt)
         if approved_plan_sha256 != frozen:
             raise LocalCycleError("configured AMKL inference requires approval of the exact plan SHA-256")
+        if "experiment" in plan:
+            from amkl_study_inputs import attempt_inputs, implementation, pristine
+
+            if (synthetic_article or plan["experiment"]["inputs"] != attempt_inputs(attempt)
+                    or plan["experiment"]["implementation"] != _hash_bytes(_canonical(implementation(ROOT)))):
+                raise LocalCycleError("material AMKL inputs or implementation changed before execution")
+            pristine(attempt)
         readiness = preflight(attempt_id)
         if not readiness["configuration_ready"]:
             raise LocalCycleError("a configured inference credential is unavailable")
         if readiness["plan_sha256"] != frozen or _read_plan(attempt) != plan:
             raise LocalCycleError("configured attempt plan changed before start")
         _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
-        _atomic_json(started_path, {"plan_sha256": frozen, "deadline": deadline})
+        admission = {"plan_sha256": frozen, "deadline": deadline}
+        if "experiment" in plan:
+            stamp = datetime.now(timezone.utc)
+            registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
+            if registered_deadline > parsed_deadline:
+                raise LocalCycleError("authorization window is shorter than the registered attempt budget")
+            parsed_deadline = registered_deadline
+            deadline = registered_deadline.isoformat()
+            admission.update(started_at=stamp.isoformat(), deadline=deadline)
+        _atomic_json(started_path, admission)
+        if journal is not None:
+            _atomic_json(journal, admission)
         return _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article)
 
 
@@ -1153,7 +1214,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     attempt_id = attempt.name
     configured = "inference_selection" in plan
     started = time.monotonic()
-    timing = PhaseClock() if settings is not None else None
+    material = "experiment" in plan
+    timing = PhaseClock(reactivation=material) if settings is not None else None
     phase = timing.phase if timing is not None else nullcontext
     frozen_plan = plan_digest(attempt) if timing is not None else None
     interrupted = {"value": False}
@@ -1199,7 +1261,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     def publish_outcome(result):
         record_timing(result)
         if timing is not None:
-            measured = {"version": 2, "run_id": run_id, "plan_sha256": frozen_plan,
+            measured = {"version": 3 if material else 2, "run_id": run_id, "plan_sha256": frozen_plan,
                         "policy_sha256": settings.fingerprint, "cycles": timings}
             result["amkl_timing"] = {**measured, "sha256": identity(measured)}
         _atomic_json(attempt / "outcome.json", result)
@@ -1248,7 +1310,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             guard()
             if configured:
                 target_id, = registry.role_routes[request.effective_routing_role_id]["targets"]
-                _check_ollama_digests(registry.target(target_id))
+                target = registry.target(target_id)
+                before = _check_ollama_digests(target)
             if request.actor_kind != "evaluator":
                 if claim_id is not None:
                     request = _synthetic_worker_prompt(request, claim_id, formal=settings is not None)
@@ -1258,7 +1321,19 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     variants = ((registry.target("producer-32k"),)
                                 if "producer-32k" in registry.targets else ())
                     request = _admit_structured_request(attempt, request, registry.target("producer"), variants)
-            return execute(request, **kwargs)
+            result = execute(request, **kwargs)
+            if material and result["receipt"] is not None:
+                after = _check_ollama_digests(target)
+                receipt = result["receipt"]
+                observations = _contained(attempt, Path("state/model-observations"))
+                if not observations.exists():
+                    observations.mkdir()
+                    _fsync_directory(observations.parent)
+                _atomic_json(observations / (receipt["call_id"] + ".json"), {
+                    "plan_sha256": frozen_plan, "receipt_sha256": receipt["receipt_hash"],
+                    "before": before, "after": after,
+                })
+            return result
 
         runtime.execute = guarded_execute
         runtime_preflight = runtime.preflight()
@@ -1292,7 +1367,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         raise LocalCycleError("source claim cannot be reused after the promotion") from error
                     amkl_claim = Blackboard(attempt).claims(run_id)[source_claim_id]
                     amkl_impact = replace(amkl_impact, claims=(source_claim_id,))
-                formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase)
+                formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase, material_timing=material)
                 bound = formal.prepare(orchestrator, impact=amkl_impact, planner=amkl_planner)
                 champion = bound["champion"]
                 if cycle:
@@ -1490,6 +1565,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--human-authorized", action="store_true")
             command.add_argument("--deadline-utc", required=True)
             command.add_argument("--plan-sha256")
+            command.add_argument("--experiment-directory", type=Path)
+            command.add_argument("--registration-sha256")
             command.add_argument("--synthetic-article", action="store_true")
         elif name == "recover":
             command.add_argument("--human-authorized", action="store_true")
@@ -1509,7 +1586,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "run":
             value = run(args.attempt_id, human_authorized=args.human_authorized,
                         deadline=args.deadline_utc, synthetic_article=args.synthetic_article,
-                        approved_plan_sha256=args.plan_sha256)
+                        approved_plan_sha256=args.plan_sha256, experiment_directory=args.experiment_directory,
+                        registration_sha256=args.registration_sha256)
         elif args.command == "recover":
             value = recover(args.attempt_id, human_authorized=args.human_authorized)
         elif args.command == "reconcile":

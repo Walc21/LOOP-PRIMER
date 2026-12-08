@@ -2475,8 +2475,12 @@ Na Fase 4, a interface experimental material exige registro com SHA-256
 guardado pelo operador antes da execução. O censo inclui toda tentativa
 prevista, mesmo sem artefatos. As células usam os mesmos bytes de entrada por
 problema, configurações efetivas, papéis, cotas e identidade Lean. A versão
-material tem escopo de catálogo Ollama local com digest fixado por papel. B/C
-importam somente a publicação final do predecessor imediato do mesmo fluxo.
+material tem escopo de catálogo Ollama local com digest fixado por papel.
+O registro material reabre o manifesto por alvo e calcula SHA-256 da
+configuração e de todas as camadas no armazenamento declarado do daemon.
+O catálogo consultado antes e após a resposta precisa observar o mesmo
+manifesto. B/C importam somente a publicação final do predecessor imediato
+do mesmo fluxo.
 O runner vincula o registro e os arquivos imutáveis ao plano aprovado e recusa
 estado inicial reutilizado. Os relatórios reabrem M12/M13 e separam confirmação,
 observação parcial e consumo desconhecido. A unidade de análise é o fluxo

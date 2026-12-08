@@ -350,10 +350,11 @@ class OperationalAMKL:
     """Canonical AMKL coordinator for the normal M5/M6/M7 entry points."""
 
     def __init__(self, ledger: BudgetLedger, settings: RunSettings, cycle_id: int,
-                 guard: Callable[[], None], *, phase=nullcontext):
+                 guard: Callable[[], None], *, phase=nullcontext, material_timing: bool = False):
         self.ledger, self.settings, self.cycle = ledger, settings, cycle_id
         self.root, self.run, self.guard = ledger.root, ledger.run_id, guard
         self.phase = phase
+        self.material_timing = material_timing
         loaded = RunSettings.from_project(self.root)
         if loaded is None or loaded.fingerprint != settings.fingerprint:
             raise AMKLError("AMKL settings differ from the execution root")
@@ -512,14 +513,15 @@ class OperationalAMKL:
                     ))
                 return probes[digest] == "verified"
 
-            with self.phase("retrieval"):
+            with self.phase("reactivation" if self.material_timing else "retrieval"):
                 # Prior knowledge must be newly visible or reached by periodic coverage.
                 events = impacted(self.library, view.root, since=prior["input_root"] if prior else None,
                                   routes=reads, coverage=coverage, probe=probe)
 
         planning_surplus = surplus()
-        activation, choices = plan_cycle(mode, planner, cycle_id=cycle, impact=impact,
-                                         events=events, available_seconds=planning_surplus, history=history)
+        with self.phase("reactivation") if self.material_timing and mode.adaptive and reductions else nullcontext():
+            activation, choices = plan_cycle(mode, planner, cycle_id=cycle, impact=impact,
+                                             events=events, available_seconds=planning_surplus, history=history)
         for route in reads:
             reduction = route.reduction
             investigations.append(self._investigation(
