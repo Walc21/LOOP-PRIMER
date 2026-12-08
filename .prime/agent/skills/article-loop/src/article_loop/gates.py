@@ -18,7 +18,7 @@ import yaml
 from .blackboard import Blackboard
 from .ingestion import _directory_hash
 from .math_attestation import (
-    digest as policy_digest, load_policy as load_evidence_policy,
+    PROGRAM_METHODS, digest as policy_digest, load_policy as load_evidence_policy,
     require_independent_verifier, text_digest as claim_text_digest, verify_attested,
 )
 from .state_machine import State
@@ -298,6 +298,8 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
     if attestation is None:
         if method == "formal":
             raise SynthesisError("formal evidence requires a Lean kernel attestation")
+        if method in PROGRAM_METHODS:
+            raise SynthesisError("program evidence requires an authenticated execution receipt")
         if policy is not None and policy["mode"] == "attested":
             raise SynthesisError("the attempt policy requires attested evidence")
         _validate_schema(root, "math-evidence.schema.json", evidence_body)
@@ -393,6 +395,8 @@ def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[
             verify_attested(root, manifest, evidence, verification, claims, policy)
         elif evidence.get("method") == "formal":
             raise IntegrityError("formal evidence lacks a verifiable Lean kernel attestation")
+        elif evidence.get("method") in PROGRAM_METHODS:
+            raise IntegrityError("program evidence lacks an authenticated execution receipt")
         elif policy is not None and policy["mode"] == "attested":
             raise IntegrityError("the attempt policy refuses unattested mathematical evidence")
         if (_sha(evidence_raw) != verification["evidence_hash"] or evidence_raw != _json(evidence)
@@ -596,6 +600,11 @@ def verify_gate_report(root: str | Path, report_locator: str | Path, *,
             or report.get("report_locator") != canonical or locator != canonical
             or path != root / canonical):
         raise SynthesisError("gate report hash/id/locator is not canonical")
+    if correctness:
+        synthesis = _synthesis(root, manifest)
+        approvals = _math_approvals(root, manifest, synthesis, _proposals(root, manifest, synthesis))
+        if approvals != gates[REQUIRED_GATES.index("correctness_math")]["evidence_locators"]:
+            raise IntegrityError("mathematical gate report differs from the independently verified approvals")
     if require_candidate_built:
         active_store = store or DurableStore(root)
         _candidate_built_binding(active_store, manifest, SynthesisError)

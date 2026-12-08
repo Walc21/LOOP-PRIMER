@@ -36,20 +36,42 @@
          "kind": {"const": "human_review"},
          "reviewer_id": {"type": "string", "pattern": "^human:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},
          "reviewed_content_hash": {"$ref": "#/$defs/sha"},
-         "statement": {"type": "string", "minLength": 1, "maxLength": 4096}
+         "statement": {"type": "string", "minLength": 1, "maxLength": 4096},
+         "continuity": {
+           "type": "object", "additionalProperties": false, "required": ["candidate_anchor", "same_proposition_and_hypotheses"],
+           "properties": {
+             "candidate_anchor": {"$ref": "#/$defs/source_anchor"},
+             "same_proposition_and_hypotheses": {"const": true}
+           }
+         }
        }},
       {"type": "object", "additionalProperties": false,
-       "required": ["kind", "program_id", "program_sha256", "input_sha256", "output_sha256"],
+       "required": ["kind", "program_id", "program_sha256", "input", "output", "input_sha256", "output_sha256", "exit_code", "signature"],
        "properties": {
          "kind": {"enum": ["symbolic_engine", "recalculation_program"]},
          "program_id": {"type": "string", "pattern": "^program:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},
          "program_sha256": {"$ref": "#/$defs/sha"}, "input_sha256": {"$ref": "#/$defs/sha"},
-         "output_sha256": {"$ref": "#/$defs/sha"}
+         "output_sha256": {"$ref": "#/$defs/sha"},
+         "input": {"type": "string", "minLength": 1, "maxLength": 16384},
+         "output": {
+           "type": "object", "additionalProperties": false, "required": ["valid", "result"],
+           "properties": {"valid": {"type": "boolean"}, "result": {"type": "string", "minLength": 1, "maxLength": 16384}}
+         },
+         "exit_code": {"type": "integer", "minimum": 0, "maximum": 255},
+         "signature": {"type": "string", "pattern": "^[a-f0-9]{128}$"}
        }}
     ]}
   },
   "$defs": {
     "sha": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "source_anchor": {
+      "type": "object", "additionalProperties": false, "required": ["path", "line", "excerpt"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1, "maxLength": 512},
+        "line": {"type": "integer", "minimum": 1, "maximum": 1048576},
+        "excerpt": {"type": "string", "minLength": 1, "maxLength": 16384}
+      }
+    },
     "lean_receipt": {"type": "string", "pattern": "^lean-r-[a-f0-9]{64}$"}
   }
 }

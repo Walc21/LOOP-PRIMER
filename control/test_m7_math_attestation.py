@@ -9,11 +9,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from control.test_m7_synthesis_gates import M7ReceiptIntegrationTests as _Fixture
-from article_loop.gates import record_math_verification, run_gates
-from article_loop.math_attestation import POLICY_PATH, digest, write_policy
+from article_loop.gates import record_math_verification, run_gates, verify_gate_report
+from article_loop.math_attestation import (
+    POLICY_PATH, digest, program_execution_input, program_execution_message, text_digest, write_policy,
+)
 from article_loop.store import IntegrityError
 from article_loop.synthesis import SynthesisError
 
@@ -129,28 +133,87 @@ class MathAttestationTests(unittest.TestCase):
         write_policy(self.root, _policy())
         self.assertFalse(self.correctness(candidate)["passed"])
 
-    def test_registered_program_is_rehashed_by_the_gate(self):
+    def test_program_evidence_requires_a_successful_signed_execution(self):
         _, _, _, manifest, candidate = self._candidate_state()
         program = self.root / "config/verifiers/recalculate.py"
         program.parent.mkdir(parents=True)
-        program.write_text("print(1 + 1)\n")
+        program.write_text(
+            "import json, sys\n"
+            "payload = json.loads(json.load(sys.stdin)['payload'])\n"
+            "print(json.dumps({'valid': sum(payload) == 2, 'result': str(sum(payload))}))\n"
+        )
         program_hash = hashlib.sha256(program.read_bytes()).hexdigest()
-        write_policy(self.root, _policy(programs=[{
+        openssl = "/usr/bin/openssl"
+        key = Path(self.temp.name) / "test-executor-key.pem"
+        subprocess.run([openssl, "genpkey", "-algorithm", "Ed25519", "-out", str(key)], check=True)
+        public = subprocess.check_output([openssl, "pkey", "-in", str(key), "-pubout", "-outform", "DER"])
+        policy_hash = write_policy(self.root, _policy(programs=[{
             "program_id": "program:recalculate", "kind": "recalculation_program",
-            "locator": "config/verifiers/recalculate.py", "sha256": program_hash}]))
-        attestation = {"kind": "recalculation_program", "program_id": "program:recalculate",
-                       "program_sha256": program_hash, "input_sha256": "1" * 64, "output_sha256": "2" * 64}
+            "locator": "config/verifiers/recalculate.py", "sha256": program_hash,
+            "execution_public_key": public[-32:].hex()}]))
+        from article_loop.blackboard import Blackboard
+        from article_loop.gates import _synthesis
+        claim = Blackboard(self.root).claims(self.run_id)[self.claim_id]
+        w22 = _synthesis(self.root, manifest)["decision"]["proposal_receipts"]["p-W22"]
+        binding = {
+            "run_id": self.run_id, "cycle_id": manifest["cycle_id"], "base_hash": manifest["base_hash"],
+            "candidate_id": manifest["candidate_id"], "candidate_content_hash": manifest["content_hash"],
+            "claim_id": self.claim_id, "claim_binding": {"text_sha256": text_digest(claim["text"]), "type": claim["type"]},
+            "proposal_id": "p-W22", "request_receipt_sha256": w22["sha256"], "policy_sha256": policy_hash,
+        }
+
+        def submit(receipt, verifier="program:recalculate"):
+            return record_math_verification(
+                candidate, claim_id=self.claim_id, proposal_id="p-W22", verifier_id=verifier,
+                verifier_version="1", method="independent-recalculation", summary="1+1=2", attestation=receipt,
+            )
+
+        def execute(payload="[1,1]", *, context=binding, exit_code=None):
+            data = program_execution_input(context, payload)
+            result = subprocess.run([sys.executable, str(program)], input=data, capture_output=True)
+            output = json.loads(result.stdout)
+            receipt = {"kind": "recalculation_program", "program_id": "program:recalculate",
+                       "program_sha256": program_hash, "input": payload, "output": output,
+                       "input_sha256": hashlib.sha256(data).hexdigest(), "output_sha256": digest(output),
+                       "exit_code": result.returncode if exit_code is None else exit_code}
+            message = Path(self.temp.name) / "test-execution-message"
+            message.write_bytes(program_execution_message(receipt, "1"))
+            receipt["signature"] = subprocess.check_output(
+                [openssl, "pkeyutl", "-sign", "-rawin", "-inkey", str(key), "-in", str(message)]
+            ).hex()
+            return receipt
+
+        valid = execute()
+        for missing in ("input", "output", "signature"):
+            with self.subTest(missing=missing), self.assertRaises(SynthesisError):
+                submit({field: item for field, item in valid.items() if field != missing})
+        for receipt in (
+            execute("[1,2]"), execute(exit_code=1), dict(valid, input=""),
+            execute(context=dict(binding, candidate_id="c-other")),
+            execute(context=dict(binding, request_receipt_sha256="0" * 64)),
+            dict(valid, output={"valid": True, "result": "another result"}),
+            dict(valid, signature="00" * 64),
+        ):
+            with self.subTest(receipt=receipt), self.assertRaises((IntegrityError, SynthesisError)):
+                submit(receipt)
         with self.assertRaises(IntegrityError):
-            record_math_verification(candidate, claim_id=self.claim_id, proposal_id="p-W22",
-                                     verifier_id="program:other", verifier_version="1",
-                                     method="independent-recalculation", summary="1+1=2",
-                                     attestation=attestation)
-        record_math_verification(candidate, claim_id=self.claim_id, proposal_id="p-W22",
-                                 verifier_id="program:recalculate", verifier_version="1",
-                                 method="independent-recalculation", summary="1+1=2",
-                                 attestation=attestation)
-        self.assertTrue(self.correctness(candidate)["passed"])
+            submit(valid, verifier="program:other")
+        self.assertFalse(self.correctness(candidate)["passed"])
+        submit(valid)
+        approved = run_gates(candidate)
+        self.assertTrue(approved["correctness_math_pass"])
         program.write_text("print(3)\n")
+        self.assertFalse(self.correctness(candidate)["passed"])
+        with self.assertRaises(IntegrityError):
+            verify_gate_report(self.root, approved["report_locator"])
+
+    def test_legacy_program_evidence_is_refused_even_on_direct_ingestion(self):
+        _, _, _, manifest, candidate = self._candidate_state(approve=True)
+        with self.assertRaises(SynthesisError):
+            record_math_verification(candidate, claim_id=self.claim_id, proposal_id="p-W22",
+                                     verifier_id="local-fixture", verifier_version="1",
+                                     method="symbolic", summary="No execution")
+        self.forge_legacy(manifest, method="symbolic")
         self.assertFalse(self.correctness(candidate)["passed"])
 
     def test_lean_attestation_requires_a_registered_formalization(self):

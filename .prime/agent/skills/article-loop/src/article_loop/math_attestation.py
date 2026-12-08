@@ -11,7 +11,7 @@ binding it can check locally:
 * ``human_review`` names a reviewer registered in the attempt policy and the
   exact challenger content hash that was reviewed.
 * ``symbolic_engine`` and ``recalculation_program`` name a registered program
-  whose bytes are hashed again by the gate.
+  and carry a signed, candidate-specific execution receipt.
 
 No kind represents a language-model judgment.  Identities of routed models,
 targets, providers and roles are refused as verifiers in every mode.
@@ -19,12 +19,16 @@ targets, providers and roles are refused as verifiers in every mode.
 
 from __future__ import annotations
 
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 from typing import Any, Mapping
 
+from .blackboard import stable_claim_id
+from .claim_source import anchor_present, reviewed_sources, valid_anchor, version_pair
 from .synthesis import IntegrityError, SynthesisError, _contained, _regular
 
 POLICY_PATH = "config/math-evidence-policy.json"
@@ -35,11 +39,14 @@ METHOD_KINDS = {
     "symbolic": {"symbolic_engine"},
     "independent-recalculation": {"recalculation_program"},
 }
+PROGRAM_METHODS = {"symbolic", "independent-recalculation"}
 _ROLE = re.compile(r"(?:M00|S[1-5]0|W[1-5][1-3])\Z")
 _HUMAN = re.compile(r"human:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 _PROGRAM = re.compile(r"program:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 _MAX_POLICY_BYTES = 262_144
+_ED25519_SPKI = bytes.fromhex("302a300506032b6570032100")
+_OPENSSL = "/usr/bin/openssl"
 
 
 def canonical(value: Any) -> bytes:
@@ -74,13 +81,20 @@ def validate_policy(policy: Any) -> dict[str, Any]:
     seen = set()
     for item in formalizations:
         if (not isinstance(item, Mapping)
-                or set(item) != {"claim_text", "claim_type", "statement", "fidelity_reviewer"}
+                or set(item) - {"source_anchor", "source_sha256"} != {
+                    "claim_text", "claim_type", "statement", "fidelity_reviewer"}
                 or not all(isinstance(item[key], str) and item[key].strip()
                            for key in ("claim_text", "claim_type", "statement"))
                 or len(item["statement"].encode("utf-8")) > 16_384
                 or not isinstance(item["fidelity_reviewer"], str)
                 or not _HUMAN.fullmatch(item["fidelity_reviewer"])):
             raise IntegrityError("claim formalization is invalid")
+        if "source_anchor" in item or "source_sha256" in item:
+            hashes = item.get("source_sha256")
+            if (not valid_anchor(item.get("source_anchor")) or not isinstance(hashes, list)
+                    or not 1 <= len(hashes) <= 16 or not all(_sha(value) for value in hashes)
+                    or len(set(hashes)) != len(hashes)):
+                raise IntegrityError("formalization source binding is invalid")
         key = (text_digest(item["claim_text"]), item["claim_type"])
         if key in seen:
             raise IntegrityError("a claim has more than one registered formalization")
@@ -96,11 +110,13 @@ def validate_policy(policy: Any) -> dict[str, Any]:
         raise IntegrityError("registered verification programs are invalid")
     names = set()
     for item in programs:
-        if (not isinstance(item, Mapping) or set(item) != {"program_id", "kind", "locator", "sha256"}
+        if (not isinstance(item, Mapping)
+                or set(item) != {"program_id", "kind", "locator", "sha256", "execution_public_key"}
                 or not isinstance(item["program_id"], str) or not _PROGRAM.fullmatch(item["program_id"])
                 or item["kind"] not in {"symbolic_engine", "recalculation_program"}
                 or not isinstance(item["locator"], str) or not item["locator"].startswith("config/verifiers/")
-                or not _sha(item["sha256"]) or item["program_id"] in names):
+                or not _sha(item["sha256"]) or not _sha(item["execution_public_key"])
+                or item["program_id"] in names):
             raise IntegrityError("registered verification program is invalid")
         names.add(item["program_id"])
     return dict(policy)
@@ -182,6 +198,89 @@ def _inspection_input(statements: list[str]) -> str:
                      for index, statement in enumerate(statements)])
 
 
+def _audited_targets(root: Path, run: str, cycle: int):
+    from .amkl.operational import verify_publication
+    from .budget import BudgetLedger
+    from .store import DurableStore
+
+    events = DurableStore(root, read_only=True).read_events(run)
+
+    def payload(state: str) -> Mapping[str, Any]:
+        matched = [event for event in events if event["state_to"] == state and event["cycle_id"] == cycle]
+        if len(matched) != 1:
+            raise IntegrityError(f"formal attestation requires one {state} transition")
+        return matched[0]["payload"]
+
+    ledger = BudgetLedger.from_project(root, run, read_only=True)
+    reservations = ledger._state_locked(ledger.read_events())["reservations"]
+    items = [item for item in reservations.values() if item.get("operation_kind") == "lean"]
+    _, targets = verify_publication(
+        root, run, cycle, plan_sha256=payload("CYCLE_PLANNED")["amkl_plan_sha256"],
+        publication_sha256=payload("SYNTHESIS_READY")["amkl_publication_sha256"], formal_items=items)
+    return targets or [], items
+
+
+def program_execution_input(evidence: Mapping[str, Any], payload: str) -> bytes:
+    """Canonical input bytes supplied to the external executor, including the W22 binding."""
+    binding = {key: evidence[key] for key in (
+        "run_id", "cycle_id", "base_hash", "candidate_id", "candidate_content_hash",
+        "claim_id", "claim_binding", "proposal_id", "request_receipt_sha256", "policy_sha256",
+    )}
+    return canonical({"binding": binding, "payload": payload})
+
+
+def program_execution_message(attestation: Mapping[str, Any], verifier_version: str) -> bytes:
+    """Domain-separated Ed25519 message for the independently executed program."""
+    fields = {key: attestation[key] for key in (
+        "kind", "program_id", "program_sha256", "input_sha256", "output_sha256", "exit_code",
+    )}
+    return canonical({"protocol": "amkl-m7-program-execution-v1",
+                      "verifier_version": verifier_version, **fields})
+
+
+def _verify_program(root: Path, evidence: Mapping[str, Any], verification: Mapping[str, Any],
+                    policy: Mapping[str, Any]) -> None:
+    attestation = evidence["attestation"]
+    registered = {item["program_id"]: item for item in policy["programs"]}
+    program = registered.get(attestation["program_id"])
+    if (program is None or program["kind"] != attestation["kind"]
+            or program["sha256"] != attestation["program_sha256"]
+            or verification.get("verifier_id") != attestation["program_id"]):
+        raise IntegrityError("verification program is not registered")
+    output = attestation["output"]
+    if (attestation["exit_code"] != 0 or output["valid"] is not True
+            or not attestation["input"].strip() or not output["result"].strip()):
+        raise IntegrityError("verification program did not return a successful mathematical result")
+    program_input = program_execution_input(evidence, attestation["input"])
+    if (sha256(program_input).hexdigest() != attestation["input_sha256"]
+            or digest(output) != attestation["output_sha256"]):
+        raise IntegrityError("program execution input/output differs from its receipt")
+    try:
+        path = _contained(root, program["locator"], True)
+        _regular(path)
+        with path.open("rb") as stream:
+            observed = file_digest(stream, "sha256").hexdigest()
+    except (SynthesisError, OSError) as exc:
+        raise IntegrityError("registered verification program is unavailable") from exc
+    if observed != program["sha256"]:
+        raise IntegrityError("registered verification program bytes changed")
+    try:
+        with TemporaryDirectory(prefix="amkl-program-signature-") as directory:
+            public, message, signature = (Path(directory) / name for name in ("key", "message", "signature"))
+            public.write_bytes(_ED25519_SPKI + bytes.fromhex(program["execution_public_key"]))
+            message.write_bytes(program_execution_message(attestation, verification["verifier_version"]))
+            signature.write_bytes(bytes.fromhex(attestation["signature"]))
+            result = subprocess.run(
+                [_OPENSSL, "pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-inkey", str(public),
+                 "-rawin", "-in", str(message), "-sigfile", str(signature)],
+                env={}, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=False,
+            )
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+        raise IntegrityError("program execution signature verification is unavailable") from exc
+    if result.returncode != 0:
+        raise IntegrityError("program execution receipt lacks a valid independent signature")
+
+
 def verify_attested(root: Path, manifest: Mapping[str, Any], evidence: Mapping[str, Any],
                     verification: Mapping[str, Any], claims: Mapping[str, Mapping[str, Any]],
                     policy: Mapping[str, Any] | None) -> None:
@@ -195,7 +294,10 @@ def verify_attested(root: Path, manifest: Mapping[str, Any], evidence: Mapping[s
         raise IntegrityError("attested evidence method and verifier kind differ")
     claim = claims.get(evidence["claim_id"])
     if (claim is None or text_digest(str(claim.get("text", ""))) != evidence["claim_binding"]["text_sha256"]
-            or claim.get("type") != evidence["claim_binding"]["type"]):
+            or claim.get("type") != evidence["claim_binding"]["type"]
+            or claim.get("source_hash") != manifest["base_hash"]
+            or stable_claim_id(text=claim["text"], claim_type=claim["type"], location=claim["location"],
+                               source_hash=claim["source_hash"]) != evidence["claim_id"]):
         raise IntegrityError("attested evidence is bound to a different claim")
     kind = attestation["kind"]
     if kind == "lean_kernel":
@@ -205,20 +307,14 @@ def verify_attested(root: Path, manifest: Mapping[str, Any], evidence: Mapping[s
                 or verification.get("verifier_id") != attestation["reviewer_id"]
                 or attestation["reviewed_content_hash"] != manifest.get("content_hash")):
             raise IntegrityError("human review is unregistered or bound to other bytes")
+        if "continuity" in attestation:
+            previous, candidate = version_pair(root, manifest)
+            base_anchor = claim["location"].get("source_anchor")
+            candidate_anchor = attestation["continuity"]["candidate_anchor"]
+            if not (anchor_present(previous, base_anchor) and anchor_present(candidate, candidate_anchor)):
+                raise IntegrityError("human continuity review has no matching source anchors")
     else:
-        registered = {item["program_id"]: item for item in policy["programs"]}
-        program = registered.get(attestation["program_id"])
-        if (program is None or program["kind"] != kind or program["sha256"] != attestation["program_sha256"]
-                or verification.get("verifier_id") != attestation["program_id"]):
-            raise IntegrityError("verification program is not registered")
-        try:
-            path = _contained(Path(root), program["locator"], True)
-            _regular(path)
-            observed = sha256(path.read_bytes()).hexdigest()
-        except (SynthesisError, OSError) as exc:
-            raise IntegrityError("registered verification program is unavailable") from exc
-        if observed != program["sha256"]:
-            raise IntegrityError("registered verification program bytes changed")
+        _verify_program(root, evidence, verification, policy)
 
 
 def _verify_lean(root: Path, manifest: Mapping[str, Any], evidence: Mapping[str, Any],
@@ -234,6 +330,10 @@ def _verify_lean(root: Path, manifest: Mapping[str, Any], evidence: Mapping[str,
     if found is None or found[0] != attestation["formalization_index"]:
         raise IntegrityError("claim has no registered formalization")
     _, registered = found
+    anchor = claim["location"].get("source_anchor")
+    if anchor is None or registered.get("source_anchor") != anchor or not reviewed_sources(
+            root, manifest, anchor, registered["source_sha256"]):
+        raise IntegrityError("Lean formalization lacks matching reviewed champion and challenger source")
     statements = attestation["inspection_statements"]
     index = attestation["inspection_index"]
     if (attestation["statement_sha256"] != text_digest(registered["statement"])
@@ -255,14 +355,22 @@ def _verify_lean(root: Path, manifest: Mapping[str, Any], evidence: Mapping[str,
         request = receipt["request"]
         if (receipt["outcome"] != "verified" or request["purpose"] != purpose
                 or request["environment"] != environment or request["policy"] != settings.fingerprint
-                or receipt["cycle_id"] > cycle):
+                or receipt["cycle_id"] != cycle):
             raise IntegrityError("Lean receipt does not certify within the authorized environment")
-    if (inspection["request"]["input_sha256"] != _inspection_input(statements)
+    if (index >= len(inspection["results"])
+            or inspection["request"]["input_sha256"] != _inspection_input(statements)
             or inspection["results"][index]["type_sha256"] != attestation["type_sha256"]):
         raise IntegrityError("registered statement has no elaborated type evidence")
-    certified = [item for item in proof["results"] if item["name"] == attestation["proof_declaration"]]
-    if len(certified) != 1 or certified[0]["type_sha256"] != attestation["type_sha256"]:
+    final = proof["results"][-1]
+    if (final["name"] != attestation["proof_declaration"]
+            or final["type_sha256"] != attestation["type_sha256"]):
         raise IntegrityError("Lean certificate proves a different proposition than the claim")
+    targets, _ = _audited_targets(root, run, cycle)
+    if (statements != [target["statement"] for target in targets]
+            or targets[index]["claim"] != evidence["claim_id"]
+            or not any(certificate["lean"] == proof["receipt_id"]
+                       for certificate in targets[index]["certificates"])):
+        raise IntegrityError("Lean receipt is not the audited certificate of the requested claim")
 
 
 def attest_formal_claims(candidate: str | Path, *, summary: str | None = None) -> list[dict[str, Any]]:
@@ -273,12 +381,9 @@ def attest_formal_claims(candidate: str | Path, *, summary: str | None = None) -
     so the hard gate stays closed for them.
     """
     from .amkl.formal_receipts import read_receipt
-    from .amkl.operational import RunSettings, cycle_binding, verify_publication
-    from .amkl.verification import LeanVerifier, identity
+    from .amkl.operational import RunSettings
     from .blackboard import Blackboard
-    from .budget import BudgetLedger
     from .gates import _manifest, _math_requests, _proposals, _synthesis, record_math_verification
-    from .store import DurableStore
 
     candidate = Path(candidate).resolve()
     root = candidate.parents[2]
@@ -293,24 +398,9 @@ def attest_formal_claims(candidate: str | Path, *, summary: str | None = None) -
     proposals = _proposals(root, manifest, synthesis)
     requests = _math_requests(proposals)
     run, cycle = manifest["run_id"], manifest["cycle_id"]
-    events = DurableStore(root, read_only=True).read_events(run)
-
-    def payload(state: str) -> Mapping[str, Any]:
-        matched = [event for event in events if event["state_to"] == state and event["cycle_id"] == cycle]
-        if len(matched) != 1:
-            raise IntegrityError(f"formal attestation requires one {state} transition")
-        return matched[0]["payload"]
-
-    ledger = BudgetLedger.from_project(root, run, read_only=True)
-    reservations = ledger._state_locked(ledger.read_events())["reservations"]
-    items = [item for item in reservations.values() if item.get("operation_kind") == "lean"]
-    _, targets = verify_publication(
-        root, run, cycle, plan_sha256=payload("CYCLE_PLANNED")["amkl_plan_sha256"],
-        publication_sha256=payload("SYNTHESIS_READY")["amkl_publication_sha256"], formal_items=items)
-    plan = cycle_binding(root, run, cycle)
-    statements = [target["statement"] for target in plan["targets"]]
-    commands = identity([LeanVerifier._command("amkl_inspect", f"AMKL.Inspect{i}", statement)
-                         for i, statement in enumerate(statements)])
+    targets, items = _audited_targets(root, run, cycle)
+    statements = [target["statement"] for target in targets]
+    commands = _inspection_input(statements)
     inspections = [read_receipt(root, run, item["receipt_id"]) for item in items
                    if item["status"] == "RECONCILED" and item["cycle_id"] == cycle]
     inspections = [receipt for receipt in inspections if receipt["outcome"] == "verified"
@@ -324,14 +414,19 @@ def attest_formal_claims(candidate: str | Path, *, summary: str | None = None) -
         if found is None or len(inspections) != 1:
             continue
         position, registered = found
-        for index, target in enumerate(targets or ()):
+        anchor = claim["location"].get("source_anchor")
+        if anchor is None or registered.get("source_anchor") != anchor or not reviewed_sources(
+                root, manifest, anchor, registered["source_sha256"]):
+            continue
+        for index, target in enumerate(targets):
             if (target["claim"] != claim_id or target["statement"] != registered["statement"]
                     or not target["certificates"]):
                 continue
             certificate = target["certificates"][0]
             proof = read_receipt(root, run, certificate["lean"])
-            declaration = next(item["name"] for item in proof["results"]
-                               if item["type_sha256"] == target["type_sha256"])
+            declaration = proof["results"][-1]
+            if declaration["type_sha256"] != target["type_sha256"]:
+                raise IntegrityError("final Lean declaration differs from the audited target")
             recorded.append(record_math_verification(
                 candidate, claim_id=claim_id, proposal_id=proposal_id,
                 verifier_id=LEAN_VERIFIER_ID, verifier_version=policy["environment_sha256"],
@@ -344,7 +439,7 @@ def attest_formal_claims(candidate: str | Path, *, summary: str | None = None) -
                     "type_sha256": target["type_sha256"],
                     "inspection_receipt_id": inspections[0]["receipt_id"],
                     "inspection_statements": statements, "inspection_index": index,
-                    "proof_receipt_id": certificate["lean"], "proof_declaration": declaration,
+                    "proof_receipt_id": certificate["lean"], "proof_declaration": declaration["name"],
                 }))
             break
     return recorded

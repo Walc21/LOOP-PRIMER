@@ -2306,7 +2306,8 @@ identidade de um modelo constasse como verificador.
    executor independente cuja chave pública foi congelada na política.
    Entrada e saída canônicas, código de saída zero e conclusão positiva
    integram o recibo, com vínculo ao programa, política, challenger,
-   afirmação e W22. O gate verifica offline e não executa o programa. A
+   afirmação e W22. O gate verifica offline, inclusive ao reler um relatório
+   aprovado, e não executa o programa. A
    custódia da chave e a fidelidade do executor ao cálculo são premissas.
    Evidência legada de programa não pode aprovar.
 5. Em todos os modos, papéis do LOOP, modelos, alvos e provedores presentes
