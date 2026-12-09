@@ -15,7 +15,7 @@
     "created_at", "receipt_hash"
   ],
   "properties": {
-    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"]},
+    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]},
     "receipt_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "cycle_id": {"type": "integer", "minimum": 0},
@@ -98,32 +98,68 @@
         "effective_output_tokens": {"type": "integer", "minimum": 1},
         "estimated_input_tokens": {"type": "integer", "minimum": 1},
         "contract_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-        "wire_output_parameter": {"enum": ["max_tokens", "num_predict"]},
-        "wire_output_tokens": {"type": "integer", "minimum": 1},
+        "wire_output_parameter": {"enum": ["max_tokens", "num_predict", null]},
+        "wire_output_tokens": {"type": ["integer", "null"], "minimum": 1},
         "reasoning_tokens": {"type": ["integer", "null"], "minimum": 0},
         "usage_inconsistent": {"type": "boolean"},
-        "model_context_tokens": {"type": "integer", "minimum": 1}
+        "model_context_tokens": {"type": ["integer", "null"], "minimum": 1},
+        "control": {"const": "luna_local_acceptance"},
+        "upstream_output_ceiling": {"const": "unsupported_operator_accepted"},
+        "context_capacity": {"const": "declared_unverified"},
+        "declared_context_tokens": {"type": "integer", "minimum": 1},
+        "quota_independence": {"const": "unverified_operator_accepted"},
+        "output_acceptance": {"const": "observed_usage"}
+      },
+      "if": {"required": ["control"]},
+      "then": {
+        "required": ["upstream_output_ceiling", "context_capacity", "declared_context_tokens",
+                     "quota_independence", "output_acceptance"],
+        "properties": {
+          "wire_output_parameter": {"const": null},
+          "wire_output_tokens": {"const": null},
+          "model_context_tokens": {"const": null}
+        }
+      },
+      "else": {
+        "properties": {
+          "wire_output_parameter": {"enum": ["max_tokens", "num_predict"]},
+          "wire_output_tokens": {"type": "integer"},
+          "model_context_tokens": {"type": "integer"},
+          "upstream_output_ceiling": false,
+          "context_capacity": false,
+          "declared_context_tokens": false,
+          "quota_independence": false,
+          "output_acceptance": false
+        }
       }
     },
     "receipt_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
   },
   "allOf": [
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.5.0", "1.6.0"]}}},
+      "if": {"properties": {"schema_version": {"enum": ["1.7.0", "1.8.0"]}}},
+      "then": {"properties": {
+        "generation": {"required": ["control"]},
+        "provider_evidence": {"required": ["gateway_receipt"]}
+      }},
+      "else": {"properties": {"generation": {"not": {"required": ["control"]}}}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}},
       "then": {"required": ["generation"]},
       "else": {"not": {"required": ["generation"]}}
     },
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0", "1.5.0", "1.6.0"]}}},
+      "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}},
       "then": {"required": ["provider_evidence"], "properties": {"currency": {"const": "USD"}}},
       "else": {"not": {"required": ["provider_evidence"]}}
     },
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"]}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}, "required": ["schema_version"]},
       "then": {"required": ["output_sha256", "output_locator", "context_hash", "privacy_mode"]}
     },
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.2.0", "1.4.0", "1.6.0"]}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.2.0", "1.4.0", "1.6.0", "1.8.0"]}}, "required": ["schema_version"]},
       "then": {
         "required": ["routing_role_id", "actor_kind", "actor_id"],
         "properties": {

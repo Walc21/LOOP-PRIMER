@@ -19,7 +19,7 @@ from .inference import (
     _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
 )
 from .inference_backends import structured_chat_path_allowed
-from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, SONNET
+from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, SONNET
 
 
 @dataclass(frozen=True)
@@ -131,6 +131,8 @@ def inference_policy(
     required_capabilities: Sequence[str] = ("language", "structured_output"),
     privacy_mode: str = "deny_remote",
     independence_mode: str = "model",
+    single_attempt: bool = False,
+    generation: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build and validate an inference policy from catalog targets."""
     by_id = {str(item["target_id"]): dict(item) for item in targets}
@@ -156,8 +158,9 @@ def inference_policy(
             role: {"targets": list(route), "required_capabilities": list(required_capabilities)}
             for role, route in role_routes.items()
         },
-        "escalation": {"enabled": True, "max_route_attempts": 2},
+        "escalation": {"enabled": not single_attempt, "max_route_attempts": 1 if single_attempt else 2},
         "independence": {"jury_must_differ_from_producer_group": True, "mode": independence_mode},
+        **({"generation": dict(generation)} if generation is not None else {}),
     }
     ModelRegistry(policy, privacy_mode=privacy_mode)
     return policy
@@ -203,11 +206,12 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
     if not isinstance(document, Mapping) or type(document.get("version")) is not int:
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    luna_20128 = document["version"] == 3
-    modern = document["version"] in (2, 3)
+    luna_local = document["version"] == 4
+    luna_20128 = document["version"] in (3, 4)
+    modern = document["version"] in (2, 3, 4)
     if modern:
         fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
-    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3):
+    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3, 4):
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
     endpoint = LUNA_20128_ENDPOINT if luna_20128 else GATEWAY_ENDPOINT
     if modern and (document["endpoint"] != endpoint or document["credential_env"] != "OMNIROUTE_API_KEY"):
@@ -253,6 +257,8 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         if modern:
             target["endpoint"] = endpoint
             target["gateway_policy"] = document["gateway_policy"]
+        if luna_local:
+            target["generation_control"] = LUNA_LOCAL_CONTROL
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
         for key in ("schema_dialect", "data_policy", "valid_until"):
             if key in raw:
@@ -266,14 +272,10 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         raise InferenceConfigError("AMKL remote context permission must name exactly the remotely routed roles")
     modality = "local" if not remote_roles else "remote" if remote_roles == role_ids else "hybrid"
     limit = document["max_run_cost_microunits"]
-    if document["modality"] != modality or not _valid_limit(limit, any(item["paid"] for item in targets.values()), modern):
+    if document["modality"] != modality or not _valid_limit(limit, any(item["paid"] for item in targets.values()), modern, luna_local):
         raise InferenceConfigError("AMKL modality or shared USD limit differs from the declared routes")
     privacy = "deny_remote" if modality == "local" else "scoped_remote"
-    policy = inference_policy(
-        list(targets.values()), {AMKL_REVIEW_ROLES.get(role, role): [target] for role, target in roles.items()},
-        privacy_mode=privacy, independence_mode="independence_group",
-    )
-    policy["escalation"] = {"enabled": False, "max_route_attempts": 1}
+    generation_config = None
     if "generation" in document:
         generation = document["generation"]
         if (not isinstance(generation, Mapping) or set(generation) != {
@@ -281,11 +283,16 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         } or not isinstance(generation["role_max_output_tokens"], Mapping)
                 or set(generation["role_max_output_tokens"]) - role_ids):
             raise InferenceConfigError("AMKL generation settings are invalid")
-        policy["generation"] = {
+        generation_config = {
             **generation, "contract_sha256": contract_sha256,
             "role_max_output_tokens": {AMKL_REVIEW_ROLES.get(role, role): value
                                        for role, value in generation["role_max_output_tokens"].items()},
         }
+    policy = inference_policy(
+        list(targets.values()), {AMKL_REVIEW_ROLES.get(role, role): [target] for role, target in roles.items()},
+        privacy_mode=privacy, independence_mode="independence_group",
+        single_attempt=True, generation=generation_config,
+    )
     budget = document.get("generation_budget", {})
     if ("generation_budget" in document and (
         "generation" not in document or (modern and not luna_20128) or not isinstance(budget, Mapping)
@@ -304,11 +311,15 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         scope.update(operational_limits=document["operational_limits"], quota=document["quota"])
     if luna_20128:
         scope["gateway_endpoint"] = endpoint
+    if luna_local:
+        scope["generation_control"] = LUNA_LOCAL_CONTROL
     validate_amkl_scope(registry, scope)
     return policy, scope
 
 
-def _valid_limit(limit: Any, paid: bool, provisional: bool) -> bool:
+def _valid_limit(limit: Any, paid: bool, provisional: bool, luna_local: bool = False) -> bool:
+    if luna_local:
+        return paid and type(limit) is int and limit == 0
     if provisional and limit is None:
         return paid
     return type(limit) is int and 0 <= limit <= 2**63 - 1 and bool(limit) == paid
@@ -321,6 +332,9 @@ def _validate_gateway_scope(registry, scope, roles):
                       or len(registry.targets) != len(LUNA_20128_MODELS)
                       or any(target.endpoint != LUNA_20128_ENDPOINT for target in registry.targets.values())):
         raise InferenceConfigError("OmniRoute 20128 scope differs from its frozen generation route")
+    if (scope.get("generation_control") != (LUNA_LOCAL_CONTROL if registry.luna_local_generation else None)
+            or (not registry.luna_local_generation and "generation_control" in scope)):
+        raise InferenceConfigError("Luna generation control differs from its frozen operating scope")
     if not luna_20128 and "gateway_endpoint" in scope:
         raise InferenceConfigError("unexpected endpoint on historical gateway scope")
     if (not isinstance(operational, Mapping) or set(operational) != {
@@ -376,7 +390,7 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
     modern = any(target.billing is not None for target in registry.targets.values())
     if (scope.get("modality") != modality or scope.get("remote_context_roles") != remote
             or scope.get("privacy") != privacy or registry.privacy_mode != privacy or scope.get("currency") != "USD"
-            or not _valid_limit(limit, any(target.paid for target in registry.targets.values()), modern)):
+            or not _valid_limit(limit, any(target.paid for target in registry.targets.values()), modern, registry.luna_local_generation)):
         raise InferenceConfigError("AMKL inference modality, privacy or budget scope is invalid")
     providers = {target.provider for target in registry.targets.values()}
     if GATEWAY_PROVIDER in providers and len(providers) != 1:

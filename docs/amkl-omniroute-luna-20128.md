@@ -1,5 +1,9 @@
 # OmniRoute Luna na porta 20128
 
+Este documento registra a seleção v3 e a validação daquele contrato. A
+[operação do perfil v4](amkl-omniroute-luna-local.md) usa o orçamento v3 com
+o controle local opcional do ADR-065.
+
 A seleção v3 do LOOP-PRIMER reconhece exatamente `chatgpt/gpt-6-luna`
 para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão em
 `http://localhost:20128/v1/chat/completions`. O estado é **NO-GO para

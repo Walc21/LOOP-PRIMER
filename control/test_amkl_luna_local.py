@@ -1,0 +1,368 @@
+"""Offline coverage of the optional Luna acceptance limit and subscription proof."""
+
+from copy import deepcopy
+from dataclasses import replace
+import json
+import os
+import shutil
+import socket
+import time
+from unittest import TestCase, mock
+from urllib.request import Request
+
+import yaml
+
+from control import test_amkl_gateway_policy as signed_fixture
+from control.test_m125_inference_routing import M125Base, scientific_payload
+from article_loop.budget import BudgetLedger, BudgetLimits
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_UPSTREAM, digest
+from article_loop.inference import (
+    InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
+    InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry, load_generation_contract,
+    canonical_bytes, validate_provider_receipt,
+)
+from article_loop.inference_providers import amkl_inference_policy
+from control.test_amkl_gateway_policy import INSTANCE, encoded, json_bytes, wire_headers
+from control.test_inference_providers import SECRET, _Response
+from article_loop.evaluation import DIMENSIONS
+from scripts import local_loopback_full_cycle as runner
+
+
+PROFILE = runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-local.yaml"
+
+
+class ProfileTests(TestCase):
+    def test_budget_and_distinct_evidence_for_all_six_gateways_checks(self):
+        with (mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),
+              mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=False)):
+            report = runner.inspect_luna(PROFILE)
+        self.assertEqual(report["generation_schedule"], {
+            "cycles": 3, "calls": 66, "tokens": 5_453_376, "inference_timeout_seconds": 21_240,
+        })
+        self.assertEqual(report["operator_cost_ceiling_microunits"], 0)
+        for target in report["targets"].values():
+            self.assertFalse(target["ready"])
+            self.assertEqual(target["upstream_output_ceiling"], "unsupported_operator_accepted")
+            self.assertEqual(target["context_capacity"], "declared_unverified")
+            self.assertEqual(target["quota_independence"], "unverified_operator_accepted")
+            self.assertTrue({"gateway_namespace_required", "gateway_model_policy_unverified",
+                             "gateway_cost_ceiling_unverified"} <= set(target["blockers"]))
+            self.assertFalse({"gateway_output_ceiling_unsupported", "generation_capacity_unverified",
+                              "gateway_quota_groups_unverified"} & set(target["blockers"]))
+
+    def test_cannot_prepare_executable_plan_without_gateway_evidence(self):
+        with (mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),
+              mock.patch.object(runner, "_source_pdf") as read_source,
+              self.assertRaisesRegex(runner.LocalCycleError, "gateway_cost_ceiling_unverified")):
+            runner.prepare(inference_config=PROFILE, amkl_config=PROFILE, amkl_cycles=3,
+                           math_policy=PROFILE)
+        read_source.assert_not_called()
+
+    def test_only_exact_models_roles_subscription_endpoint_and_no_fallback(self):
+        document = yaml.safe_load(PROFILE.read_bytes())
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        cases = (
+            ((), "endpoint", LUNA_20128_ENDPOINT.replace("localhost", "127.0.0.1")),
+            ((), "credential_env", "OTHER_KEY"),
+            ((), "max_run_cost_microunits", 1),
+            ((), "max_run_cost_microunits", False),
+            (("roles",), "juror-math", "producer"),
+            (("operational_limits",), "max_retries", 1),
+            (("operational_limits",), "max_concurrency", 2),
+            (("targets", "reviewer"), "model", LUNA_20128_MODELS[1] + "-low"),
+            (("targets", "reviewer"), "model", "openai/gpt-5.6-luna"),
+            (("targets", "reviewer"), "fallback_target", "producer"),
+            (("targets", "producer", "billing"), "max_extra_cost_per_call_microunits", 1),
+            (("targets", "producer", "billing"), "regime", "unknown"),
+            ((), "remote_context_roles", []),
+        )
+        for parents, field, value in cases:
+            candidate = deepcopy(document)
+            node = candidate
+            for name in parents:
+                node = node[name]
+            node[field] = value
+            with self.subTest(parents=parents, field=field, value=value):
+                with self.assertRaises(InferenceConfigError):
+                    amkl_inference_policy(candidate, contract_sha256=contract)
+        routing, _ = amkl_inference_policy(document, contract_sha256=contract)
+        self.assertTrue(ModelRegistry(routing).luna_local_generation)
+        unrelated = deepcopy(routing)
+        unrelated["role_routes"]["W11"]["targets"] = ["reviewer"]
+        with self.assertRaises(InferenceConfigError):
+            ModelRegistry(unrelated)
+
+
+class LocalLunaTransportTests(M125Base):
+    # Reuse the historical Ed25519 fixture helpers, with a different manifest.
+    run_openssl = staticmethod(signed_fixture.SignedGatewayTests.run_openssl)
+    sign = signed_fixture.SignedGatewayTests.sign
+
+    def setUp(self):
+        super().setUp()
+        for patch in (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": SECRET}),
+                      mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=True),
+                      mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network forbidden"))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.prefix = self.root
+        self.key = self.root / "synthetic-key"
+        self.run_openssl("genpkey", "-algorithm", "ED25519", "-out", self.key)
+        public = self.run_openssl("pkey", "-in", self.key, "-pubout", "-outform", "DER")
+        self.public_key = encoded(public[-32:])
+        path = self.root / LUNA_GENERATION_CONTRACT
+        path.parent.mkdir(parents=True)
+        shutil.copyfile(runner.ROOT / LUNA_GENERATION_CONTRACT, path)
+        _, self.contract = load_generation_contract(self.root, luna_local=True)
+        self.usage = {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18,
+                      "completion_tokens_details": {"reasoning_tokens": 3}, "cost": 999}
+        self.cost = 0
+        self.finish_reason = "stop"
+        self.null_content = False
+        self.posts = []
+        self.same_channel_status = 200
+        self.status = 200
+        self.evaluator = False
+
+    def configure(self, *, additional_credits=False, usage_billing=False):
+        self.manifest = json_bytes({
+            "version": 3, "instance": INSTANCE, "endpoint": LUNA_20128_ENDPOINT,
+            "models": list(LUNA_20128_MODELS), "upstream": LUNA_UPSTREAM, "provider": "chatgpt",
+            "fallback": False, "substitution": False, "retries": 0, "upstream_proxy": False,
+            "upstream_identity": "response.model", "idempotency": "required",
+            "build_sha256": "a" * 64, "output_token_limit": None,
+            "usage_source": "upstream_reported_only", "billing": {
+                "regime": "base_subscription_only", "additional_credits": additional_credits,
+                "usage_billing": usage_billing, "incremental_cost_ceiling_microunits": 0,
+            },
+        })
+        document = yaml.safe_load(PROFILE.read_bytes())
+        document["gateway_policy"] = {"instance": INSTANCE, "sha256": digest(self.manifest),
+                                      "public_key": self.public_key}
+        routing, scope = amkl_inference_policy(document, contract_sha256=self.contract)
+        registry = ModelRegistry(routing, privacy_mode="scoped_remote")
+        self.backend = runner._backends(self.root, registry)["remote_openai_compatible"]
+        self.backend._opener = mock.Mock(open=self.respond)
+        ledger = BudgetLedger(
+            self.root, "run-1", clock=self.clock, inference_policy=routing, profile=runner.PROFILE,
+            config_hash="b" * 64, live_enabled=True, deadline_at="2026-01-01T00:10:00Z",
+            currency="USD", max_run_cost_microunits=0,
+            limits=BudgetLimits(**runner._configured_limits(scope, 66, 3)),
+        )
+        runner._authorize(ledger, "synthetic-luna", token_limit=5_453_376)
+        self.runtime = InferenceRuntime(self.root, ledger, registry,
+                                        {"remote_openai_compatible": self.backend}, clock=self.clock)
+        self.connection = mock.Mock()
+        self.connection.request.side_effect = self.send
+        replacement = mock.patch("article_loop.inference_backends.http.client.HTTPConnection",
+                                 return_value=self.connection)
+        replacement.start()
+        self.addCleanup(replacement.stop)
+        self.request_value = replace(self.request(context_hash="c" * 64, privacy_mode="scoped_remote"),
+                                     max_output_tokens=50_000)
+
+    def send(self, method, path, body=None, headers=None):
+        request = Request("http://127.0.0.1:20128" + path, data=body, headers=headers, method=method)
+        response = self.respond(request)
+        if method == "OPTIONS":
+            response.status = self.same_channel_status
+        self.connection.getresponse.return_value = response
+
+    def respond(self, request, **_):
+        if request.get_method() == "OPTIONS":
+            self.assertIsNone(request.get_header("Authorization"))
+            proof = self.sign({
+                "kind": "amkl-policy", "challenge": request.get_header("X-omniroute-amkl-challenge"),
+                "policy": encoded(self.manifest), "issued_at_ms": time.time_ns() // 1_000_000,
+            })
+            response = _Response(json_bytes(proof))
+            response.status, response.will_close = 200, False
+            return response
+        self.posts.append(json.loads(request.data))
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("X-omniroute-amkl-policy"), digest(self.manifest))
+        self.assertEqual(request.get_header("Authorization"), "Bearer " + SECRET)
+        model = LUNA_20128_MODELS[self.evaluator]
+        native = model.removeprefix("chatgpt/")
+        accepted = self.status == 200
+        if self.evaluator:
+            payload = {
+                "dimension_scores": [{dim: score for dim in DIMENSIONS} for score in (3, 5)],
+                "outcome": "winner", "winner_neutral_id": "B", "correctness_math_pass": [True, True],
+                "evidence_locators": ["B/document_0000.tex"],
+            }
+        else:
+            payload = scientific_payload()
+        body = json_bytes({
+            "model": native, "usage": self.usage,
+            "choices": [{"message": {"content": None if self.null_content else json.dumps(payload)},
+                         "finish_reason": self.finish_reason}],
+        } if accepted else {"error": {"code": "synthetic"}})
+        proof = self.sign({
+            "kind": "amkl-receipt", "version": 4, "instance": INSTANCE, "policy_sha256": digest(self.manifest),
+            "upstream_destination": LUNA_UPSTREAM, "request_body_sha256": digest(request.data),
+            "request_key_sha256": digest(request.get_header("Idempotency-key").encode()),
+            "requested_model": model, "transport_model": native, "upstream_model": native if accepted else None,
+            "upstream_model_declarations": [native] if accepted else [], "served_model": native if accepted else None,
+            "provider": "chatgpt", "upstream_http_status": self.status, "gateway_http_status": self.status,
+            "upstream_body_sha256": "b" * 64, "normalized_body_sha256": digest(body),
+            "verification": "accepted" if accepted else "rejected",
+            "reason": None if accepted else "amkl_upstream_http_error", "output_token_limit": None,
+            "upstream_request_sha256": "c" * 64, "incremental_cost_microunits": self.cost,
+        })
+        response = _Response(body)
+        response.status = self.status
+        response.headers = wire_headers(x_omniroute_amkl_signed_receipt=encoded(json_bytes(proof)),
+                                        x_omniroute_provider="chatgpt", x_omniroute_model=native)
+        return response
+
+    def reservation(self):
+        items = self.runtime.ledger._state_locked()["reservations"]
+        self.assertEqual(len(items), 1)
+        return next(iter(items.values()))
+
+    def verify_m13(self, receipt):
+        validate_provider_receipt(receipt, self.runtime.store.routes()[0],
+                                  self.reservation(), self.runtime.registry)
+
+    def test_accepted_receipt_preserves_both_identities_and_local_controls(self):
+        self.configure()
+        outcome = self.runtime.execute(self.request_value, live=True)
+        receipt = outcome["receipt"]
+        self.verify_m13(receipt)
+        self.assertEqual(receipt["schema_version"], "1.7.0")
+        self.assertEqual(receipt["generation"]["effective_output_tokens"], 12_000)
+        self.assertIsNone(receipt["generation"]["wire_output_parameter"])
+        self.assertIsNone(receipt["generation"]["model_context_tokens"])
+        self.assertEqual(receipt["generation"]["declared_context_tokens"], 82_768)
+        self.assertEqual(receipt["provider_evidence"]["served_upstream"], "chatgpt")
+        self.assertEqual(receipt["provider_evidence"]["served_model"], "gpt-6-luna")
+        self.assertEqual(receipt["cost_microunits"], 0)
+        post, = self.posts
+        self.assertEqual(post["model"], LUNA_20128_MODELS[0])
+        self.assertTrue(post["response_format"]["json_schema"]["strict"])
+        self.assertFalse({"max_tokens", "max_completion_tokens", "max_output_tokens",
+                          "provider", "models", "fallback"} & set(post))
+        prompt = post["messages"][0]["content"]
+        self.assertIn("**12000 tokens de saída**", prompt)
+        self.assertIn("Não há\nquantidade mínima", prompt)
+        self.assertIn("não aplica um\nteto de geração por chamada", prompt)
+        forged = deepcopy(receipt)
+        forged["generation"]["declared_context_tokens"] = 1
+        with self.assertRaises(InferenceIntegrityError):
+            self.verify_m13(forged)
+        self.assertTrue(self.runtime.execute(self.request_value, live=True)["replayed"])
+        self.assertEqual(len(self.posts), 1)
+
+    def test_evaluator_receipt_binds_the_reviewer_without_a_reasoning_alias(self):
+        self.configure()
+        self.evaluator = True
+        shutil.copyfile(runner.ROOT / "config/schemas/jury-verdict.schema.json",
+                        self.root / "config/schemas/jury-verdict.schema.json")
+        context = {
+            "input_sha256": "c" * 64,
+            "envelope": {
+                "schema_version": "1.1.0", "comparison_id": "synthetic-comparison", "juror_id": "juror-math",
+                "candidate_neutral_ids": ["A", "B"], "content_hashes": ["a" * 64, "b" * 64],
+                "presentation_order": ["A", "B"], "order_seed": 1, "rubric_version": "v1",
+                "submitted_at": self.clock.now_utc(),
+            },
+        }
+        request = replace(self.evaluator_request(), context_hash="c" * 64, privacy_mode="scoped_remote",
+                          max_output_tokens=50_000, producer_target="producer",
+                          producer_group="gpt-6-luna", producer_model=LUNA_20128_MODELS[0],
+                          judgment_context=canonical_bytes(context).decode())
+        receipt = self.runtime.execute(request, live=True)["receipt"]
+        self.verify_m13(receipt)
+        self.assertEqual(receipt["schema_version"], "1.8.0")
+        self.assertEqual(receipt["actor_id"], "juror-math")
+        self.assertEqual(receipt["model"], LUNA_20128_MODELS[1])
+        self.assertEqual(receipt["generation"]["effective_output_tokens"], 24_000)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_reported_output_overrun_is_rejected_and_debited_in_full(self):
+        self.configure()
+        self.usage.update(completion_tokens=50_001, total_tokens=50_012)
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_TOKEN_OVERRUN"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertIsNone(receipt["output_sha256"])
+        self.assertEqual(receipt["output_tokens"], 50_001)
+        self.assertEqual(self.reservation()["usage_tokens"], 50_012)
+        self.assertTrue(self.reservation()["over_estimate"])
+        self.assertEqual(self.reservation()["status"], "RECONCILED")
+        with self.assertRaises(InferenceOutputError):
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(len(self.posts), 1)
+
+    def test_signed_usage_is_charged_even_if_the_completion_has_no_content(self):
+        self.configure()
+        self.null_content = True
+        self.usage.update(completion_tokens=12_005, total_tokens=12_016)
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_TOKEN_OVERRUN"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertIsNone(receipt["output_sha256"])
+        self.assertEqual(self.reservation()["usage_tokens"], 12_016)
+
+    def test_unknown_usage_preserves_uncertain_reservation(self):
+        self.configure()
+        self.usage = None
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_USAGE_UNAVAILABLE"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+        self.assertIsNone(receipt["output_tokens"])
+
+    def test_contradictory_usage_remains_uncertain_even_above_limit(self):
+        self.configure()
+        self.usage["completion_tokens"] = 12_001  # The supplied total still says 18.
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_USAGE_CONTRADICTORY"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+
+    def test_no_dispatch_with_signed_routing_but_credits_or_usage_billing_enabled(self):
+        self.configure(additional_credits=True, usage_billing=True)
+        readiness = self.backend.preflight(self.runtime.registry.target("producer"))
+        self.assertTrue(readiness["model_policy_verified"])
+        self.assertEqual(readiness["blockers"], ["gateway_cost_ceiling_unverified"])
+        with self.assertRaises(InferenceBackendError) as error:
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(error.exception.detail, "gateway_cost_ceiling_unverified")
+        self.assertFalse(error.exception.sent)
+        self.assertEqual(self.posts, [])
+        self.assertFalse(self.runtime.ledger._state_locked()["reservations"])
+
+    def test_never_posts_on_a_socket_without_fresh_policy_evidence(self):
+        self.configure()
+        self.same_channel_status = 204
+        with self.assertRaises(InferenceBackendError) as error:
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(error.exception.detail, "gateway_policy_channel_unverified")
+        self.assertFalse(error.exception.sent)
+        self.assertEqual(self.posts, [])
+
+    def test_signed_financial_overrun_stops_despite_nominal_zero_budget(self):
+        self.configure()
+        self.cost = 3
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_COST_OVERRUN"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertTrue(self.reservation()["over_cost_reserve"])
+        self.assertEqual(self.reservation()["cost_microunits"], 3)
+
+    def test_no_retry_or_fallback_on_rate_limit(self):
+        self.configure()
+        self.status = 429
+        with self.assertRaises(InferenceBackendError) as error:
+            self.runtime.execute(self.request_value, live=True)
+        self.assertTrue(error.exception.sent)
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+        self.assertFalse(self.runtime.registry.escalation_enabled)

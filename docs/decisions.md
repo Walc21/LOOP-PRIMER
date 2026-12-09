@@ -3073,3 +3073,24 @@ os tetos experimentais do v2. O plano, o ledger e a autorização humana
 continuam vinculados. A inspeção dimensiona as duas ordens cegas por jurado,
 uma chamada de meta-revisão e até quinze produções por ciclo, sem presumir
 cobrança adicional zero. O Markdown e os contratos científicos são preservados.
+
+## ADR-065 — Controle local de geração para OmniRoute Luna
+
+A seleção v4 é opt-in, exclusiva de `chatgpt/gpt-6-luna` para produção e
+`chatgpt/gpt-5.6-luna` para revisão no endpoint Luna de localhost:20128.
+O perfil comunica o limite efetivo pelo Markdown congelado. O operador aceita
+explicitamente a ausência de teto upstream. O cliente omite campos de limite no
+wire, limita a leitura HTTP e rejeita saída acima do limite usando a medição
+observada. O cancelamento local não assegura interrupção upstream. O M12 debita
+todo o uso consistente e mantém uso ausente ou contraditório como `UNCERTAIN`.
+
+A janela é uma declaração para planejamento. A independência de quotas é uma
+propriedade não verificada, separada dos grupos científicos do ADR-055. O
+isolamento do namespace permanece obrigatório. O gateway deve comprovar no
+mesmo canal uma política efetiva, assinada e vinculada ao plano, com modelos,
+destino e assinatura fixos, sem créditos incrementais, cobrança por uso,
+fallback, substituição ou retries. O limite autorizado é zero USD por chamada
+e por run. Declarações no YAML e o preço estimado do gateway não provam
+a política efetiva da conta. O M13 verifica a modalidade, a identidade e os
+recibos assinados separadamente da validação de uso. Os perfis históricos
+mantêm os contratos e as versões de recibo já aceitos.

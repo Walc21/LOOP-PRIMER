@@ -18,6 +18,8 @@ GATEWAY_MODELS = (SONNET, HYDROGEN)
 CHATGPT_LUNA_PRODUCER = "chatgpt/gpt-6-luna"
 CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"  # ADR-062 v2 identity
 LUNA_20128_MODELS = (CHATGPT_LUNA_PRODUCER, "chatgpt/gpt-5.6-luna")
+LUNA_LOCAL_CONTROL = "luna_local_acceptance"
+LUNA_UPSTREAM = "https://chatgpt.com/backend-api/codex/responses"
 LUNA_20128_ENDPOINT = "http://localhost:20128/v1/chat/completions"
 CHATGPT_LUNA_MODELS = (CHATGPT_LUNA_PRODUCER, CHATGPT_LUNA_REVIEWER)
 _DECLARABLE_MODELS = frozenset((*GATEWAY_MODELS, SONNET[4:], HYDROGEN[4:]))
@@ -103,7 +105,7 @@ def _verified(evidence, pin):
     return _object(raw)
 
 
-def verify_policy(raw, pin, challenge, *, require_output_limit=False):
+def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local=False):
     if not 0 < len(raw) <= 12288:
         raise ValueError("missing or oversized gateway policy proof")
     proof = _verified(_object(raw), pin)
@@ -117,8 +119,9 @@ def verify_policy(raw, pin, challenge, *, require_output_limit=False):
     manifest = _decode(proof["policy"], 4096)
     policy = _object(manifest)
     version = policy.get("version")
-    if type(version) is not int or version not in (1, 2) or (require_output_limit and version != 2):
-        raise ValueError("gateway policy does not attest the required output limit")
+    allowed = (3,) if luna_local else (2,) if require_output_limit else (1, 2)
+    if type(version) is not int or version not in allowed:
+        raise ValueError("gateway policy does not attest the required generation contract")
     expected = {
         "version": version, "instance": pin["instance"], "endpoint": GATEWAY_ENDPOINT,
         "models": list(GATEWAY_MODELS), "upstream": GATEWAY_UPSTREAM,
@@ -128,13 +131,27 @@ def verify_policy(raw, pin, challenge, *, require_output_limit=False):
     }
     if version == 2:
         expected["output_token_limit"] = GATEWAY_OUTPUT_LIMIT_FIELD
+    if luna_local:
+        expected.update(endpoint=LUNA_20128_ENDPOINT, models=list(LUNA_20128_MODELS),
+                        upstream=LUNA_UPSTREAM, provider="chatgpt", upstream_identity="response.model",
+                        output_token_limit=None, usage_source="upstream_reported_only")
+    billing = policy.pop("billing", None) if luna_local else None
+    # Route evidence is independently useful even if the account guard is missing.
+    subscription_verified = (
+        isinstance(billing, dict) and set(billing) == {
+            "regime", "additional_credits", "usage_billing", "incremental_cost_ceiling_microunits",
+        } and billing["regime"] == "base_subscription_only" and billing["additional_credits"] is False
+        and billing["usage_billing"] is False and type(billing["incremental_cost_ceiling_microunits"]) is int
+        and billing["incremental_cost_ceiling_microunits"] == 0
+    )
     build = policy.pop("build_sha256", None)
     if (policy != expected or type(policy["version"]) is not int or type(policy["retries"]) is not int
             or policy["fallback"] is not False or policy["substitution"] is not False
             or policy["upstream_proxy"] is not False
             or not isinstance(build, str) or not _HEX.fullmatch(build) or digest(manifest) != pin["sha256"]):
         raise ValueError("effective gateway policy differs from the authorization")
-    return {**policy, "build_sha256": build, "sha256": pin["sha256"]}
+    return {**policy, "build_sha256": build, "sha256": pin["sha256"],
+            **({"subscription_zero_cost_verified": subscription_verified} if luna_local else {})}
 
 
 def signed_receipt(header):
@@ -143,7 +160,7 @@ def signed_receipt(header):
 
 def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
                    response_body=None, http_status=None, accepted=None, output_limit=None,
-                   require_wire_limit=False):
+                   require_wire_limit=False, luna_local=False):
     record = _verified(evidence, pin)
     required = {
         "kind", "version", "instance", "policy_sha256", "upstream_destination",
@@ -153,8 +170,9 @@ def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
         "upstream_body_sha256", "normalized_body_sha256", "verification", "reason",
     }
     version = record.get("version")
-    if type(version) is not int or version not in (2, 3) or (require_wire_limit and version != 3):
-        raise ValueError("gateway receipt does not attest the required output limit")
+    allowed = (4,) if luna_local else (3,) if require_wire_limit else (2, 3)
+    if type(version) is not int or version not in allowed:
+        raise ValueError("gateway receipt does not attest the required generation contract")
     if version == 3:
         required.update({"output_token_limit", "upstream_request_sha256"})
         wire_limit, wire_digest = record.get("output_token_limit"), record.get("upstream_request_sha256")
@@ -162,15 +180,25 @@ def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
                 or (output_limit is not None and wire_limit != output_limit)
                 or not isinstance(wire_digest, str) or not _HEX.fullmatch(wire_digest)):
             raise ValueError("gateway receipt wire evidence differs from the output limit")
-    native = model.removeprefix("agy/")
+    if luna_local:
+        required.update({"output_token_limit", "upstream_request_sha256", "incremental_cost_microunits"})
+        cost = record.get("incremental_cost_microunits")
+        wire_digest = record.get("upstream_request_sha256")
+        if (record.get("output_token_limit") is not None
+                or not isinstance(wire_digest, str) or not _HEX.fullmatch(wire_digest)
+                or type(cost) is not int or not 0 <= cost <= 2**63 - 1):
+            raise ValueError("signed Luna output or charge evidence is invalid")
+    native = model.removeprefix("chatgpt/" if luna_local else "agy/")
+    models = LUNA_20128_MODELS if luna_local else GATEWAY_MODELS
+    declarable = (model, native) if luna_local else _DECLARABLE_MODELS
     status = record.get("gateway_http_status")
     success = type(status) is int and 200 <= status < 300
     if (set(record) != required or record["kind"] != "amkl-receipt"
             or record["instance"] != pin["instance"] or record["policy_sha256"] != pin["sha256"]
-            or record["upstream_destination"] != GATEWAY_UPSTREAM
+            or record["upstream_destination"] != (LUNA_UPSTREAM if luna_local else GATEWAY_UPSTREAM)
             or record["request_key_sha256"] != digest(request_key.encode("ascii"))
-            or model not in GATEWAY_MODELS or record["requested_model"] != model
-            or record["transport_model"] != native or record["provider"] != "antigravity"
+            or model not in models or record["requested_model"] != model
+            or record["transport_model"] != native or record["provider"] != ("chatgpt" if luna_local else "antigravity")
             or type(status) is not int or not 200 <= status <= 599
             or (http_status is not None and status != http_status)
             or (accepted is not None and success != accepted)
@@ -183,8 +211,8 @@ def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
         if not isinstance(value, str) or not _HEX.fullmatch(value):
             raise ValueError("signed gateway receipt has an invalid body hash")
     declarations = record["upstream_model_declarations"]
-    if (not isinstance(declarations, list) or len(declarations) > len(_DECLARABLE_MODELS)
-            or any(not isinstance(item, str) or item not in _DECLARABLE_MODELS for item in declarations)
+    if (not isinstance(declarations, list) or len(declarations) > len(declarable)
+            or any(not isinstance(item, str) or item not in declarable for item in declarations)
             or (record["upstream_model"] not in declarations and record["upstream_model"] is not None)):
         raise ValueError("invalid upstream identity declarations")
     upstream_status = record["upstream_http_status"]

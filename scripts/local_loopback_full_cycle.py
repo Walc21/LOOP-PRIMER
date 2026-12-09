@@ -55,7 +55,7 @@ from article_loop.execution import DualExecutionAdapter, DualExecutionController
 from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT
 from article_loop.inference import (
-    GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
+    GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
     backend_readiness, generation_reserve, load_generation_contract, model_output_schema,
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
@@ -504,7 +504,9 @@ def _load_inference_selection(path: Path):
         if _regular(path, label="inference selection").st_size > 65_536:
             raise LocalCycleError("inference selection exceeds its file limit")
         document = yaml.safe_load(path.read_bytes())
-        contract_hash = load_generation_contract(ROOT)[1] if isinstance(document, dict) and "generation" in document else None
+        contract_hash = None
+        if isinstance(document, dict) and "generation" in document:
+            contract_hash = load_generation_contract(ROOT, luna_local=document.get("version") == 4)[1]
         return amkl_inference_policy(document, contract_sha256=contract_hash)
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
         raise LocalCycleError("AMKL inference selection is invalid") from error
@@ -523,6 +525,17 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         if amkl_config is None or math_policy is None or any(model is not None for model in models):
             raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
         selection = _load_inference_selection(inference_config)
+        routing, scope = selection
+        if scope.get("generation_control"):
+            _require_no_stop(ROOT)
+            registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+            backends = _backends(ROOT, registry)
+            blockers = sorted({
+                blocker for target in registry.targets.values()
+                for blocker in backend_readiness(backends[target.backend_type], target, True)["blockers"]
+            })
+            if blockers:
+                raise LocalCycleError(f"Luna preparation blocked ({', '.join(blockers)})")
     elif (producer_model is None or juror_model is None or producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
             or len([model for model in models if model is not None]) != len(set(model for model in models if model is not None))):
         raise LocalCycleError("producer and juror must be distinct local models")
@@ -607,9 +620,13 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         policy_sha256 = write_policy(staging, policy_doc) if policy_doc is not None else None
         shutil.copytree(ROOT / "prompts", staging / "prompts")
         if selection is not None and "generation" in selection[0]:
-            frozen_contract = staging / GENERATION_CONTRACT
+            routing, scope = selection
+            registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+            luna_local = registry.luna_local_generation
+            frozen_contract = staging / (LUNA_GENERATION_CONTRACT if luna_local else GENERATION_CONTRACT)
             frozen_contract.parent.mkdir(parents=True)
-            content, _ = load_generation_contract(ROOT, selection[0]["generation"]["contract_sha256"])
+            content, _ = load_generation_contract(ROOT, routing["generation"]["contract_sha256"],
+                                                  luna_local=luna_local)
             _atomic_config(frozen_contract, content.encode("utf-8"))
             _fsync_directory(frozen_contract.parent.parent)
         (staging / "input/inbox").mkdir(parents=True)
@@ -752,7 +769,7 @@ def inspect_luna(path: Path, *, catalog: bool = False) -> dict[str, Any]:
     targets = {key: backend_readiness(backends[target.backend_type], target, True)
                for key, target in registry.targets.items()}
     return {
-        "status": "blocked",
+        "status": "ready" if all(target["ready"] for target in targets.values()) else "blocked",
         "endpoint": LUNA_20128_ENDPOINT,
         "targets": targets,
         "generation_schedule": _generation_schedule(registry, scope, {"max_cycles": 3}, limits),
@@ -797,7 +814,15 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         raise LocalCycleError("invalid local raw response capture policy")
     if scope is not None:
         validate_amkl_scope(registry, scope)
-        limits = yaml.safe_load(config.read_bytes())["budget"]["limits"]
+        budget = yaml.safe_load(config.read_bytes())["budget"]
+        limits = budget["limits"]
+        if registry.luna_local_generation and (
+            type(plan["limits"]["external_cost_microunits"]) is not int
+            or plan["limits"]["external_cost_microunits"] != 0
+            or type(budget.get("max_run_cost_microunits")) is not int
+            or budget["max_run_cost_microunits"] != 0 or budget.get("currency") != "USD"
+        ):
+            raise LocalCycleError("Luna preflight requires a frozen run ceiling of zero USD")
         if operational := scope.get("operational_limits"):
             effective = plan["limits"]
             keys = {"max_calls": "max_calls", "max_tokens": "total_tokens",
@@ -808,7 +833,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                 raise LocalCycleError("gateway operational budget differs from the operating plan")
         schedule = None
         if registry.generation is not None:
-            load_generation_contract(attempt, registry.generation["contract_sha256"])
+            load_generation_contract(attempt, registry.generation["contract_sha256"],
+                                     luna_local=registry.luna_local_generation)
             if (limits["total_tokens"] != plan["limits"]["max_tokens"]
                     or limits["max_calls"] != plan["limits"]["max_calls"]
                     or limits["max_cycles"] != plan["limits"]["max_cycles"]):

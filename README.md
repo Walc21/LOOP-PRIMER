@@ -647,13 +647,14 @@ Consulte a [auditoria e o exemplo de configuração](docs/amkl-generation-budget
 para definir limites menores, planejar múltiplos ciclos e interpretar
 bloqueios.
 
-A [seleção OmniRoute Luna v3](docs/examples/amkl-inference-omniroute-luna.yaml)
+A [seleção experimental OmniRoute Luna v4](docs/examples/amkl-inference-omniroute-luna-local.yaml)
 fixa `localhost:20128`, `chatgpt/gpt-6-luna` na produção e
-`chatgpt/gpt-5.6-luna` no júri e na meta-revisão. O comando `inspect-luna`
-dimensiona até 66 chamadas e pode consultar o catálogo autenticado com
-`--catalog`. A assinatura continua em **NO-GO** para execução científica
-por descartar o teto de saída antes de encaminhar a chamada.
-[Diagnóstico, orçamento e comando](docs/amkl-omniroute-luna-20128.md)
+`chatgpt/gpt-5.6-luna` no júri e na meta-revisão. O Markdown orienta a
+geração e o LOOP valida o uso recebido contra o limite local. A assinatura
+opera sem teto upstream. A rota exige prova efetiva da política do gateway
+e de cobrança incremental zero para preparar uma tentativa. O comando
+`inspect-luna` projeta a agenda de 66 chamadas sem iniciar inferência.
+[Operação, evidências e orçamento](docs/amkl-omniroute-luna-local.md)
 
 ## Estado, evidências e observabilidade
 

@@ -30,13 +30,14 @@ from .schema_validation import validator
 from .budget import BudgetLedger
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
-    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, policy_pin, verify_receipt,
+    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, policy_pin, verify_receipt,
 )
 
 
 SCHEMA_VERSION = "1.0.0"
 MAX_OUTPUT_TOKENS = 50_000
 GENERATION_CONTRACT = Path("docs/contracts/model-generation-budget.md")
+LUNA_GENERATION_CONTRACT = Path("docs/contracts/luna-local-generation.md")
 _OUTPUT_PLACEHOLDER = "{{max_output_tokens}}"
 # Allowance for the transport envelope and model-side prompt framing.
 GENERATION_INPUT_OVERHEAD = 512
@@ -133,9 +134,11 @@ def routing_policy_hash(policy: Mapping[str, Any]) -> str:
     return sha256(canonical_bytes(policy))
 
 
-def load_generation_contract(root: str | Path, expected: str | None = None) -> tuple[str, str]:
+def load_generation_contract(root: str | Path, expected: str | None = None, *,
+                             luna_local: bool = False) -> tuple[str, str]:
     path = Path(root)
-    for part in GENERATION_CONTRACT.parts:
+    contract = LUNA_GENERATION_CONTRACT if luna_local else GENERATION_CONTRACT
+    for part in contract.parts:
         path = path / part
         if path.is_symlink():
             raise InferenceIntegrityError("generation contract path is unsafe")
@@ -324,6 +327,11 @@ class InferenceTarget:
     valid_until: str | None = None
     billing: Mapping[str, Any] | None = None
     gateway_policy: Mapping[str, Any] | None = None
+    generation_control: str | None = None
+
+    @property
+    def luna_local_generation(self) -> bool:
+        return self.generation_control == LUNA_LOCAL_CONTROL
 
     @property
     def charge_cap(self) -> int | None:
@@ -362,6 +370,7 @@ class InferenceTarget:
             **({"valid_until": self.valid_until} if self.valid_until else {}),
             **({"billing": dict(self.billing)} if self.billing is not None else {}),
             **({"gateway_policy": dict(self.gateway_policy)} if self.gateway_policy is not None else {}),
+            **({"generation_control": self.generation_control} if self.luna_local_generation else {}),
             "pricing": None if self.pricing is None else {
                 "currency": self.pricing.currency,
                 "input_microunits_per_million": self.pricing.input_microunits_per_million,
@@ -461,6 +470,21 @@ class ModelRegistry:
                 for value in config["role_max_output_tokens"].values()
             ):
                 raise InferenceConfigError("generation output limit exceeds its ceiling")
+        self.luna_local_generation = any(target.luna_local_generation for target in self.targets.values())
+        if self.luna_local_generation:
+            from .inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES
+
+            roles = {**dict.fromkeys(AMKL_WORKER_ROLES, LUNA_20128_MODELS[0]),
+                     **dict.fromkeys(AMKL_REVIEW_ROLES.values(), LUNA_20128_MODELS[1])}
+            if (self.generation is None or self.generation["max_output_tokens"] != MAX_OUTPUT_TOKENS
+                    or len(self.targets) != 2 or set(self.role_routes) != set(roles)
+                    or not all(target.enabled and target.luna_local_generation for target in self.targets.values())
+                    or any(self.targets[self.role_routes[role]["targets"][0]].model != model
+                           for role, model in roles.items())
+                    or privacy_mode not in (None, "scoped_remote")
+                    or independence.get("mode", "independence_group") != "independence_group"
+                    or not independence["jury_must_differ_from_producer_group"]):
+                raise InferenceConfigError("local generation control requires the fixed Luna role and privacy scope")
         self.max_route_attempts = escalation["max_route_attempts"]
         self.escalation_enabled = escalation["enabled"]
         self.jury_independence = independence["jury_must_differ_from_producer_group"]
@@ -484,7 +508,9 @@ class ModelRegistry:
         expected = set(self._TARGET_FIELDS)
         if set(raw).issubset(expected) and expected - set(raw) <= {"fallback_target", "pricing"}:
             raw = {**raw, "fallback_target": raw.get("fallback_target"), "pricing": raw.get("pricing")}
-        if set(raw) - {"serving", "schema_dialect", "data_policy", "valid_until", "billing", "gateway_policy"} != expected:
+        optional = {"serving", "schema_dialect", "data_policy", "valid_until", "billing",
+                    "gateway_policy", "generation_control"}
+        if set(raw) - optional != expected:
             raise InferenceConfigError("inference target fields are invalid")
         target_id = _safe_id(raw.get("target_id"), "target_id")
         if key != target_id:
@@ -553,6 +579,15 @@ class ModelRegistry:
             )
         billing = raw.get("billing")
         gateway_policy = raw.get("gateway_policy")
+        control = raw.get("generation_control")
+        luna_local = control == LUNA_LOCAL_CONTROL
+        if "generation_control" in raw and (
+            not luna_local or endpoint != LUNA_20128_ENDPOINT or not isinstance(billing, Mapping)
+            or billing.get("regime") != "monthly_subscription"
+            or type(billing.get("max_extra_cost_per_call_microunits")) is not int
+            or billing["max_extra_cost_per_call_microunits"] != 0
+        ):
+            raise InferenceConfigError("local generation control requires the Luna subscription and a zero cost ceiling")
         if endpoint == LUNA_20128_ENDPOINT and (
             provider != GATEWAY_PROVIDER or model not in LUNA_20128_MODELS
             or env_name != "OMNIROUTE_API_KEY" or billing is None or "gateway_policy" not in raw
@@ -570,7 +605,7 @@ class ModelRegistry:
                 raise InferenceConfigError("subscription billing requires a fixed, identified OmniRoute target")
             charge_cap = billing["max_extra_cost_per_call_microunits"]
             if charge_cap is not None:
-                _bounded_int(charge_cap, "gateway additional charge ceiling", positive=True)
+                _bounded_int(charge_cap, "gateway additional charge ceiling", positive=not luna_local)
                 if billing["regime"] == "unknown":
                     raise InferenceConfigError("unknown billing cannot declare an enforced charge ceiling")
             try:
@@ -621,7 +656,7 @@ class ModelRegistry:
             target_id, provider, model, backend_type, raw["enabled"], raw["local"],
             raw["paid"], raw["tier"], tuple(capabilities), context_limit,
             max_output_tokens, group, endpoint, env_name, timeout_seconds, fallback,
-            pricing, serving, dialect, data_policy, valid_until, billing, gateway_policy,
+            pricing, serving, dialect, data_policy, valid_until, billing, gateway_policy, control,
         )
 
     def _validate_fallbacks(self) -> None:
@@ -1275,6 +1310,7 @@ class ModelRouter:
                 "effective_output_tokens": request.max_output_tokens,
                 "estimated_input_tokens": request.estimate_tokens,
                 "contract_sha256": self.registry.generation["contract_sha256"],
+                **({"control": LUNA_LOCAL_CONTROL} if target.luna_local_generation else {}),
             }
         reason = "ROLE_POLICY_MATCH" if request.attempt == 0 else str(request.escalation_reason)
         return RouteDecision(
@@ -1402,7 +1438,10 @@ class InferenceReceipt:
         if self.generation is None:
             value.pop("generation")
         else:
-            version = "1.6.0" if evaluator else "1.5.0"
+            if self.generation.get("control") == LUNA_LOCAL_CONTROL:
+                version = "1.8.0" if evaluator else "1.7.0"
+            else:
+                version = "1.6.0" if evaluator else "1.5.0"
         return {"schema_version": version, **value}
 
 
@@ -1617,7 +1656,7 @@ class InferenceStore:
         output_sha = sha256(output_bytes)
         locator = f"state/inference/{self.run_id}/outputs/{call_id}/{output_sha}.json"
         metadata_version = metadata.get("schema_version")
-        if metadata_version not in {"1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"}:
+        if metadata_version not in {"1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"}:
             raise InferenceIntegrityError("output metadata schema version is invalid")
         manifest = {
             **dict(metadata), "schema_version": metadata_version,
@@ -1752,7 +1791,7 @@ class InferenceStore:
 
 def backend_readiness(backend: InferenceBackend, target: InferenceTarget, generation: bool) -> dict[str, Any]:
     readiness = dict(backend.preflight(target))
-    if generation and readiness["ready"]:
+    if generation and readiness["ready"] and not target.luna_local_generation:
         verify = getattr(backend, "generation_preflight", None)
         readiness.update(verify(target) if verify else {
             "ready": False, "blockers": ["generation_capacity_unverified"],
@@ -1933,7 +1972,8 @@ class InferenceRuntime:
         if route is None:
             raise InferenceRoutingError("generation requires a fixed route")
         target = self.registry.target(route["targets"][0])
-        contract, _ = load_generation_contract(self.contract_root, config["contract_sha256"])
+        contract, _ = load_generation_contract(self.contract_root, config["contract_sha256"],
+                                               luna_local=target.luna_local_generation)
         requested = request.max_output_tokens
         ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
         schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
@@ -2046,14 +2086,19 @@ class InferenceRuntime:
                     "BACKEND_FAILURE", "configured credential environment variable is unavailable",
                     sent=False, detail="credential_missing",
                 )
+            if target.luna_local_generation and (
+                self.ledger.max_run_cost_microunits != 0 or self.ledger.currency != "USD"
+            ):
+                raise InferenceRoutingError("Luna local generation requires a zero USD run authorization")
             if decision.generation is not None:
                 admit_generation = getattr(backend, "admit_generation", None)
                 if admit_generation is None:
                     raise InferenceBackendError("BACKEND_FAILURE", "backend has no verifiable generation contract", sent=False)
                 model_context_tokens = admit_generation(request, target)
-                if type(model_context_tokens) is not int or model_context_tokens < target.context_limit:
+                if (not target.luna_local_generation and
+                        (type(model_context_tokens) is not int or model_context_tokens < target.context_limit)):
                     raise InferenceBackendError("BACKEND_FAILURE", "backend context capacity differs", sent=False)
-            if target.provider == GATEWAY_PROVIDER:
+            if target.provider == GATEWAY_PROVIDER and not target.luna_local_generation:
                 readiness = backend.preflight(target)
                 if readiness.get("ready") is not True:
                     raise InferenceBackendError(
@@ -2129,24 +2174,35 @@ class InferenceRuntime:
                 try:
                     verified = verify_receipt(result.gateway_evidence, target.gateway_policy, model=target.model,
                                               request_key=request.request_hash, accepted=True,
-                                              output_limit=request.max_output_tokens, require_wire_limit=True)
+                                              output_limit=request.max_output_tokens,
+                                              require_wire_limit=not target.luna_local_generation,
+                                              luna_local=target.luna_local_generation)
                 except ValueError as error:
                     raise InferenceBackendError("BACKEND_FAILURE", "signed OmniRoute receipt invalid", sent=True) from error
                 if result.served_model != verified["served_model"] or result.served_upstream != verified["provider"]:
                     raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute reply differs from signed evidence", sent=True)
+                if target.luna_local_generation and (
+                    result.provider_currency != "USD" or result.provider_cost is None
+                    or _usd_microunits(result.provider_cost) != verified["incremental_cost_microunits"]
+                ):
+                    raise InferenceBackendError("BACKEND_FAILURE", "Luna charge differs from signed evidence", sent=True)
             generation = None
             if decision.generation is not None:
                 if (result.wire_output_parameter != generation_parameter(target)
-                        or result.wire_output_tokens != request.max_output_tokens):
+                        or result.wire_output_tokens != (None if target.luna_local_generation
+                                                         else request.max_output_tokens)):
                     raise InferenceBackendError("BACKEND_FAILURE", "backend wire output ceiling differs", sent=True)
                 generation = {**decision.generation, "wire_output_parameter": result.wire_output_parameter,
                               "wire_output_tokens": result.wire_output_tokens,
                               "reasoning_tokens": result.reasoning_tokens,
                               "usage_inconsistent": result.usage_inconsistent,
                               "model_context_tokens": model_context_tokens}
+                if target.luna_local_generation:
+                    generation.update(luna_local_evidence(target))
             result = effective_usage(result)
             response_limit = request.max_output_tokens if generation is not None else target.max_output_tokens
-            if len(result.response.encode("utf-8")) > max(4096, response_limit * 32):
+            if (not target.luna_local_generation
+                    and len(result.response.encode("utf-8")) > max(4096, response_limit * 32)):
                 self._keep_rejected(call_id, result.response.encode("utf-8"))
                 raise InferenceBackendError("BACKEND_FAILURE", "backend content exceeds the routed output bound", sent=True)
             document, validation_reason = self._validated_document(request, result.response)
@@ -2239,7 +2295,9 @@ class InferenceRuntime:
                     try:
                         verify_receipt(proof, target.gateway_policy, model=target.model,
                                        request_key=request.request_hash, accepted=False,
-                                       output_limit=request.max_output_tokens, require_wire_limit=True)
+                                       output_limit=request.max_output_tokens,
+                                       require_wire_limit=not target.luna_local_generation,
+                                       luna_local=target.luna_local_generation)
                     except ValueError as invalid:
                         raise InferenceIntegrityError("signed gateway rejection invalid") from invalid
                     rejection_sha = self.store.persist_gateway_rejection(call_id, proof)
@@ -2348,8 +2406,20 @@ class InferenceRuntime:
         }
 
 
-def generation_parameter(target: InferenceTarget) -> str:
+def generation_parameter(target: InferenceTarget) -> str | None:
+    if target.luna_local_generation:
+        return None
     return "num_predict" if target.local else "max_tokens"
+
+
+def luna_local_evidence(target: InferenceTarget) -> dict[str, Any]:
+    return {
+        "upstream_output_ceiling": "unsupported_operator_accepted",
+        "context_capacity": "declared_unverified",
+        "declared_context_tokens": target.context_limit,
+        "quota_independence": "unverified_operator_accepted",
+        "output_acceptance": "observed_usage",
+    }
 
 
 def generation_usage_conflicts(receipt: Mapping[str, Any]) -> bool:
@@ -2366,7 +2436,7 @@ def validate_provider_receipt(
     from .inference_providers import AMKL_REVIEW_ROLES
 
     target = registry.target(receipt["target_id"])
-    if target.endpoint == LUNA_20128_ENDPOINT:
+    if target.endpoint == LUNA_20128_ENDPOINT and not target.luna_local_generation:
         raise InferenceIntegrityError("OmniRoute Luna has no supported upstream output ceiling evidence")
     role = receipt.get("routing_role_id") or receipt["role_id"]
     policy_route = registry.role_routes.get(role)
@@ -2403,12 +2473,20 @@ def validate_provider_receipt(
         if (dict(routed) != {key: generation.get(key) for key in routed}
                 or routed["contract_sha256"] != registry.generation["contract_sha256"]
                 or not 0 < estimate <= registry.generation["max_input_tokens"]
-                or not 0 < limit == output_limit == routed["effective_output_tokens"] == generation["wire_output_tokens"]
+                or not 0 < limit == output_limit == routed["effective_output_tokens"]
                 or generation["wire_output_parameter"] != generation_parameter(target)
-                or generation["model_context_tokens"] < target.context_limit
                 or routed["requested_output_tokens"] > MAX_OUTPUT_TOKENS
                 or reservation["estimate_tokens"] != generation_reserve(estimate, limit, target)):
             raise InferenceIntegrityError("generation receipt, forwarded ceiling or reservation differs")
+        if target.luna_local_generation:
+            if (routed.get("control") != LUNA_LOCAL_CONTROL
+                    or generation["wire_output_tokens"] is not None or generation["model_context_tokens"] is not None
+                    or any(generation.get(key) != value for key, value in luna_local_evidence(target).items())):
+                raise InferenceIntegrityError("Luna receipt misstates local or upstream generation controls")
+        elif (routed.get("control") is not None or generation.get("control") is not None
+              or generation["wire_output_tokens"] != limit
+              or generation["model_context_tokens"] < target.context_limit):
+            raise InferenceIntegrityError("strict generation requires the forwarded ceiling and verified capacity")
     elif generation is not None or route.get("generation") is not None:
         raise InferenceIntegrityError("unexpected generation evidence")
     reserve = target.reservation_cost(output_limit)
@@ -2432,11 +2510,17 @@ def validate_provider_receipt(
         try:
             verified = verify_receipt(gateway_receipt, target.gateway_policy, model=target.model,
                                       request_key=route["request_hash"], accepted=True, output_limit=output_limit,
-                                      require_wire_limit=generation is not None)
+                                      require_wire_limit=generation is not None and not target.luna_local_generation,
+                                      luna_local=target.luna_local_generation)
         except ValueError as error:
             raise InferenceIntegrityError("persisted gateway receipt is invalid") from error
         if observed.served_model != verified["served_model"] or observed.served_upstream != verified["provider"]:
             raise InferenceIntegrityError("persisted identity differs from signed gateway evidence")
+        if target.luna_local_generation and (
+            observed.provider_currency != "USD" or observed.provider_cost is None
+            or _usd_microunits(observed.provider_cost) != verified["incremental_cost_microunits"]
+        ):
+            raise InferenceIntegrityError("persisted subscription charge differs from signed gateway evidence")
     elif gateway_receipt is not None:
         raise InferenceIntegrityError("unexpected signed gateway receipt")
     if (recorded != computed or (digest is None) != (target.schema_dialect is None) or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
@@ -2462,8 +2546,9 @@ def provider_debit(evidence: Mapping[str, Any]) -> int:
 def provider_failure(result: InferenceResult, target: InferenceTarget, output_limit: int,
                      evidence: Mapping[str, Any], *, generation: Mapping[str, Any] | None = None) -> str | None:
     if generation is not None and result.usage_available and (
-        result.usage_inconsistent or result.input_tokens > generation["estimated_input_tokens"]
-        or result.output_tokens > output_limit
+        result.usage_inconsistent or (not target.luna_local_generation and (
+            result.input_tokens > generation["estimated_input_tokens"] or result.output_tokens > output_limit
+        ))
         or result.cache_tokens > result.input_tokens or (target.local and result.cache_tokens != 0)
         or (result.reasoning_tokens is not None and result.reasoning_tokens > result.output_tokens)
     ):
@@ -2483,7 +2568,9 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
     if not result.usage_available:
         return "PROVIDER_USAGE_UNAVAILABLE"
     if (result.input_tokens > target.context_limit or result.output_tokens > output_limit
-            or result.cache_tokens > result.input_tokens):
+            or result.cache_tokens > result.input_tokens
+            or (target.luna_local_generation and generation is not None
+                and result.input_tokens > generation["estimated_input_tokens"])):
         return "PROVIDER_TOKEN_OVERRUN"
     if result.wall_time_seconds > target.timeout_seconds:
         return "PROVIDER_TIMEOUT_OVERRUN"

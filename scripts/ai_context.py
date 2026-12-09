@@ -271,7 +271,7 @@ def render_context(root: Path, *, diff_limit: int = 8_000) -> str:
         "",
         "- OmniRoute Luna: a variável `OMNIROUTE_API_KEY` fica no `.env` da raiz do checkout operacional (`/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env`). O operador exporta a variável para o processo autorizado.",
         "- Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Use `chatgpt/gpt-6-luna` para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão.",
-        "- Ciclo Luna: inspecione com `.venv/bin/python scripts/local_loopback_full_cycle.py inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna.yaml`. Acrescente `--catalog` para consultar os IDs com autenticação. O fluxo científico usa o mesmo perfil em `prepare --amkl-cycles 3`, seguido de `preflight` e, após aprovação do plano, `run`. A rota atual segue NO-GO científico por falta de teto upstream verificável. Consulte `docs/amkl-omniroute-luna-20128.md`.",
+        "- Ciclo Luna v4: inspecione com `.venv/bin/python scripts/local_loopback_full_cycle.py inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml`. O ADR-065 aceita a ausência de teto upstream. `prepare --amkl-cycles 3` exige a política assinada de destino e cobrança incremental zero. Consulte `docs/amkl-omniroute-luna-local.md` para o preflight e a autorização por hash.",
         "- Política, segurança, autorização ou checkpoint: `AGENTS.md`, `PLANS.md` e ADR aplicável em `docs/decisions.md`.",
         "- M2/M3: `state_machine.py`/`store.py` ou `ingestion.py`, schema aplicável e teste `control/test_m2_*` ou `control/test_m3_*`.",
         "- M4--M10: módulo do marco, schema, teste `control/test_mN_*` e handoff correspondente somente se necessário.",

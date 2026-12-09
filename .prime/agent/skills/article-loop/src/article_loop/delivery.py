@@ -210,7 +210,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         from .inference import load_generation_contract
 
         try:
-            load_generation_contract(root, registry.generation["contract_sha256"])
+            load_generation_contract(root, registry.generation["contract_sha256"],
+                                     luna_local=registry.luna_local_generation)
         except InferenceError as error:
             raise DeliveryError("frozen generation contract is invalid") from error
     accounting = {}

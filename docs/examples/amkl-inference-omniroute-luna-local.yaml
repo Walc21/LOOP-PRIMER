@@ -1,0 +1,119 @@
+# ADR-065. Referência de três ciclos. O preflight exige prova efetiva da assinatura e do gateway.
+version: 4
+modality: remote
+endpoint: http://localhost:20128/v1/chat/completions
+credential_env: OMNIROUTE_API_KEY
+gateway_policy:
+  instance: null
+  sha256: null
+  public_key: null
+max_run_cost_microunits: 0
+operational_limits:
+  max_calls: 66
+  max_tokens: 5453376
+  max_wall_seconds: 23400
+  max_concurrency: 1
+  max_retries: 0
+generation_budget:
+  per_cycle_tokens: 1817792
+  per_department_tokens: 1367040
+  per_role_tokens: 292608
+  per_model_tokens: 3669120
+generation:
+  max_output_tokens: 50000
+  max_input_tokens: 32768
+  role_max_output_tokens:
+    W11: 12000
+    W12: 12000
+    W13: 12000
+    W21: 12000
+    W22: 12000
+    W23: 12000
+    W31: 32000
+    W32: 32000
+    W33: 32000
+    W41: 12000
+    W42: 12000
+    W43: 12000
+    W51: 12000
+    W52: 12000
+    W53: 12000
+    juror-math: 24000
+    juror-contrib: 16000
+    juror-clarity: 16000
+    meta-reviewer: 24000
+quota:
+  observed_families: {}
+  absolute_limits: null
+  shared_limit: null
+targets:
+  producer:
+    provider: omniroute
+    model: chatgpt/gpt-6-luna
+    independence_group: gpt-6-luna
+    context_limit: 82768
+    max_output_tokens: 50000
+    timeout_seconds: 360
+    schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
+    accept_unverified_structured_output: true
+    reported_upstream: chatgpt
+    billing:
+      regime: monthly_subscription
+      currency: USD
+      max_extra_cost_per_call_microunits: 0
+  reviewer:
+    provider: omniroute
+    model: chatgpt/gpt-5.6-luna
+    independence_group: gpt-5.6-luna
+    context_limit: 82768
+    max_output_tokens: 50000
+    timeout_seconds: 240
+    schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
+    accept_unverified_structured_output: true
+    reported_upstream: chatgpt
+    billing:
+      regime: monthly_subscription
+      currency: USD
+      max_extra_cost_per_call_microunits: 0
+roles:
+  W11: producer
+  W12: producer
+  W13: producer
+  W21: producer
+  W22: producer
+  W23: producer
+  W31: producer
+  W32: producer
+  W33: producer
+  W41: producer
+  W42: producer
+  W43: producer
+  W51: producer
+  W52: producer
+  W53: producer
+  juror-math: reviewer
+  juror-contrib: reviewer
+  juror-clarity: reviewer
+  meta-reviewer: reviewer
+remote_context_roles:
+  - W11
+  - W12
+  - W13
+  - W21
+  - W22
+  - W23
+  - W31
+  - W32
+  - W33
+  - W41
+  - W42
+  - W43
+  - W51
+  - W52
+  - W53
+  - juror-math
+  - juror-contrib
+  - juror-clarity
+  - meta-reviewer
