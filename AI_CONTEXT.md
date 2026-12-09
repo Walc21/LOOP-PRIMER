@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
-- Baseline da última sessão: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
-- Inventário: 422 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (600650 bytes; SHA-256 `c670f510020648ff`).
+- Fingerprint atual das fontes: `c0e5bf7db12aef6569e03ef64b7b3ddef9fa58f110fc82fc4c01788a8f938658`
+- Baseline da última sessão: `c0e5bf7db12aef6569e03ef64b7b3ddef9fa58f110fc82fc4c01788a8f938658`
+- Inventário: 423 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (602304 bytes; SHA-256 `ef9eb8ba13999b92`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 113.
-- `session-52a7bc0ac91eabbf680c` — Captura local de respostas do piloto P02 pronta para verificação offline.
-  - mudança: Adiciona custódia opt-in do envelope Ollama com SHA-256, limites, permissões 0600 e vínculo lateral ao recibo M12.
-  - decisão: Preservar contratos de inferência e matemática e manter execução P02 pendente de autorização específica.
-  - risco: Daemon e schemas reais não foram exercitados. O plano individual depende de fidelidade, fontes verificadas e identificação da tentativa.
-  - próximo: Parar após os testes offline. A próxima autorização identifica a especificação congelada e o plano individual.
+- Sessões estruturadas registradas: 114.
 - `session-1489b83d561ef8041fbc` — Ollama isolado validado e plano individual P02 preparado com preflight.
   - mudança: Registro quatro sondas reais sintéticas com os modelos locais fixados, captura e recibos, e uma tentativa P02 inédita com estado vazio.
   - decisão: Preservar enunciado e política matemática já revisados, com os mesmos bytes. Encerrar antes do despacho científico.
@@ -46,6 +41,11 @@
   - decisão: Publicar por fast-forward somente feature/amkl e manter os arquivos de execução nas raízes locais ignoradas.
   - risco: O plano individual estava com estado vazio. A autorização do despacho científico e seu prazo UTC são independentes da autorização de commit e push.
   - próximo: Confirmar o HEAD remoto e revalidar os hashes da especificação, do plano e das entradas. Aguardar a autorização científica vinculada aos hashes e ao prazo UTC.
+- `session-57186deb90b6f7a1eb18` — Piloto P02 executado e auditado após bloqueio em W31
+  - mudança: Registra o desfecho do runner oficial, o resumo de auditoria e a custódia local com 214 arquivos conferidos.
+  - decisão: Fechar a execução com o desfecho blocked e preservar a reserva UNCERTAIN sem reenvio.
+  - risco: A primeira inferência expirou em 150 s, sem corpo HTTP ou recibo. Consumo efetivo desconhecido, 13.818 tokens reservados, nenhuma prova P02 certificada.
+  - próximo: Publicar o checkpoint pós-execução na branch feature/amkl e confirmar o SHA remoto.
 
 ## Roteamento obrigatório por escopo
 

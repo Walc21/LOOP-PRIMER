@@ -188,3 +188,39 @@ Os manifestos abaixo registram os hashes individuais para conferência local.
 | `runtime/amkl-adr062-phase27/evidence.SHA256SUMS` | `f73696116f835e90280ee552ab2d75ba3f97e7117886c17a442c4e791104539e` |
 | `runtime/amkl-adr062-phase27/prior-manifests.SHA256SUMS` | `3f95239df24faa928a2ae5bb5d065e50cc9f40d4e8293d2dd2f0ea0263b590a7` |
 | `runtime/amkl-pilot-p02/EVIDENCE-v2.sha256` | `592023b0cabbad527abef70e20e6dafab430f3a6d2ec376a0b06eded83d9591d` |
+
+## 9. Relatório conclusivo da tentativa P02
+
+A tentativa `attempt-075b2dbc-3a33-4ace-b0e1-bf13d2ffc492` terminou em
+`blocked`, com código de saída `2`. O runner oficial executou de
+`2026-12-09T00:27:35Z` a `2026-12-09T00:30:15Z`, na noite de 8 de dezembro
+em Brasília. O último estado canônico do ciclo foi `DEPARTMENTS_RUNNING`.
+O checkpoint pré-execução era `ea2623d000fa089cf3b9a0c666f3f9856c66f4d1`.
+
+O preflight reconferiu os dois planos, a implementação, a configuração e
+as entradas congeladas. O Ollama 0.40.15 executou com os modelos fixados,
+em um namespace exclusivamente loopback, com cloud desabilitada e os
+manifestos e blobs montados em leitura. O daemon registrou contexto efetivo
+de 16.384 tokens ao carregar o produtor. O primeiro acionamento do daemon
+falhou antes do runner porque `awk` apontava para uma alternativa ausente
+no sandbox. A correção no launcher local antecedeu qualquer despacho.
+Os registros desse acionamento também foram preservados.
+
+| Evidência auditada | Resultado |
+| --- | --- |
+| Inferência | Um despacho, em `W31`, para `qwen2.5-coder:3b`. O adaptador registrou timeout após 150 s. |
+| Resposta | A captura estava habilitada. O adaptador não recebeu corpo HTTP nem emitiu recibo de inferência. |
+| Orçamento | Uma reserva `UNCERTAIN`, com 13.818 tokens reservados e consumo efetivo desconhecido. Zero retries, fallback, extensões e custo externo. |
+| Lean 4.28.0 | Uma inspeção de tipo verificada, reconciliada e vinculada ao recibo formal. O objetivo P02 ficou sem certificação de prova. |
+| Ciclo científico | Sem síntese, candidato, gates, júri ou decisão científica. A entrega de ciclo M13 não foi formada. |
+
+A auditoria offline conferiu a cadeia de eventos do ciclo, o ledger M12,
+a rota de inferência, o recibo formal e os hashes das entradas e do
+desfecho. A reserva permanece aberta no estado `UNCERTAIN`. O daemon
+dedicado foi encerrado, e o listener preexistente do host permaneceu
+disponível. [Resumo auditado em JSON](evidence/amkl-p02-execution/terminal-audit.json)
+
+O manifesto local `runtime/amkl-p02-execution.ZVQf9l/EVIDENCE.SHA256SUMS`
+registra 214 arquivos da tentativa, do acionamento inicial e da execução.
+Todos os hashes individuais passaram na conferência. O SHA-256 do manifesto
+é `85be4d3ce97cb98d55ee3f085f86a69062faa1b34ff1aa6b241b44fabab5f9a3`.

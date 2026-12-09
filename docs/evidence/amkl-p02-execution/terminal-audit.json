@@ -1,0 +1,44 @@
+{
+  "admission": {
+    "deadline": "2026-12-09T02:30:00Z",
+    "plan_sha256": "69cec4861c235338f8ffd6c2ed32e2408c15ff5b49ae0dad79eab626dad72ef8"
+  },
+  "attempt_id": "attempt-075b2dbc-3a33-4ace-b0e1-bf13d2ffc492",
+  "budget": {
+    "calls": 1,
+    "external_cost_microunits": 0,
+    "open_reservations": 1,
+    "reserved_tokens": 13818,
+    "retries": 0
+  },
+  "budget_event_count": 11,
+  "budget_event_tip_sha256": "a3dc1dd6fd22e253a7fe7c6265dfa3a94cafc1a27e2e9c908d15fe5154bdceaf",
+  "candidate_built": false,
+  "certified_p02": false,
+  "cycle_event_count": 5,
+  "cycle_event_tip_sha256": "3a952e0c0fd07f921a6bf24f38eb18729394db00c2c248ba48032dd8044cbdba",
+  "formal": {
+    "elapsed_ms": 2448,
+    "outcome": "verified",
+    "purpose": "inspect",
+    "receipt_sha256": "f18f4f98e78011487058f3ca6ed2c7c26d60787de4efa1ea173224d62c53614f"
+  },
+  "full_m13_applicable": false,
+  "inference": {
+    "model": "qwen2.5-coder:3b",
+    "raw_capture_count": 0,
+    "reason": "timeout",
+    "receipt_count": 0,
+    "role": "W31",
+    "route_sha256": "c3e491cfe20aae00c91a2e756a58e128991d4e7bf105ddd57fd53b8f9b2cf494",
+    "seconds_from_admitted_to_uncertain": 150.149859,
+    "state": "UNCERTAIN",
+    "usage_availability": "unknown"
+  },
+  "last_cycle_state": "DEPARTMENTS_RUNNING",
+  "outcome_file_sha256": "8d8a1aa88cd4a3142f13a10ac357551b8a6ea5ec41d85ceefedf12e38a9dbb08",
+  "run_id": "ingest-76c32aa5201d79e9ad4b1520147e929c16bd0ca8fe1acbb9f726f2a468a55d86",
+  "scientific_decision": null,
+  "status": "audited_blocked",
+  "terminal_state": "blocked"
+}
