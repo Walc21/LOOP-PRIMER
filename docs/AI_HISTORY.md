@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `6f5d31999c39f36e0f0c7149f4527cc193045981d5b25a9021309ace2c5b0f45`
-- Registrado em: `2026-12-09T04:39:04Z`
-- Git: branch `feature/amkl`, HEAD `7c380295cc93`
+- Fingerprint das fontes: `93e013f3d32551d8b1478718033f50b89bedf22dadc31d896a5451e0210b80f2`
+- Registrado em: `2026-12-09T04:50:27Z`
+- Git: branch `feature/amkl`, HEAD `94fdb1bb6cf6`
 - Arquivos relevantes: 352
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-09 | 170 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-09 | 172 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -309,6 +309,8 @@
 | `6e86368a5` | 2026-12-09 | sem marco explícito | docs(amkl): verify Luna catalog and offline suite | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-omniroute-luna-20128.md |
 | `36227c0a3` | 2026-12-09 | sem marco explícito | Pronto para execução final adaptado ao OmniRoute | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, scripts/ai_context.py |
 | `7c380295c` | 2026-12-09 | sem marco explícito | feat(amkl): add Luna local generation acceptance profile | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_… |
+| `e5e3172f2` | 2026-12-09 | sem marco explícito | docs(amkl): record Luna local generation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `94fdb1bb6` | 2026-12-09 | sem marco explícito | feat(amkl): bind Luna v4 to a verified USD 10 run budget | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 
 ## Decisões arquiteturais
 
@@ -7028,3 +7030,44 @@
 | modified | `docs/decisions.md` | `47b02b96e43e` | `36c798cb820c` |
 | modified | `scripts/ai_context.py` | `6e551d4559aa` | `26b097d0c09d` |
 | modified | `scripts/local_loopback_full_cycle.py` | `1441aa308a43` | `231f4cef820f` |
+
+### 2026-12-09T04:50:27Z — Revisar o orçamento financeiro do perfil Luna v4
+
+- Session ID: `session-a9b551d75ed8124c21cb`
+- Fingerprint final: `93e013f3d32551d8b1478718033f50b89bedf22dadc31d896a5451e0210b80f2`
+- Git final: `94fdb1bb6cf6`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- Aumenta o limite autorizado para USD 10, vincula a reserva M12 ao teto efetivo assinado por chamada e valida o teto projetado antes de congelar o plano.
+
+**Validações**
+
+- Passaram 118 testes direcionados de Luna, M12, gateway e geração, incluindo verificação de recibo M13 com débito positivo, e bin/check.sh.
+- O namespace isolado passou. A projeção de 66 chamadas reserva 9.999.990 de 10.000.000 microunidades. O desafio OPTIONS retornou 204 e nenhum byte de prova.
+
+**Riscos/limites**
+
+- A implantação disponível não comprovou o destino nem um teto financeiro efetivo. A credencial não estava disponível no ambiente da inspeção. Nenhum despacho ou plano congelado.
+
+**Próximos passos**
+
+- Fornecer a política efetiva assinada e a credencial no ambiente autorizado para repetir o preflight.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `0533d045054b` | `72f9141ca970` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `ed4759e4e94f` | `4f103752d523` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `3bcb83743c52` | `43ccbd093a5d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `54e130767689` | `8c1848aedaf7` |
+| modified | `PLANS.md` | `d8c93dc07578` | `a66293515f37` |
+| modified | `README.md` | `dcf8c5a7f854` | `22f86c300c9c` |
+| modified | `control/test_amkl_luna_local.py` | `9f3ad00d760c` | `88184bfe5f9c` |
+| modified | `docs/amkl-omniroute-luna-local.md` | `3afa0137bbf5` | `70ca45466215` |
+| modified | `docs/decisions.md` | `36c798cb820c` | `173d95f9155e` |
+| modified | `docs/examples/amkl-inference-omniroute-luna-local.yaml` | `ac5b06c2af65` | `eaa8f4b0821d` |
+| modified | `scripts/ai_context.py` | `26b097d0c09d` | `b305f0e58195` |
+| modified | `scripts/local_loopback_full_cycle.py` | `231f4cef820f` | `d73a328cd314` |
