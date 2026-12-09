@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e`
-- Registrado em: `2026-12-09T05:50:20Z`
-- Git: branch `(detached)`, HEAD `c5f0bd350e43`
+- Fingerprint das fontes: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
+- Registrado em: `2026-12-09T05:55:59Z`
+- Git: branch `(detached)`, HEAD `7ef55a42c862`
 - Arquivos relevantes: 356
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-09 | 173 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-09 | 174 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -312,6 +312,7 @@
 | `e5e3172f2` | 2026-12-09 | sem marco explícito | docs(amkl): record Luna local generation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | `94fdb1bb6` | 2026-12-09 | sem marco explícito | feat(amkl): bind Luna v4 to a verified USD 10 run budget | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `c5f0bd350` | 2026-12-09 | sem marco explícito | docs(amkl): checkpoint Luna financial preflight | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `7ef55a42c` | 2026-12-09 | sem marco explícito | fix(amkl): standardize OmniRoute Luna v4 transport | .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, AI_CONTEXT.md, PLANS.md, bin/run-omniroute-luna.sh, control/fixtures/omniroute-luna-diagnostics.json, cont… |
 
 ## Decisões arquiteturais
 
@@ -7117,3 +7118,29 @@
 | modified | `docs/amkl-omniroute-luna-local.md` | `70ca45466215` | `d719b3a071da` |
 | modified | `docs/decisions.md` | `173d95f9155e` | `c8d8c4f2ca37` |
 | modified | `scripts/ai_context.py` | `b305f0e58195` | `542e716e3aed` |
+
+### 2026-12-09T05:55:59Z — Documentar o diagnóstico Luna com o tutorial do operador
+
+- Session ID: `session-929cbf084e034afe8c8a`
+- Fingerprint final: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
+- Git final: `7ef55a42c862`; status relevante: 2 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- Transforma o registro do operador em um tutorial para carregar a variável uma vez, diagnosticar texto e JSON Schema nos dois modelos e inspecionar o runner isolado.
+
+**Validações**
+
+- Quatro blocos Bash passaram na verificação de sintaxe. Quatro POSTs de exemplo passaram com curl contra servidor fictício em loopback privado, sem contato com OmniRoute e com credencial fictícia. bin/check.sh passou.
+
+**Riscos/limites**
+
+- Diagnósticos manuais verificam conectividade e formato curto. A execução científica segue condicionada à política assinada e ao teto financeiro efetivo.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-omniroute-luna-local.md` | `d719b3a071da` | `0e1ac4812dc3` |
+| modified | `docs/contracts/omniroute-luna-transport.md` | `b9f4305b7ad0` | `6aded976cb22` |

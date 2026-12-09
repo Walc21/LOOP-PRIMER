@@ -8,6 +8,132 @@ ativa o perfil experimental para `chatgpt/gpt-6-luna` na produção e
 exata de papéis que podem encaminhar contexto. Os critérios científicos
 seguem os contratos AMKL existentes.
 
+## Tutorial de diagnóstico no terminal
+
+O registro do operador mostra uma chamada rejeitada por autenticação, seguida
+de quatro respostas válidas depois de exportar a variável. Duas respostas foram
+de texto simples e duas usaram JSON Schema. Os três primeiros passos reproduzem
+o diagnóstico no mesmo terminal. Para inspecionar o perfil científico
+diretamente, comece pelo passo 4.
+
+### 1. Carregue a credencial
+
+Abra um Bash dedicado ao diagnóstico. Carregue o arquivo operacional pelo
+caminho absoluto, inclusive a partir de um worktree. A confirmação exibe
+somente o nome da variável. Cole os próximos blocos nesse mesmo shell.
+
+```bash
+set +x
+unset OMNIROUTE_API_KEY
+set -a
+source "/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env" >/dev/null 2>&1 || exit 1
+set +a
+
+if [[ -n "${OMNIROUTE_API_KEY:-}" ]]; then
+    printf '%s\n' 'OMNIROUTE_API_KEY disponível'
+else
+    printf '%s\n' 'ERRO: credencial indisponível' >&2
+    exit 1
+fi
+```
+
+`set -a` exporta as atribuições feitas durante o `source`. Assim, o
+processo filho recebe a variável. Um terminal aberto depois precisa carregar o
+arquivo na própria sessão.
+
+### 2. Confirme uma resposta simples de cada Luna
+
+Os POSTs desta etapa e da próxima são diagnósticos manuais. Execute-os
+somente quando a autorização operacional incluir inferência. A função
+envia o cabeçalho Bearer ao `curl` pela entrada padrão, deixando o valor da
+credencial fora dos argumentos de linha de comando. A opção `--json`
+seleciona POST e os cabeçalhos JSON.
+
+```bash
+luna_post() {
+    printf 'Authorization: Bearer %s\n' "${OMNIROUTE_API_KEY:?carregue a credencial}" |
+        curl --noproxy '*' --silent --show-error --fail --max-time 30 \
+            --header @- --json "$1" \
+            http://localhost:20128/v1/chat/completions
+}
+
+for modelo in chatgpt/gpt-6-luna chatgpt/gpt-5.6-luna; do
+    printf '\n%s\n' "$modelo"
+    luna_post "$(cat <<JSON
+{
+  "model": "$modelo",
+  "messages": [{"role": "user", "content": "Responda apenas OK."}],
+  "stream": false
+}
+JSON
+)" || break
+done
+```
+
+No terminal do operador, cada modelo devolveu `OK` em
+`choices[0].message.content`, com `finish_reason: stop` e 17 tokens totais
+(12 de entrada e 5 de saída).
+
+### 3. Confirme o JSON Schema nos dois modelos
+
+Este teste usa um objeto com o campo obrigatório `status`. O LOOP-PRIMER usa
+o mesmo envelope com o prompt compilado e o schema de cada papel.
+
+```bash
+for modelo in chatgpt/gpt-6-luna chatgpt/gpt-5.6-luna; do
+    printf '\n%s\n' "$modelo"
+    luna_post "$(cat <<JSON
+{
+  "model": "$modelo",
+  "messages": [{"role": "user", "content": "Retorne um JSON com status OK."}],
+  "stream": false,
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "luna_diagnostic",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {"status": {"type": "string"}},
+        "required": ["status"],
+        "additionalProperties": false
+      }
+    }
+  }
+}
+JSON
+)" || break
+done
+```
+
+Em cada resposta, procure `object: chat.completion`, `finish_reason: stop` e
+o texto JSON `{"status":"OK"}` em `choices[0].message.content`. O operador
+observou 60 tokens em cada chamada estruturada (43 de entrada e 17 de saída).
+Os quatro diagnósticos reportaram 154 tokens. Essas contagens registram
+aquela sessão. Capacidade máxima, imposição estrita do schema e custo da
+rota exigem evidências próprias.
+[Contrato canônico e tabela dos diagnósticos](contracts/omniroute-luna-transport.md).
+
+### 4. Inspecione o runner
+
+No checkout de execução, o launcher faz o carregamento protegido e inicia o
+runner no namespace isolado. Pode ser executado em um novo shell, pois
+carrega o `.env` no próprio processo.
+
+```bash
+bin/run-omniroute-luna.sh inspect-luna \
+  --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml
+```
+
+Leia `targets.producer` e `targets.reviewer`. Com `credential_ready: true`
+e `isolation_verified: true`, a chave chegou ao processo isolado. Se
+`gateway_model_policy_unverified` ou `gateway_cost_ceiling_unverified` aparecer,
+a preparação continua bloqueada até o gateway comprovar a rota assinada e o
+teto incremental por chamada. Se a lista contiver `credential_missing`, repita
+o passo 1 no shell do diagnóstico ou use o launcher para carregar o arquivo
+operacional. Acrescente `--catalog` se a operação autorizada incluir um GET
+para verificar os IDs publicados em `/v1/models`.
+
 ## Admissão e recibos
 
 | Verificação | Decisão e evidência na v4 |
@@ -80,18 +206,7 @@ A reserva de referência divide o teto local entre as 66 chamadas. O valor
 configurado deve corresponder ao teto efetivamente atestado e a soma deve
 caber no orçamento global antes de congelar o plano.
 
-## Verificação operacional
-
-O launcher carrega a credencial do checkout operacional e inspeciona o perfil
-e a agenda dentro do namespace. O runner pode fazer um `OPTIONS` para
-validar a política assinada quando o exemplo contiver o pin público
-verificado. A opção `--catalog` acrescenta um `GET /v1/models` autenticado.
-[Contrato canônico e autenticação](contracts/omniroute-luna-transport.md).
-
-```bash
-bin/run-omniroute-luna.sh inspect-luna \
-  --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml
-```
+## Da inspeção à autorização científica
 
 A ponte local foi validada. O OmniRoute disponível em 20128 respondeu
 `HTTP 204` com zero bytes ao desafio `OPTIONS`. Assim, a configuração

@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e`
-- Baseline da última sessão: `7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e`
+- Fingerprint atual das fontes: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
+- Baseline da última sessão: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
 - Inventário: 356 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (643882 bytes; SHA-256 `a862cdc9cff346a3`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (645388 bytes; SHA-256 `0f8b8dc95ff8a8e3`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 127.
-- `session-29c9d2122eb53d54008e` — Implementar perfil experimental Luna com aceitação local
-  - mudança: Adiciona seleção v4 para os dois modelos Luna na porta 20128, contrato Markdown e recibos M12/M13 para uso observado sem teto upstream.
-  - decisão: Aceita ausência de teto upstream e registra janela e independência de quotas como não verificadas. Exige namespace, política assinada, identidade, autorização por papel e zero fallback ou retry.
-  - risco: A implantação disponível não comprova a política de rota nem a cobrança incremental zero. Nenhuma inferência real ou congelamento de plano científico foi realizado.
-  - próximo: Disponibilizar a política efetiva assinada da assinatura base sem créditos adicionais nem cobrança por uso e repetir o preflight para então submeter o hash do plano à autorização humana.
+- Sessões estruturadas registradas: 128.
 - `session-a9b551d75ed8124c21cb` — Revisar o orçamento financeiro do perfil Luna v4
   - mudança: Aumenta o limite autorizado para USD 10, vincula a reserva M12 ao teto efetivo assinado por chamada e valida o teto projetado antes de congelar o plano.
   - risco: A implantação disponível não comprovou o destino nem um teto financeiro efetivo. A credencial não estava disponível no ambiente da inspeção. Nenhum despacho ou plano congelado.
@@ -45,6 +40,9 @@
   - decisão: Preservados o ADR-065, o orçamento de USD 10, STOP e a verificação assinada M12/M13. Ausência de fallback e retries automáticos.
   - risco: O preflight bloqueia a preparação científica enquanto a política assinada da rota e o teto financeiro por chamada não forem comprovados.
   - próximo: Fornecer atestação efetiva da implantação e revalidar o preflight antes de submeter um novo plano à autorização.
+- `session-929cbf084e034afe8c8a` — Documentar o diagnóstico Luna com o tutorial do operador
+  - mudança: Transforma o registro do operador em um tutorial para carregar a variável uma vez, diagnosticar texto e JSON Schema nos dois modelos e inspecionar o runner isolado.
+  - risco: Diagnósticos manuais verificam conectividade e formato curto. A execução científica segue condicionada à política assinada e ao teto financeiro efetivo.
 
 ## Roteamento obrigatório por escopo
 

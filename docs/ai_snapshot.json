@@ -1357,10 +1357,10 @@
       "sha256": "8101e5a76347711e2fc6d538f84b0111a13ac5ac188b2f8108277243a46a95e4"
     },
     "docs/amkl-omniroute-luna-local.md": {
-      "bytes": 6523,
+      "bytes": 10479,
       "kind": "text",
-      "lines": 107,
-      "sha256": "d719b3a071da6dcd99cf3a22135bf3ee3b68fe466e9dcb2d564f85f2c6146013"
+      "lines": 222,
+      "sha256": "0e1ac4812dc364b79c07ffee2389e1d1714b657d007fd808c2733e23e8c50427"
     },
     "docs/amkl-operational-validation-plan.md": {
       "bytes": 53339,
@@ -1411,10 +1411,10 @@
       "sha256": "c83c457676293a4c15e561b9944404421c03a3b815ad2f48d19c9f28de142817"
     },
     "docs/contracts/omniroute-luna-transport.md": {
-      "bytes": 7373,
+      "bytes": 7476,
       "kind": "text",
-      "lines": 171,
-      "sha256": "b9f4305b7ad0c88a06ed599e62dd9b57d796844d5fb2c894f98bdc2f5ee3a5f6"
+      "lines": 172,
+      "sha256": "6aded976cb22ed9b42ddeef3f5328d8bf6915be82266ed43db0ae229f3fb5fba"
     },
     "docs/control-center.md": {
       "bytes": 4258,
@@ -2137,26 +2137,17 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e",
+  "fingerprint": "d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed",
   "git": {
     "available": true,
     "branch": "(detached)",
-    "head": "c5f0bd350e4325c994206101a95bb6a8eac7d7ea",
+    "head": "7ef55a42c862aba1fa4e32fe919087c4af650782",
     "status": [
-      "M  .prime/agent/skills/article-loop/src/article_loop/inference_backends.py",
-      "M  PLANS.md",
-      "A  bin/run-omniroute-luna.sh",
-      "A  control/fixtures/omniroute-luna-diagnostics.json",
-      "M  control/test_amkl_luna_20128.py",
-      "M  control/test_amkl_luna_local.py",
-      "A  control/test_omniroute_luna_launcher.py",
-      "M  docs/amkl-omniroute-luna-local.md",
-      "A  docs/contracts/omniroute-luna-transport.md",
-      "M  docs/decisions.md",
-      "M  scripts/ai_context.py"
+      " M docs/amkl-omniroute-luna-local.md",
+      " M docs/contracts/omniroute-luna-transport.md"
     ]
   },
-  "recorded_at": "2026-12-09T05:50:20Z",
+  "recorded_at": "2026-12-09T05:55:59Z",
   "schema_version": "1.0.0",
-  "session_id": "session-705b99b508f2a494b54e"
+  "session_id": "session-929cbf084e034afe8c8a"
 }

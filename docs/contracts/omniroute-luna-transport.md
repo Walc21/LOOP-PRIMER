@@ -168,4 +168,5 @@ Capacidade máxima, custo, imposição estrita do schema pelo provedor e
 atestação criptográfica requerem evidências próprias. A implantação
 registrada na revisão financeira do ADR-065 respondeu HTTP 204 sem prova
 assinada. A operação científica depende da atestação válida da rota e do teto
-financeiro efetivo. Consulte o [perfil operacional v4](../amkl-omniroute-luna-local.md).
+financeiro efetivo. Siga o [tutorial de diagnóstico no terminal](../amkl-omniroute-luna-local.md#tutorial-de-diagnóstico-no-terminal)
+para reproduzir os exemplos ou inspecionar o perfil v4.
