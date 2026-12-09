@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
-- Baseline da última sessão: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
-- Inventário: 424 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (604101 bytes; SHA-256 `1d4bfe412fdb1ff5`).
+- Fingerprint atual das fontes: `d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf`
+- Baseline da última sessão: `d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf`
+- Inventário: 425 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (605891 bytes; SHA-256 `da8dcad6008ef0ac`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 115.
-- `session-b90a901a0d03c7c974f0` — Checkpoint pré-execução do piloto operacional P02
-  - mudança: Preserva as implementações, configurações, testes, patches e decisões revisados, além da especificação P02 e do índice de custódia local.
-  - decisão: Publicar por fast-forward somente feature/amkl e manter os arquivos de execução nas raízes locais ignoradas.
-  - risco: O plano individual estava com estado vazio. A autorização do despacho científico e seu prazo UTC são independentes da autorização de commit e push.
-  - próximo: Confirmar o HEAD remoto e revalidar os hashes da especificação, do plano e das entradas. Aguardar a autorização científica vinculada aos hashes e ao prazo UTC.
+- Sessões estruturadas registradas: 116.
 - `session-57186deb90b6f7a1eb18` — Piloto P02 executado e auditado após bloqueio em W31
   - mudança: Registra o desfecho do runner oficial, o resumo de auditoria e a custódia local com 214 arquivos conferidos.
   - decisão: Fechar a execução com o desfecho blocked e preservar a reserva UNCERTAIN sem reenvio.
@@ -46,6 +41,11 @@
   - decisão: Considerar o perfil CUDA q8_0 candidato para os especialistas e manter NO-GO para P02 integral até validar as saídas do júri.
   - risco: O benchmark nativo isolado não certifica a rota produtiva nem a validade de saídas em P02. Prefill após reinício e aderência sob carga exigem orçamento e validação próprios.
   - próximo: Qualquer nova tentativa P02 depende de uma identidade nova e de autorização vinculada ao hash do plano.
+- `session-91de092c1b7dd2bd40ad` — Controle de raciocínio local confirmado e avaliadores reprovados no júri
+  - mudança: Publica quatro ensaios sintéticos pelo transporte compatível OpenAI com vereditos, métricas de reserva e auditoria de captura bruta.
+  - decisão: Manter P02 em NO-GO. Spark e Qwen3.5 2B entregaram JSON sem raciocínio visível, mas nenhum discriminou e escolheu consistentemente o argumento matematicamente válido.
+  - risco: O metaveredito negativo do Qwen3.5 foi correto. Isso não qualifica seus vereditos matemáticos nem resolve a independência preferida entre famílias.
+  - próximo: Somente um avaliador que passe na validade estrutural e no julgamento matemático permite preparar novo P02 com autorização própria.
 
 ## Roteamento obrigatório por escopo
 

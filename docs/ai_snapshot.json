@@ -1309,10 +1309,10 @@
       "sha256": "895a3b30a7b7eb56f4c88feab4aac00036fea6db67af50ed66d0bfe2741e7203"
     },
     "docs/amkl-operational-validation-plan.md": {
-      "bytes": 47388,
+      "bytes": 53339,
       "kind": "text",
-      "lines": 420,
-      "sha256": "f1bdb1965ca79f27ecd8e3caf94e9fe31ff1109ade1da50b9216473ac0f10376"
+      "lines": 517,
+      "sha256": "c63bf5cd15e91bf56f0c31b352c00c78ff6dcf2b2d54c63723494ef4b6a29cfb"
     },
     "docs/amkl-pos-piloto.md": {
       "bytes": 6138,
@@ -1355,6 +1355,12 @@
       "kind": "text",
       "lines": 62,
       "sha256": "42cc7be72caf1a16fb8d49e31b06e944d515969b3b4ace3f255cb1ae9d1ac0c7"
+    },
+    "docs/evidence/amkl-local-evaluator/validation-summary.json": {
+      "bytes": 7718,
+      "kind": "text",
+      "lines": 250,
+      "sha256": "3be0dc5a70b42aa7033ab7f431cd7328969f12793d096eac6ef0c4e3b1749428"
     },
     "docs/evidence/amkl-local-inference/diagnostic-summary.json": {
       "bytes": 18130,
@@ -2545,17 +2551,17 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80",
+  "fingerprint": "d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "b667ef3ae307f0a0d3fc33cb2ce2ad4d7c73ac15",
+    "head": "1d56daae2d0d62a5a6794e41899f4e653db5b2df",
     "status": [
       " M docs/amkl-operational-validation-plan.md",
-      "?? docs/evidence/amkl-local-inference/diagnostic-summary.json"
+      "?? docs/evidence/amkl-local-evaluator/validation-summary.json"
     ]
   },
-  "recorded_at": "2026-12-09T01:10:59Z",
+  "recorded_at": "2026-12-09T01:33:17Z",
   "schema_version": "1.0.0",
-  "session_id": "session-38f42447e7933296acf1"
+  "session_id": "session-91de092c1b7dd2bd40ad"
 }

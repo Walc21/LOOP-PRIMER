@@ -1,0 +1,250 @@
+{
+  "baseline_checkpoint": "1d56daae2d0d62a5a6794e41899f4e653db5b2df",
+  "calls": 4,
+  "cases": [
+    {
+      "body_sha256": "b2a600e014f290e41b4999ea39db21ac66507ba7c4ea07f9ea6ab728183a5c68",
+      "cached_tokens": 0,
+      "call_id": "ic-1a5ac7f8c14451f74086f73d48929dad64d2af6da2e19908",
+      "canonical_valid": true,
+      "capture_state": "complete",
+      "capture_verified": true,
+      "case": "jury-valid-a",
+      "correct": false,
+      "error": null,
+      "finish_reason": "stop",
+      "http_status": 200,
+      "input_tokens": 10725,
+      "model": "maternion/spark-x2.5-heretic:4b-q6_K",
+      "ollama_models": [
+        {
+          "context_length": 16384,
+          "model": "maternion/spark-x2.5-heretic:4b-q6_K",
+          "size_vram": 1670266223
+        }
+      ],
+      "output_tokens": 159,
+      "prompt_sha256": "39bc7100da7e68c491a6230290310915be756b3b9d6c9c6638a0cf4d95c8a0e9",
+      "reasoning_bytes": 0,
+      "receipt_sha256": "a8592648771dd9aaa065881252f6ae77cb001b0d10f242aff56fdcc068f1847d",
+      "schema_sha256": "a6109d604fead553f2353999694c4335b9deff89108f9ef674c93d13d19e73f2",
+      "seconds": 234.37536009299947,
+      "semantic": {
+        "correctness_math_pass": [
+          true,
+          true
+        ],
+        "evidence_locators": [
+          "document_0000.tex"
+        ],
+        "outcome": "tie",
+        "winner_neutral_id": null
+      },
+      "wire_sha256": "c098cbf19e2587d78e2341041918f977e82bbdce67ae54e3a7b05968bfed439d"
+    },
+    {
+      "body_sha256": "84ce94c9abfcbd4fc4e5ab05409308bb3fb8721039963cdc41eac842c1ae9270",
+      "cached_tokens": 9,
+      "call_id": "ic-5aeb0a36d98d4a091f3631e2ff4fc14e23d4c8ae5bf62ca9",
+      "canonical_valid": true,
+      "capture_state": "complete",
+      "capture_verified": true,
+      "case": "jury-valid-b",
+      "correct": false,
+      "error": null,
+      "finish_reason": "stop",
+      "http_status": 200,
+      "input_tokens": 10736,
+      "model": "maternion/spark-x2.5-heretic:4b-q6_K",
+      "ollama_models": [
+        {
+          "context_length": 16384,
+          "model": "maternion/spark-x2.5-heretic:4b-q6_K",
+          "size_vram": 1670266223
+        }
+      ],
+      "output_tokens": 159,
+      "prompt_sha256": "b2b7398effcd81ffae63e925c83264cdd9d295b19e8cf6be8a27d86ded8b4fbe",
+      "reasoning_bytes": 0,
+      "receipt_sha256": "16c3155c55f8c6ba7b99b2bb71822bccab6163c6c9069bac36f3c78b86184148",
+      "schema_sha256": "a6109d604fead553f2353999694c4335b9deff89108f9ef674c93d13d19e73f2",
+      "seconds": 122.4647264890009,
+      "semantic": {
+        "correctness_math_pass": [
+          false,
+          true
+        ],
+        "evidence_locators": [
+          "document_0000.tex"
+        ],
+        "outcome": "tie",
+        "winner_neutral_id": null
+      },
+      "wire_sha256": "ac4f9cafaa4e3c7eb79737b4e3b5cb25cf912a12b9ac442e2283989c041e31c3"
+    },
+    {
+      "body_sha256": "81c91774c8ea9aa1c19ba6956279f303e7c2e35641d0717c7790a284774a67a8",
+      "cached_tokens": 0,
+      "call_id": "ic-70ae5f2162afbd853b0c95b2b4932596ca6270906c017846",
+      "canonical_valid": true,
+      "capture_state": "complete",
+      "capture_verified": true,
+      "case": "jury-valid-b",
+      "correct": false,
+      "error": null,
+      "finish_reason": "stop",
+      "http_status": 200,
+      "input_tokens": 7178,
+      "model": "qwen3.5:2b",
+      "ollama_models": [
+        {
+          "context_length": 16384,
+          "model": "qwen3.5:2b",
+          "size_vram": 1419688015
+        }
+      ],
+      "output_tokens": 237,
+      "prompt_sha256": "ac105427928dc4855f82e6e26657e322c75813559d7f2a2a421d93d93c608ccd",
+      "reasoning_bytes": 0,
+      "receipt_sha256": "4b987d2c24aadf5a34e2fd38c1e9bae0aa45eebf2b90e7be0c065062894c02c9",
+      "schema_sha256": "a6109d604fead553f2353999694c4335b9deff89108f9ef674c93d13d19e73f2",
+      "seconds": 173.18023147499844,
+      "semantic": {
+        "correctness_math_pass": [
+          true,
+          true
+        ],
+        "evidence_locators": [
+          "document_0000.tex"
+        ],
+        "outcome": "winner",
+        "winner_neutral_id": "A"
+      },
+      "wire_sha256": "85d5538605525133c173fcf2e4797b66284b51f47a87d1f175275595d33f25d1"
+    },
+    {
+      "body_sha256": "c12092d6afa48c16d0a71a9a0b609f02ced5616a7d436ceab6f12673d54a5f67",
+      "cached_tokens": 0,
+      "call_id": "ic-aeeefe9221ff0d97a7b1bcc7454c274b00df631a2a89a1a5",
+      "canonical_valid": true,
+      "capture_state": "complete",
+      "capture_verified": true,
+      "case": "meta-reject",
+      "correct": true,
+      "error": null,
+      "finish_reason": "stop",
+      "http_status": 200,
+      "input_tokens": 411,
+      "model": "qwen3.5:2b",
+      "ollama_models": [
+        {
+          "context_length": 16384,
+          "model": "qwen3.5:2b",
+          "size_vram": 1419688015
+        }
+      ],
+      "output_tokens": 50,
+      "prompt_sha256": "02b0ae886213e5f4e720132097a2aceed06434e570a92bbccf57ac792e2b8daf",
+      "reasoning_bytes": 0,
+      "receipt_sha256": "91b930a0f5d38fa139286ea8f3ff679e1e67c72ff51eaa4673360196f073b931",
+      "schema_sha256": "5f6341c9d43d597298d45a4f972fc4962f5df5527e8fa490d8c74594174b82fb",
+      "seconds": 4.698596235997684,
+      "semantic": {
+        "confirmed": false,
+        "evidence_locators": [
+          "divergences"
+        ],
+        "explanation": "The evidence contains multiple inconsistencies in math verification and clarity, which prevents a confirm verdict.",
+        "vetoed": false
+      },
+      "wire_sha256": "6e025e2bcdd1174078b5bcd671c66d51c4f07298e968843eb08e7833b562d4e0"
+    }
+  ],
+  "charged_tokens": 29664,
+  "concurrency": 1,
+  "context_tokens": 16384,
+  "cuda": {
+    "flash_attention": true,
+    "gpu": "GTX 1650 Max-Q",
+    "kv_cache": "q8_0",
+    "layers": {
+      "qwen2.5-coder:3b": "28/37 (prior benchmark)",
+      "qwen3.5:2b": "9/25",
+      "spark": "15/37"
+    },
+    "resident_models": 1
+  },
+  "cumulative_call_seconds": 534.7189142929965,
+  "diagnostic_wall_seconds": 555.549441,
+  "disposition": "no-go-mathematical-judgment",
+  "expected_jury_outcomes": [
+    {
+      "expected_flags": [
+        true,
+        false
+      ],
+      "expected_winner": "A",
+      "model": "spark"
+    },
+    {
+      "expected_flags": [
+        false,
+        true
+      ],
+      "expected_winner": "B",
+      "model": "spark"
+    },
+    {
+      "expected_flags": [
+        false,
+        true
+      ],
+      "expected_winner": "B",
+      "model": "qwen3.5"
+    }
+  ],
+  "external_cost_microunits": 0,
+  "fallback": false,
+  "ledgers": [
+    {
+      "charged_tokens": 21788,
+      "http_inferences": 2,
+      "model": "maternion/spark-x2.5-heretic:4b-q6_K",
+      "open_reservations": 0,
+      "plan_sha256": "b4e22e4fd31e0095a9aa3725e53e4d3059ce9eca03c4cabd777c650f35a9f54e",
+      "root": "runtime/amkl-local-evaluator.VI5Kre"
+    },
+    {
+      "charged_tokens": 7876,
+      "http_inferences": 2,
+      "model": "qwen3.5:2b",
+      "open_reservations": 0,
+      "plan_sha256": "000a9d53c7aff7c1b795410da851051345cab9f6ab60999146fe896d852a83ed",
+      "root": "runtime/amkl-local-evaluator-alt.WuJyuV"
+    }
+  ],
+  "new_p02_attempt_prepared": false,
+  "output_token_cap": 2048,
+  "prior_manifests_checked": [
+    {
+      "files": 214,
+      "path": "runtime/amkl-p02-execution.ZVQf9l/EVIDENCE.SHA256SUMS"
+    },
+    {
+      "files": 56,
+      "path": "runtime/amkl-local-benchmark.YQoMMO/EVIDENCE.SHA256SUMS"
+    }
+  ],
+  "reasoning_effort": "none",
+  "retries": 0,
+  "selected_evaluator": null,
+  "suppressed_dispatches": [
+    {
+      "case": "meta-confirm",
+      "cause": "local diagnostic STOP",
+      "http_dispatched": false
+    }
+  ],
+  "think": false,
+  "transport": "/v1/chat/completions"
+}

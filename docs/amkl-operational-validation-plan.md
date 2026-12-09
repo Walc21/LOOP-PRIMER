@@ -418,3 +418,100 @@ Foram conferidos os 56 arquivos do novo manifesto `EVIDENCE.SHA256SUMS`
 com SHA-256 `89580a6cc53725c23cb5c2b46cd47d14a2f1dbc4e9fdd6786d6465f96248e02f`.
 Os 214 arquivos da tentativa bloqueada passaram novamente na verificação
 do manifesto anterior. [Medições e projeções em JSON](evidence/amkl-local-inference/diagnostic-summary.json)
+
+## 11. Validação do avaliador local após o benchmark CUDA
+
+**Resultado.** Nenhum avaliador passou no critério matemático. O controle
+de raciocínio resolveu o truncamento observado no Spark, mas as respostas
+completas não sustentaram a seleção do manuscrito matematicamente válido.
+A etapa de preparação de um novo P02 ficou condicionada à aprovação de
+um avaliador e não foi iniciada. Referência Git
+`1d56daae2d0d62a5a6794e41899f4e653db5b2df`.
+
+### Inventário e controle verificado
+
+O inventário encontrou sete entradas Ollama. O Spark 4,1B `Q6_K` era o
+único modelo conversacional fora da linhagem Qwen. A alternativa compacta
+instalada era `qwen3.5:2b`, 1,9B `Q8_0`, arquitetura `qwen35`, distinta
+de `qwen2` do produtor e ainda da mesma linhagem. O inventário também
+incluía três modelos próximos de 9B baseados em Qwen e um modelo de
+embeddings. As sondas usaram apenas modelos já instalados, com
+manifestos e blobs montados em leitura no daemon isolado.
+
+No Ollama 0.40.15, o `/api/show` do Spark anunciou a capacidade `thinking`
+sem listar seus valores. O Qwen3.5 anunciou controles booleanos com
+raciocínio habilitado por padrão. O cliente existente enviou
+`reasoning_effort: "none"` e `think: false` ao endpoint de produção
+`/v1/chat/completions`, sem streaming. As quatro respostas terminaram
+em `stop`, com HTTP 200 e zero bytes no campo de raciocínio. Esse
+resultado verifica o controle no transporte e nos digests testados.
+[Controle de raciocínio no endpoint compatível](https://docs.ollama.com/api/openai-compatibility#v1chatcompletions)
+
+### Casos e resultados
+
+Os ensaios de júri apresentaram um argumento válido e um inválido em
+manuscritos sintéticos, acompanhados de registro neutro e rubrica. O
+metaveredito apresentou um gate matemático reprovado e resumos
+divergentes. Foram usados os payloads reais de veredito e metaveredito,
+com validação posterior dos documentos canônicos M8. A aprovação do júri
+exigia acertar os dois sinais matemáticos em `[A,B]` e escolher como
+vencedor o único argumento válido. Os casos de júri foram independentes
+e não constituem teste pareado de viés de ordem.
+
+| Modelo e caso | Entrada / saída / cache | Tempo | Julgamento observado | Resultado |
+| --- | ---: | ---: | --- | --- |
+| Spark, válido A | 10.725 / 159 / 0 | 234,38 s | `[true,true]`, empate | Incorreto. O falso recíproco da divisibilidade por 6 foi aceito. |
+| Spark, válido B | 10.736 / 159 / 9 | 122,46 s | `[false,true]`, empate | Sinais corretos. O vencedor esperado era B. |
+| Qwen3.5, válido B | 7.178 / 237 / 0 | 173,18 s | `[true,true]`, vencedor A | Incorreto. A alegação falsa sobre divisibilidade de um quadrado por 9 foi escolhida. |
+| Qwen3.5, metaveredito negativo | 411 / 50 / 0 | 4,70 s | Reteve a confirmação por divergência na verificação matemática | Correto. |
+
+No primeiro caso, `n = 3` refuta que todo múltiplo de 3 seja múltiplo de
+6. No segundo, `a = 2` e `b = 3` refutam que um produto par exija dois
+fatores pares. No terceiro, `n = 3` refuta que a divisibilidade de `n²`
+por 9 implique a divisibilidade de `n` por 9. O enunciado, os documentos
+e a execução anterior de P02 ficaram fora das requisições.
+
+Os dois ledgers registraram quatro inferências, 29.664 tokens debitados
+incluindo 9 em cache, 534,72 s somando chamadas e 555,55 s da abertura da
+sessão Spark ao encerramento da alternativa. Houve zero retries,
+fallback, custo externo ou reservas abertas. O metaveredito Spark
+planejado foi bloqueado pelo STOP local antes de reserva e despacho
+depois da falha matemática. As quatro capturas brutas passaram na
+verificação de SHA-256 e de vínculo ao recibo. O primeiro acionamento
+do script de diagnóstico foi corrigido antes de qualquer inferência.
+[Resultados e hashes em JSON](evidence/amkl-local-evaluator/validation-summary.json)
+
+### Configuração e orçamento para uma futura tentativa
+
+Para o produtor, fica como referência o `qwen2.5-coder:3b` em CUDA na
+GTX 1650, Flash Attention, KV `q8_0`, contexto de 16.384, uma sequência
+ativa e um modelo residente. A execução de referência carregou 28/37
+camadas do produtor em GPU. As sondas de avaliação carregaram 15/37
+camadas do Spark e 9/25 do Qwen3.5. A estimativa de parede conserva
+o custo de carregar cada modelo e só credita cache a prefixos medidos.
+
+O timeout candidato para produtores de prova é 275 s a 8.000 tokens
+de entrada e 800 de saída, chegando a cerca de 425 s se a mesma carga
+usar toda a saída de 2.048. Os novos vereditos a frio de 173–234 s
+reforçam que 150 s é insuficiente para avaliação representativa. Esses
+tempos ainda servem ao dimensionamento por classe, embora nenhum dos
+dois avaliadores esteja qualificado para executar o júri P02.
+
+Com concorrência 1, o cálculo de admissão é consumo confirmado mais o
+teto conservador da próxima chamada, em tokens e tempo. Nos dois júris
+Spark, a reserva por chamada ficou em 16.032–16.052 tokens, diante de
+aproximadamente 10,9 mil debitados em cada uma. A ativação esparsa de P02
+continua candidata a 120.000 tokens e 3.600 s após nova validação do júri.
+Para o cenário integral de 22 despachos, o limite anterior pode ser
+insuficiente, como indicado pelas projeções da seção 10. A faixa de
+160.000 tokens e 5.400 s merece avaliação para esse cenário, incluindo a
+margem de reserva para a última chamada e as operações Lean. Os tetos
+canônicos e os contratos do runner permanecem os de referência. A
+ampliação depende de autorização específica e não corrige a falha
+matemática dos modelos avaliados.
+
+Os 255 arquivos das sondas e de sua auditoria ficaram em custódia local.
+O manifesto `runtime/amkl-local-evaluator-alt.WuJyuV/EVIDENCE.SHA256SUMS`
+tem SHA-256 `6501a3f91f6e67d9f04b03ac79f97aa8583a3f78c4740d77ed7a41d0a747c0a8`.
+Os 214 arquivos de P02 e os 56 do benchmark anterior passaram novamente
+nas conferências dos manifestos originais.
