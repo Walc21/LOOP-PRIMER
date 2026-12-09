@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `c0e5bf7db12aef6569e03ef64b7b3ddef9fa58f110fc82fc4c01788a8f938658`
-- Registrado em: `2026-12-09T00:32:46Z`
-- Git: branch `feature/amkl`, HEAD `ea2623d000fa`
-- Arquivos relevantes: 423
+- Fingerprint das fontes: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
+- Registrado em: `2026-12-09T01:10:59Z`
+- Git: branch `feature/amkl`, HEAD `b667ef3ae307`
+- Arquivos relevantes: 424
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 152 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 153 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -291,6 +291,7 @@
 | `996a538aa` | 2026-12-08 | M4 | test(m4): rebind prompt snapshots to the updated proposal schema | control/fixtures/m4/agent_task.json, control/fixtures/m4/prompt-snapshots.json |
 | `4eb022940` | 2026-12-08 | sem marco explícito | docs(amkl): report post-pilot contract corrections and checkpoint | AI_CONTEXT.md, PLANS.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-pos-piloto.md |
 | `ea2623d00` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve validated implementation before P02 execution | .env.example, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loo… |
+| `b667ef3ae` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve P02 execution results and audit evidence | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-p02-execution/terminal-audit.json |
 
 ## Decisões arquiteturais
 
@@ -6528,3 +6529,37 @@
 |---|---|---|---|
 | added | `docs/evidence/amkl-p02-execution/terminal-audit.json` | `-` | `074f4474ae9c` |
 | modified | `docs/amkl-operational-validation-plan.md` | `c074ae7e859c` | `f7cb4658f7d4` |
+
+### 2026-12-09T01:10:59Z — Diagnóstico de prefill e benchmark CPU/CUDA após o bloqueio P02
+
+- Session ID: `session-38f42447e7933296acf1`
+- Fingerprint final: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
+- Git final: `b667ef3ae307`; status relevante: 2 item(ns)
+- Delta factual: 1 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Documenta causa histórica, reconstrução hash-bound de W31, medições de quatro chamadas sintéticas e projeções de duração por papel.
+
+**Decisões**
+
+- Considerar o perfil CUDA q8_0 candidato para os especialistas e manter NO-GO para P02 integral até validar as saídas do júri.
+
+**Validações**
+
+- Os 214 arquivos da tentativa original e os 56 diagnósticos passaram nos checksums. O Qwen emitiu três payloads válidos. O Spark atingiu 2.048 tokens sem veredito. Quatro chamadas, 32.745 tokens e USD 0.
+
+**Riscos/limites**
+
+- O benchmark nativo isolado não certifica a rota produtiva nem a validade de saídas em P02. Prefill após reinício e aderência sob carga exigem orçamento e validação próprios.
+
+**Próximos passos**
+
+- Qualquer nova tentativa P02 depende de uma identidade nova e de autorização vinculada ao hash do plano.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/evidence/amkl-local-inference/diagnostic-summary.json` | `-` | `c2d21945470a` |
+| modified | `docs/amkl-operational-validation-plan.md` | `f7cb4658f7d4` | `f1bdb1965ca7` |

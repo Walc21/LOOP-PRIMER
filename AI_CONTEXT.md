@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `c0e5bf7db12aef6569e03ef64b7b3ddef9fa58f110fc82fc4c01788a8f938658`
-- Baseline da última sessão: `c0e5bf7db12aef6569e03ef64b7b3ddef9fa58f110fc82fc4c01788a8f938658`
-- Inventário: 423 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (602304 bytes; SHA-256 `ef9eb8ba13999b92`).
+- Fingerprint atual das fontes: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
+- Baseline da última sessão: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
+- Inventário: 424 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (604101 bytes; SHA-256 `1d4bfe412fdb1ff5`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 114.
-- `session-1489b83d561ef8041fbc` — Ollama isolado validado e plano individual P02 preparado com preflight.
-  - mudança: Registro quatro sondas reais sintéticas com os modelos locais fixados, captura e recibos, e uma tentativa P02 inédita com estado vazio.
-  - decisão: Preservar enunciado e política matemática já revisados, com os mesmos bytes. Encerrar antes do despacho científico.
-  - risco: Daemon de sondagem encerrado. O caminho científico em P02 ainda não foi exercitado com o novo plano.
-  - próximo: Aguardar autorização vinculada ao SHA-256 69cec4861c235338f8ffd6c2ed32e2408c15ff5b49ae0dad79eab626dad72ef8.
+- Sessões estruturadas registradas: 115.
 - `session-b90a901a0d03c7c974f0` — Checkpoint pré-execução do piloto operacional P02
   - mudança: Preserva as implementações, configurações, testes, patches e decisões revisados, além da especificação P02 e do índice de custódia local.
   - decisão: Publicar por fast-forward somente feature/amkl e manter os arquivos de execução nas raízes locais ignoradas.
@@ -46,6 +41,11 @@
   - decisão: Fechar a execução com o desfecho blocked e preservar a reserva UNCERTAIN sem reenvio.
   - risco: A primeira inferência expirou em 150 s, sem corpo HTTP ou recibo. Consumo efetivo desconhecido, 13.818 tokens reservados, nenhuma prova P02 certificada.
   - próximo: Publicar o checkpoint pós-execução na branch feature/amkl e confirmar o SHA remoto.
+- `session-38f42447e7933296acf1` — Diagnóstico de prefill e benchmark CPU/CUDA após o bloqueio P02
+  - mudança: Documenta causa histórica, reconstrução hash-bound de W31, medições de quatro chamadas sintéticas e projeções de duração por papel.
+  - decisão: Considerar o perfil CUDA q8_0 candidato para os especialistas e manter NO-GO para P02 integral até validar as saídas do júri.
+  - risco: O benchmark nativo isolado não certifica a rota produtiva nem a validade de saídas em P02. Prefill após reinício e aderência sob carga exigem orçamento e validação próprios.
+  - próximo: Qualquer nova tentativa P02 depende de uma identidade nova e de autorização vinculada ao hash do plano.
 
 ## Roteamento obrigatório por escopo
 

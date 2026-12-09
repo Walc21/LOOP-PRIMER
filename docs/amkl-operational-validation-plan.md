@@ -224,3 +224,197 @@ O manifesto local `runtime/amkl-p02-execution.ZVQf9l/EVIDENCE.SHA256SUMS`
 registra 214 arquivos da tentativa, do acionamento inicial e da execução.
 Todos os hashes individuais passaram na conferência. O SHA-256 do manifesto
 é `85be4d3ce97cb98d55ee3f085f86a69062faa1b34ff1aa6b241b44fabab5f9a3`.
+
+## 10. Diagnóstico de desempenho da inferência local
+
+### Causa do timeout de W31
+
+O Ollama começou a carregar o Qwen às `00:27:45.328Z` e marcou o runner
+pronto às `00:27:49.092Z`, após 3,76 s. O processo usou quatro threads
+de inferência em CPU, zero camadas na GPU e uma janela de 16.384 tokens.
+O prompt renderizado tinha **7.333 tokens**, com cache inicial vazio.
+Os registros de prefill atingiram 1.024 tokens em 32,83 s, 2.048 em
+68,14 s e 3.072 em 107,89 s. A taxa acumulada caiu de 31,19 para 28,47
+tokens/s. Aos 150 s, o cliente encerrou a espera pela primeira resposta
+enquanto o servidor ainda processava o prompt. O último evento de
+progresso era de 42% e não houve geração registrada.
+
+O código `500` do servidor aparece no mesmo encerramento. A conexão
+loopback já havia entregado a requisição e o servidor estava executando
+o prefill. O ledger registrou `timeout` e `UNCERTAIN`. Os logs do kernel
+na janela não contêm OOM, processo morto por falta de RAM ou erro Xid.
+O `sar` às 21h30 de Brasília mostrou cerca de 5,67 GiB de RAM disponível
+e 2,64 GiB de swap ocupado. No intervalo de cerca de dez minutos que
+engloba a chamada, registrou 8,34 páginas/s de swap-in, zero de swap-out
+e 0,22% de iowait. Essa resolução não permite atribuir faltas de página
+à chamada nem recuperar seus picos históricos. O daemon registrou
+576 MiB de cache KV e 201 MiB de buffer principal de cálculo em CPU.
+
+### Carga real e redundâncias
+
+A reconstrução offline da requisição reproduziu o hash registrado na
+rota. O texto enviado tinha 17.886 bytes UTF-8. O corpo HTTP, com a
+gramática de transporte, tinha 22.516 bytes. O estimador de admissão
+reservou 11.770 tokens de entrada com margem, mais 2.048 de saída.
+O contador efetivo de 7.333 refere-se ao prompt renderizado pelo Ollama.
+
+| Componente da mensagem W31 | Bytes UTF-8 |
+| --- | ---: |
+| Instruções globais e do papel | 2.329 |
+| Contexto inicial do ciclo, com seus delimitadores | 1.928 |
+| Schema canônico em texto, com cabeçalho | 3.363 |
+| Contexto autorizado materializado, com cabeçalho | 9.878 |
+| Instrução final de saída routed | 388 |
+
+O schema de transporte ocupa 2.760 bytes do corpo HTTP como gramática.
+Os nove campos de payload também aparecem no schema textual. Seis campos
+de protocolo estão apenas no schema textual e a instrução final já
+proíbe o modelo de emiti-los. A projeção offline removeu esses seis
+campos da instrução e conservou integralmente as nove definições de
+payload. A economia foi de **378 bytes e cerca de 118 tokens**. A
+montagem canônica continua sendo responsabilidade do runner. Retirar
+todo o schema textual economizaria cerca de 902 tokens, porém suprimiria
+também restrições que a gramática de transporte simplifica. Essa opção
+exige um teste de aderência antes de ser adotada.
+
+As referências de todos os nove itens materializados também aparecem no
+contexto inicial do ciclo. A segunda ocorrência literal ocupa 1.647
+bytes, cerca de 895 tokens por estimativa offline. Nenhum dos nove corpos
+tinha o mesmo hash de outro. Uma referência curta e inequívoca poderia
+reduzir os caminhos no texto enviado. Isso exige validar a resolução e
+a auditabilidade dos `evidence_locators` antes de substituir as formas
+atuais. A montagem e o schema usados em produção continuam os do
+checkpoint de referência.
+
+### Método do benchmark
+
+Foram usadas quatro inferências diagnósticas sequenciais, com os dois
+modelos já fixados e Ollama 0.40.15 em uma rede privada exclusivamente
+loopback. O daemon usou os pesos montados em leitura, cloud desligada,
+uma sequência ativa, um modelo residente por vez, contexto de 16.384 e
+saída limitada a 2.048. Cada chamada teve teto de 600 s e a sessão teve
+teto de 2.400 s. A instrumentação usou `/api/chat` em streaming com a
+gramática projetada do projeto para distinguir primeiro token, primeiro
+conteúdo, prefill e geração. O runner científico de referência continua
+usando a rota compatível OpenAI sem streaming. [Métricas da API do Ollama](https://docs.ollama.com/api/chat)
+
+O corpus sintético é um inventário fictício com identificadores,
+registros comparáveis e instruções de revisão. O Qwen recebeu o schema
+de proposta de W31, incluindo `lean_proofs`. O Spark recebeu o schema
+de veredito. O enunciado P02, seus documentos e as saídas científicas
+anteriores ficaram fora das requisições. O controle em CPU e o controle
+CUDA a frio usaram a mesma mensagem. O controle quente alterou apenas
+o último rótulo e conservou o prefixo quase inteiro.
+
+Os picos são máximos amostrados aproximadamente a cada segundo. RAM do
+processo é a soma de RSS da árvore do daemon e pode contar páginas
+compartilhadas mais de uma vez. VRAM do host inclui o compositor e
+outras tarefas. A memória residente de modelo veio de `/api/ps` e as
+camadas vieram do log de offload. Os contadores de paginação são do
+host inteiro. [Monitoramento de modelos residentes](https://docs.ollama.com/faq)
+
+| Chamada | Entrada / saída | Carga | Primeiro token | Prefill tok/s | Geração tok/s | Total | Schema |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Qwen em CPU, frio | 7.339 / 253 | 3,81 s | 338,45 s | 21,93 | 4,50 | 394,63 s | Válido |
+| Qwen em CUDA, frio | 7.339 / 253 | 50,21 s | 140,37 s | 81,44 | 9,92 | 165,86 s | Válido |
+| Qwen em CUDA, prefixo reutilizado | 7.339 / 253 | <0,01 s | 0,29 s | 33,19 em 7 tokens novos | 15,28 | 16,85 s | Válido |
+| Spark em CUDA, frio | 7.921 / 2.048 | 44,54 s | 153,27 s | 72,89 | 5,91 | 499,91 s | Sem JSON, `length` |
+
+As quatro chamadas usaram 32.745 tokens contando todo o contexto,
+inclusive os 7.332 tokens reaproveitados no controle quente. Do primeiro
+despacho ao fim da última chamada transcorreram 1.081,69 s. Houve zero
+retries, fallback ou custo externo. No Spark, o primeiro token pertenceu
+ao canal de raciocínio. A saída permaneceu inteiramente nesse canal até
+o teto e o primeiro conteúdo de veredito nunca chegou.
+
+| Chamada | Núcleos CPU equivalentes | RSS pico daemon | RAM pico host | Camadas CUDA | VRAM residente / pico host | Swap pico host | Páginas swap-in / swap-out |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CPU Qwen | 3,95 | 2,67 GiB | 9,71 GiB | 0/37 | 0 / 1.003 MiB | 2,87 GiB | 4.843 / 64.568 |
+| CUDA Qwen frio | 1,64 | 2,40 GiB | 7,85 GiB | 28/37 | 1.787 / 2.847 MiB | 2,88 GiB | 3.098 / 3.657 |
+| CUDA Qwen quente | 3,82 | 2,37 GiB | 7,73 GiB | 28/37 | 1.787 / 2.756 MiB | 2,87 GiB | 48 / 0 |
+| CUDA Spark | 2,72 | 3,36 GiB | 8,24 GiB | 15/37 | 1.593 / 2.703 MiB | 3,49 GiB | 23.298 / 158.593 |
+
+O pico de utilização da GTX 1650 foi de 100% nas duas chamadas frias em
+CUDA e 72% no Qwen quente. Nenhum membro da árvore do daemon apresentou
+`VmSwap` diferente de zero nas amostras. Houve pressão de paginação no
+host, mais intensa durante o Spark. Isso pode afetar a repetibilidade,
+mas as amostras não permitem atribuir a paginação a um processo específico.
+
+### Configuração e projeção
+
+O perfil medido para o produtor usa a GTX 1650 Max-Q de 4 GiB exposta
+explicitamente ao daemon isolado, `OLLAMA_NUM_PARALLEL=1`, um modelo
+residente, Flash Attention e KV `q8_0`. O Qwen já usa pesos `Q4_K_M`
+de 1,80 GiB, e o Spark usa `Q6_K` de 3,15 GiB. No Qwen, o KV medido
+caiu de 576 MiB em `f16` para 306 MiB em `q8_0`. A comparação de
+velocidade combina mudança de dispositivo e KV. O teste não isolou
+o efeito do KV sobre qualidade ou latência. Quantizações alternativas
+dos pesos não estavam instaladas para esses dois modelos e exigiriam
+novo digest, medição e validação estrutural. [Suporte CUDA e seleção de GPU](https://docs.ollama.com/gpu) ·
+[Flash Attention e quantização do KV](https://docs.ollama.com/faq#how-can-i-set-the-quantization-type-for-the-kv-cache)
+
+Agrupar os papéis por modelo, na ordem já prevista pelo runner, evita
+cargas repetidas. O teste quente mede a vantagem máxima de um prefixo
+quase idêntico. Papéis diferentes e a inversão A/B mudam a mensagem, então
+a projeção não credita cache entre eles.
+
+| Grupo de papéis | Chamadas no teto de 22 | Entrada por chamada | Saída por chamada |
+| --- | ---: | ---: | ---: |
+| W31/W32/W33, produtores de prova | 3 | 7.300–8.000 | 250–800 |
+| W21/W22, revisão de escopo | 2 | 5.500–8.000 | 150–500 |
+| Demais especialistas | 10 | 4.500–6.500 | 120–400 |
+| Três jurados em duas ordens cegas | 6 | 3.000–5.500 | 200–550 |
+| Meta-revisor | 1 | 1.200–2.500 | 100–300 |
+
+Essas faixas são hipóteses de planejamento. Somente W31 teve entrada
+real observada. O júri carrega os dois documentos e a rubrica, e o
+meta-revisor recebe os resumos. Na referência, o contrato fixo do
+prompt do júri tem 2.906 bytes, a rubrica tem 1.410 e o TeX inicial tem
+782. O contrato fixo de meta-revisão tem 1.280 bytes. Uma futura árvore
+challenger pode alterar o volume. A projeção soma entrada dividida pela
+taxa de prefill fria e saída dividida pela taxa de geração medida, uma
+carga por modelo e 60–240 s de margem para Lean e etapas locais. A única
+inspeção Lean observada em P02 durou 2,448 s. O plano permitia até 60 s
+por operação formal, sem contagem observada de certificações completas.
+
+| Cenário | Tempo projetado | Tokens projetados |
+| --- | ---: | ---: |
+| 22 chamadas com saídas compactas, CUDA | 30–58 min | 100.650–151.500 |
+| Ativação P02 observada, se os gates passarem e o júri emitir vereditos válidos | 16–38 min | 41.910–85.600 |
+| 22 chamadas com os seis jurados na carga Spark efetivamente medida | 68–86 min até consumir as chamadas | 141.264–175.014 |
+| Apenas os 15 especialistas do teto de 22, em CPU | 68–107 min antes de júri e Lean | 80.150–112.400 |
+
+Na ativação observada, W11, W31, W41 e W51 estavam em `RUN`. W21 em
+`RUN` e W22 em `CHECK` podem produzir `no_op` local quando faltam
+extratos elegíveis. Isso dá quatro a seis inferências de especialistas
+antes dos sete despachos de avaliação, se a execução chegar ao júri.
+As faixas de 22 chamadas mostram que mesmo a projeção compacta pode
+exceder o antigo teto de 120.000 tokens. A projeção com o volume
+observado do Spark excede também 3.600 s e representa consumo, sem
+previsão de conclusão científica.
+
+Os timeouts devem ser selados no plano por classe. Com margem de
+20% e as taxas frias, 8.000 tokens de entrada e 800 de saída no Qwen
+pedem cerca de 275 s incluindo partida, ou cerca de 425 s com 2.048 de
+saída. A 5.500 de entrada e 550 de saída, o Spark pede cerca de 260 s
+incluindo a primeira carga. Já o caso de raciocínio de 2.048 tokens
+terminou perto de 500 s sem veredito. Aumentar seu timeout não libera
+tokens para o JSON. Os tetos por classe são pontos de partida para uma
+futura validação da rota real e devem caber no saldo compartilhado.
+
+**Parecer.** O Qwen sob CUDA é candidato ao mesmo volume de W31. O
+perfil integral permanece **NO-GO** enquanto o Spark não entregar
+vereditos válidos em carga representativa. A próxima validação sintética
+deve confirmar saída final compacta no júri e na meta-revisão, com
+controle de raciocínio disponível no transporte escolhido e verificação
+da captura e das reservas. A projeção de schema textual é o menor
+ajuste de prompt identificado. Seu ganho de ~118 tokens, isoladamente,
+é insuficiente para resolver o gargalo de CPU ou o teto de saída do
+Spark. Uma nova tentativa P02 exige identidade inédita, orçamento
+validado e autorização vinculada ao novo plano.
+
+A custódia diagnóstica local está em `runtime/amkl-local-benchmark.YQoMMO`.
+Foram conferidos os 56 arquivos do novo manifesto `EVIDENCE.SHA256SUMS`
+com SHA-256 `89580a6cc53725c23cb5c2b46cd47d14a2f1dbc4e9fdd6786d6465f96248e02f`.
+Os 214 arquivos da tentativa bloqueada passaram novamente na verificação
+do manifesto anterior. [Medições e projeções em JSON](evidence/amkl-local-inference/diagnostic-summary.json)
