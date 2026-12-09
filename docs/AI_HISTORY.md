@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97`
-- Registrado em: `2026-12-09T04:00:18Z`
-- Git: branch `feature/amkl`, HEAD `df902a3461f2`
+- Fingerprint das fontes: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
+- Registrado em: `2026-12-09T04:05:01Z`
+- Git: branch `feature/amkl`, HEAD `93c66d2deeac`
 - Arquivos relevantes: 348
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-09 | 166 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-09 | 167 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -305,6 +305,7 @@
 | `c159497dc` | 2026-12-09 | sem marco explícito | docs(amkl): publish Luna 2128 validation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | `020c48b60` | 2026-12-09 | sem marco explícito | fix(amkl): use OmniRoute Luna on port 20128 | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `df902a346` | 2026-12-09 | sem marco explícito | docs(amkl): checkpoint corrected OmniRoute port | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `93c66d2de` | 2026-12-09 | sem marco explícito | docs(amkl): record operator Luna connectivity test | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-omniroute-luna-20128.md |
 
 ## Decisões arquiteturais
 
@@ -6919,3 +6920,32 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | modified | `docs/amkl-omniroute-luna-20128.md` | `9755fc16c271` | `b3aabdc61c1b` |
+
+### 2026-12-09T04:05:01Z — Confirmar catálogo autenticado Luna e revalidar testes offline
+
+- Session ID: `session-a32e391f299ed6db1f80`
+- Fingerprint final: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
+- Git final: `93c66d2deeac`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registra confirmação independente dos dois IDs no catálogo OmniRoute da porta 20128.
+
+**Validações**
+
+- 170 testes unittest passaram nos módulos Luna, geração, M12, M13 e roteamento.
+
+**Riscos/limites**
+
+- O catálogo e respostas curtas não comprovam teto upstream nem capacidade de 50000 tokens.
+
+**Próximos passos**
+
+- Qualificar modalidade autorizada com teto upstream verificável antes da execução científica.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-omniroute-luna-20128.md` | `b3aabdc61c1b` | `67dead5c68dd` |

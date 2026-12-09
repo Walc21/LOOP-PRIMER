@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97`
-- Baseline da última sessão: `e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97`
+- Fingerprint atual das fontes: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
+- Baseline da última sessão: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
 - Inventário: 348 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (632401 bytes; SHA-256 `188d91eeaa3d66bd`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (633590 bytes; SHA-256 `3d3a6667c745dce0`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 122.
-- `session-f18874bfa73e374d53a7` — Seleção OmniRoute Luna na porta 2128 com admissão fechada
-  - mudança: Adiciona a seleção v3 com IDs exatos, inspeção autenticada somente leitura e orçamento explícito de 66 chamadas; preserva o perfil v2.
-  - decisão: NO-GO para plano científico executável enquanto Sign in with ChatGPT não oferecer teto upstream comprovável e a política, quota e custo não forem verificáveis.
-  - risco: A chave exportada está no ambiente do operador. O catálogo real segue sem confirmação no endereço solicitado, sem listener observado.
-  - próximo: Uma futura qualificação depende da disponibilidade da porta, catálogo autenticado e modalidade autorizada com teto e evidência de upstream.
+- Sessões estruturadas registradas: 123.
 - `session-0d4ae1d81a43f3344f3e` — Corrige porta OmniRoute Luna para 20128
   - mudança: Corrige perfil fechado, preflight, catálogo, testes e documentação para localhost:20128.
   - decisão: Mantém NO-GO científico por falta de teto upstream na assinatura. Catálogo autenticado aguarda credencial no ambiente do processo.
@@ -43,6 +38,10 @@
   - mudança: Documenta catálogo autenticado e respostas curtas informadas para os dois modelos na porta 20128.
   - risco: Teto upstream e capacidade continuam sem comprovação; execução científica permanece NO-GO.
   - próximo: Qualificar modalidade autorizada com teto upstream verificável antes de executar ciência.
+- `session-a32e391f299ed6db1f80` — Confirmar catálogo autenticado Luna e revalidar testes offline
+  - mudança: Registra confirmação independente dos dois IDs no catálogo OmniRoute da porta 20128.
+  - risco: O catálogo e respostas curtas não comprovam teto upstream nem capacidade de 50000 tokens.
+  - próximo: Qualificar modalidade autorizada com teto upstream verificável antes da execução científica.
 
 ## Roteamento obrigatório por escopo
 

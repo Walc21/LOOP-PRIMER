@@ -21,6 +21,10 @@ offline; o operador também relatou as chamadas diagnósticas abaixo.
   evidência relatada pelo operador, não de captura independente deste runner.
   O pedido continha `max_tokens: 32`, mas uma resposta curta não comprova a
   aplicação desse teto pelo provedor nem a capacidade de 50.000 tokens.
+- A consulta autenticada `GET /v1/models` foi posteriormente repetida de
+  forma independente neste checkpoint, com a chave fornecida pelo operador:
+  retornou os dois IDs exatos. A consulta não iniciou inferência nem exibiu
+  a credencial. Ela não comprova os limites de geração ou a rota upstream.
 - O executável público instalado aponta para OmniRoute 3.8.55. O registro
   `chatgpt` usa OAuth e Responses. Seu executor descarta os três nomes de
   teto de saída. A documentação oficial da assinatura exige omitir
@@ -103,6 +107,11 @@ do operador, configuração Condição C com biblioteca vazia e sem transferênc
 ambiente Lean 4.28.0 e autorização pelo hash do plano e pelo prazo.
 
 ## Validação realizada
+
+A revalidação executou 170 testes com `unittest` nos módulos Luna, geração,
+M12, M13, roteamento, provedores e configuração AMKL: todos passaram. A
+tentativa inicial com `pytest` não executou testes porque esse pacote não está
+instalado no ambiente; a suíte usa `unittest`.
 
 A bateria direcionada executou 162 testes offline com sucesso. O módulo
 Luna final, com o caso acrescentado de autorização M12 pelo total explícito,
