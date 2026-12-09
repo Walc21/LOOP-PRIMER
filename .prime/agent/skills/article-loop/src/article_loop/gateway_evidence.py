@@ -19,6 +19,7 @@ CHATGPT_LUNA_PRODUCER = "chatgpt/gpt-6-luna"
 CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"  # ADR-062 v2 identity
 LUNA_20128_MODELS = (CHATGPT_LUNA_PRODUCER, "chatgpt/gpt-5.6-luna")
 LUNA_LOCAL_CONTROL = "luna_local_acceptance"
+LUNA_MAX_RUN_COST_MICROUNITS = 10_000_000
 LUNA_UPSTREAM = "https://chatgpt.com/backend-api/codex/responses"
 LUNA_20128_ENDPOINT = "http://localhost:20128/v1/chat/completions"
 CHATGPT_LUNA_MODELS = (CHATGPT_LUNA_PRODUCER, CHATGPT_LUNA_REVIEWER)
@@ -105,6 +106,28 @@ def _verified(evidence, pin):
     return _object(raw)
 
 
+def luna_run_cost_authorized(value):
+    return type(value) is int and 0 <= value <= LUNA_MAX_RUN_COST_MICROUNITS
+
+
+def _luna_charge_ceiling(billing):
+    if not isinstance(billing, dict):
+        return None
+    fields = {"regime", "additional_credits", "usage_billing", "incremental_cost_ceiling_microunits"}
+    cap = billing.get("incremental_cost_ceiling_microunits")
+    if not luna_run_cost_authorized(cap):
+        return None
+    if (set(billing) == fields and billing["regime"] == "base_subscription_only"
+            and billing["additional_credits"] is False and billing["usage_billing"] is False and cap == 0):
+        return 0
+    if (set(billing) == fields | {"currency", "enforcement"}
+            and billing["regime"] == "monthly_subscription" and billing["currency"] == "USD"
+            and billing["enforcement"] == "hard_per_call"
+            and type(billing["additional_credits"]) is bool and type(billing["usage_billing"]) is bool):
+        return cap
+    return None
+
+
 def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local=False):
     if not 0 < len(raw) <= 12288:
         raise ValueError("missing or oversized gateway policy proof")
@@ -137,13 +160,6 @@ def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local
                         output_token_limit=None, usage_source="upstream_reported_only")
     billing = policy.pop("billing", None) if luna_local else None
     # Route evidence is independently useful even if the account guard is missing.
-    subscription_verified = (
-        isinstance(billing, dict) and set(billing) == {
-            "regime", "additional_credits", "usage_billing", "incremental_cost_ceiling_microunits",
-        } and billing["regime"] == "base_subscription_only" and billing["additional_credits"] is False
-        and billing["usage_billing"] is False and type(billing["incremental_cost_ceiling_microunits"]) is int
-        and billing["incremental_cost_ceiling_microunits"] == 0
-    )
     build = policy.pop("build_sha256", None)
     if (policy != expected or type(policy["version"]) is not int or type(policy["retries"]) is not int
             or policy["fallback"] is not False or policy["substitution"] is not False
@@ -151,7 +167,7 @@ def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local
             or not isinstance(build, str) or not _HEX.fullmatch(build) or digest(manifest) != pin["sha256"]):
         raise ValueError("effective gateway policy differs from the authorization")
     return {**policy, "build_sha256": build, "sha256": pin["sha256"],
-            **({"subscription_zero_cost_verified": subscription_verified} if luna_local else {})}
+            **({"verified_call_cost_ceiling_microunits": _luna_charge_ceiling(billing)} if luna_local else {})}
 
 
 def signed_receipt(header):

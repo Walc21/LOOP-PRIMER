@@ -1714,5 +1714,6 @@ live exigem uma fase posterior e autorização específica.
 ## Perfil experimental OmniRoute Luna — ADR-065
 
 - Acrescentar seleção explícita v4 para a dupla Luna exata na porta 20128. Fixar o Markdown experimental e distinguir orientação, recebimento HTTP, validação local e ausência de teto upstream.
-- Manter isolamento, autorização por papel, STOP e despacho único. Exigir política efetiva assinada no canal de despacho com assinatura sem cobrança incremental, destino fixo e sem substituição, fallback ou retry.
+- Manter isolamento, autorização por papel, STOP e despacho único. Exigir política efetiva assinada no canal de despacho para limite financeiro verificável na assinatura, destino fixo e sem substituição, fallback ou retry.
 - Conservar a projeção v3 para três ciclos da Condição C. Verificar identidade, uso e custo nos recibos M12/M13, inclusive saída acima do limite e uso desconhecido. Bloquear a tentativa científica enquanto faltar evidência operacional.
+- Aplicar teto global de USD 10 à revisão financeira v4. Exigir teto efetivo por chamada coberto pela reserva M12 e conferir a soma do plano antes do congelamento.

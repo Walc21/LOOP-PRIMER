@@ -7,7 +7,7 @@ gateway_policy:
   instance: null
   sha256: null
   public_key: null
-max_run_cost_microunits: 0
+max_run_cost_microunits: 10000000
 operational_limits:
   max_calls: 66
   max_tokens: 5453376
@@ -61,7 +61,7 @@ targets:
     billing:
       regime: monthly_subscription
       currency: USD
-      max_extra_cost_per_call_microunits: 0
+      max_extra_cost_per_call_microunits: 151515
   reviewer:
     provider: omniroute
     model: chatgpt/gpt-5.6-luna
@@ -76,7 +76,7 @@ targets:
     billing:
       regime: monthly_subscription
       currency: USD
-      max_extra_cost_per_call_microunits: 0
+      max_extra_cost_per_call_microunits: 151515
 roles:
   W11: producer
   W12: producer

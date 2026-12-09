@@ -30,7 +30,7 @@ from .schema_validation import validator
 from .budget import BudgetLedger
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
-    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, policy_pin, verify_receipt,
+    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, luna_run_cost_authorized, policy_pin, verify_receipt,
 )
 
 
@@ -584,10 +584,9 @@ class ModelRegistry:
         if "generation_control" in raw and (
             not luna_local or endpoint != LUNA_20128_ENDPOINT or not isinstance(billing, Mapping)
             or billing.get("regime") != "monthly_subscription"
-            or type(billing.get("max_extra_cost_per_call_microunits")) is not int
-            or billing["max_extra_cost_per_call_microunits"] != 0
+            or not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits"))
         ):
-            raise InferenceConfigError("local generation control requires the Luna subscription and a zero cost ceiling")
+            raise InferenceConfigError("local generation control requires the Luna subscription and an authorized call reserve")
         if endpoint == LUNA_20128_ENDPOINT and (
             provider != GATEWAY_PROVIDER or model not in LUNA_20128_MODELS
             or env_name != "OMNIROUTE_API_KEY" or billing is None or "gateway_policy" not in raw
@@ -2087,9 +2086,9 @@ class InferenceRuntime:
                     sent=False, detail="credential_missing",
                 )
             if target.luna_local_generation and (
-                self.ledger.max_run_cost_microunits != 0 or self.ledger.currency != "USD"
+                not luna_run_cost_authorized(self.ledger.max_run_cost_microunits) or self.ledger.currency != "USD"
             ):
-                raise InferenceRoutingError("Luna local generation requires a zero USD run authorization")
+                raise InferenceRoutingError("Luna local generation requires a run authorization within USD 10")
             if decision.generation is not None:
                 admit_generation = getattr(backend, "admit_generation", None)
                 if admit_generation is None:

@@ -19,7 +19,10 @@ from .inference import (
     _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
 )
 from .inference_backends import structured_chat_path_allowed
-from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, SONNET
+from .gateway_evidence import (
+    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, SONNET,
+    luna_run_cost_authorized,
+)
 
 
 @dataclass(frozen=True)
@@ -319,7 +322,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
 
 def _valid_limit(limit: Any, paid: bool, provisional: bool, luna_local: bool = False) -> bool:
     if luna_local:
-        return paid and type(limit) is int and limit == 0
+        return paid and luna_run_cost_authorized(limit)
     if provisional and limit is None:
         return paid
     return type(limit) is int and 0 <= limit <= 2**63 - 1 and bool(limit) == paid

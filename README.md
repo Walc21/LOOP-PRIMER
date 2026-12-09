@@ -652,7 +652,7 @@ fixa `localhost:20128`, `chatgpt/gpt-6-luna` na produção e
 `chatgpt/gpt-5.6-luna` no júri e na meta-revisão. O Markdown orienta a
 geração e o LOOP valida o uso recebido contra o limite local. A assinatura
 opera sem teto upstream. A rota exige prova efetiva da política do gateway
-e de cobrança incremental zero para preparar uma tentativa. O comando
+e de um teto incremental verificável dentro do orçamento de USD 10. O comando
 `inspect-luna` projeta a agenda de 66 chamadas sem iniciar inferência.
 [Operação, evidências e orçamento](docs/amkl-omniroute-luna-local.md)
 

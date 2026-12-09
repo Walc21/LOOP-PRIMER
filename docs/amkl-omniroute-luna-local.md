@@ -17,20 +17,27 @@ seguem os contratos AMKL existentes.
 | `gateway_quota_groups_unverified` | Franquia e independência de quotas seguem desconhecidas. Os grupos científicos identificam a dupla por modelo para a independência do júri. |
 | `gateway_namespace_required` | Exige namespace Linux privado com apenas loopback e a ponte fixada na porta 20128. |
 | `gateway_model_policy_unverified` | Exige política v3 do gateway assinada por uma implantação confiável, confirmada por desafio fresco e repetida no socket do POST. A política fixa o destino upstream, os IDs, a fonte do uso reportado e zero substituições, fallback ou retries. |
-| `gateway_cost_ceiling_unverified` | Exige prova efetiva de assinatura base com créditos adicionais e cobrança por uso desativados e teto incremental USD 0. Um YAML com orçamento zero e uma cotação por token são insuficientes. |
+| `gateway_cost_ceiling_unverified` | Exige teto incremental por chamada em USD, aplicado antes da cobrança e com o mesmo valor da reserva M12. Estimativas e alertas de gasto são insuficientes. |
 
 O protocolo reaproveita a assinatura Ed25519 e os cabeçalhos do ADR-062.
 O manifesto v3 cobre a URL upstream
 `https://chatgpt.com/backend-api/codex/responses`, o modo de identidade
 `response.model`, `output_token_limit: null`, a origem
-`usage_source: upstream_reported_only` e `billing` com
-`regime: base_subscription_only`, `additional_credits: false`,
-`usage_billing: false` e `incremental_cost_ceiling_microunits: 0`. O
-responsável pela implantação deve verificar a conta e a política que
-ela realmente aplica antes de fornecer o pin público. A implantação
-deve bloquear o despacho se a política da conta deixar de valer. Um
-recibo v4 do gateway vincula a requisição, a resposta, os modelos servidos
-e a cobrança incremental observada à política fixada. Os recibos M13
+`usage_source: upstream_reported_only`. Para custo incremental limitado,
+o campo `billing` assinado contém `regime: monthly_subscription`,
+`currency: USD`, `enforcement: hard_per_call`,
+`incremental_cost_ceiling_microunits` e o estado observado de
+`additional_credits` e `usage_billing`. O manifesto anterior
+`base_subscription_only` continua válido para reserva zero com ambas
+as fontes de cobrança desativadas.
+
+O responsável pela implantação deve verificar o teto aplicado à conta
+antes de fornecer o pin público. A implantação deve recusar despacho se
+a política deixar de valer. O LOOP não altera cobrança, rotas ou contas.
+A reserva M12 usa o valor atestado por chamada. O ledger confere gasto
+reconciliado mais reservas em aberto antes de admitir nova chamada. Um
+recibo v4 vincula a requisição, a resposta, o modelo servido e o débito
+incremental observado à política fixada. Os recibos M13
 1.7.0 e 1.8.0 preservam esse vínculo para produção e avaliação, além de
 registrar o controle local e as propriedades upstream sem verificação.
 
@@ -65,7 +72,13 @@ enunciado e os critérios, sem solução de referência.
 | Timeout por produção / avaliação | 360 s / 240 s |
 | Soma dos timeouts / limite de execução | 21.240 s / 23.400 s |
 | Concorrência / retries / fallback | 1 / 0 / nenhum |
-| Teto incremental por chamada e por run | USD 0 |
+| Reserva de referência por chamada | 151.515 microunidades |
+| Soma máxima projetada, 66 chamadas | 9.999.990 microunidades |
+| Teto incremental global | USD 10, equivalente a 10.000.000 microunidades |
+
+A reserva de referência divide o teto local entre as 66 chamadas. O valor
+configurado deve corresponder ao teto efetivamente atestado e a soma deve
+caber no orçamento global antes de congelar o plano.
 
 ## Verificação operacional
 
@@ -85,9 +98,9 @@ A ponte local foi validada. O OmniRoute disponível em 20128 respondeu
 `HTTP 204` com zero bytes ao desafio `OPTIONS`. Assim, a configuração
 efetiva de roteamento e de cobrança da assinatura permanece sem prova.
 O exemplo deixa os campos do pin nulos e a preparação fica bloqueada.
-A condição para prosseguir é disponibilizar uma implantação que comprove
-o uso exclusivo da assinatura base, sem créditos adicionais ou cobrança
-por uso, na política efetiva assinada da dupla Luna.
+A condição para prosseguir é a implantação comprovar a política da
+dupla Luna e o teto financeiro efetivo por chamada, com as reservas
+ajustadas aos valores verificados.
 
 Com a rota aprovada e as entradas verificadas, rode `prepare --amkl-cycles 3`
 com o perfil v4, a configuração AMKL e a política matemática. Execute

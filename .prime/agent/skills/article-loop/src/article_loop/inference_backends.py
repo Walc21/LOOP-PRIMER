@@ -23,7 +23,7 @@ from urllib.parse import urlsplit, urlunsplit
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, POLICY_HEADER, RECEIPT_HEADER, SONNET,
-    signed_receipt, verify_policy, verify_receipt,
+    luna_run_cost_authorized, signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
     _MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER, MAX_OUTPUT_TOKENS,
@@ -794,9 +794,11 @@ class LocalOpenAICompatibleBackend:
                         raise ValueError("gateway did not attest a reusable connection")
                     policy = verify_policy(proof.read(12289), target.gateway_policy, challenge,
                                            require_output_limit=not luna_local, luna_local=luna_local)
-                if luna_local and (not policy["subscription_zero_cost_verified"] or target.charge_cap != 0):
-                    raise InferenceBackendError("BACKEND_FAILURE", "Luna subscription cost ceiling is unverified",
-                                                sent=False, detail="gateway_cost_ceiling_unverified")
+                if luna_local:
+                    cap = policy["verified_call_cost_ceiling_microunits"]
+                    if cap != target.charge_cap:
+                        raise InferenceBackendError("BACKEND_FAILURE", "Luna cost ceiling differs from reserve or is unverified",
+                                                    sent=False, detail="gateway_cost_ceiling_unverified")
                 if attested_socket is None or connection.sock is not attested_socket:
                     raise ValueError("attested gateway connection closed")
                 connection.sock.settimeout(target.timeout_seconds)
@@ -894,7 +896,8 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
             # Plan usage via Sign in with ChatGPT cannot enforce max_output_tokens.
             luna_local = target.luna_local_generation
             if luna_local and (target.endpoint != LUNA_20128_ENDPOINT or target.model not in LUNA_20128_MODELS
-                               or target.billing_regime != "monthly_subscription" or target.charge_cap != 0):
+                               or target.billing_regime != "monthly_subscription"
+                               or not luna_run_cost_authorized(target.charge_cap)):
                 raise InferenceBackendError("BACKEND_FAILURE", "local generation target is invalid", sent=False)
             blockers = (["gateway_output_ceiling_unsupported", "gateway_quota_groups_unverified"]
                         if chatgpt_luna and not luna_local else [])
@@ -924,7 +927,8 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
             if policy is None:
                 blockers.append("gateway_model_policy_unverified")
             if luna_local:
-                if policy is None or not policy["subscription_zero_cost_verified"]:
+                cap = policy["verified_call_cost_ceiling_microunits"] if policy is not None else None
+                if cap != target.charge_cap:
                     blockers.append("gateway_cost_ceiling_unverified")
             elif target.billing is not None and target.charge_cap is None:
                 blockers.append("gateway_cost_ceiling_unverified")

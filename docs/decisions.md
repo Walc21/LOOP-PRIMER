@@ -3088,9 +3088,14 @@ A janela é uma declaração para planejamento. A independência de quotas é um
 propriedade não verificada, separada dos grupos científicos do ADR-055. O
 isolamento do namespace permanece obrigatório. O gateway deve comprovar no
 mesmo canal uma política efetiva, assinada e vinculada ao plano, com modelos,
-destino e assinatura fixos, sem créditos incrementais, cobrança por uso,
-fallback, substituição ou retries. O limite autorizado é zero USD por chamada
-e por run. Declarações no YAML e o preço estimado do gateway não provam
-a política efetiva da conta. O M13 verifica a modalidade, a identidade e os
+destino e assinatura fixos, sem fallback, substituição ou retries. A revisão
+financeira autoriza até USD 10 de custo incremental total. Cada despacho
+exige prova efetiva de um teto em USD aplicável à chamada antes de haver
+cobrança, com o mesmo valor da sua reserva M12. A soma das reservas projetadas
+deve caber no limite da run. Provas anteriores de assinatura base sem
+cobrança incremental continuam válidas para custo zero. A revisão não
+habilita cobrança, rota paga ou rotação de contas. Declarações no YAML e
+preços estimados do gateway não provam a política efetiva da conta.
+O M13 verifica a modalidade, a identidade e os
 recibos assinados separadamente da validação de uso. Os perfis históricos
 mantêm os contratos e as versões de recibo já aceitos.

@@ -557,6 +557,10 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         raise LocalCycleError("invalid configured AMKL cycle ceiling")
     if selection is not None and selection[1].get("gateway_endpoint") == LUNA_20128_ENDPOINT and amkl_cycles > 3:
         raise LocalCycleError("OmniRoute 20128 supports up to three cycles per attempt")
+    if selection is not None and selection[1].get("generation_control"):
+        planned_calls = (len(WORKER_ROLES) + 7) * amkl_cycles
+        _generation_schedule(registry, scope, {"max_cycles": amkl_cycles},
+                             _configured_limits(scope, planned_calls, amkl_cycles))
     settings_doc = None
     settings = None
     if amkl_config is not None:
@@ -755,6 +759,8 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     if luna:
         require_fit("max_wall_time_seconds", timeout_per_cycle * cycles)
         summary["inference_timeout_seconds"] = timeout_per_cycle * cycles
+    if registry.luna_local_generation:
+        summary["max_reserved_cost_microunits"] = cost * cycles
     return summary
 
 
@@ -818,11 +824,12 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         limits = budget["limits"]
         if registry.luna_local_generation and (
             type(plan["limits"]["external_cost_microunits"]) is not int
-            or plan["limits"]["external_cost_microunits"] != 0
+            or plan["limits"]["external_cost_microunits"] != scope["max_run_cost_microunits"]
             or type(budget.get("max_run_cost_microunits")) is not int
-            or budget["max_run_cost_microunits"] != 0 or budget.get("currency") != "USD"
+            or budget["max_run_cost_microunits"] != scope["max_run_cost_microunits"]
+            or budget.get("currency") != "USD"
         ):
-            raise LocalCycleError("Luna preflight requires a frozen run ceiling of zero USD")
+            raise LocalCycleError("Luna budget and plan must bind the same authorized USD ceiling")
         if operational := scope.get("operational_limits"):
             effective = plan["limits"]
             keys = {"max_calls": "max_calls", "max_tokens": "total_tokens",
