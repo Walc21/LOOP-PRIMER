@@ -3,8 +3,8 @@
 A seleção v3 do LOOP-PRIMER reconhece exatamente `chatgpt/gpt-6-luna`
 para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão em
 `http://localhost:20128/v1/chat/completions`. O estado é **NO-GO para
-congelar um plano científico executável**. Nenhuma chamada de inferência
-foi realizada. A seleção é adequada para inspeção offline.
+congelar um plano científico executável**. A seleção é adequada para inspeção
+offline; o operador também relatou as chamadas diagnósticas abaixo.
 
 ## Evidência e impedimentos
 
@@ -13,7 +13,14 @@ foi realizada. A seleção é adequada para inspeção offline.
   `OPTIONS /v1/chat/completions` retornou HTTP 204. Isso confirma que
   o gateway responde nessa porta. A chave disponível no terminal do
   operador não estava exportada para o processo de verificação.
-  O catálogo autenticado e os dois IDs ficaram pendentes.
+  Naquela verificação, o catálogo autenticado e os dois IDs ficaram pendentes.
+- Em teste posteriormente informado pelo operador, o catálogo autenticado
+  retornou HTTP 200 e incluiu os dois IDs. Uma chamada curta para cada modelo
+  retornou HTTP 200, resposta `OK`, término `stop`, 12 tokens de entrada e 5
+  de saída. Os cabeçalhos reportaram `chatgpt` e nenhum fallback. Trata-se de
+  evidência relatada pelo operador, não de captura independente deste runner.
+  O pedido continha `max_tokens: 32`, mas uma resposta curta não comprova a
+  aplicação desse teto pelo provedor nem a capacidade de 50.000 tokens.
 - O executável público instalado aponta para OmniRoute 3.8.55. O registro
   `chatgpt` usa OAuth e Responses. Seu executor descarta os três nomes de
   teto de saída. A documentação oficial da assinatura exige omitir

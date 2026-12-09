@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `f76a40c87aadd93953d3ec2be0bf38bfde156a9a52308efa5b91e3a99329788c`
-- Baseline da última sessão: `f76a40c87aadd93953d3ec2be0bf38bfde156a9a52308efa5b91e3a99329788c`
+- Fingerprint atual das fontes: `e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97`
+- Baseline da última sessão: `e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97`
 - Inventário: 348 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (631251 bytes; SHA-256 `0fbb00c376930555`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (632401 bytes; SHA-256 `188d91eeaa3d66bd`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 121.
-- `session-90d02ec81f9b7682bb00` — Impedimento de geração remota pela assinatura e alternativa OpenRouter
-  - mudança: Documenta a validação estática, a matriz de admissibilidade e o orçamento de 66 chamadas; acrescenta proposta de patch sem aplicação.
-  - decisão: NO-GO para preparar plano científico executável. Sign in with ChatGPT descarta o teto, e o preflight remoto de generation permanece fechado. OpenRouter direto é candidato para qualificação.
-  - risco: Identidade da implantação, autorização, teto efetivo, quotas e gasto precisam de evidência da rota candidata.
-  - próximo: Qualificação remota depende de validação de capacidade e autorização específica do operador.
+- Sessões estruturadas registradas: 122.
 - `session-f18874bfa73e374d53a7` — Seleção OmniRoute Luna na porta 2128 com admissão fechada
   - mudança: Adiciona a seleção v3 com IDs exatos, inspeção autenticada somente leitura e orçamento explícito de 66 chamadas; preserva o perfil v2.
   - decisão: NO-GO para plano científico executável enquanto Sign in with ChatGPT não oferecer teto upstream comprovável e a política, quota e custo não forem verificáveis.
@@ -44,6 +39,10 @@
 - `session-0d4ae1d81a43f3344f3e` — Corrige porta OmniRoute Luna para 20128
   - mudança: Corrige perfil fechado, preflight, catálogo, testes e documentação para localhost:20128.
   - decisão: Mantém NO-GO científico por falta de teto upstream na assinatura. Catálogo autenticado aguarda credencial no ambiente do processo.
+- `session-1a1f32d86346264d3291` — Registrar diagnóstico Luna informado pelo operador
+  - mudança: Documenta catálogo autenticado e respostas curtas informadas para os dois modelos na porta 20128.
+  - risco: Teto upstream e capacidade continuam sem comprovação; execução científica permanece NO-GO.
+  - próximo: Qualificar modalidade autorizada com teto upstream verificável antes de executar ciência.
 
 ## Roteamento obrigatório por escopo
 

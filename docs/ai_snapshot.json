@@ -1327,10 +1327,10 @@
       "sha256": "27a36139569f4d5a1a72b0aad800f39ae4698670a06b0bb7b9422910a550c002"
     },
     "docs/amkl-omniroute-luna-20128.md": {
-      "bytes": 6356,
+      "bytes": 6936,
       "kind": "text",
-      "lines": 107,
-      "sha256": "9755fc16c271e54c26c445b9c62be5db221eefd9181b54bff8d4a9418b525b24"
+      "lines": 114,
+      "sha256": "b3aabdc61c1bc704568158dafeba61934988befd4f96db5297bf4521f9affea7"
     },
     "docs/amkl-operational-validation-plan.md": {
       "bytes": 53339,
@@ -2089,14 +2089,16 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "f76a40c87aadd93953d3ec2be0bf38bfde156a9a52308efa5b91e3a99329788c",
+  "fingerprint": "e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "020c48b609099ca4f4500b49db8da1d6a8ab9799",
-    "status": []
+    "head": "df902a3461f2e99be710ebcf0e16c9d03f5af5a0",
+    "status": [
+      " M docs/amkl-omniroute-luna-20128.md"
+    ]
   },
-  "recorded_at": "2026-12-09T03:25:24Z",
+  "recorded_at": "2026-12-09T04:00:18Z",
   "schema_version": "1.0.0",
-  "session_id": "session-0d4ae1d81a43f3344f3e"
+  "session_id": "session-1a1f32d86346264d3291"
 }
