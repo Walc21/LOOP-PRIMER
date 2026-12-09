@@ -629,6 +629,25 @@ requisição, a recuperação reconcilia esse receipt em vez de chamar novamente
 backend. Escalada, quando permitida, exige reason code fechado, limite e nova
 decisão persistida; não é retry silencioso.
 
+### Orçamento de geração por chamada
+
+Novas tentativas AMKL podem ativar `generation` na seleção de inferência.
+O teto geral é **50.000 tokens de saída por chamada**. O runner usa o menor
+valor entre pedido, run, papel, capacidade declarada do alvo e contexto
+disponível. O [contrato de geração](docs/contracts/model-generation-budget.md)
+informa o teto efetivo no prompt de produtores, júri e meta-revisão.
+
+M12 reserva entrada e saída antes do despacho. O preflight calcula a soma
+das reservas para todos os ciclos, incluindo os dois julgamentos cegos
+de cada jurado. Ajustes de orçamento são explícitos. O recibo guarda os
+limites e o uso observado para conferência em M13. Uma resposta truncada
+é contabilizada quando o uso é conhecido e fica fora da decisão científica.
+
+Consulte a [auditoria e o exemplo de configuração](docs/amkl-generation-budget-audit.md)
+para definir limites menores, planejar múltiplos ciclos e interpretar
+bloqueios. A rota ChatGPT Luna pelo OmniRoute permanece em **NO-GO** para
+execução científica por descartar o teto antes de encaminhar a chamada.
+
 ## Estado, evidências e observabilidade
 
 O estado científico pertence ao repositório, não à sessão de um modelo ou do
