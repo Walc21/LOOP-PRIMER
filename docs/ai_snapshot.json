@@ -1903,10 +1903,10 @@
       "sha256": "6d379c3173b9067f65ecfa6b68efb81d80fbd3f8b2de67b9786ff7944c204bbe"
     },
     "scripts/ai_context.py": {
-      "bytes": 18336,
+      "bytes": 19228,
       "kind": "text",
-      "lines": 366,
-      "sha256": "59bd80d4a6d67e0ce6309564c30828df87c724d8f8945ae3fa934d3ec4f8009c"
+      "lines": 369,
+      "sha256": "6e551d4559aa92e6c9d6ebb62be329083d9dc4677b1bc3b943136306956b9bc5"
     },
     "scripts/ai_handoff_common.py": {
       "bytes": 13818,
@@ -2089,16 +2089,16 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1",
+  "fingerprint": "7986463cd4f05cf5954ee4c6abde9ab8367f0c0fb01e14990fb967a93aa53ff8",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "93c66d2deeac4416c985efa94b322cfbb768a5f1",
+    "head": "6e86368a51be693978dd0e75ad448847edad99d1",
     "status": [
-      " M docs/amkl-omniroute-luna-20128.md"
+      " M scripts/ai_context.py"
     ]
   },
-  "recorded_at": "2026-12-09T04:05:01Z",
+  "recorded_at": "2026-12-09T04:07:56Z",
   "schema_version": "1.0.0",
-  "session_id": "session-a32e391f299ed6db1f80"
+  "session_id": "session-b8f3a03db28ead200faa"
 }

@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
-- Baseline da última sessão: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
+- Fingerprint atual das fontes: `7986463cd4f05cf5954ee4c6abde9ab8367f0c0fb01e14990fb967a93aa53ff8`
+- Baseline da última sessão: `7986463cd4f05cf5954ee4c6abde9ab8367f0c0fb01e14990fb967a93aa53ff8`
 - Inventário: 348 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (633590 bytes; SHA-256 `3d3a6667c745dce0`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (634682 bytes; SHA-256 `53bf5f4d4d86b481`).
 
 ## Estado e limites atuais
 
@@ -30,10 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 123.
-- `session-0d4ae1d81a43f3344f3e` — Corrige porta OmniRoute Luna para 20128
-  - mudança: Corrige perfil fechado, preflight, catálogo, testes e documentação para localhost:20128.
-  - decisão: Mantém NO-GO científico por falta de teto upstream na assinatura. Catálogo autenticado aguarda credencial no ambiente do processo.
+- Sessões estruturadas registradas: 124.
 - `session-1a1f32d86346264d3291` — Registrar diagnóstico Luna informado pelo operador
   - mudança: Documenta catálogo autenticado e respostas curtas informadas para os dois modelos na porta 20128.
   - risco: Teto upstream e capacidade continuam sem comprovação; execução científica permanece NO-GO.
@@ -42,9 +39,15 @@
   - mudança: Registra confirmação independente dos dois IDs no catálogo OmniRoute da porta 20128.
   - risco: O catálogo e respostas curtas não comprovam teto upstream nem capacidade de 50000 tokens.
   - próximo: Qualificar modalidade autorizada com teto upstream verificável antes da execução científica.
+- `session-b8f3a03db28ead200faa` — Registrar operação e diagnóstico real dos dois modelos Luna
+  - mudança: Documenta no contexto gerado o caminho local, a variável, o endpoint, os papéis e o fluxo de ciclo.
+  - risco: A rota de assinatura permanece sem teto upstream verificável para a execução científica.
 
 ## Roteamento obrigatório por escopo
 
+- OmniRoute Luna: a variável `OMNIROUTE_API_KEY` fica no `.env` da raiz do checkout operacional (`/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env`). O operador exporta a variável para o processo autorizado.
+- Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Use `chatgpt/gpt-6-luna` para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão.
+- Ciclo Luna: inspecione com `.venv/bin/python scripts/local_loopback_full_cycle.py inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna.yaml`. Acrescente `--catalog` para consultar os IDs com autenticação. O fluxo científico usa o mesmo perfil em `prepare --amkl-cycles 3`, seguido de `preflight` e, após aprovação do plano, `run`. A rota atual segue NO-GO científico por falta de teto upstream verificável. Consulte `docs/amkl-omniroute-luna-20128.md`.
 - Política, segurança, autorização ou checkpoint: `AGENTS.md`, `PLANS.md` e ADR aplicável em `docs/decisions.md`.
 - M2/M3: `state_machine.py`/`store.py` ou `ingestion.py`, schema aplicável e teste `control/test_m2_*` ou `control/test_m3_*`.
 - M4--M10: módulo do marco, schema, teste `control/test_mN_*` e handoff correspondente somente se necessário.
