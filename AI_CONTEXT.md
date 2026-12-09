@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf`
-- Baseline da última sessão: `d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf`
+- Fingerprint atual das fontes: `69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c`
+- Baseline da última sessão: `69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c`
 - Inventário: 425 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (605891 bytes; SHA-256 `da8dcad6008ef0ac`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (607158 bytes; SHA-256 `7f147ac766565660`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 116.
-- `session-57186deb90b6f7a1eb18` — Piloto P02 executado e auditado após bloqueio em W31
-  - mudança: Registra o desfecho do runner oficial, o resumo de auditoria e a custódia local com 214 arquivos conferidos.
-  - decisão: Fechar a execução com o desfecho blocked e preservar a reserva UNCERTAIN sem reenvio.
-  - risco: A primeira inferência expirou em 150 s, sem corpo HTTP ou recibo. Consumo efetivo desconhecido, 13.818 tokens reservados, nenhuma prova P02 certificada.
-  - próximo: Publicar o checkpoint pós-execução na branch feature/amkl e confirmar o SHA remoto.
+- Sessões estruturadas registradas: 117.
 - `session-38f42447e7933296acf1` — Diagnóstico de prefill e benchmark CPU/CUDA após o bloqueio P02
   - mudança: Documenta causa histórica, reconstrução hash-bound de W31, medições de quatro chamadas sintéticas e projeções de duração por papel.
   - decisão: Considerar o perfil CUDA q8_0 candidato para os especialistas e manter NO-GO para P02 integral até validar as saídas do júri.
@@ -46,6 +41,10 @@
   - decisão: Manter P02 em NO-GO. Spark e Qwen3.5 2B entregaram JSON sem raciocínio visível, mas nenhum discriminou e escolheu consistentemente o argumento matematicamente válido.
   - risco: O metaveredito negativo do Qwen3.5 foi correto. Isso não qualifica seus vereditos matemáticos nem resolve a independência preferida entre famílias.
   - próximo: Somente um avaliador que passe na validade estrutural e no julgamento matemático permite preparar novo P02 com autorização própria.
+- `session-c136c9df208861c71e16` — Consolidação documental da AMKL para revisão de integração
+  - mudança: Atualiza o README com arquitetura cumulativa, estado, Lean, transferência, orçamento e limitações experimentais.
+  - risco: Três ciclos remotos e superioridade científica ainda não foram validados; P02 local bloqueou e avaliadores falharam nos controles.
+  - próximo: Publicar branch e abrir PR draft para revisão e CI.
 
 ## Roteamento obrigatório por escopo
 

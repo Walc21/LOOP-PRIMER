@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf`
-- Registrado em: `2026-12-09T01:33:17Z`
-- Git: branch `feature/amkl`, HEAD `1d56daae2d0d`
+- Fingerprint das fontes: `69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c`
+- Registrado em: `2026-12-09T01:57:01Z`
+- Git: branch `feature/amkl`, HEAD `1b35ad1eb5c8`
 - Arquivos relevantes: 425
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 154 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 155 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -293,6 +293,7 @@
 | `ea2623d00` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve validated implementation before P02 execution | .env.example, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loo… |
 | `b667ef3ae` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve P02 execution results and audit evidence | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-p02-execution/terminal-audit.json |
 | `1d56daae2` | 2026-12-08 | sem marco explícito | docs(amkl): diagnose P02 prefill and benchmark local CUDA | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-local-inference/diagnostic-summary.j… |
+| `1b35ad1eb` | 2026-12-08 | sem marco explícito | docs(amkl): verify local thinking control and jury accuracy | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-local-evaluator/validation-summary.j… |
 
 ## Decisões arquiteturais
 
@@ -6598,3 +6599,32 @@
 |---|---|---|---|
 | added | `docs/evidence/amkl-local-evaluator/validation-summary.json` | `-` | `3be0dc5a70b4` |
 | modified | `docs/amkl-operational-validation-plan.md` | `f1bdb1965ca7` | `c63bf5cd15e9` |
+
+### 2026-12-09T01:57:01Z — Consolidação documental da AMKL para revisão de integração
+
+- Session ID: `session-c136c9df208861c71e16`
+- Fingerprint final: `69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c`
+- Git final: `1b35ad1eb5c8`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Atualiza o README com arquitetura cumulativa, estado, Lean, transferência, orçamento e limitações experimentais.
+
+**Validações**
+
+- bin/check.sh e 59 testes direcionados passaram; referências locais verificadas.
+
+**Riscos/limites**
+
+- Três ciclos remotos e superioridade científica ainda não foram validados; P02 local bloqueou e avaliadores falharam nos controles.
+
+**Próximos passos**
+
+- Publicar branch e abrir PR draft para revisão e CI.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `README.md` | `21de0ee00cc2` | `4c4409b55e0b` |

@@ -559,10 +559,10 @@
       "sha256": "677417b1ffcc6b5d4a4c66929e72a3550a64976ff67529f7e2ca559864636144"
     },
     "README.md": {
-      "bytes": 50357,
+      "bytes": 57722,
       "kind": "text",
-      "lines": 844,
-      "sha256": "21de0ee00cc22d5b802ebde75c2b4d408811946922f268a32bf3b1a7a0ff2480"
+      "lines": 952,
+      "sha256": "4c4409b55e0b7cdda8338a809ba81afd0d9d889ae1c1cc78e84f0fafc48fa0b7"
     },
     "SECURITY.md": {
       "bytes": 1440,
@@ -2551,17 +2551,16 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf",
+  "fingerprint": "69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "1d56daae2d0d62a5a6794e41899f4e653db5b2df",
+    "head": "1b35ad1eb5c85d9d30707b5ab9606f028e3d76cd",
     "status": [
-      " M docs/amkl-operational-validation-plan.md",
-      "?? docs/evidence/amkl-local-evaluator/validation-summary.json"
+      " M README.md"
     ]
   },
-  "recorded_at": "2026-12-09T01:33:17Z",
+  "recorded_at": "2026-12-09T01:57:01Z",
   "schema_version": "1.0.0",
-  "session_id": "session-91de092c1b7dd2bd40ad"
+  "session_id": "session-c136c9df208861c71e16"
 }

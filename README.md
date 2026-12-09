@@ -1,7 +1,7 @@
 <div align="center">
 
 # 🔬 LOOP-PRIMER
-### Autonomous multi-agent framework for peer review and refinement of scientific manuscripts — deterministic gates, auditable decisions and local LLMs (Python, Ollama).
+### Agência científica cumulativa para manuscritos, provas Lean e conhecimento matemático auditável.
 
 [![Scorecard supply-chain security](https://github.com/Walc21/LOOP-PRIMER/actions/workflows/scorecard.yml/badge.svg)](https://github.com/Walc21/LOOP-PRIMER/actions/workflows/scorecard.yml)
 [![CodeQL](https://github.com/Walc21/LOOP-PRIMER/actions/workflows/codeql.yml/badge.svg?event=push)](https://github.com/Walc21/LOOP-PRIMER/actions/workflows/codeql.yml)
@@ -38,6 +38,7 @@
 - [Visão geral executiva](#visão-geral-executiva)
 - [O que o sistema faz — e o que ele não afirma fazer](#o-que-o-sistema-faz--e-o-que-ele-não-afirma-fazer)
 - [Mapa arquitetural](#mapa-arquitetural)
+- [Conhecimento matemático adaptativo](#conhecimento-matemático-adaptativo)
 - [Princípios e contratos não negociáveis](#princípios-e-contratos-não-negociáveis)
 - [Ciclo de vida e máquina de estados](#ciclo-de-vida-e-máquina-de-estados)
 - [Agentes, departamentos e workers](#agentes-departamentos-e-workers)
@@ -125,6 +126,8 @@ as **M10 CLIs are operational** somente dentro das fronteiras fail-closed docume
 | Execução com inferência real | Um ciclo sintético local concluído e auditado, sob admissão e orçamento por tentativa. | Que qualquer manuscrito ou configuração nova terá o mesmo desfecho. |
 | Qualidade científica | Evidência estruturada, revisão por dimensões e rastreabilidade de decisões. | Que há garantia de correção, qualidade, novidade, publicação ou aceitação por pares. |
 
+A **AMKL** integra o planejamento e a verificação ao ciclo do manuscrito. Sua biblioteca certificada tem raiz própria e recibos verificáveis. A disposição de um manuscrito e a admissão matemática são efeitos distintos.
+
 ## Mapa arquitetural
 
 O desenho é contract-first: camadas inferiores preservam fonte e estado;
@@ -147,6 +150,9 @@ flowchart TB
     D -.->|quando autorizada| E
     D --> F
     E --> F --> G --> B
+    D --> K["AMKL: provas, revisão e biblioteca certificada"]
+    K --> C
+    K -.->|atestação independente| F
     B -.->|somente leitura| H
     G -.->|estado confirmado| H
 ```
@@ -164,6 +170,108 @@ flowchart TB
 | Avaliação e diagnóstico | Comparar candidatos cegamente, aplicar rubrica e classificar evolução. | `JuryVerdict`, meta-veredito, avaliação e diagnóstico. |
 | Decisão e disposição | Escolher ação por política fechada e aplicá-la sem mudar conteúdo avaliado. | `Decision`, finalizador, champion, Pareto e rejected. |
 | Observabilidade e controle | Projetar estado, orçamento e erros; solicitar apenas operações canônicas. | Status, logs allowlisted, SSE e ledger separado da Central. |
+
+## Conhecimento matemático adaptativo
+
+A AMKL transforma resultados formais submetidos pelos papéis em objetos reutilizáveis sob uma identidade de ambiente. Uma proposta permanece sujeita à revisão de escopo e à verificação local. O merge canônico, os gates, o júri cego e M10 determinam a disposição do challenger.
+
+```mermaid
+flowchart LR
+ P[Planejamento M5] --> V[Vista e tarefas M6] --> W[Workers]
+ W --> R[Revisão de escopo] --> A[Admissão AMKL]
+ W --> L[Lean isolado] --> A
+ A --> B[Raiz certificada] --> V
+ W --> M[Merge canônico] --> G[Gates M7] --> J[Júri M8] --> D[Decisão M10]
+ L -. atestação independente .-> G
+```
+
+### Estado e transições
+
+Considere \(S_t=(M_t,\mathcal L_t,E_t,B_t)\), onde \(M_t\) é o manuscrito canônico, \(\mathcal L_t\) a raiz ativa da biblioteca, \(E_t\) os eventos e recibos e \(B_t\) o saldo de orçamento. A notação resume a implementação. O planejamento seleciona uma vista \(V_t=\operatorname{retrieve}(\mathcal L_t,\text{contexto}_t)\) segundo condição, limites e permissões. A biblioteca pode publicar uma nova raiz após revisão e verificação formal. A decisão canônica determina o destino do manuscrito. Uma rejeição pode conservar \(M_{t+1}=M_t\) enquanto \(\mathcal L_{t+1}\) contém conhecimento adicional certificado localmente. Nenhuma dessas transições garante melhora científica global.
+
+```mermaid
+flowchart LR
+ M0[Champion ciclo t] --> C[Challenger] --> D{Decisão}
+ D -->|PROMOTE| M1[Novo champion]
+ D -->|REJECT| M0
+ X[Propostas formais] --> A[Revisão e Lean] --> L[Raiz AMKL] --> N[Vista do ciclo seguinte]
+```
+
+### Lema, certificação e dependências
+
+Cada submissão vincula enunciado, termo, origem e ambiente. O núcleo endereçado por hash distingue identidade matemática e proveniência. A admissão exige revisão aplicável e recibo formal aceito no ambiente fixado. Dependências são identificadas e verificadas. Rejeição, pendência e indisponibilidade permanecem visíveis.
+
+```mermaid
+flowchart LR
+ S[Submissão] --> R[Revisão de escopo] --> A{Admissão}
+ S --> T[Tipo e termo] --> K[Kernel Lean em sandbox] --> F[Recibo de tipo axiomas e dependências] --> A
+ A -->|aprovada| L[Objeto e raiz imutável]
+ A -->|pendente ou rejeitada| Q[Evidência preservada]
+```
+
+```mermaid
+flowchart BT
+ A[Lema certificado A] --> C[Lema C]
+ B[Lema certificado B] --> C
+ C --> D[Composição proposta] --> V[Verificação independente Lean]
+```
+
+Lean verifica a declaração fechada no ambiente e política de axiomas registrados. Inspeção de tipo não equivale a prova do alvo. A atestação de correção do manuscrito exige vínculo entre afirmação, fonte, tipo elaborado e evidência aplicável. Consulte [ADR-047 a ADR-050](docs/decisions.md#adr-047--camada-de-conhecimento-matemático-adaptativo) e a [fase 1](docs/amkl-fase-01.md).
+
+### Recuperação, reativação e transferência
+
+A biblioteca possui objetos endereçados por hash e raízes versionadas. O planejamento recupera lemas por contexto e entrega vistas fechadas aos papéis. No modo completo, reduções públicas verificáveis podem orientar reativação dentro dos limites M5. Hipóteses e estratégias têm memória própria, separada da biblioteca certificada.
+
+```mermaid
+flowchart LR
+ O[Objetos por hash] --> R[Raiz certificada] --> S[Seleção por contexto] --> V[Vista fechada M6] --> W[Papel autorizado] --> P[Proposta] --> O
+```
+
+```mermaid
+flowchart LR
+ A[Problema de origem] --> M[Auditoria M13] -->|origem e raiz verificadas| I[Importação por hash] --> B[Nova tentativa isolada] --> V[Vista inicial]
+```
+
+A transferência depende de configuração e origem auditável. O baseline não carrega vista da biblioteca. As condições experimentais são A `baseline`, B `partial` e C `complete`. A comparação exige protocolo, orçamento, isolamento e tratamento de faltantes. O estudo material atual fixa modelos Ollama locais. Veja [ADR-052 e ADR-054](docs/decisions.md#adr-052--condições-experimentais-isoladas-e-métricas-pareadas-da-amkl) e o [corpus](experiments/amkl-corpus-v1/README.md).
+
+### Inferência, orçamento e auditoria
+
+```mermaid
+flowchart LR
+ P[Plano e política] --> C[Pré-condições e STOP] --> R[Reserva M12] --> I[Admissão] --> B[Backend]
+ B --> E[Resposta e receipt] --> X[Reconciliação] --> A[Auditoria M13]
+ B -->|consumo ambíguo| U[UNCERTAIN]
+```
+
+O ledger reserva tokens, tempo e custo antes da chamada. Operações Lean compartilham o saldo de tempo e possuem recibos próprios. Uma reserva `UNCERTAIN` conserva débito até existir evidência suficiente para reconciliação. A captura opcional de respostas Ollama liga corpo, hash, saída e receipt. M13 reabre eventos, artefatos, orçamento e proveniência no escopo do relatório.
+
+### Operação e reprodução
+
+Os comandos de inspeção não iniciam inferência:
+
+```bash
+.venv/bin/python scripts/amkl.py --help
+.venv/bin/python scripts/amkl.py plan --help
+.venv/bin/python scripts/amkl.py audit --help
+.venv/bin/python scripts/amkl_study.py --help
+.venv/bin/python scripts/amkl_experiment.py plan --help
+.venv/bin/python scripts/local_loopback_full_cycle.py --help
+.venv/bin/python scripts/m13_system_check.py --help
+```
+
+`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](docs/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status` e `reconcile`. `run` exige autorização explícita, prazo UTC e hash do plano aplicável. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. A rota OmniRoute está sujeita ao [ADR-062](docs/decisions.md#adr-062--gateway-omniroute-em-loopback-como-rota-remota).
+
+### Evidência e limites
+
+| Evidência | Escopo e resultado |
+|---|---|
+| Fases 1–4 | Lean local e inferência simulada exercitaram integridade, isolamento, composição e linhagem. |
+| P02 local | A primeira chamada bloqueou no prefill, com reserva `UNCERTAIN`. Nenhum ciclo AMKL integral foi concluído nessa tentativa. |
+| Diagnóstico de modelos | Qwen CUDA produziu saída sintética válida. Spark e Qwen3.5 falharam nos critérios de julgamento matemático testados. |
+| Experimento comparativo | Superioridade causal, generalização e comparação científica A/B/C continuam pendentes. |
+| Próxima avaliação | Modelos remotos de maior capacidade exigem plano, identidade, limites, autorização e validação próprios. |
+
+Consulte a [auditoria independente](docs/auditoria-independente-amkl.md), a [fase 5](docs/amkl-fase-05.md) e o [diagnóstico operacional](docs/amkl-operational-validation-plan.md). Três ciclos consecutivos com modelos remotos ainda dependem de um plano executável e sua validação. O estudo material existente não comprova essa configuração.
 
 ## Princípios e contratos não negociáveis
 
