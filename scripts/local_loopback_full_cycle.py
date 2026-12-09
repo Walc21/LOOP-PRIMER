@@ -53,7 +53,10 @@ from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.finalization import TransactionalFinalizer
-from article_loop.inference import InferenceError, InferenceRuntime, ModelRegistry, model_output_schema
+from article_loop.inference import (
+    GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
+    backend_readiness, generation_reserve, load_generation_contract, model_output_schema,
+)
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
 from article_loop.inference_backends import (
     OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, LocalOpenAICompatibleBackend, RemoteOpenAICompatibleBackend,
@@ -400,6 +403,8 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
         "max_cycles_without_improvement": 0,
         "max_extra_judgments": 0,
     }
+    if selection is not None:
+        limits.update(selection[1].get("generation_budget", {}))
     config["model_execution"] = {
         "enabled": True, "paid_apis_enabled": False,
         "provider": "local_openai_compatible", "currency": "USD",
@@ -505,7 +510,11 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             info = _regular(inference_config, label="inference selection")
             if info.st_size > 65_536:
                 raise LocalCycleError("inference selection exceeds its file limit")
-            selection = amkl_inference_policy(yaml.safe_load(inference_config.read_bytes()))
+            document = yaml.safe_load(inference_config.read_bytes())
+            contract_hash = None
+            if isinstance(document, dict) and "generation" in document:
+                _, contract_hash = load_generation_contract(ROOT)
+            selection = amkl_inference_policy(document, contract_sha256=contract_hash)
         except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
             raise LocalCycleError("AMKL inference selection is invalid") from error
     elif (producer_model is None or juror_model is None or producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
@@ -589,6 +598,12 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             raise LocalCycleError("pass the mathematical evidence policy explicitly for an isolated attempt")
         policy_sha256 = write_policy(staging, policy_doc) if policy_doc is not None else None
         shutil.copytree(ROOT / "prompts", staging / "prompts")
+        if selection is not None and "generation" in selection[0]:
+            frozen_contract = staging / GENERATION_CONTRACT
+            frozen_contract.parent.mkdir(parents=True)
+            content, _ = load_generation_contract(ROOT, selection[0]["generation"]["contract_sha256"])
+            _atomic_config(frozen_contract, content.encode("utf-8"))
+            _fsync_directory(frozen_contract.parent.parent)
         (staging / "input/inbox").mkdir(parents=True)
         shutil.copy2(source, staging / PDF_RELATIVE)
         if zip_identity is not None:
@@ -634,6 +649,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             if operational := scope.get("operational_limits"):
                 for key, limit in operational.items():
                     plan["limits"][key] = min(plan["limits"][key], limit)
+            if "generation" in selection[0]:
+                limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
+                plan["limits"]["max_tokens"] = limits["total_tokens"]
         if settings is not None:
             plan["amkl_policy_sha256"] = settings.fingerprint
         if policy_sha256 is not None:
@@ -655,6 +673,53 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             shutil.rmtree(staging)
         raise
     return plan if selection is None else {**plan, "plan_sha256": plan_digest(attempt)}
+
+
+def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_limits):
+    """Upper bound on M12 reservations assuming each planned role runs each cycle."""
+    cycles = plan_limits["max_cycles"]
+    inputs = registry.generation["max_input_tokens"]
+    per_cycle = 0
+    calls_per_cycle = 0
+    cost = 0
+    per_department: dict[str, int] = {}
+    per_model: dict[str, int] = {}
+
+    def require_fit(name, needed):
+        if needed > budget_limits[name]:
+            raise LocalCycleError(f"generation preflight: {name} needs {needed}, configured {budget_limits[name]}")
+
+    if inputs <= GENERATION_INPUT_OVERHEAD:
+        raise LocalCycleError("generation preflight: input allowance cannot fit the transport overhead")
+    for actor, target_id in scope["roles"].items():
+        role = AMKL_REVIEW_ROLES.get(actor, actor)
+        target = registry.target(target_id)
+        # M8 sends each juror both blind orders, then calls the meta-reviewer once.
+        calls = 2 if actor in AMKL_REVIEW_ROLES and actor != "meta-reviewer" else 1
+        calls_per_cycle += calls
+        output = min(registry.output_limit(role, target), target.context_limit - 1)
+        input_limit = min(inputs, target.context_limit - 1)
+        total = min(target.context_limit, input_limit + output)
+        reserved = calls * generation_reserve(input_limit, total - input_limit, target)
+        if role == actor:
+            require_fit("per_role_tokens", reserved * cycles)
+        department = f"S{role[1]}0" if role.startswith("W") else role
+        per_department[department] = per_department.get(department, 0) + reserved
+        per_model[target.model] = per_model.get(target.model, 0) + reserved
+        per_cycle += reserved
+        if target.paid and (target.billing is None or target.charge_cap is not None):
+            cost += calls * target.reservation_cost(output)
+    for reserved in per_department.values():
+        require_fit("per_department_tokens", reserved * cycles)
+    for reserved in per_model.values():
+        require_fit("per_model_tokens", reserved * cycles)
+    require_fit("per_cycle_tokens", per_cycle)
+    require_fit("total_tokens", per_cycle * cycles)
+    require_fit("max_calls", calls_per_cycle * cycles)
+    if (scope["max_run_cost_microunits"] is not None
+            and cost * cycles > scope["max_run_cost_microunits"]):
+        raise LocalCycleError("generation preflight: planned calls exceed the frozen monetary limit")
+    return {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
 
 
 def preflight(attempt_id: str) -> dict[str, Any]:
@@ -693,23 +758,34 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         raise LocalCycleError("invalid local raw response capture policy")
     if scope is not None:
         validate_amkl_scope(registry, scope)
+        limits = yaml.safe_load(config.read_bytes())["budget"]["limits"]
         if operational := scope.get("operational_limits"):
             effective = plan["limits"]
-            limits = yaml.safe_load(config.read_bytes())["budget"]["limits"]
             keys = {"max_calls": "max_calls", "max_tokens": "total_tokens",
                     "max_wall_seconds": "max_wall_time_seconds",
                     "max_concurrency": "max_concurrent_children", "max_retries": "max_retries"}
             if any(type(effective.get(key)) is not int or effective[key] > cap
                    or limits.get(keys[key]) != effective[key] for key, cap in operational.items()):
                 raise LocalCycleError("gateway operational budget differs from the operating plan")
+        schedule = None
+        if registry.generation is not None:
+            load_generation_contract(attempt, registry.generation["contract_sha256"])
+            if (limits["total_tokens"] != plan["limits"]["max_tokens"]
+                    or limits["max_calls"] != plan["limits"]["max_calls"]
+                    or limits["max_cycles"] != plan["limits"]["max_cycles"]):
+                raise LocalCycleError("generation budget differs from the frozen plan")
+            schedule = _generation_schedule(registry, scope, plan["limits"], limits)
         backends = _backends(attempt, registry)
-        targets = {target_id: dict(backends[target.backend_type].preflight(target))
+        targets = {target_id: backend_readiness(backends[target.backend_type], target, registry.generation is not None)
                    for target_id, target in registry.targets.items()}
+        checked_local = [targets[target_id].get("model_context_tokens") is not None
+                         for target_id, target in registry.targets.items() if target.local]
         return {
+            **({"generation_schedule": schedule} if schedule is not None else {}),
             "attempt_id": attempt_id, "plan_sha256": plan_digest(attempt),
             "inference_selection": scope, "targets": targets,
             "configuration_ready": all(value["ready"] for value in targets.values()),
-            "local_digests_checked": False,
+            "local_digests_checked": bool(checked_local) and all(checked_local),
         }
     names = _loopback_models()
     selected = plan.get("models", {})
@@ -1353,9 +1429,9 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             if request.actor_kind != "evaluator":
                 if claim_id is not None:
                     request = _synthetic_worker_prompt(request, claim_id, formal=settings is not None)
-                if configured:
+                if configured and registry.generation is None:
                     request = _admit_structured_request(attempt, request, registry.target(target_id))
-                else:
+                elif not configured:
                     variants = ((registry.target("producer-32k"),)
                                 if "producer-32k" in registry.targets else ())
                     request = _admit_structured_request(attempt, request, registry.target("producer"), variants)
@@ -1481,9 +1557,9 @@ def _configured_review(attempt, runtime, cycle, scope):
             "run_id": runtime.ledger.run_id, "cycle_id": cycle, "producer_target": producer,
             "routing_role_id": role, "privacy_mode": scope["privacy"], "live": True,
             "max_output_tokens": target.max_output_tokens,
-            "prepare_request": lambda request, selected=target: _admit_structured_request(
+            "prepare_request": (lambda request, selected=target: _admit_structured_request(
                 attempt, request, selected,
-            ),
+            )) if registry.generation is None else None,
         }
         if actor == "meta-reviewer":
             meta = RoutedMetaReviewerAdapter(attempt, runtime, **options)

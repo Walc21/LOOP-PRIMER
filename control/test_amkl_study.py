@@ -302,6 +302,45 @@ class MaterialStudyTests(unittest.TestCase):
         captured.write_bytes(previous)
         self.assertEqual(verify_delivery(attempt, outcome["run_id"]), audit)
 
+    def test_generation_contract_reaches_workers_jurors_meta_and_m13(self):
+        contract = self.project / runner.GENERATION_CONTRACT
+        contract.parent.mkdir(parents=True)
+        shutil.copy(exp.ROOT / runner.GENERATION_CONTRACT, contract)
+        settings, math = self.s.documents(("B", "P01", 102))
+        settings.pop("experiment")
+        for target in self.selection["targets"].values():
+            target["context_limit"] = 65_536
+        self.selection["generation"] = {
+            "max_input_tokens": 32_000, "max_output_tokens": 1000,
+            "role_max_output_tokens": {"W31": 800, "juror-math": 600, "meta-reviewer": 500},
+        }
+        self.selection["generation_budget"] = {
+            name: 750_000 for name in ("total_tokens", "per_cycle_tokens", "per_model_tokens",
+                                      "per_department_tokens", "per_role_tokens")
+        }
+        paths = []
+        for name, document in (("amkl.json", settings), ("math.json", math), ("local.json", self.selection)):
+            path = self.base / name
+            path.write_bytes(canonical(document))
+            paths.append(path)
+        plan = runner.prepare(amkl_config=paths[0], math_policy=paths[1], inference_config=paths[2],
+                              source_dir=self.out / "sources/P01")
+        attempt = self.attempts / plan["attempt_id"]
+        outcome = self.run_fixture(attempt, plan["plan_sha256"], "P01", standalone=True)
+        self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
+        audit = verify_delivery(attempt, outcome["run_id"])
+        from article_loop.inference import InferenceStore
+
+        receipts = InferenceStore(attempt, outcome["run_id"]).receipts()
+        by_actor = {item["role_id"] or item["actor_id"]: item for item in receipts}
+        for actor, cap in (("W31", 800), ("juror-math", 600), ("meta-reviewer", 500)):
+            self.assertEqual(by_actor[actor]["generation"]["wire_output_tokens"], cap)
+        self.assertEqual(audit["routed_inference"]["calls"], len(receipts))
+        frozen = attempt / runner.GENERATION_CONTRACT
+        frozen.write_bytes(frozen.read_bytes() + b"changed")
+        with self.assertRaisesRegex(DeliveryError, "frozen generation contract"):
+            verify_delivery(attempt, outcome["run_id"])
+
     def test_m12_m13_and_interrupted_census_with_real_lean(self):
         first, plan_hash = self.prep("B")
         outcome = self.run_fixture(first, plan_hash, "P01")

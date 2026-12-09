@@ -679,9 +679,10 @@ class DualExecutionController:
                 raise ExecutionError("routed worker has no enabled target")
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
+            managed_generation = self.registry.generation is not None
             context = self.materializer.materialize(
                 task, view, privacy_mode=self.policy.remote_content_mode,
-                context_limit=context_limit, max_output_tokens=max_output,
+                context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
             )
             prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
             if task["requested_output_schema"] == "agent-proposal.schema.json":
@@ -697,7 +698,7 @@ class DualExecutionController:
             if any(not target.local for target in targets):
                 prompt = self._without_local_paths(prompt)
             estimate_tokens = (len(prompt.encode("utf-8")) + 3) // 4
-            if estimate_tokens + max_output > context_limit:
+            if not managed_generation and estimate_tokens + max_output > context_limit:
                 raise ExecutionError("compiled prompt and context exceed target context limit")
             request = InferenceRequest.from_agent_task(
                 self.root, task, prompt=prompt,
@@ -707,8 +708,11 @@ class DualExecutionController:
                 privacy_mode=self.policy.remote_content_mode,
             )
             runtime.ledger.assert_new_inference_permitted()
-            decision = runtime.router.route(request, runtime.ledger.status(current_cycle=request.cycle_id))
-            target = self.registry.target(str(decision.target_id))
+            if managed_generation:
+                target = targets[0]  # Generation policies require a fixed, single target.
+            else:
+                decision = runtime.router.route(request, runtime.ledger.status(current_cycle=request.cycle_id))
+                target = self.registry.target(str(decision.target_id))
             self.materializer.enforce_remote_policy(context, target_local=target.local)
             outcome = runtime.execute(
                 request, live=live, allow_test_doubles=allow_test_doubles,

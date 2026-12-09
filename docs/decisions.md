@@ -3034,3 +3034,21 @@ O runner confere o teto contra a requisição e a auditoria confere contra o
 teto persistido na evidência do provedor. Recibos assinados de versão 2
 continuam legíveis. Um recibo antigo não pode aprovar uma nova chamada
 na política de versão 2. As verificações desta fase são offline.
+
+### ADR-063 — Orçamento de geração por chamada
+
+Novos planos de inferência roteada podem ativar um contrato de geração
+vinculado pelo SHA-256 do Markdown. A configuração pode reduzir o teto por
+run, papel e alvo. O runner recompila o prompt com o teto efetivo antes
+de reservar entrada e saída no M12. O preflight soma as reservas planejadas
+por ciclo e por escopo de contabilização. Orçamento financeiro, autorizações,
+STOP, schemas científicos e evidências históricas conservam seus contratos.
+
+O adaptador valida o teto no corpo serializado. Uma rota live precisa
+demonstrar a capacidade aplicável antes da geração. O recibo vincula o teto
+solicitado, o efetivo, o parâmetro encaminhado, o término e o consumo
+observado. M13 cruza esses dados com a rota, a configuração congelada e a
+reserva M12. Com consumo ausente ou contraditório, a resposta fica bloqueada.
+Uma interrupção com consumo confirmado é contabilizada sem publicar saída
+científica. Este contrato não cria retry nem continuação. O bloqueio para
+ChatGPT Luna descrito no ADR-062 permanece em vigor.

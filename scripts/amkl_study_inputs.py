@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import stat
 
+from article_loop.inference import GENERATION_CONTRACT
+
 
 class StudyError(ValueError):
     """A study input or evidence violates the registration."""
@@ -67,7 +69,10 @@ def implementation(root: Path) -> dict[str, str]:
 
 
 def attempt_inputs(attempt: Path) -> dict[str, str]:
-    return tree(attempt, ("config", "prompts", "input/inbox"))
+    names = ("config", "prompts", "input/inbox")
+    if (attempt / "docs").exists() or (attempt / "docs").is_symlink():
+        names += (GENERATION_CONTRACT.as_posix(),)
+    return tree(attempt, names)
 
 
 def pristine(attempt: Path) -> None:
@@ -76,7 +81,11 @@ def pristine(attempt: Path) -> None:
         require(path.is_dir() and not any(path.iterdir()), f"pre-existing attempt state: {name}")
     require({item.name for item in safe(attempt / "input").iterdir()} == {"inbox"},
             "unexpected pre-existing input directories")
+    if "docs" in {entry.name for entry in attempt.iterdir()}:
+        require(list(safe(attempt / "docs").iterdir()) == [attempt / GENERATION_CONTRACT.parent]
+                and list(safe(attempt / GENERATION_CONTRACT.parent).iterdir()) == [attempt / GENERATION_CONTRACT],
+                "unexpected pre-existing docs")
     require(set(p.name for p in attempt.iterdir()) <= {
         "state", "versions", "artifacts", "reports", "workspaces", "control",
-        "config", "prompts", "input", "run-plan.json", "execution.lock",
+        "config", "prompts", "input", "run-plan.json", "execution.lock", "docs",
     }, "unexpected pre-existing attempt files")

@@ -206,6 +206,13 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                  "missing routed evidence directory")
     registry = ModelRegistry.from_project(root)
     strict = any(target.serving is not None for target in registry.targets.values())
+    if registry.generation is not None:
+        from .inference import load_generation_contract
+
+        try:
+            load_generation_contract(root, registry.generation["contract_sha256"])
+        except InferenceError as error:
+            raise DeliveryError("frozen generation contract is invalid") from error
     accounting = {}
     raw_plan_digest = None
     if strict:

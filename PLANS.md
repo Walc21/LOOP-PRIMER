@@ -1694,3 +1694,9 @@ live exigem uma fase posterior e autorização específica.
   em 566.531s. O verificador M9 recompõe a classificação a partir do histórico
   comprometido e rejeita diagnósticos semanticamente forjados mesmo quando
   artefato, manifesto e evento são re-hashados. M10 permanece não iniciado.
+
+## Orçamento de geração por chamada — ADR-063
+
+- Auditar a cadeia de limites de configuração, transporte, M12 e M13. Preservar perfis, tentativas e recibos anteriores.
+- Vincular os novos planos ao contrato Markdown e aos tetos explícitos da run, do papel e do alvo. Reservar a entrada estimada e a saída efetiva, com preflight cumulativo para todos os ciclos.
+- Verificar o transporte e o término antes de publicar evidência científica. Validar offline a configuração, os recibos e as rejeições. Preservar o NO-GO do ADR-062 para ChatGPT Luna.

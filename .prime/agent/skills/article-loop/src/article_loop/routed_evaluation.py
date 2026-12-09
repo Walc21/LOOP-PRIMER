@@ -277,7 +277,7 @@ class _RoutedReview:
                 "explanation": document["explanation"],
                 "evidence_locator": document["evidence_locators"][0],
             }
-        if document != compose_judgment(self.root, request, payload):
+        if document != compose_judgment(self.root, self.runtime.compile_request(request), payload):
             raise InferenceIntegrityError("reused review output differs from trusted request")
         return document
 

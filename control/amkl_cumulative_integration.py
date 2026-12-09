@@ -51,14 +51,27 @@ def install_simulated_transport(stack, registry, payload, sent):
                           for target in registry.targets.values() if target.local]}
     stack.enter_context(patch.object(runner, "_ollama_catalog", return_value=catalog))
 
+    if registry.generation is not None:
+        stack.enter_context(patch.object(local_backend, "generation_preflight",
+                                          side_effect=lambda target: {"ready": True,
+                                                                     "model_context_tokens": target.context_limit}))
+
     def dispatch(backend, inference, target):
         def open_request(opener, request, timeout):
             preset = PROVIDERS[target.provider]
-            assert request.full_url == preset.endpoint and request.method == "POST"
+            managed = inference.requested_output_tokens is not None
+            endpoint = "http://127.0.0.1:11434/api/chat" if managed else preset.endpoint
+            assert request.full_url == endpoint and request.method == "POST"
             assert timeout == target.timeout_seconds
             body = json.loads(request.data)
             assert body["model"] == target.model and body["stream"] is False
-            assert body["response_format"]["json_schema"]["strict"] is True
+            if managed:
+                assert isinstance(body["format"], dict)
+                assert body["options"]["num_predict"] == inference.max_output_tokens
+                assert body["options"]["num_ctx"] == target.context_limit and body["think"] is False
+                assert f"**{body['options']['num_predict']} tokens de saída**" in inference.prompt
+            else:
+                assert body["response_format"]["json_schema"]["strict"] is True
             assert body["messages"] == [{"role": "user", "content": inference.prompt}]
             assert "PRIVATE-AMKL-SENTINEL" not in inference.prompt
             if inference.actor_kind == "evaluator":
@@ -77,6 +90,12 @@ def install_simulated_transport(stack, registry, payload, sent):
                 assert request.get_header("Authorization") is None
             sent.append((inference, target))
             result = payload(inference, target)
+            if managed:
+                return _Response(canonical({
+                    "model": target.model, "message": {"content": result.response}, "done": True,
+                    "done_reason": result.finish_reason, "prompt_eval_count": result.input_tokens,
+                    "eval_count": result.output_tokens,
+                }))
             usage = {"prompt_tokens": result.input_tokens, "completion_tokens": result.output_tokens}
             if target.provider == "openrouter":
                 usage["cost"] = 0.000123

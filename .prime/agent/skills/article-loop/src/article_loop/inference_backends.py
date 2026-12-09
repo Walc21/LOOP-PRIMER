@@ -25,15 +25,17 @@ from .gateway_evidence import (
     signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
-    _MODEL_ID, _UPSTREAM, GATEWAY_PROVIDER,
+    _MODEL_ID, _UPSTREAM, GATEWAY_PROVIDER, MAX_OUTPUT_TOKENS,
     InferenceBackendError,
     InferenceConfigError,
     InferenceIntegrityError,
+    InferenceOutputError,
     InferenceRequest,
     InferenceResult,
     InferenceTarget,
     _safe_endpoint,
-    credential_usable,
+    _unique_keys,
+    credential_usable, generation_parameter,
     transport_schema,
     sha256,
 )
@@ -176,7 +178,7 @@ class NativeOllamaHTTPBody:
 
 def build_ollama_native_structured_request(
     *, endpoint: str, model: str, prompt: str, max_output_tokens: int,
-    target_max_output_tokens: int, schema: Mapping[str, Any],
+    target_max_output_tokens: int, schema: Mapping[str, Any], context_limit: int | None = None,
 ) -> NativeOllamaHTTPBody:
     """Build one fixed-loopback Ollama `/api/chat` request with thinking off."""
     try:
@@ -193,7 +195,7 @@ def build_ollama_native_structured_request(
         raise InferenceIntegrityError("Ollama prompt is invalid")
     if (type(max_output_tokens) is not int or max_output_tokens < 1
             or type(target_max_output_tokens) is not int
-            or max_output_tokens > target_max_output_tokens):
+            or max_output_tokens > min(target_max_output_tokens, MAX_OUTPUT_TOKENS)):
         raise InferenceIntegrityError("Ollama output token ceiling is invalid")
     if not isinstance(schema, Mapping):
         raise InferenceIntegrityError("Ollama output schema is invalid")
@@ -208,6 +210,10 @@ def build_ollama_native_structured_request(
         "stream": False,
         "options": {"num_predict": max_output_tokens, "temperature": 0},
     }
+    if context_limit is not None:
+        if type(context_limit) is not int or context_limit <= max_output_tokens:
+            raise InferenceIntegrityError("Ollama context window is invalid")
+        body["options"]["num_ctx"] = context_limit
     return NativeOllamaHTTPBody(
         native_endpoint, _http_json_bytes(body), prompt.encode("utf-8"), schema_bytes,
     )
@@ -239,7 +245,7 @@ def build_openai_structured_request(
     if (
         type(max_output_tokens) is not int or max_output_tokens < 1
         or type(target_max_output_tokens) is not int
-        or max_output_tokens > target_max_output_tokens
+        or max_output_tokens > min(target_max_output_tokens, MAX_OUTPUT_TOKENS)
     ):
         raise InferenceIntegrityError("structured output token ceiling is invalid")
     if not isinstance(schema_name, str) or _SCHEMA_NAME.fullmatch(schema_name) is None:
@@ -396,14 +402,52 @@ class LocalOpenAICompatibleBackend:
     def _integer(value: Any) -> int | None:
         return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
 
-    def complete(self, request: InferenceRequest, target: InferenceTarget) -> InferenceResult:
-        readiness = self.preflight(target)
-        if target.provider == GATEWAY_PROVIDER and not readiness["ready"]:
-            raise InferenceBackendError(
-                "BACKEND_FAILURE", "OmniRoute dispatch preflight blocked", sent=False,
-                detail=readiness["blockers"][0],
-            )
-        if self.native_ollama_chat and "structured_output" not in request.required_capabilities:
+    def generation_preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
+        """Check a fixed local backend without requesting generation."""
+        if not target.local or target.provider != "ollama" or target.serving is None:
+            return {"ready": False, "blockers": ["generation_capacity_unverified"]}
+        self.preflight(target)
+        endpoint = urlsplit(target.endpoint)
+        if endpoint.port != 11434 or endpoint.path != "/v1/chat/completions" or target.api_key_env:
+            return {"ready": False, "blockers": ["generation_capacity_unverified"]}
+
+        def metadata(path, body=None):
+            url = urlunsplit((endpoint.scheme, endpoint.netloc, path, "", ""))
+            request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+            with self._opener.open(request, timeout=min(3, target.timeout_seconds)) as response:
+                raw = response.read(1_048_577)
+                if len(raw) > 1_048_576:
+                    raise ValueError("oversized model metadata")
+                return json.loads(raw)
+
+        try:
+            tags = metadata("/api/tags")["models"]
+            matches = [row for row in tags if row.get("model", row.get("name")) == target.model]
+            if (len(matches) != 1 or matches[0].get("digest") != target.serving.local_digest
+                    or matches[0].get("remote_host") or matches[0].get("remote_model")):
+                raise ValueError("model does not match its pinned local digest")
+            show = metadata("/api/show", _http_json_bytes({"model": target.model}))
+            info = show["model_info"]
+            capacity = info[info["general.architecture"] + ".context_length"]
+            if ("completion" not in show["capabilities"]
+                    or type(capacity) is not int or capacity < target.context_limit):
+                raise ValueError("declared context exceeds model capacity")
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError):
+            return {"ready": False, "blockers": ["generation_capacity_unverified"]}
+        return {"ready": True, "model_context_tokens": capacity, "output_parameter": "num_predict"}
+
+    def admit_generation(self, request: InferenceRequest, target: InferenceTarget) -> int:
+        readiness = self.generation_preflight(target)
+        if readiness["ready"] is not True:
+            raise InferenceBackendError("BACKEND_FAILURE", "model generation capacity is unverified", sent=False,
+                                        detail="generation_capacity_unverified")
+        self._prepare_body(request, target)
+        return readiness["model_context_tokens"]
+
+    def _prepare_body(self, request: InferenceRequest, target: InferenceTarget):
+        generation = request.requested_output_tokens is not None
+        native_route = self.native_ollama_chat or (generation and target.local)
+        if native_route and "structured_output" not in request.required_capabilities:
             raise InferenceBackendError(
                 "ROUTE_CAPABILITY_INSUFFICIENT",
                 "native Ollama recovery is restricted to structured requests",
@@ -434,11 +478,12 @@ class LocalOpenAICompatibleBackend:
                 else Path(raw_name).stem
             ).replace("-", "_")
             try:
-                if self.native_ollama_chat:
+                if native_route:
                     native = build_ollama_native_structured_request(
                         endpoint=str(target.endpoint), model=target.model,
                         prompt=request.prompt, max_output_tokens=request.max_output_tokens,
                         target_max_output_tokens=target.max_output_tokens, schema=schema,
+                        context_limit=target.context_limit if generation else None,
                     )
                     http_endpoint, body = native.endpoint, native.body_bytes
                 else:
@@ -472,6 +517,34 @@ class LocalOpenAICompatibleBackend:
                 "max_tokens": request.max_output_tokens,
                 "stream": False,
             })
+        wire = (None, None)
+        if generation:
+            # Inspect the serialized body, including absence of competing
+            # aliases, before reserve/admit and again immediately before send.
+            payload = json.loads(body)
+            field = generation_parameter(target)
+            limits = payload.get("options") if native_route else payload
+            alternatives = {"max_tokens", "max_completion_tokens", "max_output_tokens", "num_predict"}
+            output = limits.get(field) if isinstance(limits, dict) else None
+            if (type(output) is not int or output != request.max_output_tokens
+                    or len(body) > request.estimate_tokens
+                    or set(limits) & alternatives != {field}
+                    or (native_route and (payload.get("think") is not False
+                        or limits.get("num_ctx") != target.context_limit
+                        or set(payload) & alternatives))):
+                raise InferenceBackendError("BACKEND_FAILURE", "serialized generation limit or context differs",
+                                            sent=False, detail="generation_wire_limit_unverified")
+            wire = field, output
+        return http_endpoint, body, native_route, wire
+
+    def complete(self, request: InferenceRequest, target: InferenceTarget) -> InferenceResult:
+        readiness = self.preflight(target)
+        if target.provider == GATEWAY_PROVIDER and not readiness["ready"]:
+            raise InferenceBackendError(
+                "BACKEND_FAILURE", "OmniRoute dispatch preflight blocked", sent=False,
+                detail=readiness["blockers"][0],
+            )
+        http_endpoint, body, native_route, wire = self._prepare_body(request, target)
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         gateway = target.provider == GATEWAY_PROVIDER
         signed_gateway = gateway and target.gateway_policy is not None
@@ -545,23 +618,27 @@ class LocalOpenAICompatibleBackend:
         try:
             if secret is not None and secret.encode("utf-8") in raw:
                 raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
-            envelope = json.loads(raw.decode("utf-8"), parse_float=Decimal)
+            envelope = json.loads(raw.decode("utf-8"), parse_float=Decimal,
+                                  object_pairs_hook=_unique_keys if request.requested_output_tokens is not None else None)
             if isinstance(envelope, Mapping) and "error" in envelope and "choices" not in envelope:
                 raise InferenceBackendError(
                     "BACKEND_FAILURE", "backend returned an error body", sent=True,
                     detail="provider_error_body",
                 )
-            if self.native_ollama_chat:
+            if native_route:
                 content = envelope["message"]["content"]
                 finish = envelope.get("done_reason")
-                default_finish = "stop" if envelope.get("done") is True else "unknown"
+                default_finish = ("stop" if request.requested_output_tokens is None
+                                  and envelope.get("done") is True else "unknown")
+                if request.requested_output_tokens is not None and envelope.get("done") is not True:
+                    finish = "unknown"
             else:
                 choices = envelope["choices"]
                 choice = choices[0]
                 content = choice["message"]["content"]
                 finish = choice.get("finish_reason")
                 default_finish = "unknown"
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError) as error:
+        except (UnicodeDecodeError, json.JSONDecodeError, InferenceOutputError, KeyError, IndexError, TypeError) as error:
             raise InferenceBackendError("BACKEND_FAILURE", "local backend response envelope is malformed", sent=True,
                                         detail="malformed_response" if capture_active() else None) from error
         if finish is None or finish == "":
@@ -574,7 +651,11 @@ class LocalOpenAICompatibleBackend:
                 rejected_body=raw, detail="invalid_response_content" if capture_active() else None,
             )
         normalized_finish = {"stop": "stop", "length": "length", "tool_calls": "tool_call", "tool_call": "tool_call"}.get(finish, "unknown")
-        if self.native_ollama_chat:
+        reasoning_tokens = None
+        usage_inconsistent = False
+        if native_route:
+            if request.requested_output_tokens is not None:
+                usage_inconsistent = bool(envelope["message"].get("thinking"))
             input_tokens = self._integer(envelope.get("prompt_eval_count"))
             output_tokens = self._integer(envelope.get("eval_count"))
             cache_tokens, usage_available = 0, input_tokens is not None and output_tokens is not None
@@ -592,6 +673,13 @@ class LocalOpenAICompatibleBackend:
                 usage_available = input_tokens is not None and output_tokens is not None and cache_tokens is not None
                 if not usage_available:
                     input_tokens = output_tokens = cache_tokens = None
+                elif request.requested_output_tokens is not None:
+                    details = usage.get("completion_tokens_details")
+                    if isinstance(details, Mapping) and "reasoning_tokens" in details:
+                        reasoning_tokens = self._integer(details["reasoning_tokens"])
+                        usage_inconsistent = reasoning_tokens is None
+                    if "total_tokens" in usage:
+                        usage_inconsistent |= self._integer(usage["total_tokens"]) != input_tokens + output_tokens
         served = envelope.get("model")
         if not isinstance(served, str) or not _MODEL_ID.fullmatch(served):
             served = None
@@ -629,6 +717,8 @@ class LocalOpenAICompatibleBackend:
             served_model=served, provider_cost=provider_cost,
             provider_currency=currency, served_upstream=upstream,
             gateway_evidence=proof,
+            wire_output_parameter=wire[0], wire_output_tokens=wire[1],
+            reasoning_tokens=reasoning_tokens, usage_inconsistent=usage_inconsistent,
         )
 
     def _receipt(self, headers, raw, status, request, target, request_body, *, accepted):

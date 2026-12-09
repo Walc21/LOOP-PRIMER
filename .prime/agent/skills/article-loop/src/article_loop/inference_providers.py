@@ -186,7 +186,12 @@ def _declared_free(pricing: Any) -> bool:
         and not pricing.get("cached_input_microunits_per_million", 0)
 
 
-def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+GENERATION_BUDGET_FIELDS = {
+    "total_tokens", "per_cycle_tokens", "per_department_tokens", "per_role_tokens", "per_model_tokens",
+}
+
+
+def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile an operator's AMKL selection into the existing M12 policy."""
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
     if not isinstance(document, Mapping) or type(document.get("version")) is not int:
@@ -194,7 +199,7 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
     modern = document["version"] == 2
     if modern:
         fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
-    if set(document) != fields or document["version"] not in (1, 2):
+    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2):
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
     if modern and (document["endpoint"] != GATEWAY_ENDPOINT or document["credential_env"] != "OMNIROUTE_API_KEY"):
         raise InferenceConfigError("AMKL gateway endpoint or credential reference is not authorized")
@@ -257,11 +262,32 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
         privacy_mode=privacy, independence_mode="independence_group",
     )
     policy["escalation"] = {"enabled": False, "max_route_attempts": 1}
+    if "generation" in document:
+        generation = document["generation"]
+        if (not isinstance(generation, Mapping) or set(generation) != {
+            "max_output_tokens", "max_input_tokens", "role_max_output_tokens",
+        } or not isinstance(generation["role_max_output_tokens"], Mapping)
+                or set(generation["role_max_output_tokens"]) - role_ids):
+            raise InferenceConfigError("AMKL generation settings are invalid")
+        policy["generation"] = {
+            **generation, "contract_sha256": contract_sha256,
+            "role_max_output_tokens": {AMKL_REVIEW_ROLES.get(role, role): value
+                                       for role, value in generation["role_max_output_tokens"].items()},
+        }
+    budget = document.get("generation_budget", {})
+    if ("generation_budget" in document and (
+        "generation" not in document or modern or not isinstance(budget, Mapping)
+        or set(budget) - GENERATION_BUDGET_FIELDS
+        or any(type(value) is not int or not 0 < value <= 2**63 - 1 for value in budget.values())
+    )):
+        raise InferenceConfigError("AMKL generation budget overrides are invalid")
     registry = ModelRegistry(policy, privacy_mode=privacy)
     scope = {
         "modality": modality, "roles": dict(roles), "remote_context_roles": sorted(remote_roles),
         "privacy": privacy, "max_run_cost_microunits": limit, "currency": "USD",
     }
+    if budget:
+        scope["generation_budget"] = dict(budget)
     if modern:
         scope.update(operational_limits=document["operational_limits"], quota=document["quota"])
     validate_amkl_scope(registry, scope)
@@ -351,7 +377,10 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
         if target.billing is not None:
             if target.charge_cap is not None and (limit is None or target.charge_cap > limit):
                 raise InferenceConfigError("gateway call ceiling exceeds the shared USD limit")
-        elif target.paid and not 0 < target.reservation_cost(target.max_output_tokens) <= limit:
+        elif target.paid and not 0 < target.reservation_cost(max(
+            registry.output_limit(AMKL_REVIEW_ROLES.get(role, role), target)
+            for role, target_id in roles.items() if target_id == target.target_id
+        )) <= limit:
             raise InferenceConfigError("AMKL pricing must yield a positive call ceiling within the shared limit")
 
     def identities(selected_roles):

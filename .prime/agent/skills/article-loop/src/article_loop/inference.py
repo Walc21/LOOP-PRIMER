@@ -32,6 +32,11 @@ from .gateway_evidence import CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MOD
 
 
 SCHEMA_VERSION = "1.0.0"
+MAX_OUTPUT_TOKENS = 50_000
+GENERATION_CONTRACT = Path("docs/contracts/model-generation-budget.md")
+_OUTPUT_PLACEHOLDER = "{{max_output_tokens}}"
+# Allowance for the transport envelope and model-side prompt framing.
+GENERATION_INPUT_OVERHEAD = 512
 RECEIPT_SCHEMA_VERSION = "1.1.0"
 PRIME_PER_CHILD_MODEL_SELECTION = "unknown_on_current_version"
 PAID_RUNTIME_READY = True
@@ -123,6 +128,32 @@ def routing_policy_hash(policy: Mapping[str, Any]) -> str:
     if not isinstance(policy, Mapping):
         raise InferenceConfigError("inference policy must be an object")
     return sha256(canonical_bytes(policy))
+
+
+def load_generation_contract(root: str | Path, expected: str | None = None) -> tuple[str, str]:
+    path = Path(root)
+    for part in GENERATION_CONTRACT.parts:
+        path = path / part
+        if path.is_symlink():
+            raise InferenceIntegrityError("generation contract path is unsafe")
+    try:
+        if not path.is_file() or not 0 < path.stat().st_size <= 8192:
+            raise ValueError("invalid contract size")
+        data = path.read_bytes()
+        content = data.decode("utf-8")
+        digest = sha256(data)
+        if (content.count(_OUTPUT_PLACEHOLDER) != 1 or "\x00" in content
+                or (expected is not None and expected != digest)):
+            raise ValueError("invalid contract content or digest")
+    except (OSError, ValueError) as error:
+        raise InferenceIntegrityError("generation contract differs from the declared source") from error
+    return content, digest
+
+
+def generation_reserve(estimate: int, output: int, target: "InferenceTarget") -> int:
+    # M12 historically counts cache separately. Remote usage may include a
+    # cache count up to the entire prompt. Native Ollama reports no such debit.
+    return estimate * (1 if target.local else 2) + output
 
 
 def load_requested_output_schema(
@@ -353,7 +384,7 @@ class ModelRegistry:
     }
 
     def __init__(self, policy: Mapping[str, Any], *, privacy_mode: str | None = None):
-        if not isinstance(policy, Mapping) or set(policy) != self._POLICY_FIELDS:
+        if not isinstance(policy, Mapping) or set(policy) - {"generation"} != self._POLICY_FIELDS:
             raise InferenceConfigError("inference policy fields are invalid")
         if policy.get("schema_version") != SCHEMA_VERSION or policy.get("routing_mode") != "deterministic":
             raise InferenceConfigError("inference policy version/mode is invalid")
@@ -407,6 +438,27 @@ class ModelRegistry:
         self.role_routes = self._routes(policy.get("role_routes"))
         self.policy = dict(policy)
         self.policy_hash = routing_policy_hash(policy)
+        self.generation = policy.get("generation")
+        if "generation" in policy:
+            config = self.generation
+            if (not isinstance(config, Mapping)
+                    or set(config) != {"max_output_tokens", "max_input_tokens", "role_max_output_tokens", "contract_sha256"}
+                    or not isinstance(config["contract_sha256"], str)
+                    or not _SHA.fullmatch(config["contract_sha256"])
+                    or not isinstance(config["role_max_output_tokens"], Mapping)
+                    or set(config["role_max_output_tokens"]) - set(self.role_routes)
+                    or escalation != {"enabled": False, "max_route_attempts": 1}
+                    or any(len(route["targets"]) != 1 for route in self.role_routes.values())
+                    or any(target.fallback_target is not None or target.serving is None
+                           or "structured_output" not in target.capabilities for target in self.targets.values())):
+                raise InferenceConfigError("invalid generation policy or non-fixed structured route")
+            _bounded_int(config["max_input_tokens"], "generation.max_input_tokens", positive=True)
+            limit = _bounded_int(config["max_output_tokens"], "generation.max_output_tokens", positive=True)
+            if limit > MAX_OUTPUT_TOKENS or any(
+                _bounded_int(value, "role max_output_tokens", positive=True) > limit
+                for value in config["role_max_output_tokens"].values()
+            ):
+                raise InferenceConfigError("generation output limit exceeds its ceiling")
         self.max_route_attempts = escalation["max_route_attempts"]
         self.escalation_enabled = escalation["enabled"]
         self.jury_independence = independence["jury_must_differ_from_producer_group"]
@@ -457,7 +509,7 @@ class ModelRegistry:
         context_limit = _bounded_int(raw.get("context_limit"), "context_limit", positive=True)
         max_output_tokens = _bounded_int(raw.get("max_output_tokens"), "max_output_tokens", positive=True)
         timeout_seconds = _bounded_int(raw.get("timeout_seconds"), "timeout_seconds", positive=True)
-        if max_output_tokens > context_limit:
+        if max_output_tokens > min(context_limit, MAX_OUTPUT_TOKENS):
             raise InferenceConfigError("target output limit exceeds context limit")
         group = _safe_id(raw.get("independence_group"), "independence_group")
         endpoint = raw.get("endpoint")
@@ -614,6 +666,14 @@ class ModelRegistry:
         except KeyError as error:
             raise InferenceRoutingError("unknown inference target") from error
 
+    def output_limit(self, role: str, target: InferenceTarget) -> int:
+        if self.generation is None:
+            return target.max_output_tokens
+        return min(
+            target.max_output_tokens, self.generation["max_output_tokens"],
+            self.generation["role_max_output_tokens"].get(role, MAX_OUTPUT_TOKENS),
+        )
+
     def status(self) -> dict[str, Any]:
         return {
             "enabled": self.enabled,
@@ -627,6 +687,7 @@ class ModelRegistry:
             "paid_runtime_ready": PAID_RUNTIME_READY,
             "inference_backend_routing": "available" if self.enabled else "disabled",
             "prime_child_model_routing": PRIME_PER_CHILD_MODEL_SELECTION,
+            **({"generation": dict(self.generation)} if self.generation is not None else {}),
         }
 
 
@@ -660,6 +721,7 @@ class InferenceRequest:
     routing_role_id: str | None = None
     actor_kind: str | None = None
     actor_id: str | None = None
+    requested_output_tokens: int | None = None
 
     def __post_init__(self) -> None:
         _safe_id(self.run_id, "request.run_id")
@@ -682,6 +744,13 @@ class InferenceRequest:
         _bounded_int(self.cycle_id, "request.cycle_id")
         _bounded_int(self.estimate_tokens, "request.estimate_tokens")
         _bounded_int(self.max_output_tokens, "request.max_output_tokens", positive=True)
+        if self.max_output_tokens > MAX_OUTPUT_TOKENS or (
+            self.requested_output_tokens is not None and (
+                type(self.requested_output_tokens) is not int
+                or not self.max_output_tokens <= self.requested_output_tokens <= MAX_OUTPUT_TOKENS
+            )
+        ):
+            raise InferenceConfigError("request generation ceiling is invalid")
         _bounded_int(self.attempt, "request.attempt")
         if type(self.extra_judgment) is not bool or type(self.jury) is not bool:
             raise InferenceConfigError("request flags are invalid")
@@ -826,6 +895,8 @@ class InferenceRequest:
                 "actor_kind": self.actor_kind,
                 "actor_id": self.actor_id,
             })
+        if self.requested_output_tokens is not None:
+            identity["requested_output_tokens"] = self.requested_output_tokens
         return identity
 
     @property
@@ -1093,6 +1164,7 @@ class RouteDecision:
     independence_group: str | None
     context_hash: str | None = None
     privacy_mode: str = "deny_remote"
+    generation: Mapping[str, Any] | None = None
 
     def identity(self) -> dict[str, Any]:
         return {
@@ -1109,6 +1181,7 @@ class RouteDecision:
             "independence_group": self.independence_group,
             "context_hash": self.context_hash,
             "privacy_mode": self.privacy_mode,
+            **({"generation": dict(self.generation)} if self.generation is not None else {}),
         }
 
     @property
@@ -1161,7 +1234,7 @@ class ModelRouter:
                 continue
             if not target.local and request.privacy_mode == "deny_remote":
                 continue
-            if request.max_output_tokens > target.max_output_tokens or request.estimate_tokens + request.max_output_tokens > target.context_limit:
+            if request.max_output_tokens > self.registry.output_limit(request.effective_routing_role_id, target) or request.estimate_tokens + request.max_output_tokens > target.context_limit:
                 continue
             if len(request.prompt.encode("utf-8")) > max(4096, target.context_limit * 16):
                 continue
@@ -1184,6 +1257,16 @@ class ModelRouter:
         if request.attempt >= len(eligible):
             raise InferenceRoutingError("no higher authorized fallback target exists")
         target = eligible[request.attempt]
+        generation = None
+        if self.registry.generation is not None:
+            if request.requested_output_tokens is None:
+                raise InferenceRoutingError("generation prompt was not compiled")
+            generation = {
+                "requested_output_tokens": request.requested_output_tokens,
+                "effective_output_tokens": request.max_output_tokens,
+                "estimated_input_tokens": request.estimate_tokens,
+                "contract_sha256": self.registry.generation["contract_sha256"],
+            }
         reason = "ROLE_POLICY_MATCH" if request.attempt == 0 else str(request.escalation_reason)
         return RouteDecision(
             request.request_hash, self.registry.policy_hash, target.target_id,
@@ -1191,7 +1274,7 @@ class ModelRouter:
             request.attempt, target.local, target.paid, required,
             tuple(sorted(set(required) & set(target.capabilities))),
             tuple(item.target_id for item in eligible), target.independence_group,
-            request.context_hash, request.privacy_mode,
+            request.context_hash, request.privacy_mode, generation,
         )
 
 
@@ -1211,6 +1294,10 @@ class InferenceResult:
     provider_currency: str | None = None
     served_upstream: str | None = None
     gateway_evidence: Mapping[str, str] | None = None
+    wire_output_parameter: str | None = None
+    wire_output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    usage_inconsistent: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.response, str) or "\x00" in self.response:
@@ -1233,11 +1320,11 @@ class InferenceResult:
             not isinstance(self.served_upstream, str) or not _UPSTREAM.fullmatch(self.served_upstream)
         ):
             raise InferenceBackendError("BACKEND_FAILURE", "backend upstream is invalid", sent=True)
-        for name in ("input_tokens", "output_tokens", "cache_tokens", "cost_microunits", "wall_time_seconds"):
+        for name in ("input_tokens", "output_tokens", "cache_tokens", "cost_microunits", "wall_time_seconds", "reasoning_tokens"):
             value = getattr(self, name)
             if value is not None and (type(value) is not int or value < 0 or value > 2**63 - 1):
                 raise InferenceBackendError("BACKEND_FAILURE", f"backend {name} is invalid", sent=True)
-        if type(self.usage_available) is not bool:
+        if type(self.usage_available) is not bool or type(self.usage_inconsistent) is not bool:
             raise InferenceBackendError("BACKEND_FAILURE", "backend usage flag is invalid", sent=True)
         if self.finish_reason not in FINISH_REASONS:
             raise InferenceBackendError("BACKEND_FAILURE", "backend finish reason is invalid", sent=True)
@@ -1290,6 +1377,7 @@ class InferenceReceipt:
     actor_id: str | None = None
 
     provider_evidence: Mapping[str, Any] | None = None
+    generation: Mapping[str, Any] | None = None
 
     def public(self) -> dict[str, Any]:
         value = dict(self.__dict__)
@@ -1302,6 +1390,10 @@ class InferenceReceipt:
         else:
             value.pop("provider_evidence")
             version = "1.2.0" if evaluator else RECEIPT_SCHEMA_VERSION
+        if self.generation is None:
+            value.pop("generation")
+        else:
+            version = "1.6.0" if evaluator else "1.5.0"
         return {"schema_version": version, **value}
 
 
@@ -1516,7 +1608,7 @@ class InferenceStore:
         output_sha = sha256(output_bytes)
         locator = f"state/inference/{self.run_id}/outputs/{call_id}/{output_sha}.json"
         metadata_version = metadata.get("schema_version")
-        if metadata_version not in {"1.1.0", "1.2.0", "1.3.0", "1.4.0"}:
+        if metadata_version not in {"1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"}:
             raise InferenceIntegrityError("output metadata schema version is invalid")
         manifest = {
             **dict(metadata), "schema_version": metadata_version,
@@ -1649,6 +1741,16 @@ class InferenceStore:
         return values
 
 
+def backend_readiness(backend: InferenceBackend, target: InferenceTarget, generation: bool) -> dict[str, Any]:
+    readiness = dict(backend.preflight(target))
+    if generation and readiness["ready"]:
+        verify = getattr(backend, "generation_preflight", None)
+        readiness.update(verify(target) if verify else {
+            "ready": False, "blockers": ["generation_capacity_unverified"],
+        })
+    return readiness
+
+
 class InferenceRuntime:
     """Coordinate exactly one route/reserve/admit/backend/receipt/reconcile call."""
 
@@ -1696,11 +1798,12 @@ class InferenceRuntime:
             if backend is None:
                 target_status[target_id] = {"ready": False, "reason": "backend_not_registered"}
             else:
-                target_status[target_id] = dict(backend.preflight(target))
+                target_status[target_id] = backend_readiness(backend, target, self.registry.generation is not None)
         return {**result, "targets": target_status}
 
     def route(self, request: InferenceRequest) -> RouteDecision:
         self.ledger.assert_new_inference_permitted()
+        request = self.compile_request(request)
         decision = self.router.route(request, self.ledger.status(current_cycle=request.cycle_id))
         if decision.reason_code != "NO_INFERENCE_REQUIRED":
             self.store.persist_route(decision)
@@ -1805,9 +1908,42 @@ class InferenceRuntime:
             input_tokens=value.get("input_tokens"), output_tokens=value.get("output_tokens"),
             cache_tokens=value.get("cache_tokens"), wall_time_seconds=value.get("wall_time_seconds"),
             cost_microunits=value.get("cost_microunits"), currency=value.get("currency"),
-            usage_available=value.get("usage_available"),
+            usage_available=(False if generation_usage_conflicts(value)
+                             else value.get("usage_available")),
             inference_receipt_sha256=value["receipt_hash"] if "provider_evidence" in value else None,
         )
+
+    def compile_request(self, request: InferenceRequest) -> InferenceRequest:
+        """Derive the exact prompt and request identity used for admission and replay."""
+        if request.requested_output_tokens is not None:
+            raise InferenceRoutingError("generation requires an uncompiled request")
+        config = self.registry.generation
+        if config is None or request.activation_mode == "FREEZE":
+            return request
+        route = self.registry.role_routes.get(request.effective_routing_role_id)
+        if route is None:
+            raise InferenceRoutingError("generation requires a fixed route")
+        target = self.registry.target(route["targets"][0])
+        contract, _ = load_generation_contract(self.contract_root, config["contract_sha256"])
+        requested = request.max_output_tokens
+        ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
+        schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
+
+        def render(limit: int) -> str:
+            return contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n" + request.prompt
+
+        # Use the initial (longest) decimal value for the bound. Reducing the
+        # ceiling cannot increase the UTF-8 size of the compiled wire prompt.
+        estimated_input = (len(canonical_bytes(render(ceiling))) + schema_bytes
+                           + GENERATION_INPUT_OVERHEAD)
+        estimated_input = max(request.estimate_tokens, estimated_input)
+        effective = min(ceiling, target.context_limit - estimated_input)
+        if effective < 1 or estimated_input > config["max_input_tokens"]:
+            raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
+        prompt = render(effective)
+        return replace(request, prompt=prompt, prompt_hash=sha256(prompt.encode("utf-8")),
+                       estimate_tokens=estimated_input, max_output_tokens=effective,
+                       requested_output_tokens=requested)
 
     def execute(
         self, request: InferenceRequest, *, live: bool = False,
@@ -1818,6 +1954,7 @@ class InferenceRuntime:
         if self.registry.privacy_mode is not None and request.privacy_mode != self.registry.privacy_mode:
             raise InferenceRoutingError("request privacy mode differs from project policy")
         self.ledger.assert_new_inference_permitted()
+        request = self.compile_request(request)
         decision = self.router.route(request, self.ledger.status(current_cycle=request.cycle_id))
         if decision.reason_code == "NO_INFERENCE_REQUIRED":
             return {"decision": decision.identity(), "result": None, "receipt": None, "replayed": False}
@@ -1879,6 +2016,7 @@ class InferenceRuntime:
                 raise InferenceRoutingError("remote prompt carries a local filesystem path")
         durable_output = self.store.output_for_call(call_id)
         backend = None
+        model_context_tokens = None
         if durable_output is None:
             backend = self.backends.get(target.backend_type)
             if backend is None:
@@ -1899,6 +2037,13 @@ class InferenceRuntime:
                     "BACKEND_FAILURE", "configured credential environment variable is unavailable",
                     sent=False, detail="credential_missing",
                 )
+            if decision.generation is not None:
+                admit_generation = getattr(backend, "admit_generation", None)
+                if admit_generation is None:
+                    raise InferenceBackendError("BACKEND_FAILURE", "backend has no verifiable generation contract", sent=False)
+                model_context_tokens = admit_generation(request, target)
+                if type(model_context_tokens) is not int or model_context_tokens < target.context_limit:
+                    raise InferenceBackendError("BACKEND_FAILURE", "backend context capacity differs", sent=False)
             if target.provider == GATEWAY_PROVIDER:
                 readiness = backend.preflight(target)
                 if readiness.get("ready") is not True:
@@ -1922,7 +2067,9 @@ class InferenceRuntime:
             # while ModelRouter separately adds max_output_tokens to the input
             # estimate for context admission. Reserve the full projected usage
             # here so a response at its output ceiling cannot be underbudgeted.
-            call_id, request.estimate_tokens + request.max_output_tokens, cycle_id=request.cycle_id,
+            call_id, (generation_reserve(request.estimate_tokens, request.max_output_tokens, target)
+                      if decision.generation is not None else request.estimate_tokens + request.max_output_tokens),
+            cycle_id=request.cycle_id,
             department_id=request.department_id, role_id=request.role_id,
             routing_role_id=request.routing_role_id,
             attempt=request.attempt, provider=target.provider, model=target.model,
@@ -1935,6 +2082,8 @@ class InferenceRuntime:
             if reservation.get("status") not in {"ADMITTED", "UNCERTAIN", "RECONCILED"}:
                 raise InferenceIntegrityError("durable output exists before a compatible admission")
             recovered_receipt = self._receipt_from_manifest(durable_output["manifest"])
+            if decision.generation is not None:
+                validate_provider_receipt(recovered_receipt.public(), persisted_route, reservation, self.registry)
             persisted_receipt = self._persist_receipt(recovered_receipt)
             reconciled = self._reconcile_receipt(persisted_receipt)
             self._require_usable(persisted_receipt, reconciled)
@@ -1976,8 +2125,19 @@ class InferenceRuntime:
                     raise InferenceBackendError("BACKEND_FAILURE", "signed OmniRoute receipt invalid", sent=True) from error
                 if result.served_model != verified["served_model"] or result.served_upstream != verified["provider"]:
                     raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute reply differs from signed evidence", sent=True)
+            generation = None
+            if decision.generation is not None:
+                if (result.wire_output_parameter != generation_parameter(target)
+                        or result.wire_output_tokens != request.max_output_tokens):
+                    raise InferenceBackendError("BACKEND_FAILURE", "backend wire output ceiling differs", sent=True)
+                generation = {**decision.generation, "wire_output_parameter": result.wire_output_parameter,
+                              "wire_output_tokens": result.wire_output_tokens,
+                              "reasoning_tokens": result.reasoning_tokens,
+                              "usage_inconsistent": result.usage_inconsistent,
+                              "model_context_tokens": model_context_tokens}
             result = effective_usage(result)
-            if len(result.response.encode("utf-8")) > max(4096, target.max_output_tokens * 32):
+            response_limit = request.max_output_tokens if generation is not None else target.max_output_tokens
+            if len(result.response.encode("utf-8")) > max(4096, response_limit * 32):
                 self._keep_rejected(call_id, result.response.encode("utf-8"))
                 raise InferenceBackendError("BACKEND_FAILURE", "backend content exceeds the routed output bound", sent=True)
             document, validation_reason = self._validated_document(request, result.response)
@@ -1988,7 +2148,8 @@ class InferenceRuntime:
             if target.serving is not None:
                 evidence = self.provider_evidence(result, target, estimated_cost, request.max_output_tokens)
                 cost_microunits, currency = provider_debit(evidence), "USD"
-                failure = provider_failure(result, target, request.max_output_tokens, evidence)
+                failure = provider_failure(result, target, request.max_output_tokens, evidence,
+                                           generation=generation)
                 if failure is not None:
                     document, finish_reason, validation_reason = None, "error", failure
                 evidence["failure"] = failure
@@ -2012,7 +2173,7 @@ class InferenceRuntime:
                 request.escalation_reason, created_at,
                 None, None, request.context_hash, request.privacy_mode,
                 request.routing_role_id, request.actor_kind, request.actor_id,
-                evidence,
+                evidence, generation,
             )
             if document is not None:
                 output_manifest = self.store.persist_output(
@@ -2159,7 +2320,7 @@ class InferenceRuntime:
             target = receipt["target_id"]
             model = receipt["model"]
             calls_by_target[target] = calls_by_target.get(target, 0) + 1
-            if receipt.get("usage_available"):
+            if receipt.get("usage_available") and not generation_usage_conflicts(receipt):
                 tokens = sum(int(receipt.get(field) or 0) for field in ("input_tokens", "output_tokens", "cache_tokens"))
                 tokens_by_target[target] = tokens_by_target.get(target, 0) + tokens
                 tokens_by_model[model] = tokens_by_model.get(model, 0) + tokens
@@ -2176,6 +2337,16 @@ class InferenceRuntime:
             "last_escalation": next((item for item in reversed(routes) if item.get("attempt", 0) > 0), None),
             "assurance": budget["assurance"],
         }
+
+
+def generation_parameter(target: InferenceTarget) -> str:
+    return "num_predict" if target.local else "max_tokens"
+
+
+def generation_usage_conflicts(receipt: Mapping[str, Any]) -> bool:
+    evidence = receipt.get("provider_evidence") or {}
+    return (receipt.get("generation") is not None
+            and evidence.get("failure") == "PROVIDER_USAGE_CONTRADICTORY")
 
 
 def validate_provider_receipt(
@@ -2210,6 +2381,25 @@ def validate_provider_receipt(
     ):
         raise InferenceIntegrityError("provider receipt differs from the frozen role, route or reservation")
     output_limit = evidence["output_token_limit"]
+    generation = receipt.get("generation")
+    if registry.generation is not None:
+        if not isinstance(generation, Mapping) or not isinstance(route.get("generation"), Mapping):
+            raise InferenceIntegrityError("generation evidence is required by the frozen route")
+        routed = route["generation"]
+        estimate = routed["estimated_input_tokens"]
+        limit = min(routed["requested_output_tokens"], registry.output_limit(role, target),
+                    target.context_limit - estimate)
+        if (dict(routed) != {key: generation.get(key) for key in routed}
+                or routed["contract_sha256"] != registry.generation["contract_sha256"]
+                or not 0 < estimate <= registry.generation["max_input_tokens"]
+                or not 0 < limit == output_limit == routed["effective_output_tokens"] == generation["wire_output_tokens"]
+                or generation["wire_output_parameter"] != generation_parameter(target)
+                or generation["model_context_tokens"] < target.context_limit
+                or routed["requested_output_tokens"] > MAX_OUTPUT_TOKENS
+                or reservation["estimate_tokens"] != generation_reserve(estimate, limit, target)):
+            raise InferenceIntegrityError("generation receipt, forwarded ceiling or reservation differs")
+    elif generation is not None or route.get("generation") is not None:
+        raise InferenceIntegrityError("unexpected generation evidence")
     reserve = target.reservation_cost(output_limit)
     if not 0 < output_limit <= target.max_output_tokens or reservation["estimated_cost_microunits"] != reserve:
         raise InferenceIntegrityError("provider receipt exceeds the frozen reservation")
@@ -2219,16 +2409,19 @@ def validate_provider_receipt(
         finish_reason=evidence["backend_finish_reason"],
         served_model=evidence["served_model"], served_upstream=evidence["served_upstream"],
         provider_cost=evidence["provider_cost"], provider_currency=evidence["provider_currency"],
+        reasoning_tokens=generation["reasoning_tokens"] if generation is not None else None,
+        usage_inconsistent=generation["usage_inconsistent"] if generation is not None else False,
     )
     computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit)
-    computed["failure"] = provider_failure(observed, target, output_limit, computed)
+    computed["failure"] = provider_failure(observed, target, output_limit, computed, generation=generation)
     recorded = dict(evidence)
     digest = recorded.pop("transport_schema_sha256", None)
     gateway_receipt = recorded.pop("gateway_receipt", None)
     if target.gateway_policy is not None:
         try:
             verified = verify_receipt(gateway_receipt, target.gateway_policy, model=target.model,
-                                      request_key=route["request_hash"], accepted=True, output_limit=output_limit)
+                                      request_key=route["request_hash"], accepted=True, output_limit=output_limit,
+                                      require_wire_limit=generation is not None)
         except ValueError as error:
             raise InferenceIntegrityError("persisted gateway receipt is invalid") from error
         if observed.served_model != verified["served_model"] or observed.served_upstream != verified["provider"]:
@@ -2256,7 +2449,14 @@ def provider_debit(evidence: Mapping[str, Any]) -> int:
 
 
 def provider_failure(result: InferenceResult, target: InferenceTarget, output_limit: int,
-                     evidence: Mapping[str, Any]) -> str | None:
+                     evidence: Mapping[str, Any], *, generation: Mapping[str, Any] | None = None) -> str | None:
+    if generation is not None and result.usage_available and (
+        result.usage_inconsistent or result.input_tokens > generation["estimated_input_tokens"]
+        or result.output_tokens > output_limit
+        or result.cache_tokens > result.input_tokens or (target.local and result.cache_tokens != 0)
+        or (result.reasoning_tokens is not None and result.reasoning_tokens > result.output_tokens)
+    ):
+        return "PROVIDER_USAGE_CONTRADICTORY"
     requested = target.model
     # The gateway may name the model without its provider prefix; the prefix is
     # checked separately through the reported serving provider.

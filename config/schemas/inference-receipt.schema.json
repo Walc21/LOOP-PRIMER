@@ -15,7 +15,7 @@
     "created_at", "receipt_hash"
   ],
   "properties": {
-    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]},
+    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"]},
     "receipt_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "cycle_id": {"type": "integer", "minimum": 0},
@@ -84,23 +84,46 @@
         "backend_finish_reason": {"enum": ["stop", "length", "tool_call", "error", "unknown", "schema_invalid"]},
         "failure": {"enum": [null, "PROVIDER_IDENTITY_MISMATCH", "PROVIDER_COST_OVERRUN",
                             "PROVIDER_USAGE_UNAVAILABLE", "PROVIDER_TOKEN_OVERRUN",
-                            "PROVIDER_COMPLETION_INCOMPLETE", "PROVIDER_TIMEOUT_OVERRUN", "PROVIDER_CURRENCY_UNVERIFIED"]}
+                            "PROVIDER_COMPLETION_INCOMPLETE", "PROVIDER_USAGE_CONTRADICTORY", "PROVIDER_TIMEOUT_OVERRUN", "PROVIDER_CURRENCY_UNVERIFIED"]}
+      }
+    },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested_output_tokens", "effective_output_tokens", "estimated_input_tokens",
+                   "contract_sha256", "wire_output_parameter", "wire_output_tokens", "reasoning_tokens",
+                   "usage_inconsistent", "model_context_tokens"],
+      "properties": {
+        "requested_output_tokens": {"type": "integer", "minimum": 1},
+        "effective_output_tokens": {"type": "integer", "minimum": 1},
+        "estimated_input_tokens": {"type": "integer", "minimum": 1},
+        "contract_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "wire_output_parameter": {"enum": ["max_tokens", "num_predict"]},
+        "wire_output_tokens": {"type": "integer", "minimum": 1},
+        "reasoning_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "usage_inconsistent": {"type": "boolean"},
+        "model_context_tokens": {"type": "integer", "minimum": 1}
       }
     },
     "receipt_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
   },
   "allOf": [
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0"]}}},
+      "if": {"properties": {"schema_version": {"enum": ["1.5.0", "1.6.0"]}}},
+      "then": {"required": ["generation"]},
+      "else": {"not": {"required": ["generation"]}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0", "1.5.0", "1.6.0"]}}},
       "then": {"required": ["provider_evidence"], "properties": {"currency": {"const": "USD"}}},
       "else": {"not": {"required": ["provider_evidence"]}}
     },
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0"]}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0"]}}, "required": ["schema_version"]},
       "then": {"required": ["output_sha256", "output_locator", "context_hash", "privacy_mode"]}
     },
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.2.0", "1.4.0"]}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.2.0", "1.4.0", "1.6.0"]}}, "required": ["schema_version"]},
       "then": {
         "required": ["routing_role_id", "actor_kind", "actor_id"],
         "properties": {

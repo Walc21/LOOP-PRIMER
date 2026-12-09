@@ -19,6 +19,7 @@ import local_loopback_full_cycle as runner
 from amkl_study_inputs import attempt_inputs, digest, implementation, pristine, require, safe, tree
 from article_loop.amkl.operational import RunSettings
 from article_loop.amkl.transfer import transfer_audit_scope
+from article_loop.inference import GENERATION_CONTRACT, load_generation_contract
 from article_loop.inference_providers import amkl_inference_policy
 from article_loop.math_attestation import POLICY_PATH, canonical as policy_bytes, validate_policy
 
@@ -60,11 +61,20 @@ def verify_corpus():
 
 
 def compiled_selection(raw):
-    routing, scope = amkl_inference_policy(raw)
+    contract_hash = load_generation_contract(runner.ROOT)[1] if isinstance(raw, dict) and "generation" in raw else None
+    routing, scope = amkl_inference_policy(raw, contract_sha256=contract_hash)
+    require("generation_budget" not in scope, "material studies use the registered protocol budget")
     require(scope["modality"] == "local" and all(
         target["serving"]["local_digest"] and target["provider"] == "ollama"
         for target in routing["targets"].values()), "material studies require pinned local Ollama targets")
     return routing, scope
+
+
+def common_inputs(routing):
+    names = ("config", "prompts")
+    if "generation" in routing:
+        names += (GENERATION_CONTRACT.as_posix(),)
+    return tree(runner.ROOT, names)
 
 
 def model_material(store, manifests, routing):
@@ -140,7 +150,7 @@ def register(directory, *, tier, study_id, seeds, inference, reviewer, lean,
             "inference": inference, "reviewer": reviewer, "lean": str(lean),
             "model_material": material,
             "implementation": exp.sha256(runner._canonical(implementation(runner.ROOT))),
-            "common": tree(runner.ROOT, ("config", "prompts")),
+            "common": common_inputs(routing),
             "sources": sources, "initial_library": None,
             "fidelity_sources": fidelity_sources,
             "execution_order": execution_order(protocol),
@@ -204,10 +214,10 @@ class Study:
                 and self.doc["execution_order"] == execution_order(self.protocol)
                 and self.doc["initial_library"] is None, "registration differs from protocol")
         verify_corpus()
-        require(self.doc["common"] == tree(runner.ROOT, ("config", "prompts")), "common configuration changed")
+        self.selection = compiled_selection(self.doc["inference"])
+        require(self.doc["common"] == common_inputs(self.selection[0]), "common configuration changed")
         require(self.doc["implementation"] == exp.sha256(runner._canonical(implementation(runner.ROOT))),
                 "registered implementation changed")
-        self.selection = compiled_selection(self.doc["inference"])
         material = self.doc["model_material"]
         require(material == model_material(Path(material["store"]), material["manifests"], self.selection[0]),
                 "registered model material changed")
