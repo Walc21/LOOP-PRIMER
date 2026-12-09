@@ -645,8 +645,15 @@ limites e o uso observado para conferência em M13. Uma resposta truncada
 
 Consulte a [auditoria e o exemplo de configuração](docs/amkl-generation-budget-audit.md)
 para definir limites menores, planejar múltiplos ciclos e interpretar
-bloqueios. A rota ChatGPT Luna pelo OmniRoute permanece em **NO-GO** para
-execução científica por descartar o teto antes de encaminhar a chamada.
+bloqueios.
+
+A [seleção OmniRoute Luna v3](docs/examples/amkl-inference-omniroute-luna.yaml)
+fixa `localhost:2128`, `chatgpt/gpt-6-luna` na produção e
+`chatgpt/gpt-5.6-luna` no júri e na meta-revisão. O comando `inspect-luna`
+dimensiona até 66 chamadas e pode consultar o catálogo autenticado com
+`--catalog`. A assinatura continua em **NO-GO** para execução científica
+por descartar o teto de saída antes de encaminhar a chamada.
+[Diagnóstico, orçamento e comando](docs/amkl-omniroute-luna-2128.md)
 
 ## Estado, evidências e observabilidade
 
