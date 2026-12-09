@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `da0ba4121814e5be090de3c39b5e387677bbe6681bbfdbe646604cf71706d0c6`
-- Baseline da última sessão: `da0ba4121814e5be090de3c39b5e387677bbe6681bbfdbe646604cf71706d0c6`
+- Fingerprint atual das fontes: `f76a40c87aadd93953d3ec2be0bf38bfde156a9a52308efa5b91e3a99329788c`
+- Baseline da última sessão: `f76a40c87aadd93953d3ec2be0bf38bfde156a9a52308efa5b91e3a99329788c`
 - Inventário: 348 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (628822 bytes; SHA-256 `6091c7a861e6f96b`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (631251 bytes; SHA-256 `0fbb00c376930555`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 120.
-- `session-b272869d948d526b82d8` — Auditoria e orçamento de geração de até 50.000 tokens por chamada
-  - mudança: Congela o contrato Markdown, aplica os tetos por run, papel, alvo e contexto e vincula o despacho e o consumo aos recibos M12/M13.
-  - decisão: Mantém a configuração de geração opt-in e os orçamentos financeiros independentes. Conserva o NO-GO de ChatGPT Luna pelo OmniRoute.
-  - risco: Capacidade e aplicação do teto na rota ChatGPT da assinatura continuam indisponíveis. Nenhuma inferência real nesta rodada.
-  - próximo: Uma futura execução científica requer backend com capacidade verificável e autorização específica vinculada ao plano.
+- Sessões estruturadas registradas: 121.
 - `session-90d02ec81f9b7682bb00` — Impedimento de geração remota pela assinatura e alternativa OpenRouter
   - mudança: Documenta a validação estática, a matriz de admissibilidade e o orçamento de 66 chamadas; acrescenta proposta de patch sem aplicação.
   - decisão: NO-GO para preparar plano científico executável. Sign in with ChatGPT descarta o teto, e o preflight remoto de generation permanece fechado. OpenRouter direto é candidato para qualificação.
@@ -46,6 +41,9 @@
   - decisão: NO-GO para plano científico executável enquanto Sign in with ChatGPT não oferecer teto upstream comprovável e a política, quota e custo não forem verificáveis.
   - risco: A chave exportada está no ambiente do operador. O catálogo real segue sem confirmação no endereço solicitado, sem listener observado.
   - próximo: Uma futura qualificação depende da disponibilidade da porta, catálogo autenticado e modalidade autorizada com teto e evidência de upstream.
+- `session-0d4ae1d81a43f3344f3e` — Corrige porta OmniRoute Luna para 20128
+  - mudança: Corrige perfil fechado, preflight, catálogo, testes e documentação para localhost:20128.
+  - decisão: Mantém NO-GO científico por falta de teto upstream na assinatura. Catálogo autenticado aguarda credencial no ambiente do processo.
 
 ## Roteamento obrigatório por escopo
 
