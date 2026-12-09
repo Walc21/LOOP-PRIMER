@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c`
-- Registrado em: `2026-12-09T01:57:01Z`
-- Git: branch `feature/amkl`, HEAD `1b35ad1eb5c8`
-- Arquivos relevantes: 425
+- Fingerprint das fontes: `9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0`
+- Registrado em: `2026-12-09T02:41:31Z`
+- Git: branch `feature/amkl`, HEAD `cc0bd2ae3e35`
+- Arquivos relevantes: 428
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 155 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 158 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -294,6 +294,9 @@
 | `b667ef3ae` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve P02 execution results and audit evidence | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-p02-execution/terminal-audit.json |
 | `1d56daae2` | 2026-12-08 | sem marco explícito | docs(amkl): diagnose P02 prefill and benchmark local CUDA | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-local-inference/diagnostic-summary.j… |
 | `1b35ad1eb` | 2026-12-08 | sem marco explícito | docs(amkl): verify local thinking control and jury accuracy | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-local-evaluator/validation-summary.j… |
+| `7e837d5fc` | 2026-12-08 | sem marco explícito | docs(amkl): update architecture, mathematical foundations and operational documentation | AI_CONTEXT.md, README.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `c194f5e16` | 2026-12-08 | sem marco explícito | feat(amkl): enforce per-call generation budgets | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/in… |
+| `cc0bd2ae3` | 2026-12-08 | sem marco explícito | docs(amkl): inventory generation limits and operating controls | README.md, docs/amkl-generation-budget-audit.md |
 
 ## Decisões arquiteturais
 
@@ -6628,3 +6631,53 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | modified | `README.md` | `21de0ee00cc2` | `4c4409b55e0b` |
+
+### 2026-12-09T02:41:31Z — Auditoria e orçamento de geração de até 50.000 tokens por chamada
+
+- Session ID: `session-b272869d948d526b82d8`
+- Fingerprint final: `9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0`
+- Git final: `cc0bd2ae3e35`; status relevante: 0 item(ns)
+- Delta factual: 3 adicionados, 15 modificados, 0 removidos
+
+**Mudanças**
+
+- Congela o contrato Markdown, aplica os tetos por run, papel, alvo e contexto e vincula o despacho e o consumo aos recibos M12/M13.
+
+**Decisões**
+
+- Mantém a configuração de geração opt-in e os orçamentos financeiros independentes. Conserva o NO-GO de ChatGPT Luna pelo OmniRoute.
+
+**Validações**
+
+- bin/check.sh, sintaxe e regressão integral com Lean local: 756 aprovações em 757 casos e um skip histórico M6. 17 testes direcionados, uma integração da nova geração com M13 e oito integrações operacionais aprovados. O teste cumulativo suplementar foi encerrado após os três problemas C auditados, antes do contraste B × C.
+
+**Riscos/limites**
+
+- Capacidade e aplicação do teto na rota ChatGPT da assinatura continuam indisponíveis. Nenhuma inferência real nesta rodada.
+
+**Próximos passos**
+
+- Uma futura execução científica requer backend com capacidade verificável e autorização específica vinculada ao plano.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_generation_budget.py` | `-` | `738bf0154282` |
+| added | `docs/amkl-generation-budget-audit.md` | `-` | `27a36139569f` |
+| added | `docs/contracts/model-generation-budget.md` | `-` | `c83c45767629` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `4cfe3801480f` | `9fb6a4ba57c0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `2565554300fd` | `8a83e5eb3ad0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `dbb2ca941354` | `b70df3296668` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `2cadb6cec7d9` | `fd3bff44470a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `dafd9457575d` | `475d25d77bfb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py` | `e04c23b91d86` | `11f54185376b` |
+| modified | `PLANS.md` | `677417b1ffcc` | `2812ddca2f20` |
+| modified | `README.md` | `4c4409b55e0b` | `15df6957ec30` |
+| modified | `config/schemas/inference-receipt.schema.json` | `53ea0c7ffaa1` | `5382400b76eb` |
+| modified | `control/amkl_cumulative_integration.py` | `cc38d6351a29` | `20d2d4a723b8` |
+| modified | `control/test_amkl_study.py` | `e326e420fa09` | `58972c515a8c` |
+| modified | `docs/decisions.md` | `076873ddc0dc` | `f93790dd2528` |
+| modified | `scripts/amkl_study.py` | `0434e503388e` | `fd4b208cbe3d` |
+| modified | `scripts/amkl_study_inputs.py` | `8182090bc155` | `91bd218b6d06` |
+| modified | `scripts/local_loopback_full_cycle.py` | `516c43533ae3` | `9222ee15ffa8` |
