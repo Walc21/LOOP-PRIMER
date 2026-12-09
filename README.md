@@ -648,6 +648,56 @@ para definir limites menores, planejar múltiplos ciclos e interpretar
 bloqueios. A rota ChatGPT Luna pelo OmniRoute permanece em **NO-GO** para
 execução científica por descartar o teto antes de encaminhar a chamada.
 
+### Perfil remoto OpenRouter Luna
+
+O [perfil OpenRouter Luna](docs/examples/amkl-inference-openrouter-luna.yaml)
+fixa `openai/gpt-6-luna` na produção e `openai/gpt-5.6-luna` no júri e
+na meta-revisão. O perfil usa o contrato de geração, pede `low` de forma
+explícita aos avaliadores e limita a execução a um destino OpenAI no
+serviço padrão. O runner rejeita divergências de modelo, destino ou
+tentativa declarada pelo OpenRouter.
+
+Para três ciclos, o exemplo reserva 5.453.376 tokens no M12, contempla
+66 chamadas, configura prazo de 23.400 segundos e declara teto de
+US$ 2. O preço reservado no preflight é US$ 1,562304 com as tarifas
+de referência. A chave é fornecida pelo operador no ambiente como
+`OPENROUTER_API_KEY`, com limite de crédito sem renovação que também
+cubra BYOK e cujo saldo comporte a reserva. O perfil não concede
+autorização para gastar.
+
+1. Prepare uma raiz nova com o manuscrito do operador, Condição C
+   (`mode: complete`, sem transferência), Lean 4.28.0 e política matemática
+   atestada. Use `scripts/local_loopback_full_cycle.py prepare` com
+   `--inference-config`, `--amkl-config`, `--math-policy`, `--source-dir`
+   e `--amkl-cycles 3`. Registre o ID e o SHA-256 retornados.
+2. Use `preflight --attempt-id ID` para conferir a agenda local. Quando
+   autorizado a consultar metadados da conta, acrescente
+   `--verify-openrouter`. Essa opção usa GETs autenticados de catálogo e
+   crédito, sem chamada de geração.
+3. Antes da run científica, qualifique o transporte em tentativa separada
+   com entradas neutras e autorização para as chamadas de teste.
+   Confira o corpo enviado, a identidade e o serviço observados, a
+   aderência ao JSON Schema, o término sob limite baixo, o uso e o custo.
+   O recibo registra o esforço solicitado e tokens de raciocínio quando
+   informados. Os metadados da API não comprovam o esforço interno do
+   modelo nem assinam o corpo upstream.
+4. Somente com autorização vinculada ao plano congelado, use
+   `run --attempt-id ID --plan-sha256 SHA --human-authorized --deadline-utc PRAZO`,
+   com prazo UTC que comporte o orçamento temporal. Consulte
+   `status` e a auditoria M13 para os três ciclos. Os recibos guardam
+   capacidade e crédito declarados, ID da geração, metadados de
+   roteamento e hashes do corpo de pedido e resposta, sem armazenar
+   credenciais ou o envelope HTTP remoto integral.
+
+As verificações da implementação usaram upstream sintético. A escolha do
+snapshot e o catálogo são conferidos a cada admissão. Mudanças de catálogo,
+ausência de metadados, alteração de preço, crédito insuficiente e identidade
+incompatível interrompem a rota. A assinatura ChatGPT no OmniRoute mantém
+o bloqueio do ADR-062.
+[Guia de roteamento OpenRouter](https://openrouter.ai/docs/guides/routing/provider-selection) ·
+[Metadados de Chat Completions](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) ·
+[Limite de crédito da chave](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key)
+
 ## Estado, evidências e observabilidade
 
 O estado científico pertence ao repositório, não à sessão de um modelo ou do

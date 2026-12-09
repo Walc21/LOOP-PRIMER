@@ -51,21 +51,29 @@ def install_simulated_transport(stack, registry, payload, sent):
                           for target in registry.targets.values() if target.local]}
     stack.enter_context(patch.object(runner, "_ollama_catalog", return_value=catalog))
 
-    if registry.generation is not None:
+    managed_openrouter = (registry.generation is not None
+                          and "openrouter_max_cost_microunits" in registry.generation)
+    if managed_openrouter:
+        from control.test_openrouter_generation import SyntheticOpenRouter
+        upstream = SyntheticOpenRouter()
+        stack.enter_context(patch.dict(os.environ, {"OPENROUTER_API_KEY": "synthetic-key-only-for-tests"}))
+        stack.enter_context(patch.object(urllib.request.OpenerDirector, "open",
+                                         lambda _opener, request, timeout: upstream.open(request, timeout=timeout)))
+    elif registry.generation is not None:
         stack.enter_context(patch.object(local_backend, "generation_preflight",
                                           side_effect=lambda target: {"ready": True,
                                                                      "model_context_tokens": target.context_limit}))
 
-    def dispatch(backend, inference, target):
+    def dispatch(backend, inference, target, **kwargs):
         def open_request(opener, request, timeout):
             preset = PROVIDERS[target.provider]
             managed = inference.requested_output_tokens is not None
-            endpoint = "http://127.0.0.1:11434/api/chat" if managed else preset.endpoint
+            endpoint = "http://127.0.0.1:11434/api/chat" if managed and target.local else preset.endpoint
             assert request.full_url == endpoint and request.method == "POST"
             assert timeout == target.timeout_seconds
             body = json.loads(request.data)
             assert body["model"] == target.model and body["stream"] is False
-            if managed:
+            if managed and target.local:
                 assert isinstance(body["format"], dict)
                 assert body["options"]["num_predict"] == inference.max_output_tokens
                 assert body["options"]["num_ctx"] == target.context_limit and body["think"] is False
@@ -80,7 +88,14 @@ def install_simulated_transport(stack, registry, payload, sent):
                                      if inference.actor_id == "meta-reviewer" else {"candidates", "specialty", "rubric"})
                 assert all(set(candidate) == {"neutral_id", "files"} for candidate in data.get("candidates", []))
             if target.provider == "openrouter":
-                assert body["provider"] == {
+                provider = dict(body["provider"])
+                if managed_openrouter:
+                    assert body["max_tokens"] == inference.max_output_tokens
+                    assert f"**{body['max_tokens']} tokens de saída**" in inference.prompt
+                    assert body["reasoning"].get("effort") == ("low" if inference.actor_kind else None)
+                    assert body["service_tier"] == "default"
+                    provider.pop("max_price")
+                assert provider == {
                     "only": [target.serving.upstream], "order": [target.serving.upstream],
                     "allow_fallbacks": False, "require_parameters": True, "data_collection": "deny",
                 }
@@ -90,6 +105,14 @@ def install_simulated_transport(stack, registry, payload, sent):
                 assert request.get_header("Authorization") is None
             sent.append((inference, target))
             result = payload(inference, target)
+            if managed_openrouter:
+                def completion(reply):
+                    reply["id"] = "gen-fixture-" + str(len(sent))
+                    reply["choices"] = [{"message": {"content": result.response}, "finish_reason": result.finish_reason}]
+                    reply["usage"] = {"prompt_tokens": result.input_tokens, "completion_tokens": result.output_tokens,
+                                      "total_tokens": result.input_tokens + result.output_tokens, "cost": 0.00001}
+                upstream.mutate_completion = completion
+                return upstream.open(request, timeout=timeout)
             if managed:
                 return _Response(canonical({
                     "model": target.model, "message": {"content": result.response}, "done": True,
@@ -106,7 +129,7 @@ def install_simulated_transport(stack, registry, payload, sent):
             }))
 
         with patch.object(urllib.request.OpenerDirector, "open", open_request):
-            return complete(backend, inference, target)
+            return complete(backend, inference, target, **kwargs)
 
     stack.enter_context(patch.object(local_backend, "complete", dispatch))
 

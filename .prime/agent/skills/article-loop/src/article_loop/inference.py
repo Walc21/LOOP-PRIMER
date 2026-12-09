@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 import jsonschema
 
+from . import openrouter_generation
 from .raw_response import RawResponses, capture_call
 from .schema_validation import validator
 from .budget import BudgetLedger
@@ -442,7 +443,9 @@ class ModelRegistry:
         if "generation" in policy:
             config = self.generation
             if (not isinstance(config, Mapping)
-                    or set(config) != {"max_output_tokens", "max_input_tokens", "role_max_output_tokens", "contract_sha256"}
+                    or set(config) - {"openrouter_max_cost_microunits"} != {
+                        "max_output_tokens", "max_input_tokens", "role_max_output_tokens", "contract_sha256",
+                    }
                     or not isinstance(config["contract_sha256"], str)
                     or not _SHA.fullmatch(config["contract_sha256"])
                     or not isinstance(config["role_max_output_tokens"], Mapping)
@@ -459,6 +462,18 @@ class ModelRegistry:
                 for value in config["role_max_output_tokens"].values()
             ):
                 raise InferenceConfigError("generation output limit exceeds its ceiling")
+            if any(target.provider == "openrouter" for target in self.targets.values()):
+                _bounded_int(config.get("openrouter_max_cost_microunits"), "OpenRouter cost cap", positive=True)
+            elif "openrouter_max_cost_microunits" in config:
+                raise InferenceConfigError("unexpected OpenRouter generation cost cap")
+            for role, route in self.role_routes.items():
+                target = self.target(route["targets"][0])
+                if target.provider == "openrouter" and (
+                    not openrouter_generation.valid_target(target)
+                    or target.model != (openrouter_generation.OPENROUTER_PRODUCER if role.startswith("W")
+                                         else openrouter_generation.OPENROUTER_REVIEWER)
+                ):
+                    raise InferenceConfigError("OpenRouter generation requires its pinned Luna model for each role")
         self.max_route_attempts = escalation["max_route_attempts"]
         self.escalation_enabled = escalation["enabled"]
         self.jury_independence = independence["jury_must_differ_from_producer_group"]
@@ -1298,6 +1313,7 @@ class InferenceResult:
     wire_output_tokens: int | None = None
     reasoning_tokens: int | None = None
     usage_inconsistent: bool = False
+    openrouter_evidence: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.response, str) or "\x00" in self.response:
@@ -2014,9 +2030,13 @@ class InferenceRuntime:
         if not target.local:
             if any(str(path) in request.prompt for path in (self.root, self.contract_root, Path.home())):
                 raise InferenceRoutingError("remote prompt carries a local filesystem path")
+        if decision.generation is not None and target.provider == "openrouter":
+            if self.registry.generation["openrouter_max_cost_microunits"] != self.ledger.max_run_cost_microunits:
+                raise InferenceRoutingError("OpenRouter key ceiling differs from the frozen ledger budget")
         durable_output = self.store.output_for_call(call_id)
         backend = None
         model_context_tokens = None
+        openrouter_admission = None
         if durable_output is None:
             backend = self.backends.get(target.backend_type)
             if backend is None:
@@ -2041,7 +2061,18 @@ class InferenceRuntime:
                 admit_generation = getattr(backend, "admit_generation", None)
                 if admit_generation is None:
                     raise InferenceBackendError("BACKEND_FAILURE", "backend has no verifiable generation contract", sent=False)
-                model_context_tokens = admit_generation(request, target)
+                if target.provider == "openrouter":
+                    self.ledger.check_live_authorization(
+                        provider=target.provider, model=target.model, role_id=request.effective_routing_role_id,
+                        estimate_tokens=generation_reserve(request.estimate_tokens, request.max_output_tokens, target),
+                        estimated_cost_microunits=self._estimated_cost(request, target),
+                    )
+                    openrouter_admission = backend.admit_openrouter_generation(
+                        request, target, self.ledger.max_run_cost_microunits,
+                    )
+                    model_context_tokens = openrouter_admission["model_context_tokens"]
+                else:
+                    model_context_tokens = admit_generation(request, target)
                 if type(model_context_tokens) is not int or model_context_tokens < target.context_limit:
                     raise InferenceBackendError("BACKEND_FAILURE", "backend context capacity differs", sent=False)
             if target.provider == GATEWAY_PROVIDER:
@@ -2113,7 +2144,8 @@ class InferenceRuntime:
             if backend is None:
                 raise InferenceIntegrityError("backend is unexpectedly unavailable for a new call")
             with capture_call(self.raw_responses, call_id, request, target):
-                result = backend.complete(request, target)
+                options = {"openrouter_admission": openrouter_admission} if openrouter_admission is not None else {}
+                result = backend.complete(request, target, **options)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)
             if target.gateway_policy is not None:
@@ -2135,6 +2167,12 @@ class InferenceRuntime:
                               "reasoning_tokens": result.reasoning_tokens,
                               "usage_inconsistent": result.usage_inconsistent,
                               "model_context_tokens": model_context_tokens}
+                if openrouter_admission is not None:
+                    if result.openrouter_evidence is None:
+                        raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter response evidence missing", sent=True)
+                    generation["openrouter"] = {
+                        **openrouter_admission, **result.openrouter_evidence,
+                    }
             result = effective_usage(result)
             response_limit = request.max_output_tokens if generation is not None else target.max_output_tokens
             if len(result.response.encode("utf-8")) > max(4096, response_limit * 32):
@@ -2401,6 +2439,24 @@ def validate_provider_receipt(
     elif generation is not None or route.get("generation") is not None:
         raise InferenceIntegrityError("unexpected generation evidence")
     reserve = target.reservation_cost(output_limit)
+    openrouter = generation.get("openrouter") if generation is not None else None
+    if generation is not None and target.provider == "openrouter":
+        run_cost = registry.generation["openrouter_max_cost_microunits"]
+        if (reservation.get("budget_max_run_cost_microunits") != run_cost
+                or reservation.get("live") is not True
+                or not openrouter_generation.supports(
+                    openrouter, target, input_tokens=generation["estimated_input_tokens"], output_tokens=output_limit,
+                    run_cost=run_cost, required_cost=reserve,
+                ) or openrouter["model_context_tokens"] != generation["model_context_tokens"]
+                or openrouter["reasoning_effort"] != openrouter_generation.reasoning_configuration(target).get("effort")
+                or openrouter["reported_attempt"] != 1
+                or openrouter["selected_model"] not in (target.model, openrouter_generation.SNAPSHOTS[target.model])
+                or openrouter["reported_provider"] != evidence["served_upstream"]
+                or any(not isinstance(openrouter.get(key), str) or not _SHA.fullmatch(openrouter[key])
+                       for key in ("request_body_sha256", "response_body_sha256"))):
+            raise InferenceIntegrityError("OpenRouter generation evidence differs from the frozen route")
+    elif openrouter is not None:
+        raise InferenceIntegrityError("unexpected OpenRouter generation evidence")
     if not 0 < output_limit <= target.max_output_tokens or reservation["estimated_cost_microunits"] != reserve:
         raise InferenceIntegrityError("provider receipt exceeds the frozen reservation")
     observed = InferenceResult(
@@ -2461,6 +2517,9 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
     # The gateway may name the model without its provider prefix; the prefix is
     # checked separately through the reported serving provider.
     if target.provider == GATEWAY_PROVIDER and result.served_model == requested.split("/", 1)[-1]:
+        requested = result.served_model
+    if (generation is not None and target.provider == "openrouter"
+            and result.served_model == openrouter_generation.SNAPSHOTS.get(target.model)):
         requested = result.served_model
     if not target.serving.matches(requested, result.served_model, result.served_upstream):
         return "PROVIDER_IDENTITY_MISMATCH"

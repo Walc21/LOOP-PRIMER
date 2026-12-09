@@ -1700,3 +1700,12 @@ live exigem uma fase posterior e autorização específica.
 - Auditar a cadeia de limites de configuração, transporte, M12 e M13. Preservar perfis, tentativas e recibos anteriores.
 - Vincular os novos planos ao contrato Markdown e aos tetos explícitos da run, do papel e do alvo. Reservar a entrada estimada e a saída efetiva, com preflight cumulativo para todos os ciclos.
 - Verificar o transporte e o término antes de publicar evidência científica. Validar offline a configuração, os recibos e as rejeições. Preservar o NO-GO do ADR-062 para ChatGPT Luna.
+
+## Admissão OpenRouter Luna — ADR-064
+
+- Restringir a geração remota com contrato aos dois modelos Luna e ao
+  endpoint fixo do OpenRouter. Verificar capacidade, parâmetros e teto
+  de crédito com metadados da API oficial em execução autorizada.
+- Congelar prazo e orçamento no novo perfil, manter M12 e registrar
+  evidência de transporte verificável offline em M13.
+- Validar com upstream sintético e publicar a documentação do preflight.

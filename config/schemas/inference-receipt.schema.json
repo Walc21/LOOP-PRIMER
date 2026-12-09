@@ -102,7 +102,36 @@
         "wire_output_tokens": {"type": "integer", "minimum": 1},
         "reasoning_tokens": {"type": ["integer", "null"], "minimum": 0},
         "usage_inconsistent": {"type": "boolean"},
-        "model_context_tokens": {"type": "integer", "minimum": 1}
+        "model_context_tokens": {"type": "integer", "minimum": 1},
+        "openrouter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model_context_tokens", "model_input_tokens", "model_output_tokens",
+            "input_price", "output_price", "cached_input_price",
+            "key_limit_microunits", "key_remaining_microunits",
+            "request_body_sha256", "response_body_sha256", "reasoning_effort",
+            "generation_id", "selected_model",
+            "reported_provider", "reported_attempt"
+          ],
+          "properties": {
+            "model_context_tokens": {"type": "integer", "minimum": 1},
+            "model_input_tokens": {"type": "integer", "minimum": 1},
+            "model_output_tokens": {"type": "integer", "minimum": 1},
+            "input_price": {"type": "integer", "minimum": 1},
+            "output_price": {"type": "integer", "minimum": 1},
+            "cached_input_price": {"type": "integer", "minimum": 0},
+            "key_limit_microunits": {"type": "integer", "minimum": 1},
+            "key_remaining_microunits": {"type": "integer", "minimum": 1},
+            "request_body_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "response_body_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "reasoning_effort": {"enum": [null, "low"]},
+            "generation_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"},
+            "selected_model": {"type": "string", "maxLength": 128},
+            "reported_provider": {"const": "OpenAI"},
+            "reported_attempt": {"const": 1}
+          }
+        }
       }
     },
     "receipt_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}

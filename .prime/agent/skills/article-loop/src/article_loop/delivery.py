@@ -307,7 +307,13 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             judgments[key] = verdict["juror_id"]
         meta = cycle_record.meta_verdict
         judgments[cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(meta) + b"\n")] = meta["meta_reviewer_id"]
+    openrouter_ids = set()
     for receipt in receipts:
+        openrouter = (receipt.get("generation") or {}).get("openrouter")
+        if openrouter is not None:
+            generation_id = openrouter["generation_id"]
+            _require(generation_id not in openrouter_ids, "OpenRouter generation ID covers multiple calls")
+            openrouter_ids.add(generation_id)
         route = routes.get(receipt["route_decision_hash"])
         _require(route is not None and route["routing_policy_hash"] == ledger.routing_policy_hash, "inference route binding differs")
         for field in ("target_id", "provider", "model", "routing_policy_hash", "backend_type", "context_hash", "privacy_mode", "attempt", "independence_group"):

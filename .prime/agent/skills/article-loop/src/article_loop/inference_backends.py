@@ -19,6 +19,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit
 
+from . import openrouter_generation
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, HYDROGEN, POLICY_HEADER, RECEIPT_HEADER, SONNET,
@@ -226,6 +227,7 @@ def build_openai_structured_request(
     reasoning_effort: str | None = None,
     openrouter_upstream: str | None = None,
     data_collection: str = "deny",
+    openrouter_luna: InferenceTarget | None = None,
 ) -> StructuredHTTPBody:
     """Purely build the exact OpenAI-compatible JSON Schema request body."""
     if dialect != OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA:
@@ -284,6 +286,20 @@ def build_openai_structured_request(
             "only": [openrouter_upstream], "order": [openrouter_upstream],
             "allow_fallbacks": False, "require_parameters": True,
             "data_collection": data_collection,
+        }
+    if openrouter_luna is not None:
+        if (not openrouter_generation.valid_target(openrouter_luna) or endpoint != openrouter_luna.endpoint
+                or model != openrouter_luna.model or openrouter_upstream != openrouter_luna.serving.upstream
+                or data_collection != openrouter_luna.data_policy or reasoning_effort is not None):
+            raise InferenceIntegrityError("invalid OpenRouter Luna wire policy")
+        # The catalog advertises max_tokens for these exact endpoints.
+        body.pop("temperature")
+        body["service_tier"] = "default"
+        body["reasoning"] = openrouter_generation.reasoning_configuration(openrouter_luna)
+        body["provider"]["max_price"] = {
+            "prompt": openrouter_luna.pricing.input_microunits_per_million / 1_000_000,
+            "completion": openrouter_luna.pricing.output_microunits_per_million / 1_000_000,
+            "request": 0,
         }
     prompt_bytes = prompt.encode("utf-8")
     messages_bytes = _http_json_bytes(messages)
@@ -497,6 +513,7 @@ class LocalOpenAICompatibleBackend:
                         reasoning_effort=self.reasoning_effort,
                         openrouter_upstream=target.serving.upstream if target.serving else None,
                         data_collection=target.data_policy or "deny",
+                        openrouter_luna=target if generation and target.provider == "openrouter" else None,
                     )
                     body = structured.body_bytes
             except InferenceIntegrityError as error:
@@ -537,7 +554,10 @@ class LocalOpenAICompatibleBackend:
             wire = field, output
         return http_endpoint, body, native_route, wire
 
-    def complete(self, request: InferenceRequest, target: InferenceTarget) -> InferenceResult:
+    def complete(
+        self, request: InferenceRequest, target: InferenceTarget, *,
+        openrouter_admission: Mapping[str, Any] | None = None,
+    ) -> InferenceResult:
         readiness = self.preflight(target)
         if target.provider == GATEWAY_PROVIDER and not readiness["ready"]:
             raise InferenceBackendError(
@@ -546,6 +566,12 @@ class LocalOpenAICompatibleBackend:
             )
         http_endpoint, body, native_route, wire = self._prepare_body(request, target)
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        managed_openrouter = target.provider == "openrouter" and request.requested_output_tokens is not None
+        if managed_openrouter:
+            if (openrouter_admission is None
+                    or openrouter_admission.get("request_body_sha256") != sha256(body)):
+                raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter dispatch differs from admitted request", sent=False)
+            headers["X-OpenRouter-Metadata"] = "enabled"
         gateway = target.provider == GATEWAY_PROVIDER
         signed_gateway = gateway and target.gateway_policy is not None
         if gateway:
@@ -634,9 +660,13 @@ class LocalOpenAICompatibleBackend:
                     finish = "unknown"
             else:
                 choices = envelope["choices"]
+                if managed_openrouter and (not isinstance(choices, list) or len(choices) != 1):
+                    raise TypeError("ambiguous OpenRouter response choices")
                 choice = choices[0]
                 content = choice["message"]["content"]
                 finish = choice.get("finish_reason")
+                if managed_openrouter and content is None and finish == "length":
+                    content = ""
                 default_finish = "unknown"
         except (UnicodeDecodeError, json.JSONDecodeError, InferenceOutputError, KeyError, IndexError, TypeError) as error:
             raise InferenceBackendError("BACKEND_FAILURE", "local backend response envelope is malformed", sent=True,
@@ -684,6 +714,17 @@ class LocalOpenAICompatibleBackend:
         if not isinstance(served, str) or not _MODEL_ID.fullmatch(served):
             served = None
         upstream = envelope.get("provider")
+        routed_openrouter = None
+        if managed_openrouter:
+            try:
+                routed_openrouter = openrouter_generation.observed_routing(envelope, target)
+                if upstream is not None and upstream != routed_openrouter["reported_provider"]:
+                    raise ValueError("conflicting provider signal")
+                upstream = routed_openrouter["reported_provider"]
+                routed_openrouter["response_body_sha256"] = sha256(raw)
+            except (KeyError, TypeError, ValueError, AttributeError, IndexError) as error:
+                raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter routing evidence missing or inconsistent",
+                                            sent=True, detail="openrouter_routing_unverified") from error
         if gateway:
             # Identity comes from the routing headers, never from an echo of the request.
             served, upstream = _gateway_identity(response_headers)
@@ -719,6 +760,7 @@ class LocalOpenAICompatibleBackend:
             gateway_evidence=proof,
             wire_output_parameter=wire[0], wire_output_tokens=wire[1],
             reasoning_tokens=reasoning_tokens, usage_inconsistent=usage_inconsistent,
+            openrouter_evidence=routed_openrouter,
         )
 
     def _receipt(self, headers, raw, status, request, target, request_body, *, accepted):
@@ -776,6 +818,68 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
     """Bounded remote client with redirects and environment proxies disabled."""
 
     is_test_double = False
+
+    def generation_preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
+        if openrouter_generation.valid_target(target):
+            return {"ready": False, "blockers": ["openrouter_metadata_requires_authorization"]}
+        return super().generation_preflight(target)
+
+    def verify_openrouter_generation(
+        self, target: InferenceTarget, *, input_tokens: int, output_tokens: int,
+        run_cost: int, required_cost: int,
+    ) -> dict[str, Any]:
+        """Fetch only the official read-only metadata for this explicitly authorized path."""
+        if not openrouter_generation.valid_target(target):
+            raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter target is outside the Luna scope", sent=False,
+                                        detail="openrouter_generation_target_unpinned")
+        secret = os.environ.get(target.api_key_env)
+        if not credential_usable(secret):
+            raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter credential is unavailable", sent=False,
+                                        detail="credential_missing")
+
+        def metadata(path):
+            request = urllib.request.Request(
+                openrouter_generation.OPENROUTER_API + path,
+                headers={"Authorization": "Bearer " + secret, "Accept": "application/json"},
+            )
+            with self._opener.open(request, timeout=min(5, target.timeout_seconds)) as response:
+                body = response.read(262_145)
+                if response.status != 200 or len(body) > 262_144 or secret.encode() in body:
+                    raise ValueError("invalid OpenRouter metadata")
+                return json.loads(body, object_pairs_hook=_unique_keys, parse_float=Decimal)
+
+        try:
+            capacity = openrouter_generation.catalog_capacity(metadata(f"/models/{target.model}/endpoints"), target)
+            capacity.update(openrouter_generation.key_capacity(metadata("/key")))
+            if not openrouter_generation.supports(
+                capacity, target, input_tokens=input_tokens, output_tokens=output_tokens,
+                run_cost=run_cost, required_cost=required_cost,
+            ):
+                raise ValueError("capacity, price or credit differs")
+        except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AttributeError,
+                InferenceOutputError) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
+            raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter capacity, price or key limit is unverified",
+                                        sent=False, detail="openrouter_generation_unverified") from None
+        return capacity
+
+    def admit_openrouter_generation(
+        self, request: InferenceRequest, target: InferenceTarget, run_cost: int,
+    ) -> dict[str, Any]:
+        expected_model = (openrouter_generation.OPENROUTER_REVIEWER if request.actor_kind == "evaluator"
+                          else openrouter_generation.OPENROUTER_PRODUCER)
+        if target.model != expected_model:
+            raise InferenceBackendError("BACKEND_FAILURE", "OpenRouter model differs from the role", sent=False)
+        _, body, _, _ = self._prepare_body(request, target)
+        admission = self.verify_openrouter_generation(
+            target, input_tokens=request.estimate_tokens, output_tokens=request.max_output_tokens,
+            run_cost=run_cost, required_cost=target.reservation_cost(request.max_output_tokens),
+        )
+        return {
+            **admission, "request_body_sha256": sha256(body),
+            "reasoning_effort": openrouter_generation.reasoning_configuration(target).get("effort"),
+        }
 
     def preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
         if target.backend_type != "remote_openai_compatible" or target.local or target.endpoint is None:

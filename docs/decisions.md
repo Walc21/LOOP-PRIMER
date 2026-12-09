@@ -3052,3 +3052,26 @@ reserva M12. Com consumo ausente ou contraditório, a resposta fica bloqueada.
 Uma interrupção com consumo confirmado é contabilizada sem publicar saída
 científica. Este contrato não cria retry nem continuação. O bloqueio para
 ChatGPT Luna descrito no ADR-062 permanece em vigor.
+
+### ADR-064 — Admissão OpenRouter Luna com orçamento explícito
+
+O contrato de geração remoto abre uma via fechada para
+`openai/gpt-6-luna` na produção e `openai/gpt-5.6-luna` na avaliação.
+A rota fixa OpenRouter HTTPS, OpenAI em serviço padrão, política de dados
+`deny`, parâmetro obrigatório e ausência de fallback. Para avaliadores,
+o campo explícito de esforço é `reasoning.effort: low`.
+
+O preflight usa as respostas oficiais de catálogo e crédito da chave,
+sem ler configuração de credenciais ou gravar respostas de conta.
+Confere limites de contexto, entrada, saída, preço e crédito antes da
+admissão. Os recibos M12/M13 registram uma projeção da evidência declarada
+pela API, ID de geração, metadados de roteamento e hash do corpo enviado.
+O OpenRouter não oferece nesta rota a prova assinada de wire do OmniRoute.
+O esforço gravado é o solicitado e a prova upstream depende da
+qualificação real separadamente autorizada.
+
+O novo perfil exige duração explícita no orçamento e verifica a soma
+dos timeouts das chamadas planejadas. A autorização M12 e o deadline
+derivam do plano congelado e da autorização humana. Perfis anteriores
+mantêm seus limites. Um crédito configurado, um plano preparado ou
+metadados favoráveis não constituem autorização para executar.

@@ -14,6 +14,7 @@ import os
 import re
 from typing import Any, Mapping, Sequence
 
+from .openrouter_generation import OPENROUTER_CHAT
 from .inference import (
     CAPABILITIES, TIERS, InferenceConfigError, ModelRegistry, SCHEMA_VERSION,
     _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
@@ -47,7 +48,7 @@ PROVIDERS: Mapping[str, ProviderPreset] = {
     ),
     "openrouter": ProviderPreset(
         "openrouter", "openrouter", "remote_openai_compatible",
-        "https://openrouter.ai/api/v1/chat/completions", False, "OPENROUTER_API_KEY",
+        OPENROUTER_CHAT, False, "OPENROUTER_API_KEY",
         "verified_offline", "https://openrouter.ai/docs/api/reference/overview",
     ),
     "command_code": ProviderPreset(
@@ -188,6 +189,7 @@ def _declared_free(pricing: Any) -> bool:
 
 GENERATION_BUDGET_FIELDS = {
     "total_tokens", "per_cycle_tokens", "per_department_tokens", "per_role_tokens", "per_model_tokens",
+    "max_wall_time_seconds",
 }
 
 
@@ -274,6 +276,9 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             "role_max_output_tokens": {AMKL_REVIEW_ROLES.get(role, role): value
                                        for role, value in generation["role_max_output_tokens"].items()},
         }
+    managed_openrouter = "generation" in policy and any(target["provider"] == "openrouter" for target in targets.values())
+    if managed_openrouter:
+        policy["generation"]["openrouter_max_cost_microunits"] = limit
     budget = document.get("generation_budget", {})
     if ("generation_budget" in document and (
         "generation" not in document or modern or not isinstance(budget, Mapping)
@@ -288,6 +293,8 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     }
     if budget:
         scope["generation_budget"] = dict(budget)
+    if managed_openrouter:
+        scope["openrouter_generation"] = True
     if modern:
         scope.update(operational_limits=document["operational_limits"], quota=document["quota"])
     validate_amkl_scope(registry, scope)
@@ -357,6 +364,16 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
             or not _valid_limit(limit, any(target.paid for target in registry.targets.values()), modern)):
         raise InferenceConfigError("AMKL inference modality, privacy or budget scope is invalid")
     providers = {target.provider for target in registry.targets.values()}
+    generation_budget = scope.get("generation_budget", {})
+    managed_openrouter = registry.generation is not None and "openrouter" in providers
+    if scope.get("openrouter_generation") is not (True if managed_openrouter else None):
+        raise InferenceConfigError("configured OpenRouter generation scope differs from policy")
+    if managed_openrouter:
+        wall = generation_budget.get("max_wall_time_seconds") if isinstance(generation_budget, Mapping) else None
+        if (providers != {"openrouter"} or len(registry.targets) != 2
+                or type(wall) is not int or not 0 < wall <= 2**31 - 1
+                or registry.generation["openrouter_max_cost_microunits"] != limit):
+            raise InferenceConfigError("OpenRouter Luna requires two fixed targets and an explicit wall and USD limit")
     if GATEWAY_PROVIDER in providers and len(providers) != 1:
         raise InferenceConfigError("AMKL gateway isolation permits only OmniRoute targets")
     if modern:

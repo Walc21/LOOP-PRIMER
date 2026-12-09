@@ -1078,6 +1078,20 @@ class BudgetLedger:
         if approved < now - timedelta(days=3650):
             raise BudgetAuthorizationError("authorization is expired")
 
+    def check_live_authorization(
+        self, *, provider: str, model: str, role_id: str, estimate_tokens: int,
+        estimated_cost_microunits: int,
+    ) -> None:
+        """Check permission before authenticated provider metadata requests."""
+        with self._lock():
+            self._check_deadline()
+            if self.deadline_at is None:
+                raise BudgetAuthorizationError("live metadata requires an absolute deadline")
+            self._authorization_valid(
+                self._state_locked(), provider=provider, model=model, role_id=role_id,
+                estimate_tokens=estimate_tokens, estimated_cost_microunits=estimated_cost_microunits,
+            )
+
     def authorize(self, authorization: RunAuthorization | Mapping[str, Any]) -> dict[str, Any]:
         auth = RunAuthorization.from_mapping(
             authorization.public() if isinstance(authorization, RunAuthorization) else authorization)

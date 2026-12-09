@@ -652,6 +652,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             if "generation" in selection[0]:
                 limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
                 plan["limits"]["max_tokens"] = limits["total_tokens"]
+                plan["limits"]["max_wall_seconds"] = limits["max_wall_time_seconds"]
         if settings is not None:
             plan["amkl_policy_sha256"] = settings.fingerprint
         if policy_sha256 is not None:
@@ -682,6 +683,7 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     per_cycle = 0
     calls_per_cycle = 0
     cost = 0
+    wall = 0
     per_department: dict[str, int] = {}
     per_model: dict[str, int] = {}
 
@@ -697,6 +699,7 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
         # M8 sends each juror both blind orders, then calls the meta-reviewer once.
         calls = 2 if actor in AMKL_REVIEW_ROLES and actor != "meta-reviewer" else 1
         calls_per_cycle += calls
+        wall += calls * target.timeout_seconds
         output = min(registry.output_limit(role, target), target.context_limit - 1)
         input_limit = min(inputs, target.context_limit - 1)
         total = min(target.context_limit, input_limit + output)
@@ -719,10 +722,14 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     if (scope["max_run_cost_microunits"] is not None
             and cost * cycles > scope["max_run_cost_microunits"]):
         raise LocalCycleError("generation preflight: planned calls exceed the frozen monetary limit")
-    return {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
+    schedule = {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
+    if "openrouter_max_cost_microunits" in registry.generation:
+        require_fit("max_wall_time_seconds", wall * cycles)
+        schedule.update(call_timeouts_seconds=wall * cycles, reserved_cost_microunits=cost * cycles)
+    return schedule
 
 
-def preflight(attempt_id: str) -> dict[str, Any]:
+def preflight(attempt_id: str, *, verify_openrouter: bool = False) -> dict[str, Any]:
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
     if plan.get("authorization_reference") != f"human-authorized:{attempt_id}":
@@ -768,16 +775,37 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                    or limits.get(keys[key]) != effective[key] for key, cap in operational.items()):
                 raise LocalCycleError("gateway operational budget differs from the operating plan")
         schedule = None
+        managed_openrouter = (registry.generation is not None
+                              and "openrouter_max_cost_microunits" in registry.generation)
+        if verify_openrouter and not managed_openrouter:
+            raise LocalCycleError("OpenRouter metadata verification requires its dedicated Luna profile")
         if registry.generation is not None:
             load_generation_contract(attempt, registry.generation["contract_sha256"])
             if (limits["total_tokens"] != plan["limits"]["max_tokens"]
                     or limits["max_calls"] != plan["limits"]["max_calls"]
-                    or limits["max_cycles"] != plan["limits"]["max_cycles"]):
+                    or limits["max_cycles"] != plan["limits"]["max_cycles"]
+                    or limits["max_wall_time_seconds"] != plan["limits"]["max_wall_seconds"]
+                    or any(limits.get(key) != value for key, value in scope.get("generation_budget", {}).items())):
                 raise LocalCycleError("generation budget differs from the frozen plan")
             schedule = _generation_schedule(registry, scope, plan["limits"], limits)
         backends = _backends(attempt, registry)
-        targets = {target_id: backend_readiness(backends[target.backend_type], target, registry.generation is not None)
-                   for target_id, target in registry.targets.items()}
+        targets = {}
+        for target_id, target in registry.targets.items():
+            backend = backends[target.backend_type]
+            if not verify_openrouter:
+                targets[target_id] = backend_readiness(backend, target, registry.generation is not None)
+                continue
+            try:
+                keys = [AMKL_REVIEW_ROLES.get(role, role)
+                        for role, selected in scope["roles"].items() if selected == target_id]
+                evidence = backend.verify_openrouter_generation(
+                    target, input_tokens=min(registry.generation["max_input_tokens"], target.context_limit - 1),
+                    output_tokens=max(registry.output_limit(role, target) for role in keys),
+                    run_cost=scope["max_run_cost_microunits"], required_cost=schedule["reserved_cost_microunits"],
+                )
+                targets[target_id] = {"ready": True, "assurance": "openrouter_api_metadata", **evidence}
+            except InferenceError as error:
+                targets[target_id] = {"ready": False, "blockers": [error.detail or "openrouter_metadata_unverified"]}
         checked_local = [targets[target_id].get("model_context_tokens") is not None
                          for target_id, target in registry.targets.items() if target.local]
         return {
@@ -787,6 +815,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
             "configuration_ready": all(value["ready"] for value in targets.values()),
             "local_digests_checked": bool(checked_local) and all(checked_local),
         }
+    if verify_openrouter:
+        raise LocalCycleError("OpenRouter metadata verification requires its dedicated Luna profile")
     names = _loopback_models()
     selected = plan.get("models", {})
     if not isinstance(selected, dict) or any(model not in names for model in selected.values()):
@@ -871,7 +901,7 @@ def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_ar
 
 def _authorize(ledger: BudgetLedger, approval_reference: str, *, amkl_policy_sha256: str | None = None) -> None:
     authorization = RunAuthorization(
-        ledger.run_id, PROFILE, ledger.config_hash, None, None, MAX_TOKENS,
+        ledger.run_id, PROFILE, ledger.config_hash, None, None, ledger.limits.total_tokens,
         ledger.clock.now_utc(),
         approval_reference, ledger.routing_policy_hash, ledger.max_run_cost_microunits, ledger.currency,
         formal_policy_sha256=amkl_policy_sha256,
@@ -1295,7 +1325,8 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
             pristine(attempt)
         if plan.get("capture_raw_responses") is True and synthetic_article:
             raise LocalCycleError("pilot raw response capture requires the registered source")
-        readiness = preflight(attempt_id)
+        managed_openrouter = plan["inference_selection"].get("openrouter_generation") is True
+        readiness = preflight(attempt_id, verify_openrouter=True) if managed_openrouter else preflight(attempt_id)
         if not readiness["configuration_ready"]:
             blockers = sorted({blocker for target in readiness["targets"].values()
                                for blocker in target.get("blockers", ())})
@@ -1306,7 +1337,7 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
             raise LocalCycleError("configured attempt plan changed before start")
         _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
         admission = {"plan_sha256": frozen, "deadline": deadline}
-        if "experiment" in plan:
+        if "experiment" in plan or managed_openrouter:
             stamp = datetime.now(timezone.utc)
             registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
             if registered_deadline > parsed_deadline:
@@ -1317,10 +1348,12 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
         _atomic_json(started_path, admission)
         if journal is not None:
             _atomic_json(journal, admission)
-        return _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article)
+        args = {"verified_openrouter_preflight": readiness} if managed_openrouter else {}
+        return _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article, **args)
 
 
-def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
+def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article, *,
+         verified_openrouter_preflight=None):
     attempt_id = attempt.name
     configured = "inference_selection" in plan
     started = time.monotonic()
@@ -1450,7 +1483,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             return result
 
         runtime.execute = guarded_execute
-        runtime_preflight = runtime.preflight()
+        runtime_preflight = (runtime.preflight() if verified_openrouter_preflight is None else
+                             {**registry.status(), "targets": verified_openrouter_preflight["targets"]})
         if configured and not all(item["ready"] for item in runtime_preflight["targets"].values()):
             raise LocalCycleError("configured inference targets are unavailable")
         _atomic_json(attempt / "runtime-preflight.json", runtime_preflight)
@@ -1688,6 +1722,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--synthetic-article", action="store_true")
         elif name == "recover":
             command.add_argument("--human-authorized", action="store_true")
+        elif name == "preflight":
+            command.add_argument("--verify-openrouter", action="store_true",
+                                 help="authorize authenticated OpenRouter metadata GETs only")
     args = parser.parse_args(argv)
     try:
         if args.command == "prepare":
@@ -1701,7 +1738,7 @@ def main(argv: list[str] | None = None) -> int:
                 capture_raw_responses=args.capture_raw_responses,
             )
         elif args.command == "preflight":
-            value = preflight(args.attempt_id)
+            value = preflight(args.attempt_id, verify_openrouter=args.verify_openrouter)
         elif args.command == "run":
             value = run(args.attempt_id, human_authorized=args.human_authorized,
                         deadline=args.deadline_utc, synthetic_article=args.synthetic_article,

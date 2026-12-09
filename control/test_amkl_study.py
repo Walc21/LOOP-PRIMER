@@ -254,6 +254,8 @@ class MaterialStudyTests(unittest.TestCase):
             install_simulated_transport(stack, registry, reply, sent)
             args = {"human_authorized": True, "deadline": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat(),
                     "approved_plan_sha256": plan_hash}
+            if registry.generation and "openrouter_max_cost_microunits" in registry.generation:
+                args["deadline"] = (datetime.now(timezone.utc) + timedelta(hours=8)).isoformat()
             if not standalone:
                 args.update(experiment_directory=self.out, registration_sha256=self.seal)
             if interrupted:
@@ -340,6 +342,37 @@ class MaterialStudyTests(unittest.TestCase):
         frozen.write_bytes(frozen.read_bytes() + b"changed")
         with self.assertRaisesRegex(DeliveryError, "frozen generation contract"):
             verify_delivery(attempt, outcome["run_id"])
+
+    def test_openrouter_condition_c_reaches_m13_with_lean_and_synthetic_transport(self):
+        from article_loop.inference import InferenceStore
+        from control.test_openrouter_generation import PROFILE
+
+        contract = self.project / runner.GENERATION_CONTRACT
+        contract.parent.mkdir(parents=True)
+        shutil.copy(exp.ROOT / runner.GENERATION_CONTRACT, contract)
+        settings, math = self.s.documents(("C", "P01", 102))
+        settings.pop("experiment")
+        paths = []
+        for name, document in (("amkl.json", settings), ("math.json", math)):
+            path = self.base / name
+            path.write_bytes(canonical(document))
+            paths.append(path)
+        plan = runner.prepare(amkl_config=paths[0], math_policy=paths[1], inference_config=PROFILE,
+                              source_dir=self.out / "sources/P01", amkl_cycles=3)
+        attempt = self.attempts / plan["attempt_id"]
+        self.assertEqual(plan["limits"]["max_wall_seconds"], 23400)
+        self.assertEqual(plan["limits"]["max_tokens"], 5453376)
+        self.assertEqual(runner.preflight(attempt.name)["generation_schedule"]["calls"], 66)
+        outcome = self.run_fixture(attempt, plan["plan_sha256"], "P01", standalone=True)
+        self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
+        audit = verify_delivery(attempt, outcome["run_id"], cycle_id=2)
+        receipts = InferenceStore(attempt, outcome["run_id"]).receipts()
+        self.assertEqual(audit["routed_inference"]["calls"], len(receipts))
+        self.assertEqual({item["cycle_id"] for item in receipts}, {0, 1, 2})
+        for item in receipts:
+            evidence = item["generation"]["openrouter"]
+            self.assertEqual(evidence["reasoning_effort"], "low" if item.get("actor_kind") else None)
+            self.assertEqual(evidence["reported_attempt"], 1)
 
     def test_m12_m13_and_interrupted_census_with_real_lean(self):
         first, plan_hash = self.prep("B")
