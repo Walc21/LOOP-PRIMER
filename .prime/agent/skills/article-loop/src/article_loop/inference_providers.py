@@ -19,7 +19,7 @@ from .inference import (
     _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
 )
 from .inference_backends import structured_chat_path_allowed
-from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, SONNET
+from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_2128_ENDPOINT, LUNA_2128_MODELS, SONNET
 
 
 @dataclass(frozen=True)
@@ -120,6 +120,12 @@ def provider_target(
     }
 
 
+def _catalog_endpoint(selected: ProviderPreset, model: Any, requested: Any) -> str:
+    if selected.name == GATEWAY_PROVIDER and requested == LUNA_2128_ENDPOINT and model in LUNA_2128_MODELS:
+        return LUNA_2128_ENDPOINT
+    return selected.endpoint
+
+
 def inference_policy(
     targets: Sequence[Mapping[str, Any]], role_routes: Mapping[str, Sequence[str]], *,
     required_capabilities: Sequence[str] = ("language", "structured_output"),
@@ -132,8 +138,9 @@ def inference_policy(
         raise InferenceConfigError("provider target ids must be unique")
     for item in by_id.values():
         selected = PROVIDERS.get(str(item.get("provider")))
-        if selected is None or item.get("endpoint") != selected.endpoint \
-                or item.get("api_key_env") != selected.api_key_env:
+        if (selected is None
+                or item.get("endpoint") != _catalog_endpoint(selected, item.get("model"), item.get("endpoint"))
+                or item.get("api_key_env") != selected.api_key_env):
             raise InferenceConfigError("target was not produced by the closed provider catalog")
     remote = any(not item["local"] for item in by_id.values())
     paid = any(item["paid"] for item in by_id.values())
@@ -196,13 +203,17 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
     if not isinstance(document, Mapping) or type(document.get("version")) is not int:
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    modern = document["version"] == 2
+    luna_2128 = document["version"] == 3
+    modern = document["version"] in (2, 3)
     if modern:
         fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
-    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2):
+    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3):
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    if modern and (document["endpoint"] != GATEWAY_ENDPOINT or document["credential_env"] != "OMNIROUTE_API_KEY"):
+    endpoint = LUNA_2128_ENDPOINT if luna_2128 else GATEWAY_ENDPOINT
+    if modern and (document["endpoint"] != endpoint or document["credential_env"] != "OMNIROUTE_API_KEY"):
         raise InferenceConfigError("AMKL gateway endpoint or credential reference is not authorized")
+    if luna_2128 and "generation" not in document:
+        raise InferenceConfigError("OmniRoute 2128 requires the generation contract")
     raw_targets, roles = document["targets"], document["roles"]
     role_ids = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
     if (not isinstance(raw_targets, Mapping) or not 1 <= len(raw_targets) <= len(role_ids)
@@ -224,7 +235,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             raise InferenceConfigError("AMKL target fields are invalid")
         provider = preset(raw["provider"])
         if modern and (provider.name != GATEWAY_PROVIDER or raw.get("billing") is None):
-            raise InferenceConfigError("AMKL version 2 requires an OmniRoute billing regime on each target")
+            raise InferenceConfigError("AMKL gateway selection requires an OmniRoute billing regime on each target")
         model = raw["model"]
         if isinstance(model, str) and (
             provider.local and ("cloud" in model.casefold() or ":" not in model)
@@ -240,6 +251,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             billing=raw.get("billing"),
         )
         if modern:
+            target["endpoint"] = endpoint
             target["gateway_policy"] = document["gateway_policy"]
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
         for key in ("schema_dialect", "data_policy", "valid_until"):
@@ -276,8 +288,8 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         }
     budget = document.get("generation_budget", {})
     if ("generation_budget" in document and (
-        "generation" not in document or modern or not isinstance(budget, Mapping)
-        or set(budget) - GENERATION_BUDGET_FIELDS
+        "generation" not in document or (modern and not luna_2128) or not isinstance(budget, Mapping)
+        or set(budget) - GENERATION_BUDGET_FIELDS or (luna_2128 and "total_tokens" in budget)
         or any(type(value) is not int or not 0 < value <= 2**63 - 1 for value in budget.values())
     )):
         raise InferenceConfigError("AMKL generation budget overrides are invalid")
@@ -290,6 +302,8 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         scope["generation_budget"] = dict(budget)
     if modern:
         scope.update(operational_limits=document["operational_limits"], quota=document["quota"])
+    if luna_2128:
+        scope["gateway_endpoint"] = endpoint
     validate_amkl_scope(registry, scope)
     return policy, scope
 
@@ -302,16 +316,24 @@ def _valid_limit(limit: Any, paid: bool, provisional: bool) -> bool:
 
 def _validate_gateway_scope(registry, scope, roles):
     operational = scope.get("operational_limits")
+    luna_2128 = any(target.endpoint == LUNA_2128_ENDPOINT for target in registry.targets.values())
+    if luna_2128 and (scope.get("gateway_endpoint") != LUNA_2128_ENDPOINT or registry.generation is None
+                      or len(registry.targets) != len(LUNA_2128_MODELS)
+                      or any(target.endpoint != LUNA_2128_ENDPOINT for target in registry.targets.values())):
+        raise InferenceConfigError("OmniRoute 2128 scope differs from its frozen generation route")
+    if not luna_2128 and "gateway_endpoint" in scope:
+        raise InferenceConfigError("unexpected endpoint on historical gateway scope")
     if (not isinstance(operational, Mapping) or set(operational) != {
         "max_calls", "max_tokens", "max_wall_seconds", "max_concurrency", "max_retries",
     } or any(type(value) is not int for value in operational.values())
-            or not 1 <= operational["max_calls"] <= 2**31 - 1
-            or not 1 <= operational["max_tokens"] <= 120_000
-            or not 1 <= operational["max_wall_seconds"] <= 3_600
+            or not 1 <= operational["max_calls"] <= (66 if luna_2128 else 2**31 - 1)
+            or not 1 <= operational["max_tokens"] <= (2**63 - 1 if luna_2128 else 120_000)
+            or not 1 <= operational["max_wall_seconds"] <= (2**31 - 1 if luna_2128 else 3_600)
             or operational["max_concurrency"] != 1 or operational["max_retries"] != 0):
         raise InferenceConfigError("AMKL gateway operational limits are invalid")
-    chatgpt_luna = {target.model for target in registry.targets.values()} == set(CHATGPT_LUNA_MODELS)
-    producer, reviewer = CHATGPT_LUNA_MODELS if chatgpt_luna else (HYDROGEN, SONNET)
+    chatgpt_luna = luna_2128 or {target.model for target in registry.targets.values()} == set(CHATGPT_LUNA_MODELS)
+    producer, reviewer = (LUNA_2128_MODELS if luna_2128
+                          else CHATGPT_LUNA_MODELS if chatgpt_luna else (HYDROGEN, SONNET))
     upstream = "chatgpt" if chatgpt_luna else "antigravity"
     observed_families = {} if chatgpt_luna else {HYDROGEN: "family:gemini", SONNET: "family:claude"}
     quota = scope.get("quota")
@@ -363,8 +385,9 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
         _validate_gateway_scope(registry, scope, roles)
     for target in registry.targets.values():
         expected = preset(target.provider)
+        expected_endpoint = _catalog_endpoint(expected, target.model, scope.get("gateway_endpoint"))
         if (not target.enabled or target.serving is None or target.fallback_target is not None
-                or target.endpoint != expected.endpoint or target.api_key_env != expected.api_key_env
+                or target.endpoint != expected_endpoint or target.api_key_env != expected.api_key_env
                 or target.backend_type != expected.backend_type or target.local != expected.local
                 or (target.paid if target.local else target.billing is None
                     and (target.pricing is None or target.paid == target.pricing.free))

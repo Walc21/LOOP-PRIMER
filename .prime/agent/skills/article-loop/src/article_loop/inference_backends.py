@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 import http.client
+from ipaddress import ip_address
 from decimal import Decimal
 import json
 import math
@@ -21,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
-    CHATGPT_LUNA_MODELS, HYDROGEN, POLICY_HEADER, RECEIPT_HEADER, SONNET,
+    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_2128_ENDPOINT, LUNA_2128_MODELS, POLICY_HEADER, RECEIPT_HEADER, SONNET,
     signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
@@ -772,6 +773,45 @@ def _challenge_headers(challenge: str) -> dict[str, str]:
     return {"X-OmniRoute-AMKL-Challenge": challenge, "Cache-Control": "no-store"}
 
 
+def inspect_luna_catalog() -> dict[str, Any]:
+    """Check the pinned gateway catalog without dispatching an inference."""
+    parsed = urlsplit(LUNA_2128_ENDPOINT)
+    result = {"endpoint": LUNA_2128_ENDPOINT, "catalog_status": "unreachable", "listed_models": []}
+    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=4)
+    try:
+        conn.connect()
+        if conn.sock is None or not ip_address(conn.sock.getpeername()[0]).is_loopback:
+            return {**result, "catalog_status": "peer_not_loopback"}
+        conn.auto_open = 0
+        secret = os.environ.get("OMNIROUTE_API_KEY")
+        if not credential_usable(secret):
+            return {**result, "catalog_status": "credential_missing"}
+        conn.request("GET", "/v1/models", headers={
+            "Authorization": "Bearer " + secret,
+            "Accept": "application/json",
+            "Cache-Control": "no-store",
+        })
+        with conn.getresponse() as response:
+            if response.status != 200:
+                return {**result, "catalog_status": "http_error", "http_status": response.status}
+            raw = response.read(1_048_577)
+        if len(raw) > 1_048_576 or secret.encode("utf-8") in raw:
+            return {**result, "catalog_status": "invalid_catalog"}
+        payload = json.loads(raw, object_pairs_hook=_unique_keys)
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            return {**result, "catalog_status": "invalid_catalog"}
+        listed = [model for model in LUNA_2128_MODELS if sum(row.get("id") == model for row in rows) == 1]
+        status = "listed" if len(listed) == len(LUNA_2128_MODELS) else "missing_or_ambiguous_model"
+        return {**result, "catalog_status": status, "listed_models": listed}
+    except (OSError, http.client.HTTPException):
+        return result
+    except (ValueError, InferenceOutputError):
+        return {**result, "catalog_status": "invalid_catalog"}
+    finally:
+        conn.close()
+
+
 class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
     """Bounded remote client with redirects and environment proxies disabled."""
 
@@ -791,10 +831,17 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
         if target.provider == GATEWAY_PROVIDER:
             isolated = gateway_network_isolated()
             credential_ready = credential_usable(os.environ.get(target.api_key_env))
-            chatgpt_luna = target.model in CHATGPT_LUNA_MODELS
+            chatgpt_luna = target.model in (*CHATGPT_LUNA_MODELS, *LUNA_2128_MODELS)
+            if target.endpoint == LUNA_2128_ENDPOINT and (
+                not chatgpt_luna or target.model not in LUNA_2128_MODELS
+                or target.api_key_env != "OMNIROUTE_API_KEY" or target.fallback_target is not None
+            ):
+                raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute 2128 target is not authorized", sent=False)
             # Plan usage via Sign in with ChatGPT cannot enforce max_output_tokens.
             blockers = ["gateway_output_ceiling_unsupported", "gateway_quota_groups_unverified"] if chatgpt_luna else []
             policy = None
+            if target.endpoint == LUNA_2128_ENDPOINT:
+                blockers.append("generation_capacity_unverified")
             if not isolated:
                 blockers.append("gateway_namespace_required")
             pin = target.gateway_policy

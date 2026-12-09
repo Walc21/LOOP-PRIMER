@@ -1700,3 +1700,13 @@ live exigem uma fase posterior e autorização específica.
 - Auditar a cadeia de limites de configuração, transporte, M12 e M13. Preservar perfis, tentativas e recibos anteriores.
 - Vincular os novos planos ao contrato Markdown e aos tetos explícitos da run, do papel e do alvo. Reservar a entrada estimada e a saída efetiva, com preflight cumulativo para todos os ciclos.
 - Verificar o transporte e o término antes de publicar evidência científica. Validar offline a configuração, os recibos e as rejeições. Preservar o NO-GO do ADR-062 para ChatGPT Luna.
+
+## Seleção OmniRoute Luna na porta 2128
+
+- Compilar uma seleção fechada para os dois IDs Luna, mantendo a autoridade e a
+  privacidade dos papéis do ADR-055 e a leitura dos planos v2.
+- Conferir o catálogo autenticado por GET explícito no loopback autorizado.
+  Manter o despacho fechado enquanto o teto upstream e a política do destino
+  não puderem ser demonstrados.
+- Projetar as 66 chamadas e congelar orçamentos explícitos de tempo e tokens
+  para a nova seleção. Validar offline e publicar o checkpoint.

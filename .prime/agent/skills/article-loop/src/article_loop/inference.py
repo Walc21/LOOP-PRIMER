@@ -28,7 +28,10 @@ import jsonschema
 from .raw_response import RawResponses, capture_call
 from .schema_validation import validator
 from .budget import BudgetLedger
-from .gateway_evidence import CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS, policy_pin, verify_receipt
+from .gateway_evidence import (
+    CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
+    LUNA_2128_ENDPOINT, LUNA_2128_MODELS, policy_pin, verify_receipt,
+)
 
 
 SCHEMA_VERSION = "1.0.0"
@@ -223,8 +226,7 @@ def _timestamp(value: Any) -> str:
     return value
 
 
-# ADR-062: the only plain-HTTP remote endpoint. The gateway listens on loopback
-# but forwards prompts off the machine, so its targets are never `local`.
+# ADR-062: the exact OmniRoute loopback authorities are remote for privacy.
 GATEWAY_PROVIDER = "omniroute"
 
 
@@ -242,7 +244,7 @@ def _safe_endpoint(endpoint: str, *, local: bool, gateway: bool = False) -> None
         if parsed.scheme not in {"http", "https"} or parsed.hostname.lower() not in {"127.0.0.1", "localhost", "::1"}:
             raise InferenceConfigError("local endpoint must use an explicit loopback host")
     elif gateway:
-        if endpoint != GATEWAY_ENDPOINT:
+        if endpoint not in (GATEWAY_ENDPOINT, LUNA_2128_ENDPOINT):
             raise InferenceConfigError("gateway endpoint differs from the authorized loopback address")
     elif parsed.scheme != "https":
         raise InferenceConfigError("remote endpoint must use HTTPS")
@@ -518,7 +520,7 @@ class ModelRegistry:
         if endpoint is not None:
             _safe_endpoint(endpoint, local=raw["local"], gateway=provider == GATEWAY_PROVIDER)
         if provider == GATEWAY_PROVIDER and (raw["local"] or backend_type != "remote_openai_compatible"
-                                             or endpoint != GATEWAY_ENDPOINT):
+                                             or endpoint not in (GATEWAY_ENDPOINT, LUNA_2128_ENDPOINT)):
             raise InferenceConfigError("the gateway is a remote route on its authorized endpoint")
         if backend_type == "local_openai_compatible" and (not raw["local"] or endpoint is None):
             raise InferenceConfigError("local backend requires a loopback endpoint")
@@ -551,8 +553,15 @@ class ModelRegistry:
             )
         billing = raw.get("billing")
         gateway_policy = raw.get("gateway_policy")
+        if endpoint == LUNA_2128_ENDPOINT and (
+            provider != GATEWAY_PROVIDER or model not in LUNA_2128_MODELS
+            or env_name != "OMNIROUTE_API_KEY" or billing is None or "gateway_policy" not in raw
+        ):
+            raise InferenceConfigError("OmniRoute 2128 requires an authorized Luna model and credential reference")
         if "billing" in raw or "gateway_policy" in raw:
-            if (provider != GATEWAY_PROVIDER or model not in (*GATEWAY_MODELS, *CHATGPT_LUNA_MODELS) or not raw["paid"]
+            allowed_gateway_models = (LUNA_2128_MODELS if endpoint == LUNA_2128_ENDPOINT
+                                      else (*GATEWAY_MODELS, *CHATGPT_LUNA_MODELS))
+            if (provider != GATEWAY_PROVIDER or model not in allowed_gateway_models or not raw["paid"]
                     or pricing is not None or fallback is not None or "serving" not in raw
                     or not isinstance(billing, Mapping)
                     or set(billing) != {"regime", "currency", "max_extra_cost_per_call_microunits"}
@@ -2357,6 +2366,8 @@ def validate_provider_receipt(
     from .inference_providers import AMKL_REVIEW_ROLES
 
     target = registry.target(receipt["target_id"])
+    if target.endpoint == LUNA_2128_ENDPOINT:
+        raise InferenceIntegrityError("OmniRoute Luna has no supported upstream output ceiling evidence")
     role = receipt.get("routing_role_id") or receipt["role_id"]
     policy_route = registry.role_routes.get(role)
     evidence = receipt.get("provider_evidence")

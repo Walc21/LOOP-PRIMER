@@ -3052,3 +3052,24 @@ reserva M12. Com consumo ausente ou contraditório, a resposta fica bloqueada.
 Uma interrupção com consumo confirmado é contabilizada sem publicar saída
 científica. Este contrato não cria retry nem continuação. O bloqueio para
 ChatGPT Luna descrito no ADR-062 permanece em vigor.
+
+### Seleção OmniRoute Luna 2128 — adendo aos ADRs 062 e 063
+
+A seleção AMKL v3 fixa `http://localhost:2128/v1/chat/completions` e
+`OMNIROUTE_API_KEY`. Somente `chatgpt/gpt-6-luna` pode ser selecionado para
+produção e somente `chatgpt/gpt-5.6-luna` para júri e meta-revisão. A rota
+continua remota, com privacidade explícita e sem fallback. Os endpoints e
+IDs de planos v2 continuam vinculados às identidades históricas.
+
+A inspeção explícita do catálogo usa GET na mesma autoridade local, verifica
+o endereço do peer antes de enviar a credencial e projeta somente os dois IDs
+fixos. Catálogo, HTTP 200 e parâmetros serializados pelo LOOP não comprovam
+a aplicação do teto no upstream. A rota de assinatura permanece fechada no
+preflight e no adaptador. A política e os recibos assinados do Antigravity não
+autorizam os Luna e nenhum novo formato de recibo é introduzido.
+
+A seleção v3 declara limites de tokens, chamadas e tempo em vez de herdar
+os tetos experimentais do v2. O plano, o ledger e a autorização humana
+continuam vinculados. A inspeção dimensiona as duas ordens cegas por jurado,
+uma chamada de meta-revisão e até quinze produções por ciclo, sem presumir
+cobrança adicional zero. O Markdown e os contratos científicos são preservados.

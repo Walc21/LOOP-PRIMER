@@ -16,7 +16,9 @@ HYDROGEN = "agy/gemini-4-hydrogen-low"
 SONNET = "agy/claude-sonnet-5-5-low"
 GATEWAY_MODELS = (SONNET, HYDROGEN)
 CHATGPT_LUNA_PRODUCER = "chatgpt/gpt-6-luna"
-CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"
+CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"  # ADR-062 v2 identity
+LUNA_2128_MODELS = (CHATGPT_LUNA_PRODUCER, "chatgpt/gpt-5.6-luna")
+LUNA_2128_ENDPOINT = "http://localhost:2128/v1/chat/completions"
 CHATGPT_LUNA_MODELS = (CHATGPT_LUNA_PRODUCER, CHATGPT_LUNA_REVIEWER)
 _DECLARABLE_MODELS = frozenset((*GATEWAY_MODELS, SONNET[4:], HYDROGEN[4:]))
 GATEWAY_UPSTREAM = "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse"

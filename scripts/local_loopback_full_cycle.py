@@ -53,6 +53,7 @@ from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.finalization import TransactionalFinalizer
+from article_loop.gateway_evidence import LUNA_2128_ENDPOINT
 from article_loop.inference import (
     GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
     backend_readiness, generation_reserve, load_generation_contract, model_output_schema,
@@ -60,7 +61,7 @@ from article_loop.inference import (
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
 from article_loop.inference_backends import (
     OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, LocalOpenAICompatibleBackend, RemoteOpenAICompatibleBackend,
-    build_openai_structured_request,
+    build_openai_structured_request, inspect_luna_catalog,
 )
 from article_loop.m6_smoke import CONTEXT_OVERHEAD_TOKENS, REQUEST_BYTES_PER_TOKEN, REQUEST_TOKEN_SAFETY_MULTIPLIER
 from article_loop.ingestion import ingest
@@ -376,19 +377,8 @@ def _target(target_id: str, model: str, group: str, *, context_limit: int = CONT
     }
 
 
-def _configure(attempt: Path, producer_model: str | None, juror_model: str | None, approval_reference: str,
-               producer_context_32k: str | None = None,
-               juror_context_32k: str | None = None, *,
-               max_calls: int = MAX_CALLS, max_cycles: int = 1,
-               selection: tuple[dict[str, Any], dict[str, Any]] | None = None) -> tuple[str, str]:
-    config_path = _contained(attempt, Path("config/budgets.yaml"))
-    try:
-        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as error:
-        raise LocalCycleError("base budget configuration is unreadable") from error
-    if not isinstance(config, dict):
-        raise LocalCycleError("base budget configuration is invalid")
-    operational = selection[1].get("operational_limits", {}) if selection is not None else {}
+def _configured_limits(scope, max_calls: int, max_cycles: int) -> dict[str, int]:
+    operational = scope.get("operational_limits", {})
     limits = {
         "total_tokens": operational.get("max_tokens", MAX_TOKENS),
         "per_cycle_tokens": operational.get("max_tokens", MAX_TOKENS),
@@ -403,8 +393,23 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
         "max_cycles_without_improvement": 0,
         "max_extra_judgments": 0,
     }
-    if selection is not None:
-        limits.update(selection[1].get("generation_budget", {}))
+    limits.update(scope.get("generation_budget", {}))
+    return limits
+
+
+def _configure(attempt: Path, producer_model: str | None, juror_model: str | None, approval_reference: str,
+               producer_context_32k: str | None = None,
+               juror_context_32k: str | None = None, *,
+               max_calls: int = MAX_CALLS, max_cycles: int = 1,
+               selection: tuple[dict[str, Any], dict[str, Any]] | None = None) -> tuple[str, str]:
+    config_path = _contained(attempt, Path("config/budgets.yaml"))
+    try:
+        config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as error:
+        raise LocalCycleError("base budget configuration is unreadable") from error
+    if not isinstance(config, dict):
+        raise LocalCycleError("base budget configuration is invalid")
+    limits = _configured_limits(selection[1] if selection is not None else {}, max_calls, max_cycles)
     config["model_execution"] = {
         "enabled": True, "paid_apis_enabled": False,
         "provider": "local_openai_compatible", "currency": "USD",
@@ -494,6 +499,17 @@ def _atomic_config(config_path: Path, encoded: bytes) -> None:
             temporary.unlink()
 
 
+def _load_inference_selection(path: Path):
+    try:
+        if _regular(path, label="inference selection").st_size > 65_536:
+            raise LocalCycleError("inference selection exceeds its file limit")
+        document = yaml.safe_load(path.read_bytes())
+        contract_hash = load_generation_contract(ROOT)[1] if isinstance(document, dict) and "generation" in document else None
+        return amkl_inference_policy(document, contract_sha256=contract_hash)
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
+        raise LocalCycleError("AMKL inference selection is invalid") from error
+
+
 def prepare(*, producer_model: str | None = None, juror_model: str | None = None, attempt_id: str | None = None,
             producer_context_32k: str | None = None,
             juror_context_32k: str | None = None,
@@ -506,17 +522,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     if inference_config is not None:
         if amkl_config is None or math_policy is None or any(model is not None for model in models):
             raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
-        try:
-            info = _regular(inference_config, label="inference selection")
-            if info.st_size > 65_536:
-                raise LocalCycleError("inference selection exceeds its file limit")
-            document = yaml.safe_load(inference_config.read_bytes())
-            contract_hash = None
-            if isinstance(document, dict) and "generation" in document:
-                _, contract_hash = load_generation_contract(ROOT)
-            selection = amkl_inference_policy(document, contract_sha256=contract_hash)
-        except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
-            raise LocalCycleError("AMKL inference selection is invalid") from error
+        selection = _load_inference_selection(inference_config)
     elif (producer_model is None or juror_model is None or producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
             or len([model for model in models if model is not None]) != len(set(model for model in models if model is not None))):
         raise LocalCycleError("producer and juror must be distinct local models")
@@ -536,6 +542,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     source, size, digest = _source_pdf(source_dir)
     if type(amkl_cycles) is not int or not 1 <= amkl_cycles <= 10 or (amkl_config is None and amkl_cycles != 1):
         raise LocalCycleError("invalid configured AMKL cycle ceiling")
+    if selection is not None and selection[1].get("gateway_endpoint") == LUNA_2128_ENDPOINT and amkl_cycles > 3:
+        raise LocalCycleError("OmniRoute 2128 supports up to three cycles per attempt")
     settings_doc = None
     settings = None
     if amkl_config is not None:
@@ -648,7 +656,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["limits"]["external_cost_microunits"] = scope["max_run_cost_microunits"]
             if operational := scope.get("operational_limits"):
                 for key, limit in operational.items():
-                    plan["limits"][key] = min(plan["limits"][key], limit)
+                    # v3 time and token budgets are explicit; v2 retains the previous bounds.
+                    explicit = scope.get("gateway_endpoint") == LUNA_2128_ENDPOINT and key != "max_calls"
+                    plan["limits"][key] = limit if explicit else min(plan["limits"][key], limit)
             if "generation" in selection[0]:
                 limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
                 plan["limits"]["max_tokens"] = limits["total_tokens"]
@@ -682,6 +692,8 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     per_cycle = 0
     calls_per_cycle = 0
     cost = 0
+    timeout_per_cycle = 0
+    luna = scope.get("gateway_endpoint") == LUNA_2128_ENDPOINT
     per_department: dict[str, int] = {}
     per_model: dict[str, int] = {}
 
@@ -697,8 +709,11 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
         # M8 sends each juror both blind orders, then calls the meta-reviewer once.
         calls = 2 if actor in AMKL_REVIEW_ROLES and actor != "meta-reviewer" else 1
         calls_per_cycle += calls
+        timeout_per_cycle += calls * target.timeout_seconds
         output = min(registry.output_limit(role, target), target.context_limit - 1)
         input_limit = min(inputs, target.context_limit - 1)
+        if luna and inputs + registry.output_limit(role, target) > target.context_limit:
+            raise LocalCycleError(f"generation preflight: {actor} input plus output exceeds its declared context")
         total = min(target.context_limit, input_limit + output)
         reserved = calls * generation_reserve(input_limit, total - input_limit, target)
         if role == actor:
@@ -719,7 +734,31 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     if (scope["max_run_cost_microunits"] is not None
             and cost * cycles > scope["max_run_cost_microunits"]):
         raise LocalCycleError("generation preflight: planned calls exceed the frozen monetary limit")
-    return {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
+    summary = {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
+    if luna:
+        require_fit("max_wall_time_seconds", timeout_per_cycle * cycles)
+        summary["inference_timeout_seconds"] = timeout_per_cycle * cycles
+    return summary
+
+
+def inspect_luna(path: Path, *, catalog: bool = False) -> dict[str, Any]:
+    """Validate a three-cycle Luna selection without preparing a scientific attempt."""
+    routing, scope = _load_inference_selection(path)
+    if scope.get("gateway_endpoint") != LUNA_2128_ENDPOINT:
+        raise LocalCycleError("inspection requires the OmniRoute 2128 selection")
+    registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+    limits = _configured_limits(scope, (len(WORKER_ROLES) + 7) * 3, 3)
+    backends = _backends(ROOT, registry)
+    targets = {key: backend_readiness(backends[target.backend_type], target, True)
+               for key, target in registry.targets.items()}
+    return {
+        "status": "blocked",
+        "endpoint": LUNA_2128_ENDPOINT,
+        "targets": targets,
+        "generation_schedule": _generation_schedule(registry, scope, {"max_cycles": 3}, limits),
+        "operator_cost_ceiling_microunits": scope["max_run_cost_microunits"],
+        "catalog": inspect_luna_catalog() if catalog else {"catalog_status": "not_requested"},
+    }
 
 
 def preflight(attempt_id: str) -> dict[str, Any]:
@@ -869,9 +908,10 @@ def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_ar
     return plan.activation_map()
 
 
-def _authorize(ledger: BudgetLedger, approval_reference: str, *, amkl_policy_sha256: str | None = None) -> None:
+def _authorize(ledger: BudgetLedger, approval_reference: str, *, amkl_policy_sha256: str | None = None,
+               token_limit: int = MAX_TOKENS) -> None:
     authorization = RunAuthorization(
-        ledger.run_id, PROFILE, ledger.config_hash, None, None, MAX_TOKENS,
+        ledger.run_id, PROFILE, ledger.config_hash, None, None, token_limit,
         ledger.clock.now_utc(),
         approval_reference, ledger.routing_policy_hash, ledger.max_run_cost_microunits, ledger.currency,
         formal_policy_sha256=amkl_policy_sha256,
@@ -1411,7 +1451,9 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             attempt, run_id, profile=PROFILE, deadline_at=deadline, clock=_RunClock(),
         )
         approval = f"human-authorized:{attempt_id}" + (f":{frozen_plan}" if configured else "")
-        _authorize(ledger, approval,
+        scope = plan.get("inference_selection", {})
+        token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_2128_ENDPOINT else MAX_TOKENS
+        _authorize(ledger, approval, token_limit=token_limit,
                    amkl_policy_sha256=settings.fingerprint if settings else None)
         registry = ModelRegistry.from_project(attempt)
         runtime = InferenceRuntime(
@@ -1664,6 +1706,9 @@ def status(attempt_id: str) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    inspect = commands.add_parser("inspect-luna", help="Inspect the three-cycle candidate without inference.")
+    inspect.add_argument("--inference-config", type=Path, required=True)
+    inspect.add_argument("--catalog", action="store_true", help="Send only an authenticated GET to the fixed local catalog.")
     prepared = commands.add_parser("prepare")
     prepared.add_argument("--producer-model")
     prepared.add_argument("--juror-model")
@@ -1690,7 +1735,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--human-authorized", action="store_true")
     args = parser.parse_args(argv)
     try:
-        if args.command == "prepare":
+        if args.command == "inspect-luna":
+            value = inspect_luna(args.inference_config, catalog=args.catalog)
+        elif args.command == "prepare":
             value = prepare(
                 producer_model=args.producer_model, juror_model=args.juror_model,
                 producer_context_32k=args.producer_context_32k_model,

@@ -100,7 +100,7 @@ class GatewaySelectionTests(TestCase):
                             for target in routing["targets"].values()))
 
     def test_luna_selection_compiles_but_blocks_before_network(self):
-        path = Path(__file__).resolve().parents[1] / "docs/examples/amkl-inference-omniroute-luna.yaml"
+        path = Path(__file__).resolve().parents[1] / "docs/examples/amkl-inference-omniroute-luna-v2.yaml"
         document = yaml.safe_load(path.read_text())
         document["gateway_policy"] = {"instance": "fixture-instance", "sha256": "a" * 64, "public_key": "A" * 43}
         document["max_run_cost_microunits"] = 100
@@ -131,7 +131,7 @@ class GatewaySelectionTests(TestCase):
             network.assert_not_called()
 
     def test_luna_selection_rejects_swapped_models_and_invented_quota_families(self):
-        path = Path(__file__).resolve().parents[1] / "docs/examples/amkl-inference-omniroute-luna.yaml"
+        path = Path(__file__).resolve().parents[1] / "docs/examples/amkl-inference-omniroute-luna-v2.yaml"
         document = yaml.safe_load(path.read_text())
         roles = document["roles"]
         document["roles"] = {role: "reviewer" if target == "producer" else "producer" for role, target in roles.items()}
