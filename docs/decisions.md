@@ -3116,3 +3116,338 @@ do `.env` confiável antes de iniciar o runner isolado. A infraestrutura
 de inferência lê a variável herdada e usa Bearer no transporte. O
 [contrato de transporte Luna](contracts/omniroute-luna-transport.md)
 fixa o formato, o procedimento e o alcance dos diagnósticos manuais.
+
+## ADR-066 — Perfil exploratório Luna sem atestação criptográfica
+
+O ADR-065 permanece intacto. Este perfil é distinto, opt-in e selecionado
+apenas pela configuração `version: 5`, que congela
+`generation_control: luna_exploratory_unattested`. Ele mantém a dupla Luna, a
+porta 20128, o transporte v4, os tetos locais de geração, o isolamento, STOP,
+zero retries, zero fallback, a validação matemática e a certificação Lean.
+
+**Separação das garantias.** A política assinada do gateway e os recibos
+Ed25519 do ADR-062 atestam destino, identidade e custo incremental. O perfil
+exploratório não os possui e nunca os afirma. O `OPTIONS` assinado e o recibo
+assinado não são exigidos. A identidade é somente reportada: o `model` do corpo
+da resposta, que deve ser igual ao ID solicitado, e o provedor do cabeçalho do
+gateway, quando existir (se existir, deve ser `chatgpt`). Os recibos M12/M13 registram
+`identity_attestation: none` e `cost_attestation: operator_declaration`. A
+identidade reportada nunca recebe as garantias da atestada.
+
+**Custo.** O custo incremental observado por chamada é desconhecido e fica
+`null` com `cost_status: unknown`. A reserva M12 de cada chamada é uma
+contabilidade interna e o ledger a debita por inteiro. Ela não é um limite
+financeiro imposto pelo provedor. Os USD 10 são uma autorização máxima do
+operador, não uma garantia imposta pelo gateway ou pela assinatura. Um estado
+de conta com créditos zero e sem cobrança por uso só entra no plano como
+declaração explícita do operador (`operator_financial_declaration`), vinculada
+ao hash do plano. O LOOP não a verifica nem a fabrica; sem a declaração
+completa o preflight bloqueia com `operator_financial_declaration_missing`.
+
+**Admissão.** O preflight verifica credencial, isolamento, catálogo com os dois
+modelos e a declaração do operador. Não consulta política assinada.
+Os resultados são rotulados como exploratórios, sem equivalência de evidência
+com o perfil v4.
+
+## ADR-067 — Triagem de propostas antes da admissão na síntese
+
+Motivação (evidência, tentativa `attempt-9dcdf875`, plano `b66c62e3…fc3`): uma
+única proposta de W41 usou como `target` uma referência em linguagem natural.
+A síntese aceitou as cinco propostas e a montagem do candidato lançou
+`SynthesisError: target does not exist`, encerrando a tentativa como não
+recuperável. O defeito é de validação no pipeline, não de transporte.
+
+**Decisão.** `M7Pipeline.screen_proposals` verifica, somente leitura contra a
+árvore do champion, cada operação de cada proposta: `target` é caminho relativo
+(`[\w.-]+` separado por `/`, sem `..`, absoluto ou `manifest.json`); `replace`,
+`remove` e `annotate` exigem arquivo regular existente; `add` exige alvo
+inexistente; valor textual (exceto `remove`); sem sobreposição entre operações
+nem entre propostas. Uma proposta inválida é rejeitada inteira, com motivo; as
+que dependem dela também. `synthesize(..., rejections=...)` congela a decisão
+com `rejected: [{proposal_id, reason}]`, mantém recibo e hash da proposta
+rejeitada como evidência e a exclui da ordem de aplicação. A decisão congelada
+é reconstruída a partir dos recibos M6 e das rejeições registradas.
+`build` repete a triagem sobre as propostas admitidas e falha com
+`IntegrityError` se alguma seria rejeitada; a montagem continua atômica. Nada é
+inventado nem corrigido: o caminho do agente é aceito ou recusado como está.
+
+**Não muda.** Falhas de integridade (recibo, hash, identidade, dependência
+ausente/cíclica, adulteração) seguem terminais. Prompts, papéis, perfis Luna v4
+e exploratório, AMKL, Lean, STOP e contratos financeiros ficam intactos.
+`decision.effective_operation_count` registra quantas operações efetivas
+sobreviveram; zero não é progresso científico e nenhuma métrica o conta como tal.
+
+**Limite conhecido.** `annotate` mantém a semântica anterior (grava o valor no
+arquivo-alvo existente). Alterá-la exige decisão própria.
+
+## ADR-068 — Alinhamento do objetivo científico e dos contratos de produção
+
+Motivação (evidência, tentativa `attempt-9dcdf875`): os quatro agentes de
+produção responderam "sem alteração" ou editaram uma frase. Os prompts não
+continham o objetivo científico; o `target` das operações era uma `string`
+livre; `annotate` sobrescrevia o arquivo-alvo; e a configuração ativava
+apenas W11, W31, W41 e W51 (W32 e W33 em FREEZE), sem alvo formal para
+produzir. Três defeitos, nenhuma mudança de arquitetura.
+
+1. **Objetivo e responsabilidade.** `scientific_brief.compile_brief` acrescenta
+   ao prompt roteado de todo worker `agent-proposal` um resumo determinístico:
+   objetivos registrados na política matemática (texto do manuscrito, âncora e
+   especificação formal aprovada, rotulada como "não é resultado"), a
+   responsabilidade do papel (`config/roles` e as constantes AMKL de produtores
+   e revisores), o estado (ciclo, publicação anterior) e o contrato de saída. É
+   função pura de insumos congelados; não carrega resultados, estratégias nem
+   lemas, e não depende de nenhum problema. Os prompts imutáveis e seus hashes
+   não mudam. Em tentativa AMKL real, os produtores W31–W33 e os revisores
+   W21/W22 são ativos desde o ciclo 0 (`_impact_roles`); os demais
+   departamentos mantêm o foco único do planejador. Alvo formal e
+   `source_claim` continuam declarados na configuração AMKL (mecanismo já
+   existente), nunca no código.
+2. **Semântica de `target`.** Caminho relativo à árvore do candidato, listado
+   ao agente: `replace`/`remove`/`annotate` exigem arquivo de texto existente
+   em `latex-source/` ou `evidence/`; `add` exige alvo inexistente sob essas
+   raízes. Frases, referências de página, ids de claim e locators do
+   blackboard são rejeitados. A triagem do ADR-067 usa a mesma função
+   (`candidate_edit_scope`), de modo que o anunciado é exatamente o admitido.
+3. **`annotate`.** A semântica original gravava o valor sobre o arquivo-alvo,
+   destruindo-o. Passa a acrescentar o valor, com `proposal` e `role`, a
+   `evidence/annotations/<alvo>.md`, preservando os bytes do alvo; o namespace
+   é reservado e some da lista de alvos editáveis.
+
+**Não muda.** AMKL, Lean, perfis Luna, controles financeiros, schemas, STOP,
+prompts imutáveis. **Efeito conhecido, não alterado:** o gate duro
+`correctness_math` exige certificação Lean do claim solicitado por W22; sem ela
+o ciclo termina `gates_failed`. Três ciclos só ocorrem se cada ciclo certificar.
+
+## ADR-069 — Conformidade estrutural e tolerância a falhas individuais
+
+Motivação (evidência, `attempt-86db7028`): W32 devolveu um item de
+`requested_validations` com mais de 128 caracteres. A chamada foi reconciliada,
+mas `InferenceOutputError` encerrou toda a run após 2 chamadas. W31 e W32
+também condicionaram o trabalho a uma certificação Lean prévia e não tentaram
+nenhuma prova.
+
+1. **Contrato derivado do schema.** `schema_contract.describe_schema` renderiza
+   em prosa o schema que o validador aplica: campos de
+   `agent_proposal_model_schema` (os do modelo, incluindo `lean_proofs` só
+   quando o validador o inclui) com os limites do schema canônico, que também
+   é aplicado. Campos obrigatórios/opcionais, tipos, enums, comprimentos,
+   cardinalidades, objetos aninhados, `oneOf` e propriedades extras proibidas
+   saem do schema; nenhum limite é escrito à mão. O brief acrescenta as regras
+   semânticas que o schema não expressa (alvo de `target`, `unified_diff` não
+   aplicado). Nenhum limite foi ampliado.
+2. **Falha individual versus sistêmica.** `InferenceSchemaRejected` (subclasse
+   de `InferenceOutputError`) é levantada somente depois que o recibo
+   `schema_invalid` foi persistido e reconciliado: consumo contabilizado, bytes
+   e hash preservados. O executor roteado marca apenas o papel como `FAILED`
+   (`mark_failed`, com recibo e hash na razão), não cria proposta, não repete
+   nem repara, e segue com os demais papéis. `consolidate_department` trata
+   papéis `FAILED` como liquidados: o pacote lista `failed-role:<papel>` e fica
+   `complete` com os sobreviventes ou `no_change` justificado se nenhum
+   sobreviveu. Revisores AMKL deixam de esperar um produtor `FAILED`. Falhas de
+   backend, identidade, custo, integridade e reconciliação seguem terminais, e
+   o gate `correctness_math` não muda (a ausência de certificação reprova).
+3. **Responsabilidade pela produção formal.** O contrato compilado dizia que só
+   a certificação Lean conta, e os prompts imutáveis pedem proposta
+   conservadora e não inferir conteúdo ausente, sem dizer que produtores
+   formais devem investigar. O brief de W31–W33 passa a declarar: a
+   certificação é consequência da produção, não precondição; ausência de prova
+   no manuscrito é tarefa de investigação; resultados parciais podem ser
+   propostos; nada é demonstrado sem evidência; não inventar provas nem
+   declarar progresso inexistente. Sem soluções, estratégias nem lemas.
+
+**Não muda.** Perfis Luna, controles financeiros, atestação, Lean, transporte,
+schemas, prompts imutáveis, limites de chamadas e tokens.
+
+## ADR-070 — Admissibilidade formal e validação integral da entrada
+
+Motivação (evidência, `attempt-024e3647`): (a) os gates `latex_compile_safe`,
+`render` e `pdf_valid` falharam porque `gates._entrypoint` só aceita
+`article.tex`, `paper.tex` ou `latex-source/paper.tex` e o `source.zip`
+continha `triangulos_inteiros_artigo_base.tex`; (b) as três provas Lean de
+W31–W33 foram inelegíveis porque `lean_proofs[].locator` e `.claim` não eram
+elementos de `evidence_locators`/`affected_claims`, regra que só existia no
+código de admissão.
+
+1. **Entrada.** Originais preservados. Novo diretório de entrada com o mesmo
+   PDF e um `source.zip` cujo único arquivo é `paper.tex`, com bytes idênticos.
+   Novas configurações `amkl-adr070.json` e `math-policy-adr070.json`: só o
+   caminho da âncora e `source_sha256` mudam; `source_sha256` é o
+   `single_file_source_hash` do nome novo (o hash da árvore inclui o nome do
+   arquivo). Enunciado Lean, revisor humano e texto do claim não mudam. Os
+   mesmos mecanismos efetivos dos gates, aplicados à fonte ingerida, aceitam a
+   entrada (`control/test_adr070_input.py`), e rejeitam o nome anterior.
+2. **Restrições relacionais.** `amkl.evidence.LINKED_FIELDS` é a fonte única do
+   par campo→campo da admissão; o código de admissão e o brief a usam. O brief
+   lista os identificadores de claim do blackboard e os locators
+   `blackboard:<claim>` diretamente reutilizáveis. Proveniência não é
+   relaxada nem corrigida.
+3. **Produção.** O brief do papel com alvo registrado declara que seu objetivo
+   principal é tentar resolver o alvo; resultados intermediários exigem relação
+   matemática justificável; lemas triviais não resolvem o problema; prova
+   parcial não é certificação do claim. Sem soluções, testemunhas ou lemas.
+4. **Concisão.** Os limites continuam vindo do schema. O brief acrescenta que
+   `max length` é limite rígido em caracteres, e um esqueleto estrutural
+   gerado do schema (`schema_contract.example_skeleton`), sem conteúdo.
+5. **Vinculação da certificação (achado do ensaio).** `claim_source.reviewed_sources`
+   exige que nada fora da árvore-fonte difira entre campeão e desafiante e que a
+   árvore-fonte esteja entre as aprovadas pelo revisor humano. Logo qualquer
+   operação de arquivo (inclusive `annotate`, que grava em `evidence/`) torna o
+   candidato incertificável e `correctness_math` reprova. O brief passa a
+   declarar isso (`claim_source.CERTIFICATION_BINDING`, mesma fonte da regra) e a
+   orientar `no_op` para quem não precisa alterar arquivos. O gate não muda.
+6. **Orçamento de entrada (achado do ensaio/medição).** A estimativa de entrada
+   (bytes) do W31 real foi 32.213 de `max_input_tokens` 32.768. O brief foi
+   compactado (W31: 7.054 bytes, menor que os 7.139 anteriores) para que a
+   chamada não seja bloqueada antes do despacho; o limite não foi alterado e
+   `control/test_adr070_input.py` guarda o tamanho (≤ 7.300 bytes) sobre a
+   entrada real.
+7. **Ensaio integral** (`control/test_adr070_rehearsal.py`, problema fictício
+   P01 em projeto descartável, produtor simulado só com o que o prompt traz):
+   ingestão, prompts, schema, proveniência, extração, Lean real, W21/W22,
+   admissão em biblioteca descartável, síntese, pdflatex/render/pdfinfo, gates
+   e auditoria M13; mais o caso de locator divergente (inelegível, não
+   corrigido, run segue) e o caso de edição de arquivo (`correctness_math`
+   fail-closed).
+
+**Não muda.** Gates, controles financeiros, atestação, Lean, transporte,
+prompts imutáveis, schemas, limites, contenção de falhas do ADR-069.
+
+Ajuste de fixture: com os produtores W32/W33 ativos desde o ciclo 0 (ADR-068), a
+fixture de `control/test_amkl_study.py` passou a pré-aprovar também os arquivos
+desses papéis na árvore-fonte revisada.
+
+## ADR-071 — Orçamento de entrada: bloco de schema duplicado
+
+**Contexto.** O limite `generation.max_input_tokens` (32.768) é aplicado em
+`InferenceRuntime.compile_request` sobre **bytes** UTF-8 (contrato + prompt +
+schema de transporte + 512), um majorante de tokens: o W31 real consumiu 8.700
+tokens para uma estimativa de 32.213. Reservas financeiras de tokens usam o
+mesmo valor. A estimativa do W31 deixava 1,7% de folga.
+
+**Decisão.** Em geração gerenciada, o prompt compilado deixa de repetir o
+schema-envelope completo de `AgentProposal` (3.219 bytes, último bloco do
+prompt), pois o transporte já envia o schema estrito do payload como
+`response_format`. A troca só ocorre se o bloco for exatamente o envelope
+canônico (`DualExecutionController._without_embedded_schema`); qualquer outro
+conteúdo é mantido. Nada que o modelo pode emitir ou que é validado muda.
+Limites, modelos, gates e plano (hash inalterado) não mudam.
+
+**Medição (cycle 0, bytes).** W31 32.213→~28.994; W32/W33 ~31.2k→~28.0k;
+W21/W22 ~25,8k; W11/W41/W51 ~23,1k. Risco residual: extratos formais
+(revisores) e visão AMKL da biblioteca (ciclos ≥1) crescem com o conteúdo e não
+têm limite estático abaixo de 32.768; ver relatório do usuário.
+
+**Emenda (autorização do usuário).** `generation.max_input_tokens` do perfil
+exploratório passa de 32.768 para **49.152** (bytes, majorante de tokens;
+49.152 + 32.000 de saída ≤ 82.768 de contexto). Limites de saída, USD 10, 66
+chamadas, timeouts, modelos, gates e ciclos não mudam. Reservas recalculadas
+por `_generation_schedule` (valores exatos, 3 ciclos): por papel 390.912, por
+departamento 1.858.560, por modelo 5.143.680, por ciclo 2.538.688, total
+7.616.064 (antes 292.608 / 1.367.040 / 3.669.120 / 1.817.792 / 5.453.376).
+**Identidade do código.** O plano só vinculava entradas (config, políticas,
+fonte), não o código. Planos configurados passam a registrar
+`implementation_sha256` (árvore `article_loop`, scripts do runner/estudo, isolamento
+de gateway e launcher) e o preflight, chamado antes de toda execução, recusa
+divergência. Planos anteriores não têm o campo e não mudam.
+
+## ADR-072 — Verificação de disponibilidade do OmniRoute
+
+**Contexto.** A tentativa `attempt-9ecf26db…` foi bloqueada 57 ms após a
+admissão da primeira reserva (W31) com `local backend closed the connection`
+(`RemoteDisconnected` é classificado como `sent=True`); a reserva ficou
+`UNCERTAIN`. O preflight só verificava configuração, não o gateway.
+
+**Decisão.** (1) `runner.preflight` de planos Luna chama
+`inspect_luna_catalog()`: GET autenticado em `http://localhost:20128/v1/models`
+(credencial `OMNIROUTE_API_KEY` do launcher, nunca registrada), HTTP 200, JSON
+válido, ambos os modelos Luna presentes; sem catálogo `listed`,
+`configuration_ready` é falso e `run` recusa. (2) Antes de **cada** reserva,
+`InferenceRuntime.execute` chama `backend.gateway_status(target)` (Luna);
+se não for `listed`, registra o evento `gateway_unavailable`, não abre reserva,
+não despacha (`InferenceBackendError sent=False`) e a execução termina bloqueada
+de forma controlada. Sem retry, sem fallback. Um gateway que cai entre essa
+verificação e o POST continua produzindo `UNCERTAIN` (não há como evitar a
+corrida). Estados do catálogo: `listed`, `unreachable`, `timeout`,
+`http_error`, `invalid_catalog`, `missing_or_ambiguous_model`,
+`credential_missing`.
+
+**Não muda.** Contratos científicos, limites de entrada/saída, modelos,
+política financeira, perfil exploratório, ADRs anteriores, artefatos de
+tentativas anteriores. Testes: `control/test_adr072_gateway_availability.py`.
+
+## ADR-073 — Papéis editoriais respondem somente `no_op`
+
+**Contexto.** A tentativa `attempt-9efcad9c` (plano 52c25357…) concluiu 8
+chamadas sem falha operacional e parou em `SynthesisError: blocked department
+cannot synthesize`. O M6 marca um departamento `blocked` quando há proposta
+técnica (`technical_effect_possible` com operação diferente de `no_op`) sem
+`dependency_review` aprovada pelo S20; W22 (S20) e W33 (S30) propuseram
+`annotate`. A orientação em prompt para usar `no_op` não foi garantia, e toda
+operação de arquivo já tornava o candidato incertificável (ADR-070).
+
+**Decisão.** Sob AMKL com política matemática congelada
+(`config/amkl.json` e `config/math-evidence-policy.json`), o schema de payload
+do modelo para W11, W21, W22, W33, W41 e W51 admite apenas a variante `no_op`
+de `patch_or_operations`; W31 e W32 conservam o schema completo, e W33
+conserva `lean_proofs`. O brief desses papéis substitui o contrato de edição
+por um contrato `no_op`, preservando a vinculação de certificação. O ensaio com
+artigo sintético (sem política matemática) não muda. Nenhum gate, limite de
+saída, modelo, política financeira ou regra do M6 é alterado. A restrição é
+validada tanto no schema enviado quanto na composição canônica.
+
+**Testes.** `control/test_adr073_editorial_no_op.py`; fixtures de integração
+ajustadas para que somente os autores de prova editem arquivos.
+
+## ADR-074 — Separação entre produção formal e edição de arquivos
+
+**Contexto.** Na tentativa `attempt-28c72eb5` (plano 73474f79…) os papéis
+editoriais responderam `no_op` (ADR-073), mas W32 propôs `add` em
+`evidence/generalization.md` com `technical_effect_possible=true`. Sem
+`dependency_review` do S20, o M6 marcou S30 `blocked` e a síntese recusou o
+ciclo 0, apesar de W31 ter produzido um lema válido (`a ≤ 839`).
+
+**Decisão.** Sob AMKL com política matemática congelada, W31, W32 e W33 também
+admitem somente a variante `no_op` de `patch_or_operations`, no schema enviado
+ao modelo e na composição canônica. `lean_proofs`, lemas, demonstrações,
+resultados intermediários, investigação e generalizações justificadas
+continuam nos campos próprios (`lean_proofs`, `scope`, `evidence_locators`,
+`risk`, `requested_validations`). O brief dos três papéis orienta a levar a
+matemática a esses campos e nunca a operações de arquivo.
+
+**Não muda.** M6, certificação Lean, admissão, concordância de W21/W22, gates,
+modelos, limites, orçamento e Condição C. Uma generalização sem prova não gera
+extrato e não é admitida. Testes: `control/test_adr074_producer_no_op.py`;
+fixtures de integração sem edição de arquivos por nenhum papel.
+
+## ADR-075 — Integridade das dependências e conformidade dos revisores
+
+**Contexto.** Três tentativas reais pararam em regras relacionais que o modelo só
+conhecia em prosa. `attempt-d3a6e3fe`: W11 declarou `dependencies=["S20"]` e a
+síntese recusou. Em `9efcad9c`, `28c72eb5` e `d3a6e3fe`, W21 não emitiu decisão
+de escopo: o formato `amkl:scope-json:` só aparecia como texto dentro da visão
+materializada. Em `28c72eb5`, W22 escreveu a decisão como sufixo do locator
+(`…#extract=<id>:approved`) e ela foi ignorada em silêncio. W21 recebeu a mesma
+visão que W22, com todos os extratos e identificadores.
+
+**Decisão (perfil científico: AMKL com política matemática congelada).**
+- `dependencies` passa a ser preenchido pelo protocolo com lista vazia: nenhum
+  papel conhece identificadores de propostas do mesmo ciclo. Dependências entre
+  lemas (`lean_proofs[].dependencies`) e a validação da síntese não mudam.
+- `requested_validations` é do protocolo: somente W22 gera o pedido canônico
+  `correctness_math`, que acrescenta obrigação e não aprova nada (texto livre de
+  outro papel com esse valor interromperia o M8).
+- `affected_claims` dos revisores é do protocolo (claims do ciclo); dos demais,
+  limitado por `enum` aos claims do run.
+- W21 e W22 recebem o campo obrigatório `scope_reviews`, uma entrada por extrato
+  elegível, com `approve`, `reject` ou `abstain` e motivo. Abstenção e ausência
+  não são decisão; resposta sem o campo é rejeitada (ADR-069). A concordância
+  dos dois revisores e a certificação Lean não mudam.
+- Uma resposta pode repetir o valor do protocolo; outro valor é rejeitado.
+
+**Restrições que continuam em prosa.** `lean_proofs[].locator` ∈
+`evidence_locators` e `claim` ∈ `affected_claims` (violação torna só aquela prova
+inelegível); fidelidade da formalização e mérito matemático.
+
+**Testes.** `control/test_adr075_review_contract.py` (formas observadas nas
+respostas reais) e `control/test_adr070_rehearsal.py` (caminho completo com Lean
+real até a admissão; rejeição, abstenção e ausência não admitem).

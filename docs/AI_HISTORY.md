@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
-- Registrado em: `2026-12-09T05:55:59Z`
-- Git: branch `(detached)`, HEAD `7ef55a42c862`
-- Arquivos relevantes: 356
+- Fingerprint das fontes: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
+- Registrado em: `2026-12-09T20:02:04Z`
+- Git: branch `feature/amkl-luna-exploratory`, HEAD `d40cde05c5d5`
+- Arquivos relevantes: 370
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-09 | 174 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-09 | 175 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -313,6 +313,7 @@
 | `94fdb1bb6` | 2026-12-09 | sem marco explícito | feat(amkl): bind Luna v4 to a verified USD 10 run budget | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `c5f0bd350` | 2026-12-09 | sem marco explícito | docs(amkl): checkpoint Luna financial preflight | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | `7ef55a42c` | 2026-12-09 | sem marco explícito | fix(amkl): standardize OmniRoute Luna v4 transport | .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, AI_CONTEXT.md, PLANS.md, bin/run-omniroute-luna.sh, control/fixtures/omniroute-luna-diagnostics.json, cont… |
+| `d40cde05c` | 2026-12-09 | sem marco explícito | docs(amkl): add OmniRoute Luna terminal tutorial | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-omniroute-luna-local.md, docs/contracts/omniroute-luna-transport.md |
 
 ## Decisões arquiteturais
 
@@ -381,6 +382,16 @@
 - ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
 - ADR-062 — Gateway OmniRoute em loopback como rota remota
 - ADR-065 — Controle local de geração para OmniRoute Luna
+- ADR-066 — Perfil exploratório Luna sem atestação criptográfica
+- ADR-067 — Triagem de propostas antes da admissão na síntese
+- ADR-068 — Alinhamento do objetivo científico e dos contratos de produção
+- ADR-069 — Conformidade estrutural e tolerância a falhas individuais
+- ADR-070 — Admissibilidade formal e validação integral da entrada
+- ADR-071 — Orçamento de entrada: bloco de schema duplicado
+- ADR-072 — Verificação de disponibilidade do OmniRoute
+- ADR-073 — Papéis editoriais respondem somente `no_op`
+- ADR-074 — Separação entre produção formal e edição de arquivos
+- ADR-075 — Integridade das dependências e conformidade dos revisores
 
 ## Atualizações de sessão
 
@@ -7144,3 +7155,508 @@
 |---|---|---|---|
 | modified | `docs/amkl-omniroute-luna-local.md` | `d719b3a071da` | `0e1ac4812dc3` |
 | modified | `docs/contracts/omniroute-luna-transport.md` | `b9f4305b7ad0` | `6aded976cb22` |
+
+### 2026-12-09T06:25:13Z — Implementa o perfil exploratório Luna (ADR-066), opt-in, sem política nem recibos assinados
+
+- Session ID: `session-53526d00fdb67aac819a`
+- Fingerprint final: `ce3451508981dfa1209fd20bcc053d00c4afd30283646906e26f4f3a7929332d`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 2 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Seleção version 5 com generation_control luna_exploratory_unattested; admissão sem OPTIONS assinado; identidade somente reportada; custo observado null; declaração financeira do operador vinculada ao hash do plano; schema de recibo e exemplo YAML.
+
+**Decisões**
+
+- ADR-065 e o perfil v4 permanecem intactos. A reserva M12 e os USD 10 são contabilidade e autorização do operador, não limite imposto pelo provedor.
+
+**Validações**
+
+- 812 testes de regressão OK (6 skipped, pré-existentes), 13 novos testes do perfil exploratório e bin/check.sh OK. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- Sem atestação, o gateway pode servir outro modelo sem prova; a declaração financeira do operador não é verificável pelo LOOP e ainda está nula no exemplo, o que bloqueia o preflight.
+
+**Próximos passos**
+
+- O operador preenche operator_financial_declaration conforme a conta; então prepare --amkl-cycles 3, preflight e autorização por hash.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_luna_exploratory.py` | `-` | `93eb56c45471` |
+| added | `docs/examples/amkl-inference-omniroute-luna-exploratory.yaml` | `-` | `9bdbabce985e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `72f9141ca970` | `f3660ac829f3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `4f103752d523` | `00fa098493eb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `41380738fc6b` | `0e542a641df5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `8c1848aedaf7` | `e4970ef2f789` |
+| modified | `PLANS.md` | `6d3eb38445ab` | `69436d128a5c` |
+| modified | `config/schemas/inference-receipt.schema.json` | `1c07aaa133c0` | `53088aa4c0fe` |
+| modified | `docs/decisions.md` | `c8d8c4f2ca37` | `2429c23524d1` |
+| modified | `scripts/local_loopback_full_cycle.py` | `d73a328cd314` | `f8163fb864e5` |
+
+### 2026-12-09T06:29:44Z — Restringe a identidade reportada do perfil exploratório às duas correspondências observadas
+
+- Session ID: `session-91885950982936dc0278`
+- Fingerprint final: `2d4edd9c01594bdc01cf9925f20508e28854f83b0f577f65dc716f2c9a412bde`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- O perfil v5 aceita apenas gpt-6-luna e gpt-5.6-luna nativos para os respectivos alvos, sem prefixo, caixa, sufixo ou troca entre alvos; matriz de testes.
+
+**Validações**
+
+- 117 testes dos módulos Luna, M12.5 e provedores OK; a regressão completa de 812 testes precede este ajuste, que só afeta o perfil exploratório.
+
+**Riscos/limites**
+
+- A declaração financeira do operador continua nula e bloqueia o preflight.
+
+**Próximos passos**
+
+- Aguardar a declaração e então preparar o plano de três ciclos.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `00fa098493eb` | `0bf78ba251c3` |
+| modified | `control/test_amkl_luna_exploratory.py` | `93eb56c45471` | `4013527243df` |
+
+### 2026-12-09T06:34:05Z — Registra a declaração financeira do operador e prepara a entrada dos triângulos; prepare bloqueado pela política matemática atestada
+
+- Session ID: `session-464bb0d61d5ac7848f0a`
+- Fingerprint final: `96c2ea694f01a8e0142692ed2e5b846bc055d795d49e3de9c841268aaa57a78e`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- operator_financial_declaration preenchida no YAML exploratório conforme autorização expressa do operador em 2026-12-09; PDF, TeX e source.zip preparados fora do repositório com hashes.
+
+**Validações**
+
+- Texto do PDF coincide com o do TeX recompilado; inspect-luna pelo launcher só exibia a declaração como bloqueio antes do preenchimento. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- prepare exige math-policy atestada com formalização Lean revisada por humano identificado e hashes de fonte; não há como registrá-la sem enunciar o resultado nem fabricar o revisor.
+
+**Próximos passos**
+
+- Decisão do operador sobre a política matemática antes de prepare --amkl-cycles 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/examples/amkl-inference-omniroute-luna-exploratory.yaml` | `9bdbabce985e` | `669ee2ce022f` |
+
+### 2026-12-09T06:50:29Z — Prepara o plano de três ciclos da Condição C com a política matemática atestada e executa o preflight
+
+- Session ID: `session-9ca4d9a25f415d9ea5b1`
+- Fingerprint final: `6f41fea558a234810c1d47c413bb8271cbad94c1cd48fa46f29a521eff144d6a`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- math-policy.json com formalização de especificação aprovada pelo revisor human:victor-de-oliveira; amkl.json mode complete, Lean 4.28.0; tentativa attempt-9dcdf875-e673-4f1f-949c-89e68c4a6d1d com plano b66c62e300a596aec119724ceb64c996f20700041c5b9da12cf2962242e41fc3; declaração YAML aceita como data não citada.
+
+**Validações**
+
+- 814 testes OK (6 skipped), prepare e preflight pelo launcher com configuration_ready true e sem bloqueios. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- Sem atestação criptográfica; custo observado desconhecido; a certificação da formalização existencial não prova a solução; execução depende da autorização do hash.
+
+**Próximos passos**
+
+- Autorização do hash e do prazo UTC, então run pelo launcher.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `e4970ef2f789` | `12108de0c698` |
+| modified | `control/test_amkl_luna_exploratory.py` | `4013527243df` | `bec945d8d6c6` |
+
+### 2026-12-09T06:57:47Z — Execução real autorizada do plano dos triângulos: bloqueada no ciclo 0 após 4 chamadas
+
+- Session ID: `session-fd32cbf55747986a2757`
+- Fingerprint final: `6f41fea558a234810c1d47c413bb8271cbad94c1cd48fa46f29a521eff144d6a`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Run pelo launcher canônico com o hash autorizado e prazo 14:53:35Z; 4 chamadas de produção, SynthesisError ao construir o candidato (alvo de replace em linguagem natural). Relatório parcial fora do repositório.
+
+**Validações**
+
+- Ledger com 4 reservas reconciliadas e nenhuma aberta; STOP não acionado; nenhuma credencial nos artefatos.
+
+**Riscos/limites**
+
+- Tentativa não recuperável e não retomável; os agentes trataram o manuscrito como edição editorial e não atacaram a classificação; sem atestação criptográfica.
+
+**Próximos passos**
+
+- Decisão do operador sobre nova tentativa com identidade nova, após tratar a validação de alvos de proposta.
+
+### 2026-12-09T07:26:07Z — ADR-067: triagem de propostas antes da admissão na síntese; nova tentativa preparada
+
+- Session ID: `session-479151ed28736a7fe2f9`
+- Fingerprint final: `46f4545c20296cd216ad996b119b7a683930d3d216b7e1523b85689b954cecce`
+- Git final: `d40cde05c5d5`; status relevante: 12 item(ns)
+- Delta factual: 1 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- screen_proposals/rejections em M7Pipeline, build repete a triagem, runner usa a triagem; fixture W41 sanitizada; ADR-067 e PLANS
+
+**Validações**
+
+- 821 testes OK (6 skipped), bin/check.sh success, preflight da nova tentativa sem bloqueios
+
+**Riscos/limites**
+
+- annotate ainda grava o valor no arquivo-alvo existente; prompts não informam o formato de target; nenhuma inferência executada
+
+**Próximos passos**
+
+- Autorização humana do novo hash antes de qualquer execução
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr067_proposal_screening.py` | `-` | `1d3d1f803305` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `e73a96cbee60` | `506090240d7a` |
+| modified | `PLANS.md` | `69436d128a5c` | `50426ef4ae81` |
+| modified | `docs/decisions.md` | `2429c23524d1` | `658592ddb382` |
+| modified | `scripts/local_loopback_full_cycle.py` | `f8163fb864e5` | `77c8e55829df` |
+
+### 2026-12-09T07:42:08Z — ADR-068: objetivo científico, contrato de target e annotate não destrutivo; nova tentativa preparada
+
+- Session ID: `session-ef90b143746f36a22931`
+- Fingerprint final: `21056730985fdacbd417d4936d1fbdd32ea9934d6619926d01eb4692cb70c578`
+- Git final: `d40cde05c5d5`; status relevante: 15 item(ns)
+- Delta factual: 2 adicionados, 5 modificados, 0 removidos
+
+**Mudanças**
+
+- scientific_brief.py no prompt roteado; ativação de W31-W33/W21/W22 desde o ciclo 0; candidate_edit_scope compartilhado com a triagem; annotate vai para evidence/annotations; ADR-068 e PLANS
+
+**Validações**
+
+- 832 testes OK (6 skipped), bin/check.sh success, preflight sem bloqueios; plano anterior bloqueado por control/STOP sem apagar registros
+
+**Riscos/limites**
+
+- gate correctness_math fail-closed: sem certificação Lean do claim o ciclo termina gates_failed; nenhuma inferência executada
+
+**Próximos passos**
+
+- Autorização humana do novo hash antes de qualquer execução
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `-` | `dcd23240a584` |
+| added | `control/test_adr068_scientific_alignment.py` | `-` | `81727a40bc8e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `8a83e5eb3ad0` | `fff3e48b1fdb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `506090240d7a` | `520649e33af6` |
+| modified | `PLANS.md` | `50426ef4ae81` | `adbafcd2db62` |
+| modified | `docs/decisions.md` | `658592ddb382` | `1618d30fd3e5` |
+| modified | `scripts/local_loopback_full_cycle.py` | `77c8e55829df` | `f131c0da408d` |
+
+### 2026-12-09T07:49:18Z — Execução real do plano a2606fba: bloqueada no ciclo 0 após 2 chamadas (W32 schema_invalid)
+
+- Session ID: `session-31bb7438090cb3f135e9`
+- Fingerprint final: `21056730985fdacbd417d4936d1fbdd32ea9934d6619926d01eb4692cb70c578`
+- Git final: `d40cde05c5d5`; status relevante: 15 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Run autorizada pelo launcher canônico; W31 válido sem lean_proofs; W32 emitiu requested_validations acima do limite do schema; InferenceOutputError não recuperável; registros preservados
+
+**Validações**
+
+- Ledger: 3 reservas reconciliadas (2 inferências + 1 inspeção Lean), nenhuma aberta; STOP não acionado
+
+**Riscos/limites**
+
+- Contrato de requested_validations (maxLength) não declarado no brief; tentativa não retomável; nenhuma certificação Lean
+
+**Próximos passos**
+
+- Decisão do operador sobre nova tentativa
+
+### 2026-12-09T08:12:14Z — ADR-069: contrato derivado do schema, contenção de falha individual e responsabilidade de produção formal; nova tentativa preparada
+
+- Session ID: `session-f389906e665d7ea1f2de`
+- Fingerprint final: `7156f276f0fb9a40a454608416ec11056854a7f520da985587138d26efd82d01`
+- Git final: `d40cde05c5d5`; status relevante: 19 item(ns)
+- Delta factual: 2 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- schema_contract.py; InferenceSchemaRejected; mark_failed no executor roteado; consolidação e revisão AMKL liquidam papéis FAILED; brief de produtores formais
+
+**Validações**
+
+- 843 testes OK (6 skipped), bin/check.sh success, preflight sem bloqueios
+
+**Riscos/limites**
+
+- gate correctness_math fail-closed inalterado; nenhuma inferência executada
+
+**Próximos passos**
+
+- Autorização humana do novo hash
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/schema_contract.py` | `-` | `92094735cecd` |
+| added | `control/test_adr069_failure_containment.py` | `-` | `9c030f4c6fba` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `f07f6484a515` | `7ef42396e98b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `fff3e48b1fdb` | `7e125dd78557` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `0bf78ba251c3` | `a10f8b1ea0d5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `84d7f8b8667b` | `489a9a2f8023` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `dcd23240a584` | `c5259258e17c` |
+| modified | `PLANS.md` | `adbafcd2db62` | `27b23a9408d4` |
+| modified | `docs/decisions.md` | `1618d30fd3e5` | `5f4c04d2bada` |
+
+### 2026-12-09T08:17:15Z — Execução real do plano 9d7a2809: gates_failed no ciclo 0 após 6 chamadas
+
+- Session ID: `session-4b5e0fb3270a3741457f`
+- Fingerprint final: `7156f276f0fb9a40a454608416ec11056854a7f520da985587138d26efd82d01`
+- Git final: `d40cde05c5d5`; status relevante: 19 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- W11 schema_invalid contido (ADR-069); W31-W33 propuseram 3 lean_proofs inelegíveis (locator fora de evidence_locators); gates técnicos reprovam por entrypoint LaTeX inexistente (latex-source/paper.tex); correctness_math reprovado
+
+**Validações**
+
+- Ledger sem reservas abertas; STOP não acionado; 6 recibos
+
+**Riscos/limites**
+
+- Entrada usa latex-source/triangulos_inteiros_artigo_base.tex, que nenhum entrypoint de gates aceita; acoplamento locator/claim não comunicado ao modelo; nenhuma certificação
+
+**Próximos passos**
+
+- Decisão do operador
+
+### 2026-12-09T10:53:17Z — ADR-070: entrada normalizada (paper.tex), restrições relacionais de lean_proofs, vinculação da certificação, orçamento de entrada do W31 e ensaio operacional integral offline; nova tentativa preparada sem inferência
+
+- Session ID: `session-a8fc3b6e37e50a90aad2`
+- Fingerprint final: `726dee4614b88a0ccb5cdff9658a74b1b158594117ada678e0f0ea12d41531b9`
+- Git final: `d40cde05c5d5`; status relevante: 27 item(ns)
+- Delta factual: 2 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- scientific_brief/schema_contract/claim_source/amkl.evidence; control/test_adr070_input.py e test_adr070_rehearsal.py; fixtures de integração Lean alinhadas a ADR-067/068
+
+**Validações**
+
+- regressão 850 OK com Lean; integrações Lean (6 módulos) OK; bin/check.sh success; preflight sem bloqueios
+
+**Riscos/limites**
+
+- edições de arquivo tornam o candidato incertificável (correctness_math fail-closed); estimativa de entrada do W31 com folga de ~500 bytes; matemática do alvo não demonstrada
+
+**Próximos passos**
+
+- Autorização humana do novo hash
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr070_input.py` | `-` | `8ef2b049da03` |
+| added | `control/test_adr070_rehearsal.py` | `-` | `48dd788d6239` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `eac5275020ac` | `e89b23c088f7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/claim_source.py` | `63ae29de8406` | `09ad64b1c3a4` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/schema_contract.py` | `92094735cecd` | `b56c55ee1932` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `c5259258e17c` | `8f31844bbe99` |
+| modified | `PLANS.md` | `27b23a9408d4` | `60b6015a7053` |
+| modified | `control/amkl_continuity_integration.py` | `a657cef67a49` | `d37caadf3122` |
+| modified | `control/amkl_cumulative_integration.py` | `20d2d4a723b8` | `13613cdbfd3a` |
+| modified | `control/amkl_operational_integration.py` | `2d4940c8b99d` | `f1d0fecd59c4` |
+| modified | `control/test_adr068_scientific_alignment.py` | `81727a40bc8e` | `44db3c6d35a2` |
+| modified | `control/test_adr069_failure_containment.py` | `9c030f4c6fba` | `56798297e8ed` |
+| modified | `control/test_amkl_study.py` | `58972c515a8c` | `898005e7078f` |
+| modified | `docs/decisions.md` | `5f4c04d2bada` | `839fb8d450b4` |
+
+### 2026-12-09T12:49:19Z — ADR-071: remove do prompt de geração gerenciada o schema-envelope duplicado (3.219 bytes/papel); auditoria do orçamento de entrada; 854 testes OK; plano 6b69e048 inalterado; elevar max_input_tokens pendente de decisão
+
+- Session ID: `session-955f9397d6ad06cc4811`
+- Fingerprint final: `56755fee566c3de8c17315cca555a2b8070780ea7f82f82d8a50f0be36c69e64`
+- Git final: `d40cde05c5d5`; status relevante: 28 item(ns)
+- Delta factual: 1 adicionados, 3 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr071_input_budget.py` | `-` | `9e43d69fe113` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `7e125dd78557` | `8d6e203862a9` |
+| modified | `PLANS.md` | `60b6015a7053` | `d382e7b47d3e` |
+| modified | `docs/decisions.md` | `839fb8d450b4` | `e9c2652bcd01` |
+
+### 2026-12-09T13:48:56Z — ADR-071: max_input_tokens 49152, reservas recalculadas, plano vincula implementation_sha256; nova tentativa 9ecf26db preparada, preflight sem bloqueios; regressao OK
+
+- Session ID: `session-7fdcd72549cefce30e82`
+- Fingerprint final: `24cfa7248c08f5404091e7c68904210807f85d1630960ac1b68f17cfc6eba320`
+- Git final: `d40cde05c5d5`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 5 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `PLANS.md` | `d382e7b47d3e` | `3d1a9a5178ac` |
+| modified | `control/test_adr071_input_budget.py` | `9e43d69fe113` | `5323894d4ad6` |
+| modified | `docs/decisions.md` | `e9c2652bcd01` | `ec123867c08c` |
+| modified | `docs/examples/amkl-inference-omniroute-luna-exploratory.yaml` | `669ee2ce022f` | `fd62e6778111` |
+| modified | `scripts/local_loopback_full_cycle.py` | `f131c0da408d` | `fbb171002dd2` |
+
+### 2026-12-09T14:35:25Z — Execucao real attempt-9ecf26db (plano c8c72f3a): bloqueada na 1a chamada (W31, ciclo 0) por InferenceBackendError 'local backend closed the connection' 57 ms apos ADMITTED; reserva r-e876cddf UNCERTAIN, sem recibo, sem resposta; sem listener em 20128 apos o bloqueio; nao retomada
+
+- Session ID: `session-bed33a88dae2a4f03c87`
+- Fingerprint final: `97000660b78b28ca1e0f0ae282193a07057af987540a1f443fed1f037a966912`
+- Git final: `d40cde05c5d5`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `control/test_amkl_study.py` | `898005e7078f` | `b528d3e4d0ac` |
+
+### 2026-12-09T15:21:25Z — ADR-072: verificacao autenticada do catalogo OmniRoute no preflight e antes de cada reserva (gateway_unavailable, sem reserva/despacho/retry); regressao OK; nova tentativa 9efcad9c hash 52c25357 preparada; preflight nao pronto: gateway indisponivel (timeout)
+
+- Session ID: `session-9fcb8376c04c78abf377`
+- Fingerprint final: `7892004fcdda4e64b53e5b489dddd5815775a31fccafb2433bc374ba9ad6e60a`
+- Git final: `d40cde05c5d5`; status relevante: 31 item(ns)
+- Delta factual: 1 adicionados, 8 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr072_gateway_availability.py` | `-` | `f10397cc98d8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `a10f8b1ea0d5` | `c6b090218751` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `0e542a641df5` | `4ad35bf03108` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `67081b135093` | `73a3f4a4da92` |
+| modified | `PLANS.md` | `3d1a9a5178ac` | `bc5bd5d8d56d` |
+| modified | `control/test_amkl_luna_exploratory.py` | `bec945d8d6c6` | `f60c0fac1260` |
+| modified | `control/test_amkl_luna_local.py` | `aa03fc8e3de6` | `5d20a7e82577` |
+| modified | `docs/decisions.md` | `ec123867c08c` | `e03d2b219947` |
+| modified | `scripts/local_loopback_full_cycle.py` | `fbb171002dd2` | `1dfbb9697df3` |
+
+### 2026-12-09T15:26:14Z — Execucao real attempt-9efcad9c (plano 52c25357): 8 chamadas Luna (W31,W32,W33,W21,W22,W11,W41,W51) todas stop, 0 rejeitadas, ledger sem reserva aberta; bloqueada em SynthesisError 'blocked department cannot synthesize': pacotes S20 (W22) e S30 (W33) blocked pela regra M6 de dependency_review para propostas tecnicas (annotate com technical_effect_possible=true); W31/W32 propuseram 1 lema limite cada, 0 admitidos, extratos nao revisados em duplicidade; alvo existencial nao tentado; nao retomada
+
+- Session ID: `session-3c8b3662b76a9081f517`
+- Fingerprint final: `7892004fcdda4e64b53e5b489dddd5815775a31fccafb2433bc374ba9ad6e60a`
+- Git final: `d40cde05c5d5`; status relevante: 31 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+### 2026-12-09T16:50:49Z — ADR-073: schema do modelo restrito a no_op para W11,W21,W22,W33,W41,W51 sob politica matematica congelada (causa do bloqueio M6 em 9efcad9c); brief no_op; fixtures de integracao ajustadas; regressao 885 OK, integracoes Lean OK; nova tentativa attempt-28c72eb5 plano 73474f79, preflight passou, sem inferencia
+
+- Session ID: `session-e0f80dd6b96a442de8b5`
+- Fingerprint final: `22a718679e49911157de7275fe5894e6b4b698735339fb2732f9aacaa863746d`
+- Git final: `d40cde05c5d5`; status relevante: 33 item(ns)
+- Delta factual: 1 adicionados, 9 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr073_editorial_no_op.py` | `-` | `97f0cb3c645d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `c6b090218751` | `f515862b0231` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `8f31844bbe99` | `9dd5a1631a63` |
+| modified | `PLANS.md` | `bc5bd5d8d56d` | `9f51a2371c61` |
+| modified | `control/amkl_attestation_integration.py` | `96bee00d283a` | `06e89082feaf` |
+| modified | `control/amkl_cumulative_integration.py` | `13613cdbfd3a` | `4e95b69a16ff` |
+| modified | `control/amkl_operational_integration.py` | `f1d0fecd59c4` | `305b4a13f109` |
+| modified | `control/test_adr070_rehearsal.py` | `48dd788d6239` | `79d7ef562dd2` |
+| modified | `control/test_amkl_study.py` | `b528d3e4d0ac` | `10453f0895b1` |
+| modified | `docs/decisions.md` | `e03d2b219947` | `11c2f1ab5218` |
+
+### 2026-12-09T16:57:03Z — Execucao real attempt-28c72eb5 (plano 73474f79): 8 chamadas, ledger reconciliado, bloqueada em SynthesisError: S30 blocked porque W32 propos operations (add) com technical_effect_possible=true sem dependency_review do S20; W31 produziu AMKL.FirstLegBound (a<=839, omega) mas extrato nao revisado (W21/W22 sem decisao de escopo); 0 lemas admitidos; editoriais no_op conforme ADR-073; nao retomada
+
+- Session ID: `session-bf674667e3815655c25b`
+- Fingerprint final: `22a718679e49911157de7275fe5894e6b4b698735339fb2732f9aacaa863746d`
+- Git final: `d40cde05c5d5`; status relevante: 33 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+### 2026-12-09T18:05:21Z — ADR-074: W31,W32,W33 restritos a no_op para arquivos (lean_proofs preservado); tentativa 28c72eb5 bloqueada por W32 operations em S30; regressao 890 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-d3a6e3fe-d48e-425b-85f5-d87f49efd009 preparada, preflight ok, sem inferencia
+
+- Session ID: `session-e4810ffb4ee7cc2e744a`
+- Fingerprint final: `4262156702a776e6f5926802c6de017a5f1815bd8bb57b584023e75db4318759`
+- Git final: `d40cde05c5d5`; status relevante: 34 item(ns)
+- Delta factual: 1 adicionados, 7 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr074_producer_no_op.py` | `-` | `2218cf14e034` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `f515862b0231` | `491a4ab5f547` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `9dd5a1631a63` | `b7f6e3921931` |
+| modified | `PLANS.md` | `9f51a2371c61` | `c550152884e1` |
+| modified | `control/amkl_attestation_integration.py` | `06e89082feaf` | `2513973f1738` |
+| modified | `control/amkl_operational_integration.py` | `305b4a13f109` | `75a0b97c1b0e` |
+| modified | `control/test_adr073_editorial_no_op.py` | `97f0cb3c645d` | `faabf0903333` |
+| modified | `docs/decisions.md` | `11c2f1ab5218` | `bf899bdc74cf` |
+
+### 2026-12-09T18:10:36Z — Execucao real attempt-d3a6e3fe (plano ba40d6e1): 8 chamadas, todos os departamentos complete, todos os trabalhadores no_op; bloqueada em SynthesisError 'proposal dependency is absent' porque W11 declarou dependencies=['S20'] (nome de departamento, nao id de proposta); W31/W32 produziram 1 prova cada; nao retomada
+
+- Session ID: `session-052adb88c191aab553e1`
+- Fingerprint final: `4262156702a776e6f5926802c6de017a5f1815bd8bb57b584023e75db4318759`
+- Git final: `d40cde05c5d5`; status relevante: 34 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+### 2026-12-09T20:02:04Z — ADR-075: dependencies/requested_validations/affected_claims de revisores pelo protocolo; W21/W22 respondem em scope_reviews (approve/reject/abstain); regressao 900 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-ac333fd6-ec8b-4cf4-b41f-7d002e87818b preparada, preflight ok, sem inferencia
+
+- Session ID: `session-709c4dd7f107f0319236`
+- Fingerprint final: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
+- Git final: `d40cde05c5d5`; status relevante: 38 item(ns)
+- Delta factual: 1 adicionados, 15 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr075_review_contract.py` | `-` | `a761604c5789` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `e89b23c088f7` | `4609da960c14` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `7ef42396e98b` | `7088e9462451` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `491a4ab5f547` | `b1ff39b07aa9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `b7f6e3921931` | `4b286e7329d4` |
+| modified | `PLANS.md` | `c550152884e1` | `eba0fae463da` |
+| modified | `config/schemas/agent-proposal.schema.json` | `6f7c1d326c0a` | `58e4da72ebbf` |
+| modified | `control/amkl_cumulative_integration.py` | `4e95b69a16ff` | `c187a515ac71` |
+| modified | `control/amkl_operational_integration.py` | `75a0b97c1b0e` | `6ada5b6d3562` |
+| modified | `control/fixtures/m4/agent_task.json` | `29b4e1a642d3` | `d8332b699469` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `a39f01b56788` | `1b5f79ab63f1` |
+| modified | `control/test_adr070_rehearsal.py` | `79d7ef562dd2` | `2bca2a133bfc` |
+| modified | `control/test_adr073_editorial_no_op.py` | `faabf0903333` | `d858a857ec42` |
+| modified | `control/test_adr074_producer_no_op.py` | `2218cf14e034` | `7de471b34f85` |
+| modified | `control/test_amkl_study.py` | `10453f0895b1` | `848453e51814` |
+| modified | `docs/decisions.md` | `bf899bdc74cf` | `14a4b28ee4b5` |

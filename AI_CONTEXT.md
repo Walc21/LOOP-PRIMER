@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
-- Baseline da última sessão: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
-- Inventário: 356 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (645388 bytes; SHA-256 `0f8b8dc95ff8a8e3`).
+- Fingerprint atual das fontes: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
+- Baseline da última sessão: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
+- Inventário: 370 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (674279 bytes; SHA-256 `3fd247b8f4de7327`).
 
 ## Estado e limites atuais
 
@@ -30,19 +30,10 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 128.
-- `session-a9b551d75ed8124c21cb` — Revisar o orçamento financeiro do perfil Luna v4
-  - mudança: Aumenta o limite autorizado para USD 10, vincula a reserva M12 ao teto efetivo assinado por chamada e valida o teto projetado antes de congelar o plano.
-  - risco: A implantação disponível não comprovou o destino nem um teto financeiro efetivo. A credencial não estava disponível no ambiente da inspeção. Nenhum despacho ou plano congelado.
-  - próximo: Fornecer a política efetiva assinada e a credencial no ambiente autorizado para repetir o preflight.
-- `session-705b99b508f2a494b54e` — Padronizar o transporte OmniRoute Luna v4
-  - mudança: Um corpo Chat Completions canônico para os 19 papéis roteados, com o JSON Schema do papel, sem temperature ou teto upstream no JSON.
-  - decisão: Preservados o ADR-065, o orçamento de USD 10, STOP e a verificação assinada M12/M13. Ausência de fallback e retries automáticos.
-  - risco: O preflight bloqueia a preparação científica enquanto a política assinada da rota e o teto financeiro por chamada não forem comprovados.
-  - próximo: Fornecer atestação efetiva da implantação e revalidar o preflight antes de submeter um novo plano à autorização.
-- `session-929cbf084e034afe8c8a` — Documentar o diagnóstico Luna com o tutorial do operador
-  - mudança: Transforma o registro do operador em um tutorial para carregar a variável uma vez, diagnosticar texto e JSON Schema nos dois modelos e inspecionar o runner isolado.
-  - risco: Diagnósticos manuais verificam conectividade e formato curto. A execução científica segue condicionada à política assinada e ao teto financeiro efetivo.
+- Sessões estruturadas registradas: 149.
+- `session-e4810ffb4ee7cc2e744a` — ADR-074: W31,W32,W33 restritos a no_op para arquivos (lean_proofs preservado); tentativa 28c72eb5 bloqueada por W32 operations em S30; regressao 890 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-d3a6e3fe-d48e-425b-85f5-d87f49efd009 preparada, p…
+- `session-052adb88c191aab553e1` — Execucao real attempt-d3a6e3fe (plano ba40d6e1): 8 chamadas, todos os departamentos complete, todos os trabalhadores no_op; bloqueada em SynthesisError 'proposal dependency is absent' porque W11 declarou dependencies=['S20'] (nome de departamento, nao id de p…
+- `session-709c4dd7f107f0319236` — ADR-075: dependencies/requested_validations/affected_claims de revisores pelo protocolo; W21/W22 respondem em scope_reviews (approve/reject/abstain); regressao 900 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-ac333fd6-ec8b-4cf4-b41f-7d002e8781…
 
 ## Roteamento obrigatório por escopo
 

@@ -1718,6 +1718,12 @@ live exigem uma fase posterior e autorização específica.
 - Conservar a projeção v3 para três ciclos da Condição C. Verificar identidade, uso e custo nos recibos M12/M13, inclusive saída acima do limite e uso desconhecido. Bloquear a tentativa científica enquanto faltar evidência operacional.
 - Aplicar teto global de USD 10 à revisão financeira v4. Exigir teto efetivo por chamada coberto pela reserva M12 e conferir a soma do plano antes do congelamento.
 
+### Perfil exploratório Luna — ADR-066
+
+- Acrescentar a seleção `version: 5` (`luna_exploratory_unattested`) sem alterar o perfil v4. Reusar o transporte, os tetos, o isolamento, STOP e a agenda de 66 chamadas.
+- Substituir a política e os recibos assinados por identidade somente reportada, custo `null` e a declaração financeira do operador no plano. Separar `identity_attestation` e `cost_attestation` nos recibos.
+- Bloquear o preflight sem a declaração. Não apresentar a reserva M12 nem os USD 10 como limite imposto pelo provedor.
+
 ### Transporte canônico de OmniRoute Luna v4
 
 - Fazer o construtor HTTP existente serializar os mesmos quatro campos para
@@ -1729,3 +1735,68 @@ live exigem uma fase posterior e autorização específica.
 - Registrar o protocolo e os quatro diagnósticos manuais em
   `docs/contracts/omniroute-luna-transport.md` e validar offline a igualdade
   dos corpos HTTP e as rejeições do perfil v4.
+
+### Triagem de propostas — ADR-067
+
+- Rejeitar por proposta, com motivo, alvos que não sejam caminho existente e
+  compatível com a operação no champion; preservar recibo e hash; excluir da
+  ordem de aplicação; propagar a dependentes.
+- `build` repete a triagem; integridade real continua terminal; montagem atômica.
+- Validar com `control/test_adr067_proposal_screening.py` (fixture W41
+  sanitizada), regressão completa e `bin/check.sh`. Prompts e papéis não mudam.
+
+### Alinhamento científico e contratos de produção — ADR-068
+
+- Propagar objetivo, responsabilidade, estado e contrato de `target` ao prompt
+  roteado por função pura (`scientific_brief.py`); ativar W31–W33/W21/W22 desde
+  o ciclo 0 em tentativa AMKL real; `annotate` sem destruição.
+- Validar com `control/test_adr068_scientific_alignment.py`, regressão completa
+  e `bin/check.sh`. Nova tentativa, preflight e hash para autorização humana.
+
+### Conformidade estrutural e falhas individuais — ADR-069
+
+- Derivar o contrato de saída do schema do validador; conter `schema_invalid`
+  por papel (receipt reconciliado, bytes preservados, sem retry); liquidar
+  papéis `FAILED` na consolidação e na revisão AMKL; explicitar que a
+  certificação decorre da produção formal.
+- Validar com `control/test_adr069_failure_containment.py`, regressão completa
+  e `bin/check.sh`. Nova tentativa, preflight e hash para autorização humana.
+
+### Admissibilidade formal e validação da entrada — ADR-070
+
+- Entrada normalizada (`paper.tex`) validada pelos mecanismos efetivos dos gates;
+  restrições relacionais de `lean_proofs` derivadas de `LINKED_FIELDS`;
+  vinculação da certificação à árvore revisada comunicada ao brief; ensaio
+  operacional integral offline com problema fictício; nova tentativa e hash
+  somente após regressão (com Lean) e verificador.
+
+## ADR-071 — Orçamento de entrada
+Compactação sem perda do bloco de schema duplicado no prompt de geração
+gerenciada; teste em `control/test_adr071_input_budget.py`. `max_input_tokens` 49.152 autorizado; reservas recalculadas; plano passa a vincular
+`implementation_sha256` (código executado).
+
+## ADR-072 — Disponibilidade do gateway
+Preflight autenticado do catálogo `/v1/models` e verificação antes de cada
+reserva (`gateway_unavailable`, sem reserva, sem despacho, sem retry).
+
+## ADR-073 — Papéis editoriais respondem somente `no_op`
+
+Causa: bloqueio determinístico do M6 (proposta técnica sem revisão do S20) em
+S20/S30 na tentativa 9efcad9c. Correção mínima: projeção do schema do modelo
+para `no_op` nos papéis W11, W21, W22, W33, W41 e W51 sob política matemática
+congelada, e brief correspondente. W31/W32 e `lean_proofs` inalterados. Nova
+tentativa exige novo hash e autorização humana; nenhuma inferência foi feita.
+
+## ADR-074 — Separação entre produção formal e edição de arquivos
+
+Causa: W32 propôs operação de arquivo técnica e bloqueou S30 (M6) na
+tentativa 28c72eb5. Correção mínima: `_NO_OP_ONLY_ROLES` cobre todos os
+trabalhadores, incluindo W31/W32/W33, mantendo `lean_proofs`; brief
+correspondente. Nova tentativa exige novo hash e autorização humana.
+
+## ADR-075 — Dependências e contrato de revisão estruturais
+
+Causas: `dependencies=["S20"]` (d3a6e3fe) e W21 sem decisão de escopo em três
+tentativas. Campos relacionais passam ao protocolo; revisores respondem em
+`scope_reviews`. M6, síntese, certificação e concordância inalterados. Nova
+tentativa exige novo hash e autorização humana.
