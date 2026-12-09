@@ -63,6 +63,8 @@
                    "backend_finish_reason", "failure"],
       "properties": {
         "transport_schema_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "identity_attestation": {"const": "none"},
+        "cost_attestation": {"const": "operator_declaration"},
         "gateway_receipt": {
           "type": "object",
           "additionalProperties": false,
@@ -103,7 +105,7 @@
         "reasoning_tokens": {"type": ["integer", "null"], "minimum": 0},
         "usage_inconsistent": {"type": "boolean"},
         "model_context_tokens": {"type": ["integer", "null"], "minimum": 1},
-        "control": {"const": "luna_local_acceptance"},
+        "control": {"enum": ["luna_local_acceptance", "luna_exploratory_unattested"]},
         "upstream_output_ceiling": {"const": "unsupported_operator_accepted"},
         "context_capacity": {"const": "declared_unverified"},
         "declared_context_tokens": {"type": "integer", "minimum": 1},
@@ -138,10 +140,18 @@
   "allOf": [
     {
       "if": {"properties": {"schema_version": {"enum": ["1.7.0", "1.8.0"]}}},
-      "then": {"properties": {
-        "generation": {"required": ["control"]},
-        "provider_evidence": {"required": ["gateway_receipt"]}
-      }},
+      "then": {
+        "properties": {"generation": {"required": ["control"]}},
+        "if": {"properties": {"generation": {"properties": {"control": {"const": "luna_exploratory_unattested"}}}}},
+        "then": {"properties": {"provider_evidence": {
+          "required": ["identity_attestation", "cost_attestation"],
+          "properties": {"gateway_receipt": false}
+        }}},
+        "else": {"properties": {"provider_evidence": {
+          "required": ["gateway_receipt"],
+          "properties": {"identity_attestation": false, "cost_attestation": false}
+        }}}
+      },
       "else": {"properties": {"generation": {"not": {"required": ["control"]}}}}
     },
     {

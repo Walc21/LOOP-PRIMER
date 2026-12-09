@@ -19,6 +19,18 @@ CHATGPT_LUNA_PRODUCER = "chatgpt/gpt-6-luna"
 CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"  # ADR-062 v2 identity
 LUNA_20128_MODELS = (CHATGPT_LUNA_PRODUCER, "chatgpt/gpt-5.6-luna")
 LUNA_LOCAL_CONTROL = "luna_local_acceptance"
+LUNA_EXPLORATORY_CONTROL = "luna_exploratory_unattested"
+LUNA_CONTROLS = (LUNA_LOCAL_CONTROL, LUNA_EXPLORATORY_CONTROL)
+
+
+def operator_declaration_complete(value):
+    """The operator states, without proof, that the account cannot add charges."""
+    return (isinstance(value, dict) and set(value) == _DECLARATION_FIELDS
+            and value["credit_balance_zero"] is True and value["additional_credits_enabled"] is False
+            and value["usage_billing_enabled"] is False and isinstance(value["declared_at"], str))
+
+
+_DECLARATION_FIELDS = {"credit_balance_zero", "additional_credits_enabled", "usage_billing_enabled", "declared_at"}
 LUNA_MAX_RUN_COST_MICROUNITS = 10_000_000
 LUNA_UPSTREAM = "https://chatgpt.com/backend-api/codex/responses"
 LUNA_20128_ENDPOINT = "http://localhost:20128/v1/chat/completions"

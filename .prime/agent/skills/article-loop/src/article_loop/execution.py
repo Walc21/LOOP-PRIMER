@@ -23,11 +23,12 @@ from typing import Any, Callable, Mapping
 import jsonschema
 
 from .schema_validation import validator
+from .scientific_brief import compile_brief
 from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
 from .inference import (
-    InferenceRequest, InferenceRuntime, ModelRegistry, PRIVACY_MODES,
-    canonical_bytes, sha256,
+    InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
+    canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
 
@@ -637,6 +638,26 @@ class DualExecutionController:
             raise ExecutionError("M6 task workspace documents must be objects")
         return task, view, compiled_prompt
 
+    _SCHEMA_MARKER = "\n# Schema de saída\n"
+    _SCHEMA_NOTE = ("O schema do payload é aplicado pelo transporte (response_format estrito); "
+                    "os campos de protocolo são derivados pelo LOOP.\n")
+
+    def _without_embedded_schema(self, prompt: str) -> str:
+        """ADR-071: managed generation sends the strict schema as `response_format`.
+
+        The compiled prompt also embeds the full AgentProposal envelope schema as its last
+        block. When that block is exactly the canonical envelope it is replaced by a note;
+        nothing the model can emit or is checked against changes. Any other tail is kept.
+        """
+        head, marker, tail = prompt.rpartition(self._SCHEMA_MARKER)
+        if not marker:
+            return prompt
+        canonical = json.dumps(load_requested_output_schema(self.root, "agent-proposal.schema.json"),
+                               ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if tail != canonical + "\n":
+            return prompt
+        return head + marker + self._SCHEMA_NOTE
+
     def _without_local_paths(self, prompt: str) -> str:
         """Alias the operator's project path; item and context hashes stay those of the local bytes."""
         for path in (str(self.root), json.dumps(str(self.root))[1:-1]):
@@ -655,11 +676,15 @@ class DualExecutionController:
             raise ExecutionError("department is not configured for routed execution")
         state = await orchestrator.advance_department(run_id, department, adapter=adapter)
         for role in (f"W{department[1]}1", f"W{department[1]}2", f"W{department[1]}3"):
-            if state["activation"].get(role) == "FREEZE" or role in state["receipts"]:
+            if (state["activation"].get(role) == "FREEZE" or role in state["receipts"]
+                    or state["children"][role]["status"] == "FAILED"):
                 continue
             child = state["children"][role]
             workspace = Path(child["workspace"])
             task, view, compiled_prompt = self._workspace_inputs(run_id, role, child)
+            if (self.registry.generation is not None
+                    and task["requested_output_schema"] == "agent-proposal.schema.json"):
+                compiled_prompt = self._without_embedded_schema(compiled_prompt)
             document = local_output(role, task) if local_output is not None else None
             if document is not None:
                 # A deterministic harness outcome: no route, reservation or inference.
@@ -695,6 +720,7 @@ class DualExecutionController:
                     "no change to the article, set patch_or_operations to kind no_op "
                     "with a justification; never invent an edit.\n"
                 )
+                prompt += compile_brief(self.root, task)
             if any(not target.local for target in targets):
                 prompt = self._without_local_paths(prompt)
             estimate_tokens = (len(prompt.encode("utf-8")) + 3) // 4
@@ -714,9 +740,19 @@ class DualExecutionController:
                 decision = runtime.router.route(request, runtime.ledger.status(current_cycle=request.cycle_id))
                 target = self.registry.target(str(decision.target_id))
             self.materializer.enforce_remote_policy(context, target_local=target.local)
-            outcome = runtime.execute(
-                request, live=live, allow_test_doubles=allow_test_doubles,
-            )
+            try:
+                outcome = runtime.execute(
+                    request, live=live, allow_test_doubles=allow_test_doubles,
+                )
+            except InferenceSchemaRejected as rejected:
+                # ADR-069: an individually invalid answer is a failure of this role only.
+                # Its receipt is reconciled (consumption counted) and its bytes are kept;
+                # nothing is repaired, retried or promoted to a proposal.
+                state = await orchestrator.mark_failed(
+                    run_id, role,
+                    f"schema_invalid receipt={rejected.receipt_id} call={rejected.call_id} "
+                    f"response_sha256={rejected.response_hash}")
+                continue
             receipt = outcome["receipt"]
             if receipt is None or receipt.get("finish_reason") == "schema_invalid":
                 raise ExecutionError("routed worker did not produce a valid scientific output")

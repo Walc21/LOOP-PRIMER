@@ -68,9 +68,12 @@ class PromotionContinuityIntegration(unittest.TestCase):
         follow, = [item for item in lemmas.values() if item["core"]["name"] == "AMKL.Follow"]
         self.assertEqual(follow["core"]["dependencies"], first["admitted"])
 
-        synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)
+        champion = fixture.root / "versions/champion/v0001"
+        synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id,
+                                            rejections=fixture.pipe.screen_proposals(
+                                                state["receipts"], run_id=fixture.run_id, champion=champion))
         fixture.pipe.record_synthesis(fixture.store, synthesis)
-        manifest = fixture.pipe.build(synthesis, fixture.root / "versions/champion/v0001")
+        manifest = fixture.pipe.build(synthesis, champion)
         fixture.pipe.record_candidate(fixture.store, manifest)
         candidate = fixture.root / "versions/challengers" / manifest["candidate_id"]
         review(fixture, candidate, manifest)

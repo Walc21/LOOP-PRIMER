@@ -257,6 +257,15 @@ def _rules(root):
     return verifier_rules(settings.toolchain, settings.imports)
 
 
+def review_view(root, run, cycle, role):
+    """The frozen scope-review view of W21/W22, or None when it has not been written."""
+    path = _location(Path(root), run, cycle, role + ".json")
+    if not path.is_file():
+        return None
+    document = _read(path, sealed=True)
+    return document if "extracts" in document else None
+
+
 def task_view(orchestrator, state, role, plan):
     root, run, cycle = orchestrator.root, state["run_id"], state["cycle_id"]
     if role in _PRODUCERS:
@@ -266,7 +275,10 @@ def task_view(orchestrator, state, role, plan):
         if digest != plan["views"][role]:
             raise IntegrityError("AMKL producer view differs from the cycle plan")
     elif role in _REVIEWERS:
+        # ADR-069: a producer whose answer was rejected (FAILED) will never deliver a
+        # proposal; its dependency is settled, not pending.
         if any(state["activation"][worker] != "FREEZE" and worker not in state["receipts"]
+               and state["children"].get(worker, {}).get("status") != "FAILED"
                for worker in _PRODUCERS):
             raise AMKLError("scope review must follow the frozen producer proposals")
         path = _location(root, run, cycle, role + ".json")
@@ -274,9 +286,9 @@ def task_view(orchestrator, state, role, plan):
         material = _producer_material(orchestrator, state, plan, rejected)
         document = {
             "purpose": "Review statement-to-source correspondence and hypotheses independently.",
-            "format": SCOPE_PREFIX + '{"extract":"<id>","approved":true}',
-            "instructions": "Use evidence_locators for the encoded scope decision. "
-                            "Include the same claim in affected_claims. Approve only exact scope.",
+            "format": 'scope_reviews: {"<id>": {"verdict": "approve|reject|abstain", "reason": "..."}}',
+            "instructions": "Answer every extract id in scope_reviews. Abstain, with the reason, "
+                            "when you cannot judge. Approve only exact scope.",
             "extracts": [{"id": identity(extract), **extract} for _, extract in material],
             "ineligible_extracts": rejected,
             "claims": sorted(

@@ -50,6 +50,11 @@ class FormalProposalBackend(PayloadBackend):
         self.calls.append(request)
         role = request.role_id
         proposal = self.fixture.proposal(role)
+        # ADR-073/074: every worker can only answer no_op for files
+        proposal["patch_or_operations"] = {"kind": "no_op", "justification": "No change to the manuscript is proposed."}
+        for operation in proposal["patch_or_operations"].get("operations", ()):
+            if operation["op"] == "add" and request.cycle_id:  # ADR-067: a file added earlier exists
+                operation["target"] = operation["target"].replace(".txt", f"-c{request.cycle_id}.txt")
         context = request.prompt.split("# Materialized authorized context\n", 1)[1]
         view = json.loads(context.split("\n\n# Routed model output contract", 1)[0])
         formal = next((json.loads(item["text"]) for item in view["items"]
@@ -96,6 +101,9 @@ class FormalProposalBackend(PayloadBackend):
             proposal["affected_claims"] = [claim]
         for field in ("schema_version", "proposal_id", "role_id", "cycle_id", "base_hash", "prompt_version"):
             proposal.pop(field)
+        if role in {"W21", "W22"} and "# Scope decisions" in request.prompt:  # ADR-075
+            proposal["scope_reviews"] = {item["id"]: {"verdict": "abstain" if item["name"] == "AMKL.OpenTry" else "approve", "reason": "fixture"}
+                                       for item in formal["extracts"]}
         return InferenceResult(canonical(proposal).decode(), 10, 5, 0, True,
                                wall_time_seconds=0, finish_reason="stop")
 
@@ -238,9 +246,12 @@ class OperationalAMKLIntegration(unittest.TestCase):
         self.assertEqual(len(published["unreviewed"]), 0)
         self.assertEqual(runtime.ledger.status(read_only=True)["open_reservations"], 0)
         self.assertEqual(state["receipts"]["S10"]["sender_role"], "S10")
-        synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)
+        champion = fixture.root / "versions/champion" / plan["champion"]
+        synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id,
+                                            rejections=fixture.pipe.screen_proposals(
+                                                state["receipts"], run_id=fixture.run_id, champion=champion))
         fixture.pipe.record_synthesis(fixture.store, synthesis)
-        manifest = fixture.pipe.build(synthesis, fixture.root / "versions/champion" / plan["champion"])
+        manifest = fixture.pipe.build(synthesis, champion)
         fixture.pipe.record_candidate(fixture.store, manifest)
         candidate = fixture.root / "versions/challengers" / manifest["candidate_id"]
         if promote_first:
@@ -425,12 +436,16 @@ class OperationalAMKLIntegration(unittest.TestCase):
                 }).decode() for item in formal["extracts"])
             operation = {"op": "add", "target": f"evidence/{role.lower()}.txt",
                          "value": "Reviewed."}
-            if role == "W11":
+            # ADR-073: only the two proof authors may propose a file operation.
+            if role == "W11" and synthetic_article:
                 operation = {"op": "replace", "target": "latex-source/paper.tex",
                              "value": runner.REVISED_SOURCE.removesuffix("\n")}
+            patch = ({"kind": "operations", "operations": [operation]}
+                     if synthetic_article
+                     else {"kind": "no_op", "justification": "No change to the manuscript is proposed."})
             payload = {
                 "scope": [f"role:{role}"], "evidence_locators": evidence,
-                "patch_or_operations": {"kind": "operations", "operations": [operation]},
+                "patch_or_operations": patch,
                 "affected_claims": [claim] if role in {"W21", "W22", "W31", "W32"} else [],
                 "dependencies": [], "risk": {"level": "low", "factors": [],
                                               "technical_effect_possible": False},
@@ -438,6 +453,9 @@ class OperationalAMKLIntegration(unittest.TestCase):
             }
             if role in {"W31", "W32", "W33"}:
                 payload["lean_proofs"] = []
+            if role in {"W21", "W22"} and "# Scope decisions" in request.prompt:  # ADR-075
+                payload["scope_reviews"] = {item["id"]: {"verdict": "abstain" if item["name"] == "AMKL.OpenTry" else "approve", "reason": "fixture"}
+                                           for item in formal["extracts"]}
             return InferenceResult(json.dumps(payload), 10, 5, 0, True,
                                    wall_time_seconds=0, finish_reason="stop")
 

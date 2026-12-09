@@ -1,5 +1,6 @@
 """M7 Lean-kernel attestation through routed AMKL cycles. Requires AMKL_TEST_LEAN_TOOLCHAIN."""
 
+import shutil
 import asyncio
 import json
 from pathlib import Path
@@ -42,29 +43,24 @@ class FormalAttestationIntegration(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             reviewed = Path(directory)
-            for item in plan["activation_map"]["roles"]:
-                if item["role_id"].startswith("W") and item["mode"] != "FREEZE":
-                    operation = reviewed_proposal(item["role_id"])["patch_or_operations"]["operations"][0]
-                    (reviewed / Path(operation["target"]).name).write_text(operation["value"])
+            shutil.copytree(fixture.root / "versions/champion/v0000/latex-source", reviewed, dirs_exist_ok=True)
+            # ADR-074: no worker edits files, so the executed source is the champion's. The
+            # "unexpected hypothesis" case registers a different (reviewed) source context instead.
+            if unexpected_hypothesis:
+                paper = reviewed / "paper.tex"
+                paper.write_text(paper.read_text(encoding="utf-8").replace(
+                    "\\begin{document}", "\\begin{document} Assume $x$ is real."), encoding="utf-8")
             revised_source_hash = tree_hash(reviewed)
         write_policy(fixture.root, {
             "version": 1, "mode": "attested", "environment_sha256": self.context,
             "formalizations": [{"claim_text": CLAIM_TEXT, "claim_type": "theorem",
                                 "statement": registered_statement, "fidelity_reviewer": "human:revisor-a",
-                                "source_anchor": CLAIM_ANCHOR, "source_sha256": [
-                                    tree_hash(fixture.root / "versions/champion/v0000/latex-source"),
-                                    revised_source_hash]}],
+                                "source_anchor": CLAIM_ANCHOR, "source_sha256": (
+                                    [revised_source_hash] if unexpected_hypothesis else [
+                                        tree_hash(fixture.root / "versions/champion/v0000/latex-source")])}],
             "human_reviewers": [], "programs": []})
 
-        def actual_proposal(role):
-            result = reviewed_proposal(role)
-            if role == "W41" and unexpected_hypothesis:
-                operation = result["patch_or_operations"]["operations"][0]
-                operation["value"] = operation["value"].replace(
-                    "\\begin{document}", "\\begin{document} Assume $x$ is real.")
-            return result
-
-        fixture.proposal = actual_proposal
+        fixture.proposal = reviewed_proposal
         state, publication = asyncio.run(cycle.dispatch(
             fixture.orchestrator, controller, runtime, live=False, allow_test_doubles=True))
         fixture.synthesis = fixture.pipe.synthesize(state["receipts"], run_id=fixture.run_id)

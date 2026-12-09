@@ -23,7 +23,7 @@ from urllib.parse import urlsplit, urlunsplit
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, POLICY_HEADER, RECEIPT_HEADER, SONNET,
-    luna_run_cost_authorized, signed_receipt, verify_policy, verify_receipt,
+    luna_run_cost_authorized, operator_declaration_complete, signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
     _MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER, MAX_OUTPUT_TOKENS,
@@ -561,10 +561,12 @@ class LocalOpenAICompatibleBackend:
         http_endpoint, body, native_route, wire = self._prepare_body(request, target)
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         gateway = target.provider == GATEWAY_PROVIDER
-        signed_gateway = gateway and target.gateway_policy is not None
+        # ADR-066: the exploratory profile uses the same channel without the signed policy or receipt.
+        gateway_channel = gateway and target.gateway_policy is not None
+        signed_gateway = gateway_channel and not target.luna_exploratory
         if gateway:
             headers.update(_GATEWAY_REQUEST_HEADERS)
-        if signed_gateway:
+        if gateway_channel:
             if target.luna_local_generation:
                 expected_model = LUNA_20128_MODELS[request.actor_kind == "evaluator"]
             else:
@@ -572,7 +574,8 @@ class LocalOpenAICompatibleBackend:
             if target.model != expected_model:
                 raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute model differs from the role", sent=False,
                                             detail="gateway_role_model_mismatch")
-            headers[POLICY_HEADER] = target.gateway_policy["sha256"]
+            if signed_gateway:
+                headers[POLICY_HEADER] = target.gateway_policy["sha256"]
             headers["Idempotency-Key"] = request.request_hash
         response_headers: Any = {}
         secret = None
@@ -587,7 +590,7 @@ class LocalOpenAICompatibleBackend:
         http_request = urllib.request.Request(http_endpoint, data=body, headers=headers, method="POST")
         started = time.monotonic()
         try:
-            response_context = (self._signed_gateway_response(http_request, target) if signed_gateway
+            response_context = (self._signed_gateway_response(http_request, target) if gateway_channel
                                 else self._opener.open(http_request, timeout=target.timeout_seconds))
             with response_context as response:
                 raw = read_response(response, self.max_response_bytes, started)
@@ -596,9 +599,9 @@ class LocalOpenAICompatibleBackend:
                 if gateway:
                     response_headers = response.headers
                 response_status = getattr(response, "status", 200)
-                if signed_gateway and not 200 <= response_status < 300:
+                if gateway_channel and not 200 <= response_status < 300:
                     proof = None
-                    if response_headers.get(RECEIPT_HEADER) is not None:
+                    if signed_gateway and response_headers.get(RECEIPT_HEADER) is not None:
                         proof, _ = self._receipt(response_headers, raw, response_status, request, target, body,
                                                  accepted=False)
                     raise InferenceBackendError(
@@ -628,7 +631,7 @@ class LocalOpenAICompatibleBackend:
                 raise InferenceBackendError("TIMEOUT", "local backend timed out", sent=True) from error
             raise InferenceBackendError("BACKEND_FAILURE", "local backend connection failed", sent=True) from error
         except (OSError, http.client.HTTPException) as error:
-            if not signed_gateway:
+            if not gateway_channel:
                 raise
             raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute transport failed", sent=True) from error
         elapsed = max(0, math.ceil(time.monotonic() - started))
@@ -730,6 +733,13 @@ class LocalOpenAICompatibleBackend:
             served, upstream = _gateway_identity(response_headers)
             if served is not None and not _MODEL_ID.fullmatch(served):
                 served = None
+            if target.luna_exploratory:
+                # Reported identity: the response body, cross-checked against any gateway header.
+                body_model = envelope.get("model")
+                if served is not None and served != body_model:
+                    raise InferenceBackendError("BACKEND_FAILURE", "gateway identity signals disagree", sent=True,
+                                                detail="gateway_identity_mismatch")
+                served = body_model if isinstance(body_model, str) and _MODEL_ID.fullmatch(body_model) else None
             if record is not None and (served != record["served_model"] or upstream != record["provider"]
                                        or envelope.get("model") not in (served, target.model)):
                 raise InferenceBackendError("BACKEND_FAILURE", "gateway identity signals disagree", sent=True,
@@ -742,7 +752,9 @@ class LocalOpenAICompatibleBackend:
         if target.serving and raw_cost is not None and provider_cost is None:
             raise InferenceBackendError("BACKEND_FAILURE", "provider returned an invalid cost field", sent=True)
         currency = usage_value.get("currency") if isinstance(usage_value, Mapping) else None
-        if target.luna_local_generation:
+        if target.luna_exploratory:
+            provider_cost, currency = None, None  # Unknown, never presumed zero.
+        elif target.luna_local_generation:
             # The signed incremental amount is distinct from catalog-priced usage.
             dollars, micros = divmod(record["incremental_cost_microunits"], 1_000_000)
             provider_cost, currency = f"{dollars}.{micros:06d}", "USD"
@@ -799,19 +811,20 @@ class LocalOpenAICompatibleBackend:
                 connection.auto_open = 0
                 attested_socket = connection.sock
                 challenge = secrets.token_hex(32)
-                connection.request("OPTIONS", parsed.path, headers={**host_header, **_challenge_headers(challenge)})
-                with connection.getresponse() as proof:
-                    if proof.status != 200 or proof.will_close:
-                        raise ValueError("gateway did not attest a reusable connection")
-                    policy = verify_policy(proof.read(12289), target.gateway_policy, challenge,
-                                           require_output_limit=not luna_local, luna_local=luna_local)
-                if luna_local:
+                if not target.luna_exploratory:
+                    connection.request("OPTIONS", parsed.path, headers={**host_header, **_challenge_headers(challenge)})
+                    with connection.getresponse() as proof:
+                        if proof.status != 200 or proof.will_close:
+                            raise ValueError("gateway did not attest a reusable connection")
+                        policy = verify_policy(proof.read(12289), target.gateway_policy, challenge,
+                                               require_output_limit=not luna_local, luna_local=luna_local)
+                if luna_local and not target.luna_exploratory:
                     cap = policy["verified_call_cost_ceiling_microunits"]
                     if cap != target.charge_cap:
                         raise InferenceBackendError("BACKEND_FAILURE", "Luna cost ceiling differs from reserve or is unverified",
                                                     sent=False, detail="gateway_cost_ceiling_unverified")
                 if attested_socket is None or connection.sock is not attested_socket:
-                    raise ValueError("attested gateway connection closed")
+                    raise ValueError("gateway connection closed")
                 connection.sock.settimeout(target.timeout_seconds)
             except (OSError, ValueError, http.client.HTTPException) as error:
                 raise InferenceBackendError(
@@ -861,6 +874,8 @@ def inspect_luna_catalog() -> dict[str, Any]:
         listed = [model for model in LUNA_20128_MODELS if sum(row.get("id") == model for row in rows) == 1]
         status = "listed" if len(listed) == len(LUNA_20128_MODELS) else "missing_or_ambiguous_model"
         return {**result, "catalog_status": status, "listed_models": listed}
+    except (TimeoutError, socket.timeout):
+        return {**result, "catalog_status": "timeout"}
     except (OSError, http.client.HTTPException):
         return result
     except (ValueError, InferenceOutputError):
@@ -883,6 +898,15 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                                         detail=status["blockers"][0])
         self._prepare_body(request, target)
         return None  # No observed upstream context capacity.
+
+    def gateway_status(self, target: InferenceTarget) -> str:
+        """ADR-072: authenticated catalog check of the pinned Luna gateway; never sends an inference.
+
+        Returns `listed` only for HTTP 200, a valid catalog and both pinned models present.
+        """
+        if target.endpoint != LUNA_20128_ENDPOINT:
+            return "not_applicable"
+        return inspect_luna_catalog()["catalog_status"]
 
     def preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
         if target.backend_type != "remote_openai_compatible" or target.local or target.endpoint is None:
@@ -918,8 +942,11 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
             if not isolated:
                 blockers.append("gateway_namespace_required")
             pin = target.gateway_policy
+            exploratory = target.luna_exploratory
+            if exploratory and not operator_declaration_complete(target.billing.get("operator_declaration")):
+                blockers.append("operator_financial_declaration_missing")
             if ((luna_local and credential_ready or not chatgpt_luna)
-                    and isolated and pin is not None and pin["public_key"] is not None):
+                    and isolated and pin is not None and pin["public_key"] is not None and not exploratory):
                 challenge = secrets.token_hex(32)
                 endpoint = target.endpoint
                 headers = _challenge_headers(challenge)
@@ -936,9 +963,9 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                     error.close()
                 except (OSError, ValueError, http.client.HTTPException):
                     pass
-            if policy is None:
+            if policy is None and not exploratory:
                 blockers.append("gateway_model_policy_unverified")
-            if luna_local:
+            if luna_local and not exploratory:
                 cap = policy["verified_call_cost_ceiling_microunits"] if policy is not None else None
                 if cap != target.charge_cap:
                     blockers.append("gateway_cost_ceiling_unverified")
@@ -955,6 +982,9 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                 "billing_regime": target.billing_regime,
                 **({"generation_control": target.generation_control, **luna_local_evidence(target)}
                    if luna_local else {}),
+                # ADR-066: reported identity and an operator statement, neither attested nor enforced.
+                **({"identity_attestation": "none", "cost_attestation": "operator_declaration",
+                    "cost_ceiling": "internal_reservation_not_enforced"} if exploratory else {}),
                 "redirects": False, "proxies": False, "blockers": blockers,
             }
         return {

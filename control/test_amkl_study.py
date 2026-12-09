@@ -71,7 +71,7 @@ class MaterialStudyTests(unittest.TestCase):
         self.base = Path(temp.name)
         self.project = self.base / "repo"
         self.project.mkdir()
-        for folder in ("config", "prompts", "scripts", ".prime/agent/skills/article-loop/src/article_loop"):
+        for folder in ("config", "prompts", "scripts", "bin", ".prime/agent/skills/article-loop/src/article_loop"):
             shutil.copytree(exp.ROOT / folder, self.project / folder,
                             ignore=shutil.ignore_patterns("__pycache__"))
         self.out = self.base / "study"
@@ -107,11 +107,8 @@ class MaterialStudyTests(unittest.TestCase):
                 source = Path(folder)
                 (source / "paper.tex").write_text(exp.manuscript(exp.amkl_corpus.producer_view(pid)), encoding="utf-8")
                 fidelity[pid] = []
-                for roles in (("W21", "W22", "W31"), ("W11", "W41", "W51")):
-                    for role in roles:
-                        (source / f"{role.lower()}.txt").write_text("Reviewed.", encoding="utf-8")
-                    digest_value = tree_hash(source)
-                    fidelity[pid].append(digest_value)
+                # ADR-073: no worker edits files, so the candidate source is the champion's.
+                fidelity[pid].append(tree_hash(source))
         registration = study_module.register(self.out, study_id="fixture", tier="reduced", seeds=[102],
                                                inference=self.selection, reviewer="human:fixture",
                                                lean=self.lean, fidelity_sources=fidelity,
@@ -235,13 +232,15 @@ class MaterialStudyTests(unittest.TestCase):
                 evidence.extend(SCOPE_PREFIX + canonical({"extract": item["id"], "approved": True}).decode()
                                 for item in formal["extracts"])
             body = {"scope": [f"role:{role}"], "evidence_locators": evidence,
-                    "patch_or_operations": {"kind": "operations", "operations": [
-                        {"op": "add", "target": f"latex-source/{role.lower()}.txt", "value": "Reviewed."}]},
+                    "patch_or_operations": {"kind": "no_op", "justification": "No change to the manuscript is proposed."},
                     "affected_claims": [claim] if role in {"W21", "W22", "W31"} else [],
                     "dependencies": [], "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
                     "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else []}
             if role in {"W31", "W32", "W33"}:
                 body["lean_proofs"] = []
+            if role in {"W21", "W22"} and "# Scope decisions" in request.prompt:  # ADR-075
+                body["scope_reviews"] = {item["id"]: {"verdict": "abstain" if item["name"] == "AMKL.OpenTry" else "approve", "reason": "fixture"}
+                                           for item in formal["extracts"]}
             return InferenceResult(canonical(body).decode(), 10, 5, 0, True,
                                    wall_time_seconds=0, finish_reason="stop")
 

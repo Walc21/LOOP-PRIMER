@@ -30,7 +30,8 @@ from .schema_validation import validator
 from .budget import BudgetLedger
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
-    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, luna_run_cost_authorized, policy_pin, verify_receipt,
+    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
+    luna_run_cost_authorized, policy_pin, verify_receipt,
 )
 
 
@@ -114,6 +115,17 @@ class InferenceOutputError(InferenceError):
     """The backend responded, but the requested output contract did not pass."""
 
     reason_code = "OUTPUT_SCHEMA_INVALID"
+
+
+class InferenceSchemaRejected(InferenceOutputError):
+    """ADR-069: one answer failed its schema after its receipt was durably reconciled.
+
+    The consumption is accounted, the bytes and hash are kept, and no retry or
+    repair follows.  It is an individual failure of one role, not a system fault."""
+
+    def __init__(self, message: str, *, call_id: str, receipt_id: str, response_hash: str | None):
+        super().__init__(message)
+        self.call_id, self.receipt_id, self.response_hash = call_id, receipt_id, response_hash
 
 
 def credential_usable(value: str | None) -> bool:
@@ -331,7 +343,12 @@ class InferenceTarget:
 
     @property
     def luna_local_generation(self) -> bool:
-        return self.generation_control == LUNA_LOCAL_CONTROL
+        return self.generation_control in LUNA_CONTROLS
+
+    @property
+    def luna_exploratory(self) -> bool:
+        """ADR-066: reported identity only, with an operator-declared account state."""
+        return self.generation_control == LUNA_EXPLORATORY_CONTROL
 
     @property
     def charge_cap(self) -> int | None:
@@ -479,6 +496,7 @@ class ModelRegistry:
             if (self.generation is None or self.generation["max_output_tokens"] != MAX_OUTPUT_TOKENS
                     or len(self.targets) != 2 or set(self.role_routes) != set(roles)
                     or not all(target.enabled and target.luna_local_generation for target in self.targets.values())
+                    or len({target.generation_control for target in self.targets.values()}) != 1
                     or any(self.targets[self.role_routes[role]["targets"][0]].model != model
                            for role, model in roles.items())
                     or privacy_mode not in (None, "scoped_remote")
@@ -580,7 +598,8 @@ class ModelRegistry:
         billing = raw.get("billing")
         gateway_policy = raw.get("gateway_policy")
         control = raw.get("generation_control")
-        luna_local = control == LUNA_LOCAL_CONTROL
+        luna_local = control in LUNA_CONTROLS
+        exploratory = control == LUNA_EXPLORATORY_CONTROL
         if "generation_control" in raw and (
             not luna_local or endpoint != LUNA_20128_ENDPOINT or not isinstance(billing, Mapping)
             or billing.get("regime") != "monthly_subscription"
@@ -598,7 +617,8 @@ class ModelRegistry:
             if (provider != GATEWAY_PROVIDER or model not in allowed_gateway_models or not raw["paid"]
                     or pricing is not None or fallback is not None or "serving" not in raw
                     or not isinstance(billing, Mapping)
-                    or set(billing) != {"regime", "currency", "max_extra_cost_per_call_microunits"}
+                    or set(billing) != {"regime", "currency", "max_extra_cost_per_call_microunits",
+                                        *(("operator_declaration",) if exploratory else ())}
                     or billing["regime"] not in ("monthly_subscription", "unknown")
                     or billing["currency"] != "USD"):
                 raise InferenceConfigError("subscription billing requires a fixed, identified OmniRoute target")
@@ -611,6 +631,25 @@ class ModelRegistry:
                 gateway_policy = policy_pin(gateway_policy)
             except ValueError as error:
                 raise InferenceConfigError(str(error)) from error
+            if exploratory:
+                # ADR-066 carries no trust anchor and the operator statement is shape-checked only.
+                declaration = billing["operator_declaration"]
+                if (any(value is not None for value in gateway_policy.values())
+                        or not isinstance(declaration, Mapping) or set(declaration) != {
+                            "credit_balance_zero", "additional_credits_enabled",
+                            "usage_billing_enabled", "declared_at"}
+                        or any(declaration[key] is not None and type(declaration[key]) is not bool
+                               for key in ("credit_balance_zero", "additional_credits_enabled",
+                                           "usage_billing_enabled"))):
+                    raise InferenceConfigError("exploratory Luna requires no trust anchor and an operator declaration")
+                declared_at = declaration["declared_at"]
+                if declared_at is not None:
+                    try:
+                        if date.fromisoformat(declared_at).isoformat() != declared_at:
+                            raise ValueError
+                    except (TypeError, ValueError) as error:
+                        raise InferenceConfigError("operator declaration date must be ISO") from error
+                billing = {**billing, "operator_declaration": dict(declaration)}
             billing = dict(billing)
         if raw["paid"] and pricing is None and billing is None:
             raise InferenceConfigError("paid target requires explicit integer pricing")
@@ -1005,10 +1044,16 @@ def output_identity_values(request: InferenceRequest) -> dict[str, Any]:
 # Optional canonical field requested only from AMKL proof producers.
 _LEAN_PROOF_FIELD = "lean_proofs"
 _LEAN_PROOF_ROLES = frozenset({"W31", "W32", "W33"})
+# ADR-073: any file operation makes the candidate uncertifiable and a technical one blocks its
+# department (M6). Under AMKL every worker except the two assigned proof authors may only
+# answer `no_op`; W33 keeps `lean_proofs`.
+# ADR-074: the proof authors (W31..W33) also answer `no_op` for files; their proofs travel in
+# `lean_proofs`, so no file operation of theirs can block a department (M6).
+_NO_OP_ONLY_ROLES = frozenset(f"W{d}{n}" for d in range(1, 6) for n in range(1, 4))
 
 
 def agent_proposal_payload_schema(
-    canonical_schema: Mapping[str, Any], *, lean_proofs: bool = False,
+    canonical_schema: Mapping[str, Any], *, lean_proofs: bool = False, no_op_only: bool = False,
 ) -> dict[str, Any]:
     """Project canonical constraints onto model-owned scientific fields only."""
     if not isinstance(canonical_schema, Mapping):
@@ -1032,7 +1077,7 @@ def agent_proposal_payload_schema(
     fields = set(properties)
     base = _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS
     # Frozen attempts carry the earlier schema, which has no proof field.
-    if fields - {_LEAN_PROOF_FIELD} != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
+    if fields - {_LEAN_PROOF_FIELD, "scope_reviews"} != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
         raise InferenceIntegrityError("AgentProposal field ownership is incomplete")
     if any(not isinstance(properties[field], dict) or "$ref" in properties[field]
            for field in fields):
@@ -1052,6 +1097,12 @@ def agent_proposal_payload_schema(
             for field in sorted(model_fields)
         },
     }
+    if no_op_only:
+        variants = [item for item in payload["properties"]["patch_or_operations"].get("oneOf", ())
+                    if item.get("properties", {}).get("kind", {}).get("const") == "no_op"]
+        if len(variants) != 1:
+            raise InferenceIntegrityError("AgentProposal has no unique no_op variant")
+        payload["properties"]["patch_or_operations"] = deepcopy(variants[0])
     try:
         jsonschema.Draft202012Validator.check_schema(payload)
     except jsonschema.SchemaError as error:
@@ -1116,14 +1167,94 @@ def _grammar_safe(value: Any) -> Any:
     return value
 
 
+# ADR-075: relational rules the model used to be asked for in prose.
+_SCOPE_FIELD = "scope_reviews"
+_REVIEW_ROLES = frozenset({"W21", "W22"})
+_VERDICTS = ("approve", "reject", "abstain")
+
+
+def _scientific(root: str | Path) -> bool:
+    # The synthetic-article rehearsal has no frozen math policy and needs editorial operations.
+    return ((Path(root) / "config/amkl.json").is_file()
+            and (Path(root) / "config/math-evidence-policy.json").is_file())
+
+
+def _review_view(root: str | Path, role_id: str, run_id: str | None, cycle_id: int | None) -> dict[str, Any] | None:
+    """The frozen scope-review view of this reviewer, or None before it exists."""
+    if role_id not in _REVIEW_ROLES or run_id is None or cycle_id is None:
+        return None
+    from .amkl.operational import review_view
+
+    return review_view(root, run_id, cycle_id, role_id)
+
+
+def _run_claims(root: str | Path, run_id: str | None) -> list[str]:
+    if run_id is None:
+        return []
+    from .blackboard import Blackboard
+
+    try:
+        return sorted(Blackboard(root).claims(run_id))
+    except Exception:  # no board: the identifier stays unconstrained
+        return []
+
+
+def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
+                   cycle_id: int | None = None) -> dict[str, Any]:
+    """Fields the protocol fills under the scientific profile (ADR-075).
+
+    `dependencies` name other proposals of the cycle, whose identifiers no role can know.
+    Only W22 may raise the canonical verification request, which approves nothing.
+    """
+    if not _scientific(root):
+        return {}
+    owned: dict[str, Any] = {"dependencies": [], "requested_validations": []}
+    view = _review_view(root, role_id, run_id, cycle_id)
+    # The cycle's claims; a view without any falls back to the claims of the run's board.
+    claims = list(view["claims"]) or _run_claims(root, run_id) if view is not None else []
+    if claims:
+        owned["affected_claims"] = claims
+    if role_id == "W22":
+        owned["requested_validations"] = (
+            ["correctness_math"] if view is None or claims else [])
+    return owned
+
+
+def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | None = None,
+                                cycle_id: int | None = None) -> dict[str, Any]:
+    """The payload schema the validator applies to a role's model output."""
+    canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
+    amkl = (Path(root) / "config/amkl.json").is_file()
+    scientific = _scientific(root)
+    schema = agent_proposal_payload_schema(canonical, lean_proofs=(
+        role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {}) and amkl
+    ), no_op_only=scientific and role_id in _NO_OP_ONLY_ROLES)
+    if not scientific:
+        return schema
+    properties = schema["properties"]
+    for name in protocol_owned(root, role_id, run_id, cycle_id):
+        properties.pop(name, None)
+    claims = _run_claims(root, run_id)
+    if claims and "affected_claims" in properties:
+        properties["affected_claims"]["items"] = {"type": "string", "enum": claims}
+    view = _review_view(root, role_id, run_id, cycle_id)
+    if view is not None and view["extracts"] and _SCOPE_FIELD in canonical.get("properties", {}):
+        identifiers = [item["id"] for item in view["extracts"]]
+        decision = {"type": "object", "additionalProperties": False, "required": ["verdict", "reason"],
+                    "properties": {"verdict": {"type": "string", "enum": list(_VERDICTS)},
+                                   "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}
+        properties[_SCOPE_FIELD] = {
+            "type": "object", "additionalProperties": False, "required": identifiers,
+            "properties": {item: deepcopy(decision) for item in identifiers}}
+    schema["required"] = sorted(properties)
+    return schema
+
+
 def model_output_schema(root: str | Path, request: InferenceRequest) -> dict[str, Any]:
     """Select the strict model contract without changing the final contract."""
     canonical = load_requested_output_schema(root, request.requested_output_schema)
     if request.requested_output_schema == "agent-proposal.schema.json":
-        return agent_proposal_payload_schema(canonical, lean_proofs=(
-            request.role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
-            and (Path(root) / "config/amkl.json").is_file()
-        ))
+        return agent_proposal_model_schema(root, request.role_id, request.run_id, request.cycle_id)
     if request.judgment_context is not None:
         from .routed_evaluation import judgment_payload_schema
         return judgment_payload_schema(canonical, prompt_version=request.prompt_version)
@@ -1162,12 +1293,21 @@ def compose_agent_proposal(
         raise InferenceIntegrityError("AgentProposal composition requested for another schema")
     if not isinstance(payload, Mapping):
         raise InferenceOutputError("model payload must be an object")
+    owned = protocol_owned(root, request.role_id, request.run_id, request.cycle_id)
+    payload = dict(payload)
+    for name, value in owned.items():
+        # An answer may restate a protocol-owned value, never choose another one.
+        if name in payload and payload[name] != value and name != "affected_claims":
+            raise InferenceOutputError("model payload sets a protocol-owned field")
+        if name == "affected_claims" and not set(payload.get(name, ())) <= set(value):
+            raise InferenceOutputError("model payload names an unknown claim")
+        payload.pop(name, None)
     try:
         validator(model_output_schema(root, request)).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
     envelope = trusted_protocol_envelope(root, request, payload)
-    proposal = {**envelope, **deepcopy(dict(payload))}
+    proposal = {**envelope, **deepcopy(payload), **deepcopy(owned)}
     try:
         validator(canonical).validate(proposal)
     except jsonschema.ValidationError as error:
@@ -1309,7 +1449,7 @@ class ModelRouter:
                 "effective_output_tokens": request.max_output_tokens,
                 "estimated_input_tokens": request.estimate_tokens,
                 "contract_sha256": self.registry.generation["contract_sha256"],
-                **({"control": LUNA_LOCAL_CONTROL} if target.luna_local_generation else {}),
+                **({"control": target.generation_control} if target.luna_local_generation else {}),
             }
         reason = "ROLE_POLICY_MATCH" if request.attempt == 0 else str(request.escalation_reason)
         return RouteDecision(
@@ -1437,7 +1577,7 @@ class InferenceReceipt:
         if self.generation is None:
             value.pop("generation")
         else:
-            if self.generation.get("control") == LUNA_LOCAL_CONTROL:
+            if self.generation.get("control") in LUNA_CONTROLS:
                 version = "1.8.0" if evaluator else "1.7.0"
             else:
                 version = "1.6.0" if evaluator else "1.5.0"
@@ -1947,6 +2087,9 @@ class InferenceRuntime:
             "cost_status": status,
             "quoted_cost_microunits": quoted,
             "reserved_cost_microunits": reserve,
+            # ADR-066: served_* above are reported by the gateway, not attested.
+            **({"identity_attestation": "none", "cost_attestation": "operator_declaration"}
+               if target.luna_exploratory else {}),
         }
 
     def _reconcile_receipt(self, value: Mapping[str, Any]) -> dict[str, Any]:
@@ -2097,6 +2240,20 @@ class InferenceRuntime:
                 if (not target.luna_local_generation and
                         (type(model_context_tokens) is not int or model_context_tokens < target.context_limit)):
                     raise InferenceBackendError("BACKEND_FAILURE", "backend context capacity differs", sent=False)
+            gateway_status = getattr(backend, "gateway_status", None)
+            if gateway_status is not None and target.luna_local_generation:
+                # ADR-072: nothing is reserved or dispatched while the gateway is unavailable.
+                catalog_status = gateway_status(target)
+                if catalog_status != "listed":
+                    self.ledger.logger.emit("gateway_unavailable", {
+                        "call_id": call_id, "target_id": target.target_id,
+                        "role_id": request.role_id, "cycle_id": request.cycle_id,
+                        "catalog_status": catalog_status,
+                    })
+                    raise InferenceBackendError(
+                        "BACKEND_FAILURE", "gateway_unavailable: " + catalog_status,
+                        sent=False, detail="gateway_unavailable",
+                    )
             if target.provider == GATEWAY_PROVIDER and not target.luna_local_generation:
                 readiness = backend.preflight(target)
                 if readiness.get("ready") is not True:
@@ -2169,7 +2326,7 @@ class InferenceRuntime:
                 result = backend.complete(request, target)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)
-            if target.gateway_policy is not None:
+            if target.gateway_policy is not None and not target.luna_exploratory:
                 try:
                     verified = verify_receipt(result.gateway_evidence, target.gateway_policy, model=target.model,
                                               request_key=request.request_hash, accepted=True,
@@ -2290,7 +2447,7 @@ class InferenceRuntime:
                     )
                 rejection_sha = None
                 proof = getattr(error, "gateway_evidence", None)
-                if proof is not None and target.gateway_policy is not None:
+                if proof is not None and target.gateway_policy is not None and not target.luna_exploratory:
                     try:
                         verify_receipt(proof, target.gateway_policy, model=target.model,
                                        request_key=request.request_hash, accepted=False,
@@ -2310,7 +2467,9 @@ class InferenceRuntime:
             raise
         self._require_usable(persisted_receipt, reconciled)
         if not schema_valid:
-            raise InferenceOutputError("backend output does not satisfy requested schema")
+            raise InferenceSchemaRejected(
+                "backend output does not satisfy requested schema", call_id=call_id,
+                receipt_id=persisted_receipt["receipt_id"], response_hash=persisted_receipt.get("response_hash"))
         if self.fault is not None:
             self.fault("after_reconcile")
         return {
@@ -2365,7 +2524,9 @@ class InferenceRuntime:
             if reservation["status"] != "RECONCILED":
                 raise InferenceOutputError("provider usage is unresolved")
             if receipt["finish_reason"] == "schema_invalid":
-                raise InferenceOutputError("backend output does not satisfy requested schema")
+                raise InferenceSchemaRejected(
+                    "backend output does not satisfy requested schema", call_id=receipt["call_id"],
+                    receipt_id=receipt["receipt_id"], response_hash=receipt.get("response_hash"))
 
     def escalation(self, request: InferenceRequest, previous: RouteDecision, reason_code: str) -> RouteDecision:
         escalated = request.escalated(previous.decision_hash, reason_code)
@@ -2478,7 +2639,7 @@ def validate_provider_receipt(
                 or reservation["estimate_tokens"] != generation_reserve(estimate, limit, target)):
             raise InferenceIntegrityError("generation receipt, forwarded ceiling or reservation differs")
         if target.luna_local_generation:
-            if (routed.get("control") != LUNA_LOCAL_CONTROL
+            if (routed.get("control") != target.generation_control
                     or generation["wire_output_tokens"] is not None or generation["model_context_tokens"] is not None
                     or any(generation.get(key) != value for key, value in luna_local_evidence(target).items())):
                 raise InferenceIntegrityError("Luna receipt misstates local or upstream generation controls")
@@ -2505,7 +2666,7 @@ def validate_provider_receipt(
     recorded = dict(evidence)
     digest = recorded.pop("transport_schema_sha256", None)
     gateway_receipt = recorded.pop("gateway_receipt", None)
-    if target.gateway_policy is not None:
+    if target.gateway_policy is not None and not target.luna_exploratory:
         try:
             verified = verify_receipt(gateway_receipt, target.gateway_policy, model=target.model,
                                       request_key=route["request_hash"], accepted=True, output_limit=output_limit,
@@ -2557,7 +2718,15 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
     # checked separately through the reported serving provider.
     if target.provider == GATEWAY_PROVIDER and result.served_model == requested.split("/", 1)[-1]:
         requested = result.served_model
-    if not target.serving.matches(requested, result.served_model, result.served_upstream):
+    if target.luna_exploratory:
+        # ADR-066: reported identity only. A missing gateway provider header is not invented.
+        # Only the native name observed in the real diagnostics is accepted: no prefix, case or suffix aliases.
+        reported = target.serving.reported_upstream
+        identity_ok = result.served_model == target.model.removeprefix("chatgpt/") and (
+            result.served_upstream is None or result.served_upstream.casefold() == reported.casefold())
+    else:
+        identity_ok = target.serving.matches(requested, result.served_model, result.served_upstream)
+    if not identity_ok:
         return "PROVIDER_IDENTITY_MISMATCH"
     if (provider_debit(evidence) > evidence["reserved_cost_microunits"]
             or (evidence["quoted_cost_microunits"] or 0) > evidence["reserved_cost_microunits"]):
@@ -2587,7 +2756,7 @@ def inference_preflight(root: str | Path) -> dict[str, Any]:
 __all__ = [
     "BACKEND_TYPES", "CAPABILITIES", "ESCALATION_REASONS", "InferenceBackend",
     "InferenceBackendError", "InferenceConfigError", "InferenceError",
-    "InferenceIntegrityError", "InferenceOutputError", "InferenceReceipt",
+    "InferenceIntegrityError", "InferenceOutputError", "InferenceReceipt", "InferenceSchemaRejected",
     "InferenceRequest", "InferenceResult", "InferenceRuntime", "InferenceStore",
     "InferenceTarget", "ModelRegistry", "ModelRouter", "PAID_RUNTIME_READY",
     "PRIME_PER_CHILD_MODEL_SELECTION", "PRIVACY_MODES", "RECEIPT_SCHEMA_VERSION",

@@ -1,6 +1,6 @@
 """M7 synthesis from immutable M6 receipts and write-once challengers."""
 from __future__ import annotations
-import hashlib, json, os, shutil, stat, tempfile, unicodedata
+import hashlib, json, os, re, shutil, stat, tempfile, unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
 from .activation import DEPARTMENTS
@@ -145,6 +145,26 @@ def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,s
     if sender is not None and receipt.get("sender_role")!=sender: raise SynthesisError("M6 receipt sender differs")
     return dict(value),raw
 
+EDIT_ROOTS=("latex-source","evidence")
+ANNOTATION_ROOT="evidence/annotations"
+_PATH=re.compile(r"[\w.\-]+(?:/[\w.\-]+)*")
+_MAX_EDITABLE_BYTES=1<<20
+def annotation_path(target: str) -> str:
+    """ADR-068: the append-only record that carries annotations of ``target``."""
+    return f"{ANNOTATION_ROOT}/{target}.md"
+def candidate_edit_scope(champion: str|Path) -> dict[str,Any]:
+    """Paths a proposal may name, derived only from the champion tree (ADR-068).
+
+    ``existing``: regular UTF-8 text files that replace/remove/annotate may
+    target.  ``create_roots``: directories where ``add`` may create a file."""
+    champion=Path(champion); existing=[]
+    for rel,path,info in _walk(champion):
+        if not stat.S_ISREG(info.st_mode) or rel.split("/",1)[0] not in EDIT_ROOTS or not _PATH.fullmatch(rel): continue
+        if rel==ANNOTATION_ROOT or rel.startswith(ANNOTATION_ROOT+"/") or info.st_size>_MAX_EDITABLE_BYTES: continue
+        try: path.read_bytes().decode("utf-8")
+        except UnicodeDecodeError: continue
+        existing.append(rel)
+    return {"existing":sorted(existing),"create_roots":list(EDIT_ROOTS),"annotation_root":ANNOTATION_ROOT}
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
     def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
@@ -165,14 +185,21 @@ class M7Pipeline:
                 role=receipt["sender_role"]
                 if role in receipts: raise SynthesisError("duplicate receipt sender")
                 receipts[role]=receipt
-            rebuilt=self.synthesize(receipts,run_id=body["run_id"])
+            rejections={item["proposal_id"]:item["reason"] for item in decision["rejected"]}
+            rebuilt=self.synthesize(receipts,run_id=body["run_id"],rejections=rejections)
         except (KeyError,TypeError,json.JSONDecodeError) as exc:
             raise SynthesisError("frozen synthesis is malformed") from exc
         if rebuilt["frozen_bytes"]!=raw or rebuilt["synthesis_hash"]!=synthesis["synthesis_hash"]:
             raise SynthesisError("frozen synthesis does not match canonical M6 receipts")
         return rebuilt
-    def synthesize(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str):
-        """Derive packets and proposals solely from the M6 receipt registry."""
+    def synthesize(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str,rejections: Mapping[str,str]|None=None):
+        """Derive packets and proposals solely from the M6 receipt registry.
+
+        ADR-067: ``rejections`` maps proposal ids to the reason the proposal was
+        refused by :meth:`screen_proposals`.  A rejected proposal stays in the
+        frozen evidence (receipt and hash) but is excluded from the order of
+        application; it is never corrected or reinterpreted."""
+        rejections=dict(rejections or {})
         packets=[]; packet_hashes={}; packet_receipts={}
         for department in DEPARTMENTS:
             packet,raw=_m6_receipt(self.root,run_id,receipts.get(department,{}),"department-packet.schema.json",sender=department,origin=self.origin)
@@ -196,14 +223,61 @@ class M7Pipeline:
         for proposal in proposals.values():
             if proposal["cycle_id"]!=cycle_id or proposal["base_hash"]!=base_hash or proposal["schema_version"]!=schema_version: raise SynthesisError("proposal identity differs")
             if any(dep not in proposals for dep in proposal["dependencies"]): raise SynthesisError("proposal dependency is absent")
-        todo=set(proposals); order=[]
+        if set(rejections)-set(proposals) or any(not isinstance(r,str) or not r for r in rejections.values()): raise SynthesisError("rejection names an unknown proposal or lacks a reason")
+        if any(dep in rejections for item,p in proposals.items() if item not in rejections for dep in p["dependencies"]): raise SynthesisError("accepted proposal depends on a rejected proposal")
+        todo=set(proposals)-set(rejections); order=[]
         while todo:
             ready=sorted(item for item in todo if not(set(proposals[item]["dependencies"])&todo))
             if not ready: raise SynthesisError("cyclic proposal dependencies")
             order.extend(ready); todo.difference_update(ready)
-        decision={"accepted":order,"rejected":[],"deferred":[],"conflicts":[],"justifications":{x:"accepted departmental proposal" for x in order},"packet_hashes":packet_hashes,"packet_receipts":packet_receipts,"proposal_hashes":hashes,"proposal_receipts":proposal_receipts,"application_order":order,"dependencies":{x:proposals[x]["dependencies"] for x in order},"validations":{x:proposals[x]["requested_validations"] for x in order},"obsolete_claims":[]}
+        decision={"accepted":order,"rejected":[{"proposal_id":x,"reason":rejections[x]} for x in sorted(rejections)],"deferred":[],"conflicts":[],"justifications":{**{x:"accepted departmental proposal" for x in order},**{x:"rejected before admission: "+rejections[x] for x in sorted(rejections)}},"packet_hashes":packet_hashes,"packet_receipts":packet_receipts,"proposal_hashes":hashes,"proposal_receipts":proposal_receipts,"application_order":order,"dependencies":{x:proposals[x]["dependencies"] for x in order},"validations":{x:proposals[x]["requested_validations"] for x in order},"obsolete_claims":[],"effective_operation_count":sum(len(proposals[x]["patch_or_operations"].get("operations",[])) for x in order if proposals[x]["patch_or_operations"].get("kind")=="operations")}
         body={"schema_version":"1.1.0","run_id":run_id,"cycle_id":cycle_id,"base_hash":base_hash,"packets":packets,"packet_hashes":packet_hashes,"decision":decision}; raw=_json(body)
         return {**body,"synthesis_hash":_sha(raw),"frozen_bytes":raw}
+    def screen_proposals(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str,champion: str|Path) -> dict[str,str]:
+        """ADR-067: reject individual proposals whose operations cannot be applied.
+
+        Read-only against the champion tree.  Returns ``{proposal_id: reason}``;
+        the caller passes it to :meth:`synthesize`.  Nothing is repaired."""
+        draft=self.synthesize(receipts,run_id=run_id)
+        return self._screen(self._frozen_proposals(draft),Path(champion))
+    def _screen(self,proposals,champion: Path) -> dict[str,str]:
+        rejected={}; touched={}; scope=candidate_edit_scope(champion)
+        scope["_existing"]=set(scope["existing"])
+        for proposal in proposals:
+            proposal_id=proposal["proposal_id"]; reason=self._screen_one(proposal,champion,scope,touched)
+            if reason is None:
+                blocked=sorted(dep for dep in proposal["dependencies"] if dep in rejected)
+                if blocked: reason="depends on rejected proposal "+blocked[0]
+            if reason is not None: rejected[proposal_id]=reason
+        return rejected
+    @staticmethod
+    def _screen_one(proposal,champion: Path,scope,touched: dict[str,str]) -> str|None:
+        change=proposal["patch_or_operations"]
+        if change.get("kind")=="no_op": return None
+        if change.get("kind")!="operations": return "text patch needs audited adapter"
+        local={}
+        for operation in change["operations"]:
+            if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: return "operation not allowlisted"
+            op=operation["op"]; target=operation.get("target")
+            if not isinstance(target,str) or not _PATH.fullmatch(target): return "target is not a relative candidate path (natural-language, claim or blackboard reference)"
+            try: _rel(target)
+            except SynthesisError as exc: return f"target is not an admissible path: {exc}"
+            if target=="manifest.json": return "target is reserved"
+            if target==ANNOTATION_ROOT or target.startswith(ANNOTATION_ROOT+"/"): return "target is in the reserved annotation namespace"
+            try: path=_contained(champion,target,op!="add")
+            except SynthesisError as exc: return f"target is not admissible in the champion tree: {exc}"
+            if op=="add":
+                if target.split("/",1)[0] not in scope["create_roots"] or "/" not in target: return "add target is outside the creation roots "+",".join(scope["create_roots"])
+                if path.exists() or path.is_symlink(): return "add target already exists; the operation is incompatible with the target"
+            else:
+                if target not in scope["_existing"]: return "target is not an existing editable file in the champion tree"
+            if op!="remove" and not isinstance(operation.get("value"),str): return "operation value must be text"
+            if op=="annotate": continue  # ADR-068: appends to a separate record, never mutates the target
+            key=_rel(target).as_posix().casefold()
+            if key in local or key in touched: return "overlapping operation on "+target
+            local[key]=proposal["proposal_id"]
+        touched.update(local)
+        return None
     def freeze_synthesis(self,synthesis: Mapping[str,Any]) -> Path:
         synthesis=self._validated_synthesis(synthesis); raw=synthesis["frozen_bytes"]
         path=self.root/"state/synthesis"/synthesis["synthesis_hash"] / "synthesis.json"; path.parent.mkdir(parents=True,exist_ok=True)
@@ -228,6 +302,15 @@ class M7Pipeline:
             for operation in change["operations"]:
                 if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: raise SynthesisError("operation not allowlisted")
                 target=_contained(stage,operation["target"],operation["op"] in {"replace","remove","annotate"}); key=_rel(operation["target"]).as_posix().casefold()
+                if operation["op"]=="annotate":
+                    # ADR-068: an annotation never rewrites its target; it is appended,
+                    # with provenance, to a separate record inside the candidate.
+                    if not isinstance(operation.get("value"),str): raise SynthesisError("operation value must be text")
+                    _regular(target); record=_contained(stage,annotation_path(_rel(operation["target"]).as_posix()))
+                    entry=f"<!-- annotation proposal={proposal['proposal_id']} role={proposal['role_id']} -->\n{operation['value']}\n"
+                    record.parent.mkdir(parents=True,exist_ok=True)
+                    with record.open("a",encoding="utf-8",newline="") as file: file.write(entry); file.flush(); os.fsync(file.fileno())
+                    continue
                 if key in touched: raise SynthesisError("overlapping operation")
                 touched.add(key)
                 if operation["op"]=="remove": target.unlink(); continue
@@ -261,7 +344,9 @@ class M7Pipeline:
         if _candidate_content_hash(source, source_manifest) != base_hash:
             raise IntegrityError("champion content differs from its published manifest")
         if base_hash!=synthesis["base_hash"]: raise SynthesisError("wrong base")
-        proposals=self._frozen_proposals(synthesis); hashes=synthesis["decision"]["proposal_hashes"]; order=synthesis["decision"]["application_order"]
+        proposals=self._frozen_proposals(synthesis)
+        if self._screen(proposals,source): raise IntegrityError("frozen synthesis admits a proposal that screening rejects")
+        hashes=synthesis["decision"]["proposal_hashes"]; order=synthesis["decision"]["application_order"]
         candidate_id="c-"+_sha(_json({"run":synthesis["run_id"],"cycle":synthesis["cycle_id"],"base":base_hash,"synthesis":synthesis["synthesis_hash"],"hashes":hashes,"order":order}))[:32]; published=self.root/"versions/challengers"/candidate_id
         if published.exists(): return self._existing(published,candidate_id,synthesis,hashes)
         # Keep staging and publication under the same parent: POSIX may require

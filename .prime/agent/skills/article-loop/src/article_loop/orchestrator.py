@@ -771,7 +771,11 @@ class Orchestrator:
             result=await self.receipt(run,sender_role=department,parent_role="M00",path=accepted["path"],sha256=accepted["sha256"],schema_version=accepted["schema_version"])
             await adapter.send_parent(_bytes({"path":accepted["path"],"sha256":accepted["sha256"],"schema_version":accepted["schema_version"]}).decode())
             return result
-        workers=[r for r in CHILDREN[department] if state["activation"].get(r)!="FREEZE"]
+        active=[r for r in CHILDREN[department] if state["activation"].get(r)!="FREEZE"]
+        # ADR-069: a worker whose answer was rejected (FAILED) contributes nothing and is
+        # recorded in the packet; the independent workers still consolidate.
+        failed=[r for r in active if state["children"].get(r,{}).get("status")=="FAILED" and r not in state["receipts"]]
+        workers=[r for r in active if r not in failed]
         if any(r not in state["receipts"] for r in workers): raise OrchestrationError("department has pending receipts")
         proposals=[]
         for r in workers:
@@ -807,7 +811,7 @@ class Orchestrator:
                 if valid: reviews.append(review)
                 else: missing_review=True
             status="no_change" if not workers else ("blocked" if missing_review else "complete")
-            packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":"no active worker exists for this department" if not workers else None,"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers] or [str(self.root / "versions" / "champion" / state.get("champion", "v0000") / "manifest.json")],"created_at":_now()}
+            packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":(None if workers else ("every active worker of this department failed individually: "+", ".join(failed) if failed else "no active worker exists for this department")),"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers]+[f"failed-role:{r}" for r in failed] or [str(self.root / "versions" / "champion" / state.get("champion", "v0000") / "manifest.json")],"created_at":_now()}
             if department == "S20" and state.get("amkl_plan_sha256"):
                 from .amkl.operational import cycle_binding, cycle_reviews
 

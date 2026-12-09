@@ -67,6 +67,15 @@ def version_pair(root: Path, manifest: Mapping[str, Any]) -> tuple[Path, Path]:
     return previous, candidate
 
 
+# ADR-070: the rule `reviewed_sources` enforces, stated once for the contract shown to agents.
+CERTIFICATION_BINDING = (
+    "A Lean certification attaches to the registered claim only if the candidate source tree "
+    "is human-approved and no other file differs from the champion: any added, replaced, "
+    "removed or annotated file makes the candidate uncertifiable (`correctness_math` fails, "
+    "the cycle is rejected). Roles needing no file change use `no_op`.",
+)
+
+
 def reviewed_sources(root: Path, manifest: Mapping[str, Any], anchor: Any,
                      source_hashes: list[str]) -> bool:
     previous, candidate = version_pair(root, manifest)

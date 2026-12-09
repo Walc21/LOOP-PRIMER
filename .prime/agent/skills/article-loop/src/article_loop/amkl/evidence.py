@@ -18,6 +18,12 @@ EXTRACT_PREFIX = "amkl:extract-json:"
 SCOPE_PREFIX = "amkl:scope-json:"
 
 
+# ADR-070: the relational rule of formal admission, single source for the check below and
+# for the contract shown to producers: each `lean_proofs[]` field must equal an element of
+# the listed proposal field.
+LINKED_FIELDS = (("claim", "affected_claims"), ("locator", "evidence_locators"))
+
+
 def _unique_object(entries):
     result = {}
     for key, value in entries:
@@ -63,8 +69,7 @@ def producer_extracts(proposal: Mapping[str, Any], state: Mapping[str, Any],
         try:
             if set(wire) != {"claim", "locator", "name", "statement", "proof", "dependencies"}:
                 raise AMKLError("invalid formal extract")
-            if (wire["claim"] not in proposal["affected_claims"]
-                    or wire["locator"] not in proposal["evidence_locators"]
+            if (any(wire[field] not in proposal[target] for field, target in LINKED_FIELDS)
                     or not isinstance(wire["dependencies"], list)):
                 raise AMKLError("formal extract falls outside proposal evidence")
             proof = Proof(wire["name"], wire["statement"], wire["proof"])
@@ -91,7 +96,16 @@ def scope_decisions(proposal: Mapping[str, Any]) -> dict[str, bool]:
         if item["extract"] in results:
             raise AMKLError("duplicate scope decision")
         results[item["extract"]] = item["approved"]
-    return results
+    structured = proposal.get("scope_reviews")
+    if structured is None:
+        return results
+    # ADR-075: the typed field is authoritative; an abstention is no decision.
+    decided = {}
+    for extract, review in structured.items():
+        require_hash(extract)
+        if review["verdict"] != "abstain":
+            decided[extract] = review["verdict"] == "approve"
+    return decided
 
 
 def no_review_proposal(role: str, cycle_id: int, base_hash: str, prompt_version: str,

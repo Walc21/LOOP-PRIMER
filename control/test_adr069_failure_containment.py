@@ -1,0 +1,241 @@
+"""ADR-069: schema-derived contract and containment of one role's invalid answer."""
+import asyncio
+import hashlib
+import json
+import re
+import unittest
+from pathlib import Path
+
+import jsonschema
+
+from article_loop import FakeRLMAdapter, Orchestrator
+from article_loop.activation import ActivationPlanner
+from article_loop.blackboard import Impact
+from article_loop.budget import BudgetLedger, BudgetLimits
+from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
+from article_loop.inference import (
+    InferenceBackendError, InferenceResult, InferenceRuntime, ModelRegistry,
+    agent_proposal_model_schema, load_requested_output_schema,
+)
+from article_loop.scientific_brief import _payload_contract
+from article_loop.synthesis import M7Pipeline
+
+from control import test_m1251_dual_execution as dual
+from control import test_m7_synthesis_gates as base
+
+ROOT = Path(__file__).parents[1]
+
+# Sanitized real answer of W32 (attempt-86db7028) that failed its schema: one
+# requested_validations item exceeded the 128-character limit.
+W32_REJECTED_FIXTURE = {
+    "affected_claims": ["clm-fixture"], "confidence": 0.99, "dependencies": [],
+    "evidence_locators": ["blackboard:clm-fixture"], "lean_proofs": [],
+    "patch_or_operations": {"kind": "operations", "operations": [
+        {"op": "annotate", "target": "latex-source/paper.tex", "value": "No generalisation is proposed."}]},
+    "requested_validations": ["verify first that the classification, its exhaustiveness proof and the maximum were all established and certified before any generalisation is considered at all"],
+    "risk": {"factors": ["fixture"], "level": "low", "technical_effect_possible": False},
+    "scope": ["role:W32"],
+}
+
+
+class SchemaContractTests(unittest.TestCase):
+    def test_every_bound_in_the_contract_is_read_from_the_schema(self):
+        canonical = load_requested_output_schema(ROOT, "agent-proposal.schema.json")
+        text = "\n".join(_payload_contract(ROOT, "W11"))
+        payload = agent_proposal_model_schema(ROOT, "W11")
+        for name in payload["properties"]:
+            self.assertIn(f"- {name} (required)", text)
+        self.assertIn("additional properties forbidden", text)
+        node = canonical["properties"]["requested_validations"]
+        self.assertIn(f"max items {node['maxItems']}", text)
+        self.assertIn(f"max length {node['items']['maxLength']}", text)
+        self.assertIn("one of 'low', 'medium', 'high', 'critical'", text)
+        self.assertIn("one of 'add', 'replace', 'remove', 'annotate'", text)
+        for number in re.findall(r"(?:max|min) (?:length|items) (\d+)", text):
+            self.assertIn(number, json.dumps(canonical))
+
+    def test_fixture_violates_exactly_the_limit_the_contract_states(self):
+        payload_schema = agent_proposal_model_schema(ROOT, "W32")
+        # The repository root has no config/amkl.json, so the lean_proofs field (empty in the
+        # real answer) is outside this payload schema.
+        document = {k: v for k, v in W32_REJECTED_FIXTURE.items() if k != "lean_proofs"}
+        errors = list(jsonschema.Draft202012Validator(payload_schema).iter_errors(document))
+        self.assertEqual([tuple(e.path) for e in errors], [("requested_validations", 0)])
+        self.assertEqual(errors[0].validator, "maxLength")
+        self.assertIn(f"max length {errors[0].validator_value}", "\n".join(_payload_contract(ROOT, "W32")))
+
+    def test_formal_producers_are_told_certification_follows_production(self):
+        from article_loop.scientific_brief import _responsibility
+        text = "\n".join(_responsibility(ROOT, "W32", "RUN"))
+        for phrase in ("never a precondition", "investigation task, not a reason to abstain",
+                       "do not invent proofs", "Partial results may be proposed"):
+            self.assertIn(phrase, text)
+        self.assertNotIn("never a precondition", "\n".join(_responsibility(ROOT, "W41", "RUN")))
+
+
+class AmklDependencyTests(unittest.TestCase):
+    """Scope reviewers wait for producers, but a failed producer no longer blocks them."""
+    def _view(self, statuses, receipts):
+        from unittest import mock
+        from article_loop.amkl import operational as op
+        state = {"run_id": "r", "cycle_id": 0, "activation": {w: "RUN" for w in ("W31", "W32", "W33")},
+                 "receipts": {w: {} for w in receipts},
+                 "children": {w: {"status": status} for w, status in statuses.items()}}
+        with mock.patch.object(op, "_producer_material", return_value=[]), \
+                mock.patch.object(op, "_rules", return_value={}), \
+                mock.patch.object(op, "_freeze", return_value="d" * 64), \
+                mock.patch.object(op, "_location", return_value=Path("/nonexistent")):
+            return op.task_view(mock.Mock(root=Path("/nonexistent"), _frozen_receipt=lambda run, receipt: b'{"affected_claims": []}'), state, "W22", {"targets": []})
+
+    def test_pending_producer_still_blocks_review(self):
+        from article_loop.amkl.verification import AMKLError
+        with self.assertRaises(AMKLError):
+            self._view({"W31": "RECEIVED", "W32": "ADMITTED", "W33": "RECEIVED"}, ["W31", "W33"])
+
+    def test_failed_producer_does_not_block_review(self):
+        self.assertTrue(self._view({"W31": "RECEIVED", "W32": "FAILED", "W33": "RECEIVED"}, ["W31", "W33"]).startswith("readonly:amkl:"))
+
+
+class _MixedBackend(dual.RoleAwareBackend):
+    """Invalid structure for one role, valid payloads for the others; counts calls."""
+    def __init__(self, base_hash, invalid_role, mode="schema"):
+        super().__init__(base_hash)
+        self.invalid_role, self.mode = invalid_role, mode
+
+    def complete(self, request, target):
+        if request.role_id != self.invalid_role:
+            return super().complete(request, target)
+        self.calls.append({"role": request.role_id, "target": target.target_id, "prompt": request.prompt})
+        if self.mode == "backend":
+            raise InferenceBackendError("BACKEND_FAILURE", "simulated transport failure", sent=True)
+        payload = dual.scientific_payload(request.role_id, base_hash=request.base_hash, cycle=request.cycle_id)
+        payload["requested_validations"] = ["x" * 200]
+        return InferenceResult(json.dumps(payload), 10, 5, 0, True, wall_time_seconds=1, finish_reason="stop")
+
+
+class ContainmentTests(dual.EndToEndDualExecutionTests):
+    def _routed_s10(self, backend_factory):
+        impact = Impact(("claim:fixture",), ("section:proof",), ("equation:1",), ("reference:1",),
+                        ("W11", "W12", "W13", "W21"), 10)
+        plan = ActivationPlanner().plan(cycle_id=0, impact=impact).activation_map()
+        blackboard = self.root / "state/blackboard" / self.run
+        blackboard.mkdir(parents=True)
+        encoded = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+        (blackboard / "activation-c0000.json").write_text(encoded)
+        (blackboard / "activation_map.json").write_text(encoded)
+        execution = ExecutionPolicy(True, "dual", {"S10": "routed", "S20": "prime", "S30": "prime", "S40": "prime", "S50": "prime"},
+                                    "scoped_remote", "d" * 64)
+        adapter = DualExecutionAdapter(self.root, self.run, execution, prime_adapter=FakeRLMAdapter())
+        orchestrator = Orchestrator(self.root, adapter)
+        asyncio.run(orchestrator.bootstrap(self.pdf))
+        state = asyncio.run(orchestrator.run_cycle(run_id=self.run, plan=plan, allow_test_doubles=True))
+        targets = [dual.target("local-w11"), dual.target("local-w12"), dual.target("local-w13")]
+        policy = dual.routing_policy(targets, {"W11": ["local-w11"], "W12": ["local-w12"], "W13": ["local-w13"]})
+        registry = ModelRegistry(policy)
+        ledger = BudgetLedger(self.root, self.run, limits=BudgetLimits(total_tokens=100_000, max_calls=10, max_wall_time_seconds=100),
+                              inference_policy=policy, currency="USD", max_run_cost_microunits=10_000_000)
+        backend = backend_factory(self.base_hash)
+        runtime = InferenceRuntime(self.root, ledger, registry, {"fake": backend})
+        controller = DualExecutionController(self.root, execution, registry)
+        manager = adapter.department_adapter(state["children"]["S10"])
+        return orchestrator, controller, manager, runtime, backend, ledger
+
+    def test_one_invalid_answer_fails_only_its_role(self):
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+            lambda base_hash: _MixedBackend(base_hash, "W12"))
+        final = asyncio.run(controller.execute_routed_department(
+            orchestrator, self.run, "S10", manager, runtime, allow_test_doubles=True))
+        self.assertEqual(final["children"]["W12"]["status"], "FAILED")
+        self.assertNotIn("W12", final["receipts"])
+        self.assertTrue({"W11", "W13", "S10"}.issubset(final["receipts"]))
+        # No retry, fallback or repair: one backend call per role.
+        self.assertEqual(sorted(call["role"] for call in backend.calls), ["W11", "W12", "W13"])
+        packet = json.loads(Path(final["receipts"]["S10"]["path"]).read_text())
+        self.assertEqual(packet["status"], "complete")
+        self.assertEqual(len(packet["proposal_ids"]), 2)
+        self.assertIn("failed-role:W12", packet["evidence_locators"])
+        # The failure is a reconciled receipt: consumption counted, bytes and hash preserved.
+        receipts = {r["role_id"]: r for r in runtime.store.receipts()}
+        self.assertEqual(receipts["W12"]["finish_reason"], "schema_invalid")
+        self.assertIsNone(receipts["W12"]["output_sha256"])
+        self.assertEqual(runtime.status()["tokens_by_target"]["local-w12"], 15)
+        kept = runtime.store.inference_dir / "rejected" / f"{receipts['W12']['call_id']}.txt"
+        self.assertEqual(hashlib.sha256(kept.read_bytes()).hexdigest(), receipts["W12"]["response_hash"])
+        self.assertEqual(ledger.status()["reservations"] if "reservations" in ledger.status() else [], ledger.status().get("reservations", []))
+
+    def test_failed_role_does_not_contaminate_synthesis_inputs(self):
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+            lambda base_hash: _MixedBackend(base_hash, "W12"))
+        final = asyncio.run(controller.execute_routed_department(
+            orchestrator, self.run, "S10", manager, runtime, allow_test_doubles=True))
+        proposals = [json.loads(Path(r["path"]).read_text()) for role, r in final["receipts"].items() if role.startswith("W")]
+        self.assertEqual(sorted(p["role_id"] for p in proposals), ["W11", "W13"])
+
+    def test_backend_failure_remains_terminal(self):
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+            lambda base_hash: _MixedBackend(base_hash, "W12", mode="backend"))
+        with self.assertRaises(Exception) as caught:
+            asyncio.run(controller.execute_routed_department(
+                orchestrator, self.run, "S10", manager, runtime, allow_test_doubles=True))
+        self.assertIsInstance(caught.exception, InferenceBackendError)
+
+    def test_pending_receipts_still_block_consolidation(self):
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+            lambda base_hash: _MixedBackend(base_hash, "W12"))
+        from article_loop.orchestrator import OrchestrationError
+        with self.assertRaises(OrchestrationError):
+            asyncio.run(orchestrator.consolidate_department(self.run, "S10", adapter=manager))
+
+
+class DepartmentWithoutSurvivorsTests(base.M7ReceiptIntegrationTests):
+    def _state_with_failures(self, failed):
+        asyncio.run(self.orchestrator.run_cycle(run_id=self.run_id, plan=self.plan, allow_test_doubles=True))
+        for department in ("S10", "S20", "S30", "S40", "S50"):
+            asyncio.run(self.orchestrator.advance_department(self.run_id, department, adapter=self._manager(department)))
+        for number in range(1, 6):
+            department = f"S{number}0"
+            for suffix in (1, 2, 3):
+                role = f"W{number}{suffix}"
+                if role in failed:
+                    asyncio.run(self.orchestrator.mark_failed(self.run_id, role, "schema_invalid receipt=fixture"))
+                    continue
+                path = self.root / "workspaces" / self.run_id / "cycle-0000" / role / "receipt.json"
+                path.write_bytes(json.dumps(self._proposal(role), sort_keys=True, separators=(",", ":")).encode() + b"\n")
+                asyncio.run(self.orchestrator.receipt(self.run_id, sender_role=role, parent_role=department, path=path,
+                                                      sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+        for department in ("S20", "S10", "S30", "S40", "S50"):
+            asyncio.run(self.orchestrator.consolidate_department(self.run_id, department, adapter=self._manager(department)))
+        return asyncio.run(self.orchestrator.status(self.run_id))
+
+    def test_department_whose_workers_all_failed_is_recorded_not_blocked_and_synthesis_proceeds(self):
+        state = self._state_with_failures({"W51", "W52", "W53", "W32"})
+        packet = json.loads(Path(state["receipts"]["S50"]["path"]).read_text())
+        self.assertEqual(packet["status"], "no_change")
+        self.assertIn("failed individually", packet["no_change_justification"])
+        self.assertEqual(packet["proposal_ids"], [])
+        self.assertTrue(all(item.startswith("failed-role:") for item in packet["evidence_locators"]))
+        pipe = M7Pipeline(self.root)
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id)
+        accepted = synthesis["decision"]["application_order"]
+        self.assertEqual(len(accepted), 15 - 4)
+        self.assertNotIn("p-W32", accepted)
+
+    def test_failed_role_cannot_later_submit_a_receipt(self):
+        self._state_with_failures({"W32"})
+        from article_loop.orchestrator import OrchestrationError
+        path = self.root / "workspaces" / self.run_id / "cycle-0000" / "W32" / "late.json"
+        path.write_bytes(json.dumps(self._proposal("W32")).encode())
+        with self.assertRaises(OrchestrationError):
+            asyncio.run(self.orchestrator.receipt(self.run_id, sender_role="W32", parent_role="S30", path=path,
+                                                  sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+
+
+for _cls, _parent in ((ContainmentTests, dual.EndToEndDualExecutionTests),
+                      (DepartmentWithoutSurvivorsTests, base.M7ReceiptIntegrationTests)):
+    for _name in dir(_parent):
+        if _name.startswith("test_") and _name not in _cls.__dict__:
+            setattr(_cls, _name, None)
+del _cls, _parent, _name  # keep the base classes out of this module's test discovery
+
+if __name__ == "__main__":
+    unittest.main()

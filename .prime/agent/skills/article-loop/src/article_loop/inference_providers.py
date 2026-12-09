@@ -20,7 +20,7 @@ from .inference import (
 )
 from .inference_backends import structured_chat_path_allowed
 from .gateway_evidence import (
-    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_LOCAL_CONTROL, SONNET,
+    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, SONNET,
     luna_run_cost_authorized,
 )
 
@@ -209,12 +209,21 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
     if not isinstance(document, Mapping) or type(document.get("version")) is not int:
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    luna_local = document["version"] == 4
-    luna_20128 = document["version"] in (3, 4)
-    modern = document["version"] in (2, 3, 4)
+    luna_local = document["version"] in (4, 5)
+    exploratory = document["version"] == 5  # ADR-066
+    control = LUNA_EXPLORATORY_CONTROL if exploratory else LUNA_LOCAL_CONTROL
+    luna_20128 = document["version"] in (3, 4, 5)
+    modern = document["version"] in (2, 3, 4, 5)
     if modern:
         fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
-    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3, 4):
+    if exploratory:
+        fields.add("operator_financial_declaration")
+        declaration = document.get("operator_financial_declaration")
+        if isinstance(declaration, Mapping) and hasattr(declaration.get("declared_at"), "isoformat"):
+            # YAML reads an unquoted date as a date object; freeze its ISO text.
+            document = {**document, "operator_financial_declaration": {
+                **declaration, "declared_at": declaration["declared_at"].isoformat()}}
+    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3, 4, 5):
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
     endpoint = LUNA_20128_ENDPOINT if luna_20128 else GATEWAY_ENDPOINT
     if modern and (document["endpoint"] != endpoint or document["credential_env"] != "OMNIROUTE_API_KEY"):
@@ -255,13 +264,14 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             timeout_seconds=raw["timeout_seconds"], paid=not provider.local and not _declared_free(raw.get("pricing")),
             pricing=raw.get("pricing"),
             accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
-            billing=raw.get("billing"),
+            billing=({**raw["billing"], "operator_declaration": document["operator_financial_declaration"]}
+                     if exploratory and isinstance(raw.get("billing"), Mapping) else raw.get("billing")),
         )
         if modern:
             target["endpoint"] = endpoint
             target["gateway_policy"] = document["gateway_policy"]
         if luna_local:
-            target["generation_control"] = LUNA_LOCAL_CONTROL
+            target["generation_control"] = control
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
         for key in ("schema_dialect", "data_policy", "valid_until"):
             if key in raw:
@@ -315,7 +325,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     if luna_20128:
         scope["gateway_endpoint"] = endpoint
     if luna_local:
-        scope["generation_control"] = LUNA_LOCAL_CONTROL
+        scope["generation_control"] = control
     validate_amkl_scope(registry, scope)
     return policy, scope
 
@@ -335,7 +345,8 @@ def _validate_gateway_scope(registry, scope, roles):
                       or len(registry.targets) != len(LUNA_20128_MODELS)
                       or any(target.endpoint != LUNA_20128_ENDPOINT for target in registry.targets.values())):
         raise InferenceConfigError("OmniRoute 20128 scope differs from its frozen generation route")
-    if (scope.get("generation_control") != (LUNA_LOCAL_CONTROL if registry.luna_local_generation else None)
+    control = next(iter(registry.targets.values())).generation_control if registry.luna_local_generation else None
+    if (scope.get("generation_control") != control
             or (not registry.luna_local_generation and "generation_control" in scope)):
         raise InferenceConfigError("Luna generation control differs from its frozen operating scope")
     if not luna_20128 and "gateway_endpoint" in scope:

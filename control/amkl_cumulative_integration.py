@@ -121,7 +121,8 @@ class _CumulativeScenario:
         self.addCleanup(temp.cleanup)
         project = Path(temp.name) / "project"
         project.mkdir()
-        for folder in ("config", "prompts"):
+        # The plan binds the executed code (ADR-071), so the fixture carries it too.
+        for folder in ("config", "prompts", "scripts", "bin", ".prime/agent/skills/article-loop/src/article_loop"):
             shutil.copytree(experiment.ROOT / folder, project / folder)
         (project / "control").mkdir()
         (project / "control/private-fixture.txt").write_text("PRIVATE-AMKL-SENTINEL")
@@ -152,9 +153,8 @@ class _CumulativeScenario:
             with TemporaryDirectory() as directory:
                 reviewed = Path(directory)
                 shutil.copyfile(out / "paper.tex", reviewed / "paper.tex")
-                for roles in (("W21", "W22", "W31"), ("W11", "W41", "W51")):
-                    for role in roles:
-                        (reviewed / f"{role.lower()}.txt").write_text("Reviewed.", encoding="utf-8")
+                # ADR-073: no worker edits files; the reviewed tree is the champion's source.
+                if tree_hash(reviewed) not in policy["formalizations"][0]["source_sha256"]:
                     policy["formalizations"][0]["source_sha256"].append(tree_hash(reviewed))
             policy_path.write_bytes(canonical(policy))
 
@@ -202,9 +202,7 @@ class _CumulativeScenario:
                                     for item in formal["extracts"] if item["name"] != "AMKL.OpenTry")
                 payload = {
                     "scope": [f"role:{role}"], "evidence_locators": evidence,
-                    "patch_or_operations": {"kind": "operations", "operations": [
-                        {"op": "add", "target": f"latex-source/{role.lower()}.txt", "value": "Reviewed."}
-                    ]},
+                    "patch_or_operations": {"kind": "no_op", "justification": "No change to the manuscript is proposed."},
                     "affected_claims": [claim] if role in {"W21", "W22", "W31"} else [],
                     "dependencies": [], "risk": {"level": "low", "factors": [],
                                                   "technical_effect_possible": False},
@@ -212,6 +210,9 @@ class _CumulativeScenario:
                 }
                 if role in {"W31", "W32", "W33"}:
                     payload["lean_proofs"] = []
+                if role in {"W21", "W22"} and "# Scope decisions" in request.prompt:  # ADR-075
+                    payload["scope_reviews"] = {item["id"]: {"verdict": "abstain" if item["name"] == "AMKL.OpenTry" else "approve", "reason": "fixture"}
+                                               for item in formal["extracts"]}
                 return InferenceResult(canonical(payload).decode(), 10, 5, 0, True,
                                        wall_time_seconds=0, finish_reason="stop")
 
@@ -224,7 +225,8 @@ class _CumulativeScenario:
                     config = experiment.ROOT / "docs/examples" / f"amkl-inference-{modality}.yaml"
                     selection = {"inference_config": config}
                 else:
-                    selection = {"producer_model": "producer-local", "juror_model": "juror-local"}
+                    selection = {"producer_model": "producer-local", "juror_model": "juror-local",
+                                 "producer_context_32k": "producer-local:32k", "juror_context_32k": "juror-local:32k"}
                     stack.enter_context(patch.object(runner, "_loopback_models", return_value=list(selection.values())))
                     stack.enter_context(patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete))
                 plan = runner.prepare(
@@ -252,7 +254,7 @@ class _CumulativeScenario:
                             raise KeyboardInterrupt()
 
                     with patch.object(runner, "InferenceRuntime",
-                                      side_effect=lambda *args: create_runtime(*args, fault=stop_after_response)):
+                                      side_effect=lambda *args, **kwargs: create_runtime(*args, fault=stop_after_response, **kwargs)):
                         with self.assertRaises(KeyboardInterrupt):
                             runner.run(attempt.name, human_authorized=True, deadline=deadline,
                                        approved_plan_sha256=plan["plan_sha256"])

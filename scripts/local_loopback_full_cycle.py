@@ -506,7 +506,7 @@ def _load_inference_selection(path: Path):
         document = yaml.safe_load(path.read_bytes())
         contract_hash = None
         if isinstance(document, dict) and "generation" in document:
-            contract_hash = load_generation_contract(ROOT, luna_local=document.get("version") == 4)[1]
+            contract_hash = load_generation_contract(ROOT, luna_local=document.get("version") in (4, 5))[1]
         return amkl_inference_policy(document, contract_sha256=contract_hash)
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
         raise LocalCycleError("AMKL inference selection is invalid") from error
@@ -683,6 +683,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             if "generation" in selection[0]:
                 limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
                 plan["limits"]["max_tokens"] = limits["total_tokens"]
+        if selection is not None:
+            plan["implementation_sha256"] = _implementation_sha256()
         if settings is not None:
             plan["amkl_policy_sha256"] = settings.fingerprint
         if policy_sha256 is not None:
@@ -784,6 +786,19 @@ def inspect_luna(path: Path, *, catalog: bool = False) -> dict[str, Any]:
     }
 
 
+def _implementation_sha256() -> str:
+    """ADR-071: identity of the code that executes a configured plan (not only its inputs)."""
+    try:
+        from amkl_study_inputs import digest, implementation
+    except ModuleNotFoundError:  # imported as a package member rather than run as a script
+        from scripts.amkl_study_inputs import digest, implementation
+
+    files = implementation(ROOT)
+    for extra in ("scripts/amkl_gateway_isolation.py", "bin/run-omniroute-luna.sh"):
+        files[extra] = digest(ROOT / extra)
+    return _hash_bytes(_canonical(files))
+
+
 def preflight(attempt_id: str) -> dict[str, Any]:
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
@@ -792,6 +807,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
     _require_no_stop(ROOT)
     _require_no_stop(attempt)
     _amkl_settings(attempt, plan)
+    if "implementation_sha256" in plan and plan["implementation_sha256"] != _implementation_sha256():
+        raise LocalCycleError("executed code differs from the code bound to the plan")
     config = _contained(attempt, Path("config/budgets.yaml"))
     _regular(config, label="attempt configuration")
     if _hash_bytes(config.read_bytes()) != plan.get("config_sha256"):
@@ -852,11 +869,16 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                    for target_id, target in registry.targets.items()}
         checked_local = [targets[target_id].get("model_context_tokens") is not None
                          for target_id, target in registry.targets.items() if target.local]
+        # ADR-072: an authenticated catalog check; it never sends an inference.
+        gateway = (inspect_luna_catalog() if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
+                   else None)
         return {
             **({"generation_schedule": schedule} if schedule is not None else {}),
+            **({"gateway_catalog": gateway} if gateway is not None else {}),
             "attempt_id": attempt_id, "plan_sha256": plan_digest(attempt),
             "inference_selection": scope, "targets": targets,
-            "configuration_ready": all(value["ready"] for value in targets.values()),
+            "configuration_ready": (all(value["ready"] for value in targets.values())
+                                    and (gateway is None or gateway["catalog_status"] == "listed")),
             "local_digests_checked": bool(checked_local) and all(checked_local),
         }
     names = _loopback_models()
@@ -902,6 +924,19 @@ def _amkl_settings(attempt: Path, plan: Mapping[str, Any]) -> RunSettings | None
     return settings
 
 
+def _impact_roles(*, synthetic_article: bool, amkl: bool) -> tuple[str, ...]:
+    """ADR-068: a real AMKL attempt activates the formal production roles from cycle 0.
+
+    The synthetic article keeps its fixed fixture.  Other departments keep the
+    planner's single focal worker, so specialisation is preserved."""
+    if synthetic_article:
+        return ("W22",)
+    if amkl:
+        from article_loop.amkl.operational import _PRODUCERS
+        return ("W22", *_PRODUCERS)
+    return WORKER_ROLES
+
+
 def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_article: bool,
                        amkl: bool = False, source_claim: Mapping[str, Any] | None = None):
     if not isinstance(base_hash, str) or len(base_hash) != 64:
@@ -919,7 +954,7 @@ def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_art
     })
     impact = Impact(
         claims=(claim["claim_id"],), sections=("source",), equations=(), references=(),
-        roles=("W22",) if synthetic_article or amkl else WORKER_ROLES, severity=1,
+        roles=_impact_roles(synthetic_article=synthetic_article, amkl=amkl), severity=1,
     )
     planner = ActivationPlanner(PlanningLimits(
         max_active_per_cycle=21, max_active_per_department=4,
@@ -1569,7 +1604,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 state, _ = asyncio.run(formal.dispatch(orchestrator, controller, runtime, live=True))
             guard()
             pipe = M7Pipeline(attempt)
-            synthesis = pipe.synthesize(state["receipts"], run_id=run_id)
+            # ADR-067: a proposal whose target is not an admissible champion path
+            # is rejected and kept as evidence; it does not end the attempt.
+            screened = pipe.screen_proposals(state["receipts"], run_id=run_id, champion=attempt / "versions/champion" / champion)
+            synthesis = pipe.synthesize(state["receipts"], run_id=run_id, rejections=screened)
             if synthetic_article:
                 _check_synthetic_operations(pipe._frozen_proposals(synthesis))
             store = DurableStore(attempt)

@@ -119,6 +119,9 @@ class LocalLunaTransportTests(M125Base):
         super().setUp()
         for patch in (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": SECRET}),
                       mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=True),
+                      # ADR-072: the catalog check has its own tests; here the gateway is available.
+                      mock.patch("article_loop.inference_backends.inspect_luna_catalog",
+                                 return_value={"catalog_status": "listed"}),
                       mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network forbidden"))):
             patch.start()
             self.addCleanup(patch.stop)
