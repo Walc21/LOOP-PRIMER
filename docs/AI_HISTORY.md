@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `1ccf1b6213d31fff63f997029a2b19e2b5b625d3a8ac6a1b352d669a99c57489`
-- Registrado em: `2026-12-08T15:23:22Z`
-- Git: branch `feature/amkl`, HEAD `996a538aa071`
-- Arquivos relevantes: 406
+- Fingerprint das fontes: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
+- Registrado em: `2026-12-09T00:19:32Z`
+- Git: branch `feature/amkl`, HEAD `4eb022940b74`
+- Arquivos relevantes: 422
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 150 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 151 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -289,6 +289,7 @@
 | `9dfaa7f09` | 2026-12-08 | sem marco explícito | feat(inference): bound generation, keep rejected output and debit unknown usage (ADR-060) | .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, .prime/agent/skills/article-loop/src/artic… |
 | `09aff43fe` | 2026-12-08 | sem marco explícito | feat(inference): complete explicit remote routes with free pricing and data policy (ADR-061) | .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article_loop/i… |
 | `996a538aa` | 2026-12-08 | M4 | test(m4): rebind prompt snapshots to the updated proposal schema | control/fixtures/m4/agent_task.json, control/fixtures/m4/prompt-snapshots.json |
+| `4eb022940` | 2026-12-08 | sem marco explícito | docs(amkl): report post-pilot contract corrections and checkpoint | AI_CONTEXT.md, PLANS.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-pos-piloto.md |
 
 ## Decisões arquiteturais
 
@@ -355,6 +356,7 @@
 - ADR-059 — Pré-condições de despacho e operação NO_OP
 - ADR-060 — Limites de geração, evidência rejeitada e consumo desconhecido
 - ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
+- ADR-062 — Gateway OmniRoute em loopback como rota remota
 
 ## Atualizações de sessão
 
@@ -5744,3 +5746,750 @@
 | modified | `docs/examples/amkl-inference-hybrid.yaml` | `9995d455d3a7` | `80589a224aa6` |
 | modified | `docs/examples/amkl-inference-remote.yaml` | `ef4d53e444a8` | `ecd845cdf5b6` |
 | modified | `scripts/local_loopback_full_cycle.py` | `20160bf01622` | `c8ff413bb6a9` |
+
+### 2026-12-08T16:34:12Z — Retomada da parte 11 e preflight offline do ADR-062 concluídos com bloqueio de separação
+
+- Session ID: `session-96cfe8d4d067c3c5c679`
+- Fingerprint final: `982c32780af2d5d94b9b5c298b5c9be2f81a804284222ee79d34e6cb6ef38b2e`
+- Git final: `4eb022940b74`; status relevante: 10 item(ns)
+- Delta factual: 3 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- Relatório docs/amkl-adr-062.md registra o patch parcial encontrado e preservado, o estado Git e a ausência de evidência de sondagem no destino padrão.
+
+**Decisões**
+
+- Os dois IDs AGY pertencem a family:gemini segundo o OmniRoute 3.8.55. W21 e W22 pertencem ao conjunto de produção do ADR-055, incompatível com reuso de Neon High no júri e no meta-revisor.
+
+**Validações**
+
+- 49 testes de configuração e gateway simulado, 88 testes de contratos e 24 integrações com Lean 4.28.0 passaram. Ponte testada com gateway sintético em namespaces aninhados.
+
+**Riscos/limites**
+
+- A integração parcial ainda exige imposição de isolamento no runner e confirmação pré-despacho de ausência de fallback. Identidade servida, schema real e limites de assinatura seguem pendentes.
+
+**Próximos passos**
+
+- Selecionar uma distribuição compatível com o ADR-055 e com separação demonstrada. Nenhuma tentativa nova ou inferência nesta sessão.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_gateway.py` | `-` | `38a8425eed47` |
+| added | `docs/amkl-adr-062.md` | `-` | `85523a2d5ac4` |
+| added | `scripts/amkl_gateway_isolation.py` | `-` | `7ee5f150f55d` |
+| modified | `.env.example` | `b2b434c0fc34` | `ff03d4767c50` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `57af5af9109d` | `578f9838da63` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `18ef3cab2ff9` | `f0f9f3f5fa76` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `d62c39d41b98` | `1d38aa9cd5a5` |
+| modified | `PLANS.md` | `13a1497fefc6` | `778cbf59b75b` |
+| modified | `control/test_inference_providers.py` | `9aaa172ade78` | `daa5100ec312` |
+| modified | `docs/decisions.md` | `4994b1a17104` | `bb323bb73ddb` |
+
+### 2026-12-08T16:44:03Z — ADR-062 restringe OmniRoute a AGY, exige isolamento Linux e bloqueia despacho sem política efetiva verificada
+
+- Session ID: `session-042964d3e9165db1d2bf`
+- Fingerprint final: `2a3c37308176ebead6c5ad28800f4dce67cff21b4c2dc553cc0c463b0298364a`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 2 adicionados, 9 modificados, 0 removidos
+
+**Mudanças**
+
+- Seleção candidata atribui Hydrogen aos 15 Wxy e Sonnet aos três jurados e ao meta-revisor. A ponte remove capacidades e a admissão verifica namespace e estado da rede antes da reserva e do POST.
+
+**Decisões**
+
+- AGY é obrigatório para alvos OmniRoute. O backend mantém o bloqueio enquanto a política de destino efetivo do gateway e a disponibilidade na conta não forem demonstradas.
+
+**Validações**
+
+- Os 12 testes afetados e o ensaio da ponte em namespaces aninhados passaram. O código instalado classificou Hydrogen e Sonnet em family:gemini e family:claude e mostrou que a allowlist simples não veda toda remarcação.
+
+**Riscos/limites**
+
+- Disponibilidade na assinatura, upstream observado, schema servido e teto monetário seguem sem evidência. Nenhum HTTP ao gateway, inferência ou tentativa nova nesta sessão.
+
+**Próximos passos**
+
+- Obter a visão de catálogo e quotas da conta e uma verificação da política de destino efetivo do gateway ativo, com dados sanitizados e dentro do escopo autorizado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/gateway_isolation.py` | `-` | `991e4d8faaf0` |
+| added | `docs/examples/amkl-inference-omniroute.yaml` | `-` | `c63f283c8327` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `578f9838da63` | `6b0482269900` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `f0f9f3f5fa76` | `6d2bde15b48f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `1d38aa9cd5a5` | `3bf7cb4a3fbf` |
+| modified | `PLANS.md` | `778cbf59b75b` | `555c2e51a041` |
+| modified | `control/test_amkl_gateway.py` | `38a8425eed47` | `2d2f21e4996d` |
+| modified | `docs/amkl-adr-062.md` | `85523a2d5ac4` | `47ff5c745ba7` |
+| modified | `docs/decisions.md` | `bb323bb73ddb` | `efa1b143e243` |
+| modified | `scripts/amkl_gateway_isolation.py` | `7ee5f150f55d` | `2a59f1e725ce` |
+| modified | `scripts/local_loopback_full_cycle.py` | `c8ff413bb6a9` | `41aff34da9dd` |
+
+### 2026-12-08T16:47:34Z — ADR-062 mantém AGY na seleção desta execução e comprova disponibilidade dos dois IDs no catálogo sincronizado
+
+- Session ID: `session-6d60cb599ee711ae0904`
+- Fingerprint final: `fc57baf29cac7c4bf88e0c472debda2e9a794ff3027cb421c4d1b0acddae481e`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 5 modificados, 0 removidos
+
+**Mudanças**
+
+- O registro volta a aceitar namespaces explícitos configuráveis do OmniRoute. O exemplo desta execução mantém Hydrogen e Sonnet sob AGY.
+
+**Decisões**
+
+- A conexão AGY ativa contém os dois IDs e quotas de Gemini e Claude registradas sem esgotamento no snapshot consultado.
+
+**Validações**
+
+- Seis testes diretamente afetados passaram. Consultas SQLite locais projetaram somente disponibilidade, quotas e contagens de política.
+
+**Riscos/limites**
+
+- Nenhuma associação ativa a grupo de acesso e nenhum override persistido de fallback de emergência. A identidade em resposta real, o teto monetário e a política efetiva de destino ainda não foram comprovados.
+
+**Próximos passos**
+
+- Preparar e verificar a política dedicada do runner no gateway com autorização de implantação, preservando as chaves de outros fluxos. Nenhuma chamada nova.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `6b0482269900` | `f833c190050f` |
+| modified | `PLANS.md` | `555c2e51a041` | `366fb551eb7d` |
+| modified | `control/test_amkl_gateway.py` | `2d2f21e4996d` | `c396ad081333` |
+| modified | `docs/amkl-adr-062.md` | `47ff5c745ba7` | `51f4d6043b2b` |
+| modified | `docs/decisions.md` | `efa1b143e243` | `f9437cc39be1` |
+
+### 2026-12-08T16:49:30Z — ADR-062 identifica transformação do modelo após a política de grupos do gateway
+
+- Session ID: `session-4f766ea024d87e664a0d`
+- Fingerprint final: `e7f06cb99088c36e72a0cd06e54182cce76ffd1e5d573cb7f3f1ecf1165ab93d`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra a posição da verificação de grupo e da resolução do ID de rede no executor Antigravity do OmniRoute 3.8.55.
+
+**Decisões**
+
+- Um grupo dedicado por si só não comprova a identidade do envelope final. O bloqueio pré-despacho permanece.
+
+**Validações**
+
+- A função instalada de tier foi executada sem rede e converteu ambos os IDs low em high quando habilitada com esforço alto. Sem flag ou sem esforço os IDs permaneceram. Sem repetição de suítes.
+
+**Riscos/limites**
+
+- Zero aliases exatos ou overrides persistidos observados, sem comprovação da política em memória nem de guarda sobre o envelope final.
+
+**Próximos passos**
+
+- Validar uma política que alcance o envelope final em uma instância isolada do gateway, mediante autorização para preparar a variante, sem chamadas reais.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `51f4d6043b2b` | `b30237ccb6cb` |
+
+### 2026-12-08T16:52:42Z — ADR-062 testa o destino final no transporte Antigravity e reproduz a troca de ID após 404
+
+- Session ID: `session-a1320d51a69f4153cf4d`
+- Fingerprint final: `82597df271ec398e4f4cdb9e5625b3990c057c5146d64d979ff93139678f2a8a`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra o ensaio de três funções do pacote instalado em processo sem rede e upstream simulado.
+
+**Decisões**
+
+- O retry após ressincronização refaz o envelope. A proteção deve cobrir o modelo serializado e tratar sua rejeição como terminal, incluindo mudanças de executor.
+
+**Validações**
+
+- A guarda experimental bloqueou trocas de ID e preservou os envios exatos nas fixtures de 404, 403 e créditos. Nenhuma suíte anterior repetida.
+
+**Riscos/limites**
+
+- A prova limita-se ao helper Antigravity instrumentado. O gateway ativo e o fallback interprovedor seguem sem verificação suficiente e o runner continua bloqueado.
+
+**Próximos passos**
+
+- Validar a proteção ponta a ponta em instância isolada do OmniRoute com upstream simulado e com rejeição propagada aos caminhos de fallback.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `b30237ccb6cb` | `d1fd5e96c3aa` |
+
+### 2026-12-08T16:55:11Z — ADR-062 separa failover de provedor e fallback de emergência e testa rejeição no contexto da requisição
+
+- Session ID: `session-4b961da521785f9a9d6d`
+- Fingerprint final: `4108558ef96c4c02d704688508b150017a0f40fdb7d5d62aa6372fac0dbeae78`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra ensaio isolado dos caminhos de failover e fallback do OmniRoute 3.8.55, com executores e catálogo em fixtures.
+
+**Decisões**
+
+- O prefixo AGY impede o failover ordinário no dispatcher testado, mas o caminho de emergência pode trocar o executor após 402 ou texto de quota. A recusa deve valer no contexto original antes de qualquer despacho alternativo.
+
+**Validações**
+
+- O guard experimental bloqueou o executor alternativo no escopo protegido e preservou o comportamento fora dele. As marcas de resposta foram avaliadas e se perderam ao clonar.
+
+**Riscos/limites**
+
+- O gateway ativo não foi alterado e ainda não tem prova de política ponta a ponta. Nenhum modelo foi chamado e as suítes anteriores não foram repetidas.
+
+**Próximos passos**
+
+- Validar a política de escopo e a verificação do JSON final na instância que servirá o runner, sem usar o gateway compartilhado como bancada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `d1fd5e96c3aa` | `6cdffe1cefbf` |
+
+### 2026-12-08T16:59:18Z — ADR-062 prepara e testa patch isolado que fixa o destino por requisição no OmniRoute
+
+- Session ID: `session-0de35d660bc3eadf3f99`
+- Fingerprint final: `7504c214161f4d38d4124bb54a4ff8c2d447a62c896b7af8ddb6321d771fc285`
+- Git final: `4eb022940b74`; status relevante: 14 item(ns)
+- Delta factual: 1 adicionados, 3 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciona patch revisável para OmniRoute 3.8.55 em docs/examples. O modo dedicado vincula o modelo original, recusa troca de executor, bloqueia fallback de emergência e verifica o JSON Antigravity antes do transporte.
+
+**Decisões**
+
+- A aplicação em cópia descartável e o ensaio com transporte simulado não habilitam o serviço real. O runner preserva o bloqueio de admissão.
+
+**Validações**
+
+- git apply --check e aplicação em cópia temporária passaram. Quatro módulos transpilados. Teste em namespace sem rede cobriu modo comum, modelos exatos em paralelo, troca de papel, tier e retry após 404.
+
+**Riscos/limites**
+
+- Faltam construção integral, validação ponta a ponta em instância isolada, prova da política instalada e evidência de identidade, schema e limites monetários.
+
+**Próximos passos**
+
+- Autorizar validação da instância isolada e ligar o preflight à política efetivamente aplicada. Nenhum despacho real, alteração do gateway ativo, commit ou publicação.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/omniroute-3.8.55-amkl-destination.patch` | `-` | `0c446512ba44` |
+| modified | `PLANS.md` | `366fb551eb7d` | `27c8632ab92e` |
+| modified | `docs/amkl-adr-062.md` | `6cdffe1cefbf` | `62a5ed87582c` |
+| modified | `docs/decisions.md` | `f9437cc39be1` | `df8bd4979768` |
+
+### 2026-12-08T17:01:19Z — ADR-062 identifica insumos de build ausentes na distribuição npm do OmniRoute 3.8.55
+
+- Session ID: `session-c2a80ed2f1346edcea45`
+- Fingerprint final: `a91c2f94eead907ab2a16f8c53906758c92bfae547942dd515c6e6ed72ba8247`
+- Git final: `4eb022940b74`; status relevante: 14 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra que o pacote instalado e o cache têm servidor Next pré-compilado, mas as fontes da aplicação necessárias ao build não estão presentes.
+
+**Decisões**
+
+- O patch TypeScript local não altera o bundle em execução. A validação ponta a ponta depende das fontes oficiais completas ou de um checkout local fornecido pelo operador.
+
+**Validações**
+
+- Conferência local da instalação, cache e caminho do checkout anterior. Nenhuma suíte repetida, servidor iniciado, transferência externa ou chamada a modelo.
+
+**Riscos/limites**
+
+- Sem uma variante construída e validada, a política efetiva do gateway continua sem comprovação e o runner mantém o bloqueio.
+
+**Próximos passos**
+
+- Receber o checkout oficial local ou autorização limitada para obter as fontes do OmniRoute 3.8.55. Comparar os arquivos-alvo e construir o patch em cópia isolada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `62a5ed87582c` | `a3cc37fd8dee` |
+
+### 2026-12-08T17:38:09Z — ADR-062 compila e valida em isolamento o backend standalone OmniRoute 3.8.55
+
+- Session ID: `session-624c42d0b22478fb2b41`
+- Fingerprint final: `836bf1e690906fc402cde23d3cea0ef75406084672792ac92257a0022a754844`
+- Git final: `4eb022940b74`; status relevante: 14 item(ns)
+- Delta factual: 0 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro a instalação exata do lockfile, os diagnósticos dos builds e a evidência do bundle e da rota no relatório do ADR-062.
+
+**Validações**
+
+- npm ci com --ignore-scripts instalou 2411 pacotes; o teste da rota passou com upstream simulado e SQLite descartável.
+- Build backend-only com Webpack e limite padrão de 8 GiB concluiu em sandbox sem rede; patch confirmado por git apply --reverse --check.
+- Servidor do bundle isolado iniciou e devolveu 403 amkl_destination_denied nas duas POSTs protegidas; serviço ativo permanece no PID 339557.
+
+**Riscos/limites**
+
+- Addon opcional TPROXY ausente no bundle; admissão live do runner depende da verificação da instância que o atenderá.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `PLANS.md` | `27c8632ab92e` | `551ac7a712e1` |
+| modified | `docs/amkl-adr-062.md` | `a3cc37fd8dee` | `cf2e68015683` |
+| modified | `docs/decisions.md` | `df8bd4979768` | `57cb77694b14` |
+| modified | `docs/examples/omniroute-3.8.55-amkl-destination.patch` | `0c446512ba44` | `c7f0871a0564` |
+
+### 2026-12-08T21:00:11Z — ADR-062 Fase 2.3 conclui validação sintética do standalone
+
+- Session ID: `session-25eddc9c517c73fe8f0a`
+- Fingerprint final: `f3c9be72098b4f8071137022b54b20f02a95aa479a24c2027751597b51c14c85`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 4 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- Encaminhamento OPTIONS dedicado, prova com validade assinada e cliente e dispatcher Undici da mesma versão com TLS.
+
+**Decisões**
+
+- Fase 2.3 aprovada em isolamento. Fase 3 segue NO-GO.
+
+**Validações**
+
+- 9 cenários HTTP, 22 despachos sintéticos, zero destinos alternativos, recibo reconciliado na mesma conexão TCP. Regressão 720 aprovados e um caso M6 omitido por falta de evidência. Integração Lean 4.28.0 6/6.
+
+**Riscos/limites**
+
+- Identidade no provedor real, compartilhamento de quota, limites monetários e deploy autorizado seguem pendentes.
+
+**Próximos passos**
+
+- Aguardar autorização explícita, sem alterar o gateway ativo nem usar a credencial real nesta fase.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `-` | `6c0e90351d99` |
+| added | `control/test_amkl_gateway_policy.py` | `-` | `43e984f4e9a8` |
+| added | `docs/examples/omniroute-3.8.55-amkl-identity.patch` | `-` | `f03ec0429fe0` |
+| added | `docs/examples/omniroute-3.8.55-amkl-policy.patch` | `-` | `caf4630cd2f9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `f833c190050f` | `9e1c9e7d67f4` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `6d2bde15b48f` | `0542019d73da` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `3bf7cb4a3fbf` | `3c9ce69936eb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `27b369e3e423` | `67081b135093` |
+| modified | `PLANS.md` | `551ac7a712e1` | `6df520a9e4cc` |
+| modified | `config/schemas/inference-receipt.schema.json` | `a42932d7ee37` | `53ea0c7ffaa1` |
+| modified | `control/test_amkl_gateway.py` | `c396ad081333` | `9b83d735b2fe` |
+| modified | `docs/amkl-adr-062.md` | `cf2e68015683` | `e597589bd023` |
+| modified | `docs/decisions.md` | `57cb77694b14` | `9401945865b8` |
+| modified | `docs/examples/amkl-inference-omniroute.yaml` | `c63f283c8327` | `18690ece2679` |
+| modified | `scripts/amkl_gateway_isolation.py` | `2a59f1e725ce` | `d4b1fb8669ae` |
+| modified | `scripts/local_loopback_full_cycle.py` | `41aff34da9dd` | `c0eb10b0c307` |
+
+### 2026-12-08T21:08:05Z — ADR-062 Fase 2.4 audita instância real e mantém o NO-GO
+
+- Session ID: `session-2d4a452463fccd238b41`
+- Fingerprint final: `49db83a8ff3320eb4df32dbdc0c7e5c9270fa92e50eed089c3b8dc12e535a4b8`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Documentada a projeção SQLite de identidades, quotas e custos do gateway e o preflight sem chat em namespace isolado.
+
+**Decisões**
+
+- Deploy definitivo não identificado. As condições oficiais do Google restringem OAuth Antigravity direto fora do runtime oficial e o uso como proxy bruto para runner externo.
+
+**Validações**
+
+- Integridade das evidências e dos 29.697 arquivos da Fase 2.3 conferida. Listener 20128 devolve 401 nas consultas sem chave e 204 ao desafio sem assinatura. Os dois alvos falham no preflight.
+
+**Riscos/limites**
+
+- Identidade de execução nível D, tetos e cobrança não comprovados. Nenhum despacho real ou alteração do listener ativo.
+
+**Próximos passos**
+
+- Aguardar autorização explícita para nova etapa em interface suportada e verificação de conta, antes de considerar uma sondagem.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `e597589bd023` | `954f3a024285` |
+
+### 2026-12-08T21:33:25Z — ADR-062 Fase 2.4 confirma catálogo e quotas do Antigravity após login
+
+- Session ID: `session-65a8a097fd16684d5126`
+- Fingerprint final: `b7d51b25687d88826006c0e7c9beac291bc80da5e95d367054aa8ea04123eed5`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Acrescento ao relatório da Fase 2.4 o catálogo autenticado, os saldos e as janelas de quota e a leitura local das preferências de créditos.
+
+**Decisões**
+
+- Mantenho o NO-GO da rota OmniRoute para a Fase 3. O FAQ do Google veda usar credenciais Antigravity fora do runtime oficial e usar o runtime como proxy de inferência bruta.
+
+**Validações**
+
+- CLI oficial 1.5.26 verificado pelo SHA-512 do fornecedor. A consulta /usage retornou os grupos Gemini e Claude/GPT com zero turnos de modelo. Os 29.697 hashes do standalone foram verificados.
+
+**Riscos/limites**
+
+- A identidade servida, os tetos absolutos e as condições de cobrança no gateway seguem sem evidência.
+
+**Próximos passos**
+
+- Aguardar autorização explícita e uma rota compatível com as condições do provedor antes da Fase 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `954f3a024285` | `362710c3c513` |
+
+### 2026-12-08T21:48:50Z — ADR-062 Fase 2.5 verifica catálogo Medium e encerra o reteste com NO-GO
+
+- Session ID: `session-c821b5e87ce2691cc757`
+- Fingerprint final: `38d5db6f0fa9cf903fb68c61795802f2096a370b5bf94dce2d8cf109017808cf`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro a configuração experimental isolada, a comparação com os diagnósticos Low e as projeções produzidas pelo runner.
+
+**Decisões**
+
+- Nenhum despacho real. A rota OAuth avaliada continua vedada pelas condições do provedor e o contrato atual fixa os IDs Low.
+
+**Validações**
+
+- Catálogos autenticado e sincronizado confirmam os dois IDs Medium. O compilador recusou o candidato antes do despacho. 21 testes locais passaram e 29.697 hashes do standalone foram conferidos.
+
+**Riscos/limites**
+
+- Identidade servida, schema aceito pelo provedor, consumo, latência e recibos reais dos Medium permanecem sem verificação.
+
+**Próximos passos**
+
+- Aguardar autorização e uma rota permitida que atenda ao contrato antes de qualquer preparação da Fase 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `362710c3c513` | `038b8d885eaa` |
+
+### 2026-12-08T22:24:53Z — ADR-062 reconhece a seleção candidata dos dois Luna pelo OmniRoute
+
+- Session ID: `session-2fa64ec8636b12aaf75d`
+- Fingerprint final: `8d3b608ad3e0b7a48136d71a06f35ba167f33ef1d52a55e0f19faedc60aba10b`
+- Git final: `4eb022940b74`; status relevante: 21 item(ns)
+- Delta factual: 1 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciono configuração v2 separada com GPT-6 Luna produtor e GPT-5.6 Luna Low revisor. O preflight identifica os bloqueios da dupla antes da rede.
+
+**Decisões**
+
+- A dupla Luna é configurável para inspeção. A política assinada e os recibos Antigravity continuam restritos ao contrato existente.
+
+**Validações**
+
+- 121 testes locais aprovados. O preflight offline recusou os alvos, inclusive com credencial, pinos e tetos declarados em fixture. Gateway e refs preservados.
+
+**Riscos/limites**
+
+- Sign in with ChatGPT não aplica teto de saída. Separação de quotas, política assinada e tetos monetários da dupla permanecem sem verificação.
+
+**Próximos passos**
+
+- Manter despacho bloqueado até existir transporte compatível com os limites e evidências exigidas.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/amkl-inference-omniroute-luna.yaml` | `-` | `bb7b8da6d8cb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `6c0e90351d99` | `9aa30eb619f0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `9e1c9e7d67f4` | `fce74a3f88d1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `0542019d73da` | `e7c4024704bd` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `3c9ce69936eb` | `dafd9457575d` |
+| modified | `PLANS.md` | `6df520a9e4cc` | `933898d5f47c` |
+| modified | `control/test_amkl_gateway.py` | `9b83d735b2fe` | `f280f2c4e50b` |
+| modified | `docs/amkl-adr-062.md` | `038b8d885eaa` | `21e273e50890` |
+| modified | `docs/decisions.md` | `9401945865b8` | `cae2f164d85e` |
+
+### 2026-12-08T22:32:27Z — ADR-062 conclui diagnóstico real dos dois Luna pelo OmniRoute
+
+- Session ID: `session-eba8a78f0ef09a9309cf`
+- Fingerprint final: `421d17f8f79d5baee846510315a91b81e24b7033f87e0d7abe1b2e9b2e905d54`
+- Git final: `4eb022940b74`; status relevante: 21 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro os dois HTTP 200 no endpoint local, respostas OK, tokens e latências, com hashes e correlação aos logs do gateway.
+
+**Decisões**
+
+- Diagnóstico simples aprovado. Mantido o NO-GO da Fase 3 porque a sondagem não faz parte do runner controlado.
+
+**Validações**
+
+- Dois POSTs sequenciais, sem retry do cliente. Ambos os resultados marcaram chatgpt e MISS e foram correlacionados a registros upstream do gateway.
+
+**Riscos/limites**
+
+- Nível low efetivo, grupos de quota independentes, teto de saída, schema real e política assinada não demonstrados.
+
+**Próximos passos**
+
+- Manter a execução científica bloqueada enquanto faltarem as evidências operacionais exigidas.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `21e273e50890` | `6a40e44e6639` |
+
+### 2026-12-08T22:50:33Z — ADR-062 Fase 2.6 valida contratos locais da dupla Luna e encerra com NO-GO
+
+- Session ID: `session-87971287ec6090787aea`
+- Fingerprint final: `421d17f8f79d5baee846510315a91b81e24b7033f87e0d7abe1b2e9b2e905d54`
+- Git final: `4eb022940b74`; status relevante: 21 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro a configuração isolada, os sete casos bloqueados, a matriz W31 W21 W22 e a comparação com os diagnósticos anteriores em runtime/amkl-adr062-luna-phase26/RESULTS.md.
+
+**Decisões**
+
+- Preservo a admissão fail-closed do ADR-062. Zero despachos, reservas e recibos novos.
+
+**Validações**
+
+- Catálogo autenticado HTTP 200 e desafio HTTP 204 sem prova. Os 23 testes locais passaram. O Lean 4.28.0 aceitou AddZero sintético sem axiomas e rejeitou a fixture inválida. Foram verificados 29.697 hashes do standalone.
+
+**Riscos/limites**
+
+- Política sem assinatura para a dupla, identidade upstream e esforço Low sem comprovação, teto de saída sem aplicação e independência de quotas indeterminada.
+
+**Próximos passos**
+
+- Parar ao final da Fase 2.6 e aguardar autorização explícita.
+
+### 2026-12-08T23:14:27Z — ADR-062 Fase 2.7: admissão e teto validados com upstream sintético. Luna permanece em NO-GO.
+
+- Session ID: `session-a4d1c4fde5c54a73c1f1`
+- Fingerprint final: `aae48ba274296eedaaa30178f86a781c69b3c43952f44efec15d064e882a0b36`
+- Git final: `4eb022940b74`; status relevante: 22 item(ns)
+- Delta factual: 1 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- Política Ed25519 v2 na mesma conexão TCP e recibo v3 vinculando teto e SHA-256 do corpo upstream.
+- Patch incremental confere o teto após a tradução e recusa incompatibilidade antes da reserva.
+
+**Decisões**
+
+- Preservar bloqueio pré-despacho da dupla Luna, o gateway ativo e os artefatos históricos.
+
+**Validações**
+
+- 726 dos 727 testes da regressão passaram. Um caso histórico M6 bloqueado por falta de evidência local. Lean 4.28.0 e integração M5–M13 aprovados.
+- 77 testes direcionados e 4 de transporte passaram. O standalone anterior preservou os 29.697 hashes.
+
+**Riscos/limites**
+
+- A rota da assinatura ChatGPT remove os limites de saída. Política implantada, identidade upstream e quotas Luna seguem sem evidência.
+
+**Próximos passos**
+
+- Aguardar autorização explícita após a Fase 2.7.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/omniroute-3.8.55-amkl-output-limit.patch` | `-` | `8a3bd57b29bb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `9aa30eb619f0` | `d2f376d591af` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `fce74a3f88d1` | `e8270363aca8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `e7c4024704bd` | `79e1091755b6` |
+| modified | `PLANS.md` | `933898d5f47c` | `ea3da14c77da` |
+| modified | `control/test_amkl_gateway_policy.py` | `43e984f4e9a8` | `e509fb920c1d` |
+| modified | `docs/amkl-adr-062.md` | `6a40e44e6639` | `3144caaa251f` |
+| modified | `docs/decisions.md` | `cae2f164d85e` | `1eb9e232c22a` |
+
+### 2026-12-08T23:31:52Z — Plano de validação operacional AMKL para P02 com Ollama local.
+
+- Session ID: `session-a4cd407de9521077a612`
+- Fingerprint final: `38d4157df0c0979172e02bb8c294dd969f26e6db63ef1af84612d99dcf9a41f3`
+- Git final: `4eb022940b74`; status relevante: 23 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Documento classifica garantias, distingue P1/P2/P3 e compara rotas locais e oficiais sem alterar contratos.
+
+**Decisões**
+
+- Recomendar um ciclo partial com Qwen Coder 3B produtor e Spark 4B no júri. Manter NO-GO de despacho até custódia bruta, preflight e autorização do plano.
+
+**Validações**
+
+- Dois manifestos e dez blobs conferidos. Catálogo v1, orçamento e preflight estático compilados sem rede. Tipo P02 conferido por SHA-256.
+
+**Riscos/limites**
+
+- Conformidade estruturada e duração em CPU ainda pendentes. Runner não conserva todos os corpos brutos recebidos.
+
+**Próximos passos**
+
+- Solicitar autorização somente para a extensão local de evidência e seus testes offline. Execução depende de autorização específica posterior.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/amkl-operational-validation-plan.md` | `-` | `f7f260cb7311` |
+
+### 2026-12-08T23:44:16Z — Captura local de respostas do piloto P02 pronta para verificação offline.
+
+- Session ID: `session-52a7bc0ac91eabbf680c`
+- Fingerprint final: `85309e35b12819c487054125addd43cd4ef36ec68d97f49ad90efe358569ddcb`
+- Git final: `4eb022940b74`; status relevante: 28 item(ns)
+- Delta factual: 3 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciona custódia opt-in do envelope Ollama com SHA-256, limites, permissões 0600 e vínculo lateral ao recibo M12.
+- Congela a especificação P02, condição B partial, com dois modelos locais e custo externo zero.
+
+**Decisões**
+
+- Preservar contratos de inferência e matemática e manter execução P02 pendente de autorização específica.
+
+**Validações**
+
+- 56 testes direcionados e duas integrações M13 passaram. A integração com Lean 4.28.0 recusou a captura adulterada e verificou a fixture restaurada.
+
+**Riscos/limites**
+
+- Daemon e schemas reais não foram exercitados. O plano individual depende de fidelidade, fontes verificadas e identificação da tentativa.
+
+**Próximos passos**
+
+- Parar após os testes offline. A próxima autorização identifica a especificação congelada e o plano individual.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/raw_response.py` | `-` | `7429c821f992` |
+| added | `control/test_amkl_raw_response.py` | `-` | `cbe6830fa517` |
+| added | `docs/examples/amkl-p02-pilot-plan.json` | `-` | `1027bab5aead` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `7e238ea2c20b` | `4cfe3801480f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `e8270363aca8` | `dbb2ca941354` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `79e1091755b6` | `2cadb6cec7d9` |
+| modified | `PLANS.md` | `ea3da14c77da` | `677417b1ffcc` |
+| modified | `control/test_amkl_study.py` | `bc1b8e9869e2` | `e326e420fa09` |
+| modified | `docs/amkl-operational-validation-plan.md` | `f7f260cb7311` | `fb2d1ede2ad8` |
+| modified | `docs/decisions.md` | `1eb9e232c22a` | `076873ddc0dc` |
+| modified | `scripts/local_loopback_full_cycle.py` | `c0eb10b0c307` | `516c43533ae3` |
+
+### 2026-12-09T00:06:52Z — Ollama isolado validado e plano individual P02 preparado com preflight.
+
+- Session ID: `session-1489b83d561ef8041fbc`
+- Fingerprint final: `85309e35b12819c487054125addd43cd4ef36ec68d97f49ad90efe358569ddcb`
+- Git final: `4eb022940b74`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro quatro sondas reais sintéticas com os modelos locais fixados, captura e recibos, e uma tentativa P02 inédita com estado vazio.
+
+**Decisões**
+
+- Preservar enunciado e política matemática já revisados, com os mesmos bytes. Encerrar antes do despacho científico.
+
+**Validações**
+
+- Três formatos aceitos e teto de oito tokens comprovado. Quatro chamadas, zero reservas abertas. Preflight P02 pronto e SHA-256 do plano conferido.
+
+**Riscos/limites**
+
+- Daemon de sondagem encerrado. O caminho científico em P02 ainda não foi exercitado com o novo plano.
+
+**Próximos passos**
+
+- Aguardar autorização vinculada ao SHA-256 69cec4861c235338f8ffd6c2ed32e2408c15ff5b49ae0dad79eab626dad72ef8.
+
+### 2026-12-09T00:19:32Z — Checkpoint pré-execução do piloto operacional P02
+
+- Session ID: `session-b90a901a0d03c7c974f0`
+- Fingerprint final: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
+- Git final: `4eb022940b74`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Preserva as implementações, configurações, testes, patches e decisões revisados, além da especificação P02 e do índice de custódia local.
+
+**Decisões**
+
+- Publicar por fast-forward somente feature/amkl e manter os arquivos de execução nas raízes locais ignoradas.
+
+**Validações**
+
+- bin/check.sh aprovado. Dos 131 testes offline direcionados, 128 passaram e 3 foram pulados. Os patches preservam as linhas de contexto originais.
+
+**Riscos/limites**
+
+- O plano individual estava com estado vazio. A autorização do despacho científico e seu prazo UTC são independentes da autorização de commit e push.
+
+**Próximos passos**
+
+- Confirmar o HEAD remoto e revalidar os hashes da especificação, do plano e das entradas. Aguardar a autorização científica vinculada aos hashes e ao prazo UTC.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-operational-validation-plan.md` | `fb2d1ede2ad8` | `c074ae7e859c` |

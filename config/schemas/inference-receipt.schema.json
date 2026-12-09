@@ -63,6 +63,15 @@
                    "backend_finish_reason", "failure"],
       "properties": {
         "transport_schema_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "gateway_receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["payload", "signature"],
+          "properties": {
+            "payload": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 8192},
+            "signature": {"type": "string", "pattern": "^[A-Za-z0-9_-]{86}$"}
+          }
+        },
         "served_model": {"type": ["string", "null"], "maxLength": 129},
         "served_upstream": {"type": ["string", "null"], "maxLength": 128},
         "local_model_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},

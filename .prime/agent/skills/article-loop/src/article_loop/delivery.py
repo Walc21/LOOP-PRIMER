@@ -107,6 +107,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     from .execution import ExecutionPolicy
     from .inference import InferenceError, InferenceStore, ModelRegistry, canonical_bytes, sha256, validate_provider_receipt
     from .inference_providers import AMKL_REVIEW_ROLES, validate_amkl_scope
+    from .raw_response import RawResponses
     from .amkl.timing import plan_digest
     from .amkl.formal_receipts import receipt_dir, read_receipt, validate_reservation
     from .amkl.metrics import audited_usage
@@ -206,11 +207,14 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     registry = ModelRegistry.from_project(root)
     strict = any(target.serving is not None for target in registry.targets.values())
     accounting = {}
+    raw_plan_digest = None
     if strict:
         plan_path = _contained(root, "run-plan.json", exists=True)
         _require(plan_path.stat().st_size <= 1_048_576, "configured inference plan exceeds bounds")
         plan = json.loads(plan_path.read_bytes())
         scope = plan.get("inference_selection")
+        if plan.get("capture_raw_responses") is True:
+            raw_plan_digest = plan_digest(root)
         try:
             validate_amkl_scope(registry, scope)
         except InferenceError as error:
@@ -230,6 +234,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                       "provider_confirmed_cost_microunits": 0, "unconfirmed_debit_microunits": 0,
                       "cost_status_counts": {}, "max_run_cost_microunits": ledger.max_run_cost_microunits}
     storage = InferenceStore(root, run_id)
+    raw_responses = RawResponses(storage, raw_plan_digest) if raw_plan_digest is not None else None
     routes = {route["route_decision_hash"]: route for route in storage.routes()}
     receipts = storage.receipts()
     _require(bool(receipts), "routed evidence has no receipts")
@@ -301,6 +306,11 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         for field in ("target_id", "provider", "model", "routing_policy_hash", "backend_type", "context_hash", "privacy_mode", "attempt", "independence_group"):
             _require(receipt[field] == route[field], "inference route/receipt identity differs")
         output = storage.output_for_call(receipt["call_id"])
+        if raw_responses is not None:
+            try:
+                raw_responses.verify(receipt)
+            except InferenceError as error:
+                raise DeliveryError("raw response receipt evidence differs") from error
         if output is None:
             _require(
                 receipt.get("actor_kind") == "evaluator"

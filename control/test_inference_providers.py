@@ -82,7 +82,7 @@ def _http_error(code: int) -> urllib.error.HTTPError:
 
 class ProviderCatalogTests(unittest.TestCase):
     def test_catalog_is_closed_and_fixes_endpoint_and_credential_names(self):
-        self.assertEqual(set(PROVIDERS), {"ollama", "openrouter", "command_code"})
+        self.assertEqual(set(PROVIDERS), {"ollama", "openrouter", "command_code", "omniroute"})
         self.assertEqual(PROVIDERS["openrouter"].api_key_env, "OPENROUTER_API_KEY")
         self.assertEqual(PROVIDERS["command_code"].api_key_env, "COMMAND_CODE_API_KEY")
         self.assertIsNone(PROVIDERS["ollama"].api_key_env)
@@ -144,7 +144,7 @@ class ProviderCatalogTests(unittest.TestCase):
         lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
         assignments = [line for line in lines if line and not line.startswith("#")]
         self.assertEqual(sorted(line.split("=", 1)[0] for line in assignments),
-                         ["COMMAND_CODE_API_KEY", "OPENROUTER_API_KEY"])
+                         ["COMMAND_CODE_API_KEY", "OMNIROUTE_API_KEY", "OPENROUTER_API_KEY"])
         self.assertTrue(all(line.endswith("=") for line in assignments))
 
 

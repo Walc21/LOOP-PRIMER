@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `1ccf1b6213d31fff63f997029a2b19e2b5b625d3a8ac6a1b352d669a99c57489`
-- Baseline da última sessão: `1ccf1b6213d31fff63f997029a2b19e2b5b625d3a8ac6a1b352d669a99c57489`
-- Inventário: 406 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (565705 bytes; SHA-256 `f894471aea6b6a82`).
+- Fingerprint atual das fontes: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
+- Baseline da última sessão: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
+- Inventário: 422 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (600650 bytes; SHA-256 `c670f510020648ff`).
 
 ## Estado e limites atuais
 
@@ -30,22 +30,22 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 92.
-- `session-4730458183336c43957e` — Primeiro piloto operacional AMKL P02 executado uma única vez e bloqueado em W22 por saída incompleta; sem certificação.
-  - mudança: Somente evidência local em runtime/amkl-pilot-p02 e na tentativa attempt-36a6ea34-6ac8-5aa4-9ee8-45e63dfe911f; código, modelos, prompts versionados e protocolo inalterados no commit 3ee3636.
-  - decisão: Infraestrutura local: sucesso no trecho exercitado, com Ollama dedicado sem saída de rede, digests, recibos e ledger reconciliado.
-  - risco: Resposta rejeitada de W22 não foi persistida; causa do corte indeterminada. Prompts não são gravados pelo runner. Plano com 1 ciclo e 22 chamadas difere do protocolo v2. Evidências estão em runtime, fora do Git.
-  - próximo: Nenhuma segunda tentativa nem nova inferência sem autorização explícita.
-- `session-461c959bbc67320e1aa1` — ADRs 056 a 061 registrados como PROPOSTOS a partir do piloto P02 e dos diagnosticos local e remoto; nada implementado.
-  - mudança: docs/decisions.md recebeu os ADRs 056-061 e o esclarecimento sobre a infraestrutura remota da fase 3; PLANS.md recebeu a secao correspondente.
-  - decisão: Os seis ADRs ficam propostos; implementacao, novas inferencias e novo piloto dependem de autorizacao propria. Tag amkl-pilot-v1 preservada.
-  - risco: Evidencias com uma amostra por celula, em runtime fora do Git. Limitacoes da rota remota do runner por leitura de codigo, sem execucao.
-  - próximo: Aguardar autorizacao para implementar o ADR-058 primeiro.
-- `session-1d28a21aa545bdafd059` — ADRs 056-061 do AMKL implementados e validados somente offline; relatório em docs/amkl-pos-piloto.md
-  - mudança: verifier_rules nas vistas, projeção de schema por dialeto, campo lean_proofs, revisão condicionada com no_op, limites e consumo conservador, rotas remotas gratuitas e privadas
-  - decisão: O no_op local do W22 mantém o pedido de verificação matemática exigido pelo gate M9, sem aprovar nada
-  - risco: Nenhum efeito sobre modelos reais foi medido; schema novo não testado em provedor nem no Ollama
-  - próximo: Ensaio avulso autorizado antes de qualquer segundo piloto, com novo protocolo e plano
+- Sessões estruturadas registradas: 113.
+- `session-52a7bc0ac91eabbf680c` — Captura local de respostas do piloto P02 pronta para verificação offline.
+  - mudança: Adiciona custódia opt-in do envelope Ollama com SHA-256, limites, permissões 0600 e vínculo lateral ao recibo M12.
+  - decisão: Preservar contratos de inferência e matemática e manter execução P02 pendente de autorização específica.
+  - risco: Daemon e schemas reais não foram exercitados. O plano individual depende de fidelidade, fontes verificadas e identificação da tentativa.
+  - próximo: Parar após os testes offline. A próxima autorização identifica a especificação congelada e o plano individual.
+- `session-1489b83d561ef8041fbc` — Ollama isolado validado e plano individual P02 preparado com preflight.
+  - mudança: Registro quatro sondas reais sintéticas com os modelos locais fixados, captura e recibos, e uma tentativa P02 inédita com estado vazio.
+  - decisão: Preservar enunciado e política matemática já revisados, com os mesmos bytes. Encerrar antes do despacho científico.
+  - risco: Daemon de sondagem encerrado. O caminho científico em P02 ainda não foi exercitado com o novo plano.
+  - próximo: Aguardar autorização vinculada ao SHA-256 69cec4861c235338f8ffd6c2ed32e2408c15ff5b49ae0dad79eab626dad72ef8.
+- `session-b90a901a0d03c7c974f0` — Checkpoint pré-execução do piloto operacional P02
+  - mudança: Preserva as implementações, configurações, testes, patches e decisões revisados, além da especificação P02 e do índice de custódia local.
+  - decisão: Publicar por fast-forward somente feature/amkl e manter os arquivos de execução nas raízes locais ignoradas.
+  - risco: O plano individual estava com estado vazio. A autorização do despacho científico e seu prazo UTC são independentes da autorização de commit e push.
+  - próximo: Confirmar o HEAD remoto e revalidar os hashes da especificação, do plano e das entradas. Aguardar a autorização científica vinculada aos hashes e ao prazo UTC.
 
 ## Roteamento obrigatório por escopo
 

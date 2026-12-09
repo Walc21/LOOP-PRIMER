@@ -16,9 +16,10 @@ from typing import Any, Mapping, Sequence
 
 from .inference import (
     CAPABILITIES, TIERS, InferenceConfigError, ModelRegistry, SCHEMA_VERSION,
-    _MODEL_ID,
+    _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
 )
 from .inference_backends import structured_chat_path_allowed
+from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, SONNET
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,11 @@ PROVIDERS: Mapping[str, ProviderPreset] = {
         "https://api.commandcode.ai/provider/v1/chat/completions", False,
         "COMMAND_CODE_API_KEY", "unverified", "https://commandcode.ai/docs/provider-api",
     ),
+    GATEWAY_PROVIDER: ProviderPreset(
+        GATEWAY_PROVIDER, GATEWAY_PROVIDER, "remote_openai_compatible",
+        GATEWAY_ENDPOINT, False, "OMNIROUTE_API_KEY", "unverified",
+        "https://github.com/cheaper-inference/omniroute/blob/main/docs/reference/API_REFERENCE.md",
+    ),
 }
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
@@ -72,6 +78,7 @@ def provider_target(
     timeout_seconds: int = 600, paid: bool = False,
     pricing: Mapping[str, Any] | None = None,
     accept_unverified_structured_output: bool = False,
+    billing: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return one registry target declaration for a catalog provider."""
     selected = preset(name)
@@ -90,7 +97,7 @@ def provider_target(
         raise InferenceConfigError(
             "structured output for this provider is unverified; acknowledge it explicitly",
         )
-    if paid and pricing is None:
+    if paid and pricing is None and billing is None:
         raise InferenceConfigError("a paid provider target requires explicit pricing")
     if not selected.local and not paid and pricing is not None and any(
             value for key, value in pricing.items() if key != "currency"):
@@ -109,6 +116,7 @@ def provider_target(
         "endpoint": selected.endpoint, "api_key_env": selected.api_key_env,
         "timeout_seconds": timeout_seconds, "fallback_target": None,
         "pricing": None if pricing is None else dict(pricing),
+        **({"billing": billing} if billing is not None else {}),
     }
 
 
@@ -181,8 +189,15 @@ def _declared_free(pricing: Any) -> bool:
 def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile an operator's AMKL selection into the existing M12 policy."""
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
-    if not isinstance(document, Mapping) or set(document) != fields or type(document["version"]) is not int or document["version"] != 1:
+    if not isinstance(document, Mapping) or type(document.get("version")) is not int:
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
+    modern = document["version"] == 2
+    if modern:
+        fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
+    if set(document) != fields or document["version"] not in (1, 2):
+        raise InferenceConfigError("AMKL inference configuration fields are invalid")
+    if modern and (document["endpoint"] != GATEWAY_ENDPOINT or document["credential_env"] != "OMNIROUTE_API_KEY"):
+        raise InferenceConfigError("AMKL gateway endpoint or credential reference is not authorized")
     raw_targets, roles = document["targets"], document["roles"]
     role_ids = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
     if (not isinstance(raw_targets, Mapping) or not 1 <= len(raw_targets) <= len(role_ids)
@@ -196,11 +211,15 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
         "pricing", "local_digest", "upstream", "reported_upstream", "accept_unverified_structured_output",
         "schema_dialect", "data_policy", "valid_until",
     }
+    if modern:
+        allowed.add("billing")
     for target_id, raw in raw_targets.items():
         if (not isinstance(raw, Mapping) or set(raw) - allowed
                 or not {"provider", "model", "independence_group", "context_limit", "max_output_tokens", "timeout_seconds"} <= set(raw)):
             raise InferenceConfigError("AMKL target fields are invalid")
         provider = preset(raw["provider"])
+        if modern and (provider.name != GATEWAY_PROVIDER or raw.get("billing") is None):
+            raise InferenceConfigError("AMKL version 2 requires an OmniRoute billing regime on each target")
         model = raw["model"]
         if isinstance(model, str) and (
             provider.local and ("cloud" in model.casefold() or ":" not in model)
@@ -213,7 +232,10 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
             timeout_seconds=raw["timeout_seconds"], paid=not provider.local and not _declared_free(raw.get("pricing")),
             pricing=raw.get("pricing"),
             accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
+            billing=raw.get("billing"),
         )
+        if modern:
+            target["gateway_policy"] = document["gateway_policy"]
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
         for key in ("schema_dialect", "data_policy", "valid_until"):
             if key in raw:
@@ -227,8 +249,7 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
         raise InferenceConfigError("AMKL remote context permission must name exactly the remotely routed roles")
     modality = "local" if not remote_roles else "remote" if remote_roles == role_ids else "hybrid"
     limit = document["max_run_cost_microunits"]
-    if (document["modality"] != modality or type(limit) is not int or not 0 <= limit <= 2**63 - 1
-            or bool(limit) != any(item["paid"] for item in targets.values())):
+    if document["modality"] != modality or not _valid_limit(limit, any(item["paid"] for item in targets.values()), modern):
         raise InferenceConfigError("AMKL modality or shared USD limit differs from the declared routes")
     privacy = "deny_remote" if modality == "local" else "scoped_remote"
     policy = inference_policy(
@@ -241,8 +262,50 @@ def amkl_inference_policy(document: Mapping[str, Any]) -> tuple[dict[str, Any], 
         "modality": modality, "roles": dict(roles), "remote_context_roles": sorted(remote_roles),
         "privacy": privacy, "max_run_cost_microunits": limit, "currency": "USD",
     }
+    if modern:
+        scope.update(operational_limits=document["operational_limits"], quota=document["quota"])
     validate_amkl_scope(registry, scope)
     return policy, scope
+
+
+def _valid_limit(limit: Any, paid: bool, provisional: bool) -> bool:
+    if provisional and limit is None:
+        return paid
+    return type(limit) is int and 0 <= limit <= 2**63 - 1 and bool(limit) == paid
+
+
+def _validate_gateway_scope(registry, scope, roles):
+    operational = scope.get("operational_limits")
+    if (not isinstance(operational, Mapping) or set(operational) != {
+        "max_calls", "max_tokens", "max_wall_seconds", "max_concurrency", "max_retries",
+    } or any(type(value) is not int for value in operational.values())
+            or not 1 <= operational["max_calls"] <= 2**31 - 1
+            or not 1 <= operational["max_tokens"] <= 120_000
+            or not 1 <= operational["max_wall_seconds"] <= 3_600
+            or operational["max_concurrency"] != 1 or operational["max_retries"] != 0):
+        raise InferenceConfigError("AMKL gateway operational limits are invalid")
+    chatgpt_luna = {target.model for target in registry.targets.values()} == set(CHATGPT_LUNA_MODELS)
+    producer, reviewer = CHATGPT_LUNA_MODELS if chatgpt_luna else (HYDROGEN, SONNET)
+    upstream = "chatgpt" if chatgpt_luna else "antigravity"
+    observed_families = {} if chatgpt_luna else {HYDROGEN: "family:gemini", SONNET: "family:claude"}
+    quota = scope.get("quota")
+    if (not isinstance(quota, Mapping) or quota != {
+        "observed_families": observed_families,
+        "absolute_limits": None, "shared_limit": None,
+    }):
+        raise InferenceConfigError("AMKL quota metadata must preserve the observed families and unknown account limits")
+    first = next(iter(registry.targets.values()))
+    for role, target_id in roles.items():
+        target = registry.targets[target_id]
+        expected = producer if role in AMKL_WORKER_ROLES else reviewer
+        if (target.model != expected or target.gateway_policy != first.gateway_policy
+                or target.billing is None or target.serving is None
+                or target.serving.reported_upstream != upstream
+                or target.timeout_seconds > operational["max_wall_seconds"]
+                or target.max_output_tokens >= operational["max_tokens"]):
+            raise InferenceConfigError("AMKL gateway role, policy, or timeout differs from the authorized scope")
+        if chatgpt_luna and target.independence_group != expected.removeprefix("chatgpt/").removesuffix("-low"):
+            raise InferenceConfigError("AMKL Luna selection requires the declared model families")
 
 
 def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> None:
@@ -262,24 +325,33 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
     modality = "local" if not remote else "remote" if len(remote) == len(roles) else "hybrid"
     privacy = "scoped_remote" if remote else "deny_remote"
     limit = scope.get("max_run_cost_microunits")
+    modern = any(target.billing is not None for target in registry.targets.values())
     if (scope.get("modality") != modality or scope.get("remote_context_roles") != remote
             or scope.get("privacy") != privacy or registry.privacy_mode != privacy or scope.get("currency") != "USD"
-            or type(limit) is not int or not 0 <= limit <= 2**63 - 1
-            or bool(limit) != any(target.paid for target in registry.targets.values())):
+            or not _valid_limit(limit, any(target.paid for target in registry.targets.values()), modern)):
         raise InferenceConfigError("AMKL inference modality, privacy or budget scope is invalid")
+    providers = {target.provider for target in registry.targets.values()}
+    if GATEWAY_PROVIDER in providers and len(providers) != 1:
+        raise InferenceConfigError("AMKL gateway isolation permits only OmniRoute targets")
+    if modern:
+        _validate_gateway_scope(registry, scope, roles)
     for target in registry.targets.values():
         expected = preset(target.provider)
         if (not target.enabled or target.serving is None or target.fallback_target is not None
                 or target.endpoint != expected.endpoint or target.api_key_env != expected.api_key_env
                 or target.backend_type != expected.backend_type or target.local != expected.local
-                or (target.paid if target.local else target.pricing is None or target.paid == target.pricing.free)
+                or (target.paid if target.local else target.billing is None
+                    and (target.pricing is None or target.paid == target.pricing.free))
                 or "structured_output" not in target.capabilities):
             raise InferenceConfigError("AMKL target differs from the closed provider catalog")
         if not target.local and target.schema_dialect is None:
             raise InferenceConfigError("AMKL remote targets must declare their schema dialect")
         if not target.local and target.data_policy is None:
             raise InferenceConfigError("AMKL remote targets must declare their data policy")
-        if target.paid and not 0 < target.pricing.ceiling(target.context_limit, target.max_output_tokens) <= limit:
+        if target.billing is not None:
+            if target.charge_cap is not None and (limit is None or target.charge_cap > limit):
+                raise InferenceConfigError("gateway call ceiling exceeds the shared USD limit")
+        elif target.paid and not 0 < target.reservation_cost(target.max_output_tokens) <= limit:
             raise InferenceConfigError("AMKL pricing must yield a positive call ceiling within the shared limit")
 
     def identities(selected_roles):

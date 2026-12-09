@@ -385,16 +385,17 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
         raise LocalCycleError("base budget configuration is unreadable") from error
     if not isinstance(config, dict):
         raise LocalCycleError("base budget configuration is invalid")
+    operational = selection[1].get("operational_limits", {}) if selection is not None else {}
     limits = {
-        "total_tokens": MAX_TOKENS,
-        "per_cycle_tokens": MAX_TOKENS,
+        "total_tokens": operational.get("max_tokens", MAX_TOKENS),
+        "per_cycle_tokens": operational.get("max_tokens", MAX_TOKENS),
         "per_department_tokens": 300_000,
         "per_role_tokens": 120_000,
         "per_model_tokens": MAX_TOKENS,
-        "max_calls": max_calls,
+        "max_calls": min(max_calls, operational.get("max_calls", max_calls)),
         "max_concurrent_children": MAX_CONCURRENCY,
         "max_retries": 0,
-        "max_wall_time_seconds": MAX_WALL_SECONDS,
+        "max_wall_time_seconds": operational.get("max_wall_seconds", MAX_WALL_SECONDS),
         "max_cycles": max_cycles,
         "max_cycles_without_improvement": 0,
         "max_extra_judgments": 0,
@@ -403,7 +404,7 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
         "enabled": True, "paid_apis_enabled": False,
         "provider": "local_openai_compatible", "currency": "USD",
         "total_cost_limit": 0, "per_cycle_cost_limit": 0,
-        "max_model_calls": max_calls, "max_concurrent_children": MAX_CONCURRENCY,
+        "max_model_calls": limits["max_calls"], "max_concurrent_children": MAX_CONCURRENCY,
     }
     config["execution"] = {
         "schema_version": "1.0.0", "enabled": True, "mode": "dual",
@@ -423,6 +424,8 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
     }
     if selection is not None:
         routing, scope = selection
+        if scope["max_run_cost_microunits"] is None:
+            raise LocalCycleError("operator monetary ceiling is missing for the gateway")
         config["inference"] = routing
         config["privacy"]["remote_content_mode"] = scope["privacy"]
         config["budget"]["max_run_cost_microunits"] = scope["max_run_cost_microunits"]
@@ -492,7 +495,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             amkl_config: Path | None = None, amkl_cycles: int = 1,
             math_policy: Path | None = None,
             source_dir: Path | None = None, inference_config: Path | None = None,
-            experiment_registration: str | None = None) -> dict[str, Any]:
+            experiment_registration: str | None = None, capture_raw_responses: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
     if inference_config is not None:
@@ -508,6 +511,10 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     elif (producer_model is None or juror_model is None or producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
             or len([model for model in models if model is not None]) != len(set(model for model in models if model is not None))):
         raise LocalCycleError("producer and juror must be distinct local models")
+    if type(capture_raw_responses) is not bool or (capture_raw_responses and (
+        selection is None or selection[1]["modality"] != "local" or experiment_registration is not None
+    )):
+        raise LocalCycleError("raw response capture requires a configured local pilot")
     if any(SAFE_MODEL.fullmatch(model) is None for model in models if model is not None):
         raise LocalCycleError("model identifier is invalid")
     _require_no_stop(ROOT)
@@ -624,6 +631,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["execution"].update(backend="catalog", remote_allowed=scope["modality"] != "local",
                                      paid_allowed=selection[0]["allow_paid"])
             plan["limits"]["external_cost_microunits"] = scope["max_run_cost_microunits"]
+            if operational := scope.get("operational_limits"):
+                for key, limit in operational.items():
+                    plan["limits"][key] = min(plan["limits"][key], limit)
         if settings is not None:
             plan["amkl_policy_sha256"] = settings.fingerprint
         if policy_sha256 is not None:
@@ -634,6 +644,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["experiment"] = {"registration": experiment_registration,
                                   "inputs": attempt_inputs(staging),
                                   "implementation": _hash_bytes(_canonical(implementation(ROOT)))}
+        if capture_raw_responses:
+            plan["capture_raw_responses"] = True
         _atomic_json(staging / "run-plan.json", plan)
         _fsync_directory(staging)
         os.replace(staging, attempt)
@@ -674,8 +686,22 @@ def preflight(attempt_id: str) -> dict[str, Any]:
             or any(policy.layer(department) != "routed" for department in DEPARTMENTS)):
         raise LocalCycleError("attempt routing differs from plan")
     scope = plan.get("inference_selection")
+    if "capture_raw_responses" in plan and (
+        plan["capture_raw_responses"] is not True or not isinstance(scope, dict)
+        or scope.get("modality") != "local" or "experiment" in plan
+    ):
+        raise LocalCycleError("invalid local raw response capture policy")
     if scope is not None:
         validate_amkl_scope(registry, scope)
+        if operational := scope.get("operational_limits"):
+            effective = plan["limits"]
+            limits = yaml.safe_load(config.read_bytes())["budget"]["limits"]
+            keys = {"max_calls": "max_calls", "max_tokens": "total_tokens",
+                    "max_wall_seconds": "max_wall_time_seconds",
+                    "max_concurrency": "max_concurrent_children", "max_retries": "max_retries"}
+            if any(type(effective.get(key)) is not int or effective[key] > cap
+                   or limits.get(keys[key]) != effective[key] for key, cap in operational.items()):
+                raise LocalCycleError("gateway operational budget differs from the operating plan")
         backends = _backends(attempt, registry)
         targets = {target_id: dict(backends[target.backend_type].preflight(target))
                    for target_id, target in registry.targets.items()}
@@ -1191,8 +1217,14 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
                     or plan["experiment"]["implementation"] != _hash_bytes(_canonical(implementation(ROOT)))):
                 raise LocalCycleError("material AMKL inputs or implementation changed before execution")
             pristine(attempt)
+        if plan.get("capture_raw_responses") is True and synthetic_article:
+            raise LocalCycleError("pilot raw response capture requires the registered source")
         readiness = preflight(attempt_id)
         if not readiness["configuration_ready"]:
+            blockers = sorted({blocker for target in readiness["targets"].values()
+                               for blocker in target.get("blockers", ())})
+            if blockers:
+                raise LocalCycleError(f"configured inference preflight blocked ({', '.join(blockers)})")
             raise LocalCycleError("a configured inference credential is unavailable")
         if readiness["plan_sha256"] != frozen or _read_plan(attempt) != plan:
             raise LocalCycleError("configured attempt plan changed before start")
@@ -1228,7 +1260,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     def guard() -> None:
         _require_no_stop(ROOT)
         _require_no_stop(attempt)
-        if interrupted["value"] or time.monotonic() - started >= MAX_WALL_SECONDS or datetime.now(timezone.utc) >= parsed_deadline:
+        if (interrupted["value"] or time.monotonic() - started >= plan["limits"]["max_wall_seconds"]
+                or datetime.now(timezone.utc) >= parsed_deadline):
             raise LocalCycleError("execution interrupted or deadline reached")
 
     source = plan.get("source")
@@ -1305,7 +1338,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         _authorize(ledger, approval,
                    amkl_policy_sha256=settings.fingerprint if settings else None)
         registry = ModelRegistry.from_project(attempt)
-        runtime = InferenceRuntime(attempt, ledger, registry, _backends(attempt, registry))
+        runtime = InferenceRuntime(
+            attempt, ledger, registry, _backends(attempt, registry),
+            raw_response_plan_sha256=frozen_plan if plan.get("capture_raw_responses") is True else None,
+        )
         execute = runtime.execute
 
         def guarded_execute(request: Any, **kwargs: Any) -> dict[str, Any]:
@@ -1500,7 +1536,10 @@ def reconcile(attempt_id: str) -> dict[str, Any]:
         authority = ledger._state_locked()["authorization"] or {}
         if authority.get("approval_reference") != f"human-authorized:{attempt_id}:{frozen}":
             raise LocalCycleError("interrupted attempt lacks matching M12 authorization")
-        runtime = InferenceRuntime(attempt, ledger, registry, {})
+        runtime = InferenceRuntime(
+            attempt, ledger, registry, {},
+            raw_response_plan_sha256=frozen if plan.get("capture_raw_responses") is True else None,
+        )
         return {"run_id": run_id, **runtime.reconcile_interrupted()}
 
 
@@ -1560,6 +1599,7 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--amkl-cycles", type=int, default=1)
     prepared.add_argument("--math-policy", type=Path)
     prepared.add_argument("--source-dir", type=Path)
+    prepared.add_argument("--capture-raw-responses", action="store_true")
     for name in ("preflight", "run", "recover", "reconcile", "status"):
         command = commands.add_parser(name)
         command.add_argument("--attempt-id", required=True)
@@ -1582,6 +1622,7 @@ def main(argv: list[str] | None = None) -> int:
                 attempt_id=args.attempt_id, amkl_config=args.amkl_config,
                 amkl_cycles=args.amkl_cycles, math_policy=args.math_policy,
                 source_dir=args.source_dir, inference_config=args.inference_config,
+                capture_raw_responses=args.capture_raw_responses,
             )
         elif args.command == "preflight":
             value = preflight(args.attempt_id)

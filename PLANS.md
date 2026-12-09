@@ -10,6 +10,82 @@ champion, challengers e arquivo Pareto.
 A fonte normativa de arquitetura é `docs/architecture.md`; a autoridade da
 integração Prime Agent continua sendo `docs/compatibility.md`.
 
+## Piloto operacional P02 — custódia local de respostas
+
+- Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob
+  opção do plano individual, com limite de leitura e arquivo lateral imutável.
+- Auditar o vínculo com a chamada, o texto do modelo, a saída canônica e o
+  recibo. Preservar o tratamento histórico de falhas e a reconciliação offline.
+- Validar com transportes sintéticos e entrega M13. Separar a especificação
+  congelada de P02 do futuro plano individual sujeito a autorização.
+
+## ADR-062 — rota OmniRoute (sem execução científica)
+
+1. Rota remota em loopback no catálogo fechado, com IDs explícitos
+   `provedor/modelo` e identidade pelos cabeçalhos. A seleção desta execução
+   fixa os dois IDs sob `agy/`.
+2. Exigir o namespace da ponte no preflight e no despacho. Bloquear o envio
+   enquanto a política efetiva do gateway contra substituições for desconhecida.
+3. Reservar Hydrogen Low para os quinze especialistas e avaliar Sonnet Low
+   para os três jurados e o meta-revisor. Confirmar o catálogo da conta,
+   as quotas, a identidade efetiva e os limites antes do despacho.
+4. Validar offline as superfícies alteradas. A sondagem e a run ficam sujeitas
+   às autorizações e limites do projeto.
+5. Preparar para revisão uma variante isolada do OmniRoute que vincula o
+   destino à requisição e confere o modelo do envelope final. O teste
+   simulado da rota, o build backend-only 3.8.55 e as recusas HTTP no
+   standalone passaram em isolamento. A aplicação no serviço e a
+   admissão live dependem de validação própria.
+
+### Fase 2.1 — identidade na fronteira upstream
+
+- Verificar `response.modelVersion` antes da tradução, no modo dedicado.
+  Divergência, metadado ausente e resposta não verificável encerram a chamada.
+- Vincular a chave de idempotência a uma reserva durável antes do envio. O
+  recibo do gateway registra identidade upstream, status e hashes de corpo.
+- Validar as recusas, os status upstream e a política após reiniciar o
+  standalone isolado. A integração e a admissão live seguem fora desta fase.
+
+### Fase 2.3 — política verificável e orçamento por assinatura
+
+- Verificar na ponte isolada uma prova de posse da chave de assinatura,
+  vinculada à instância e à política carregada. Exigir a mesma política
+  na admissão do despacho e verificar a assinatura do recibo do gateway.
+- Vincular destinos HTTPS e modelos exatos antes do envio. Manter
+  idempotência e registrar a proveniência disponível para auditoria M13.
+- Separar o teto monetário conservador por chamada e tentativa das
+  observações de custo, das quotas da conta e dos limites operacionais.
+- Validar com standalone isolado, upstream sintético e Lean local.
+  A fase não autoriza novo despacho real nem preparação de uma run.
+- Encaminhar o desafio assinado até a rota dedicada, limitar a validade da
+  prova e usar o cliente e o dispatcher da mesma versão do Undici com TLS.
+
+### Candidato ChatGPT Luna pelo OmniRoute
+
+- Compilar em configuração própria `chatgpt/gpt-6-luna` para os produtores
+  e `chatgpt/gpt-5.6-luna-low` para júri e meta-revisão, vinculados ao mesmo
+  endpoint local. Validar a atribuição de papéis e o provedor exato.
+- Registrar grupos de quota desconhecidos. As famílias de modelo distintas
+  identificam a seleção, mas a conta pode compartilhar franquia.
+- Recusar a rota ChatGPT antes da reserva e de qualquer acesso de rede.
+  A rota da assinatura não aplica o teto de saída. Ela também carece de
+  prova de independência das quotas e de política assinada para os IDs.
+- Testar a seleção, a recusa e a regressão da variante Antigravity offline.
+
+### Fase 2.7 — Prova assinada e teto no transporte
+
+- Confirmar a diferença entre o middleware CORS da instância ativa e a
+  rota de desafio da variante dedicada. Preservar o gateway ativo.
+- Exigir no despacho uma política assinada que identifique o campo de teto
+  aplicado no transporte. Vincular o desafio fresco à conexão do chat.
+- Validar `max_tokens` e `max_completion_tokens` no ingresso e comparar o
+  teto solicitado com o campo final antes de reservar ou enviar.
+- Vincular o teto e o hash da requisição upstream ao recibo assinado.
+  Manter a leitura dos recibos anteriores e testar a reconciliação.
+- Preservar a recusa da rota da assinatura ChatGPT, que não aceita o
+  parâmetro de saída. Validar o transporte compatível somente com upstream
+  sintético, sem alterar papéis, quotas ou contratos matemáticos.
+
 ## AMKL — implementação incremental
 
 1. Delimitar a entrada do Lean 4, verificar o enunciado e a prova com o kernel,

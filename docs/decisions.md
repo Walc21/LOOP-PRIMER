@@ -2839,6 +2839,16 @@ do teto não é aceito. Nenhum retry novo.
 **Residual.** Laços que variam a cada repetição não são detectados; os schemas de
 júri mantêm os limites que já tinham.
 
+**Custódia opcional do piloto local P02.** O plano configurável pode habilitar
+a captura do corpo HTTP limitado no adaptador Ollama de loopback. Cada evidência
+é publicada uma vez, com permissões restritas, SHA-256, identidade da chamada e
+estado de leitura. Corpos incompletos mantêm apenas os bytes observados.
+Respostas com sinais de credenciais ficam sem corpo persistido. Registros
+laterais vinculam o texto à saída canônica e ao recibo existente. O M13 e a
+reconciliação conferem essa evidência nas tentativas que a exigem. A captura
+não entra em prompts, não substitui recibo e não altera os critérios de
+inferência, certificação ou admissão de lemas.
+
 ## ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
 
 **Data:** 2026-12-08 · **Status:** IMPLEMENTADO (validação offline)
@@ -2884,3 +2894,143 @@ Modelo e upstream exatos e ausência de fallback já existiam.
 operador, não é imposto pelo código. Um provedor gratuito que informe custo sem
 moeda continua bloqueado. Gratuidade e retenção de dados são declarações do
 operador; o harness não as verifica no provedor.
+
+## ADR-062 — Gateway OmniRoute em loopback como rota remota
+
+**Data:** 2026-12-08 · **Status:** variante do gateway validada offline no escopo da rota; despacho bloqueado
+
+**Motivação.** O operador quer usar modelos remotos por um gateway local. O
+catálogo do ADR-051 só admite HTTP em loopback para provedor local e exige HTTPS
+para remoto.
+
+**Decisão.**
+1. Provedor `omniroute` no catálogo, com endpoint único
+   `http://127.0.0.1:20128/v1/chat/completions`, credencial
+   `OMNIROUTE_API_KEY` e backend remoto existente. É a única exceção ao HTTPS.
+2. A rota é remota: `local: false`, privacidade `scoped_remote`, aliases de
+   caminho, `schema_dialect`, `data_policy: provider_default` e preços declarados.
+3. O catálogo exige IDs explícitos `provedor/modelo` e recusa seleção
+   automática ou nomes de combo sem provedor. A seleção desta execução
+   fixa Hydrogen e Sonnet sob `agy/` (Antigravity).
+4. A identidade servida vem de `X-OmniRoute-Model` e `X-OmniRoute-Provider`; o
+   provedor esperado é declarado em `reported_upstream`. O nome sem o prefixo
+   pedido é aceito, porque o provedor é conferido à parte.
+5. A requisição pede sem cache, sem memória e sem compressão. Resposta com
+   cache, fallback ou compressão é falha da chamada, sem nova tentativa.
+6. Isolamento: `scripts/amkl_gateway_isolation.py` executa o runner num namespace
+   de rede cujo único destino IP é o gateway. O preflight e o backend verificam
+   o namespace Linux, suas interfaces, rotas, capacidades e o listener local
+   antes de aceitar a rota. Uma seleção AMKL que usa OmniRoute exige que todos
+   os destinos sejam OmniRoute, pois a ponte expõe somente esse gateway.
+7. A admissão live exige evidência da política efetiva que veta substituição
+   de modelo antes do envio upstream. O backend recusa o despacho antes da
+   reserva enquanto não houver uma verificação suportada. Um rótulo local,
+   a lista de modelos do catálogo e sinais de fallback em cabeçalhos de
+   resposta não satisfazem a condição.
+
+**Variante em avaliação.** O patch para uma instância dedicada fixa a
+seleção por requisição, recusa mudança de executor e verifica o modelo
+Antigravity no JSON imediatamente antes do transporte. Os testes da rota
+com upstream simulado e das recusas HTTP no standalone 3.8.55 passaram
+offline, conforme `docs/amkl-adr-062.md`. A admissão do runner continua
+fechada até que a instância que o atenderá seja identificada e validada.
+
+**Sem mudança.** Disjunção de modelos e grupos entre os quinze papéis `Wxy` e os
+avaliadores (ADR-055), schemas de recibo, gates, M13 e Lean.
+
+**Limites.** No OmniRoute 3.8.55, o fallback de emergência é configurável no
+serviço e a lista de modelos permitidos pode considerar o alias solicitado
+junto ao destino resolvido. A restrição efetiva do deploy e todas as vias de
+roteamento precisam ser verificadas. Identidade, upstream, cache e custo são
+declarações do gateway. O custo do cabeçalho e o identificador da requisição
+do gateway não entram no recibo. O isolamento é de rede IP e mantém o acesso
+ao filesystem e a sockets Unix nomeados.
+
+### ADR-062 — Fase 2.1
+
+Na variante dedicada, um `Idempotency-Key` estável identifica uma chamada
+OpenAI não streaming. A reserva é exclusiva e durável, anterior ao transporte,
+e é mantida em caso de falha ambígua. A repetição da chave é terminal.
+Valide o campo `response.modelVersion` do SSE Antigravity antes de qualquer
+tradução. A identidade precisa corresponder ao ID exato pedido ou ao mesmo
+ID nativo já verificado no envelope de transporte. Identidades divergentes,
+ausentes ou malformadas produzem erro de identidade sem fallback. Um erro HTTP
+do upstream preserva o status e usa uma mensagem sanitizada. Redirecionamento
+HTTP e nova seleção após erro ficam bloqueados no modo dedicado.
+
+O recibo versionado do gateway vincula a chave, o pedido, o destino no
+transporte, a identidade original validável, o modelo confirmado, o provedor,
+os status e os hashes dos corpos. A evidência é separada dos recibos AMKL
+existentes. A normalização não pode fornecer a evidência que autoriza a si
+mesma. A implantação, o vínculo do recibo com o runner e a validação real do
+metadado declarado pelo provedor exigem autorização própria.
+
+### ADR-062 — Fase 2.3
+
+A instância dedicada assina um desafio recente no endpoint fixo da ponte.
+A chave pública e o SHA-256 da política são fixados no catálogo da tentativa.
+A política assinada tem um identificador de instância, modelos e destino
+HTTPS exatos e descreve os controles impostos no caminho físico de envio.
+A requisição carrega o hash da mesma política e uma chave de idempotência.
+No despacho, o cliente repete o desafio na própria conexão TCP usada para
+enviar o chat. Se a conexão fechar, o cliente recusa o envio sem reconectar.
+A prova carrega um instante de emissão assinado e vale por dez segundos.
+O proxy encaminha o desafio apenas na rota dedicada com assinatura habilitada.
+O cliente e o dispatcher da geração são da mesma versão do Undici, com
+verificação de certificado e hostname.
+O recibo assinado vincula a política, a requisição HTTP, o destino, os modelos
+observados e os hashes das respostas. M13 revalida a assinatura do recibo
+persistido. Esta confiança depende da custódia da chave de assinatura e do
+binário instalado pelo operador. A evidência do gateway permanece distinta
+da autenticação independente da identidade declarada pelo provedor.
+
+Alvos em assinatura mensal podem omitir tarifa por token. A admissão exige
+um teto documentado de cobrança adicional por chamada e um teto total
+declarado pelo operador. O teto reservado segue debitado quando a cobrança
+é desconhecida, sem ser registrado como custo observado. Limites de
+chamadas, tokens, tempo, concorrência e retries continuam aplicados pelo
+ledger. Famílias observadas podem ser registradas com compartilhamento e
+limites da assinatura desconhecidos. Configurações e recibos anteriores
+continuam legíveis. A Fase 2.3 usa exclusivamente upstream sintético.
+
+### ADR-062 — Seleção candidata dos modelos ChatGPT Luna
+
+A configuração v2 admite uma segunda dupla declarativa pelo mesmo OmniRoute.
+`chatgpt/gpt-6-luna` corresponde aos produtores e `chatgpt/gpt-5.6-luna-low`
+aos jurados e ao meta-revisor. A validação fixa o provedor `chatgpt` e
+vincula cada papel à família do seu modelo. O campo de grupos de quota
+observados fica vazio enquanto a independência das quotas for desconhecida.
+Os IDs e as famílias dos modelos são distintos. A franquia da conta
+continua sem demonstração de separação.
+
+O preflight da dupla Luna devolve bloqueio local, antes de sondar a rede.
+O fluxo Sign in with ChatGPT não aceita um teto de saída por requisição.
+Nenhuma prova assinada da variante Antigravity pode aprovar a dupla Luna.
+A seleção pode ser preparada para inspeção com a configuração v2 atual.
+O despacho depende de um transporte que aplique os limites e de evidências
+de política, quota e custo correspondentes. O verificador de política e
+recibos em uso continua restrito ao contrato Antigravity anterior.
+[Limitações do plano ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
+
+### ADR-062 — Fase 2.7
+
+A política dedicada de versão 2 declara `output_token_limit` com o campo
+`request.generationConfig.maxOutputTokens` aplicado no transporte
+Antigravity. O cliente exige essa versão tanto na sondagem como no desafio
+da conexão do chat. HTTP 204 continua sendo preflight CORS sem prova. A
+política de versão 1 pode ser lida para auditoria e não autoriza novo envio.
+
+O ingresso assinado valida um inteiro positivo em `max_tokens` ou
+`max_completion_tokens`. Se ambos forem enviados, devem ser iguais. O
+gateway normaliza a entrada para `max_tokens`, preserva o hash do corpo
+original e confere o valor no corpo final antes da reserva de despacho.
+Ausência, conflito, alteração na tradução ou formato incompatível encerram
+a solicitação no gateway. A rota ChatGPT da assinatura permanece bloqueada
+antes do envio porque descarta o parâmetro e não aplica o teto exigido.
+
+O recibo assinado de versão 3 vincula o teto a `output_token_limit` e guarda
+o SHA-256 em `upstream_request_sha256` do corpo efetivamente despachado.
+O runner confere o teto contra a requisição e a auditoria confere contra o
+teto persistido na evidência do provedor. Recibos assinados de versão 2
+continuam legíveis. Um recibo antigo não pode aprovar uma nova chamada
+na política de versão 2. As verificações desta fase são offline.

@@ -25,8 +25,10 @@ from urllib.parse import urlsplit
 
 import jsonschema
 
+from .raw_response import RawResponses, capture_call
 from .schema_validation import validator
 from .budget import BudgetLedger
+from .gateway_evidence import CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS, policy_pin, verify_receipt
 
 
 SCHEMA_VERSION = "1.0.0"
@@ -83,7 +85,8 @@ class InferenceBackendError(InferenceError):
     """A backend failed; ``sent`` indicates whether consumption is possible."""
 
     def __init__(self, reason_code: str, message: str, *, sent: bool,
-                 detail: str | None = None, rejected_body: bytes | None = None):
+                 detail: str | None = None, rejected_body: bytes | None = None,
+                 gateway_evidence: Mapping[str, str] | None = None):
         if reason_code not in ESCALATION_REASONS:
             raise ValueError("invalid backend reason code")
         if detail is not None and (not isinstance(detail, str) or _ID.fullmatch(detail) is None):
@@ -95,6 +98,7 @@ class InferenceBackendError(InferenceError):
         # logged for diagnosis and never relaxes the fail-closed accounting.
         self.detail = detail
         self.rejected_body = rejected_body
+        self.gateway_evidence = gateway_evidence
 
 
 class InferenceOutputError(InferenceError):
@@ -188,7 +192,12 @@ def _timestamp(value: Any) -> str:
     return value
 
 
-def _safe_endpoint(endpoint: str, *, local: bool) -> None:
+# ADR-062: the only plain-HTTP remote endpoint. The gateway listens on loopback
+# but forwards prompts off the machine, so its targets are never `local`.
+GATEWAY_PROVIDER = "omniroute"
+
+
+def _safe_endpoint(endpoint: str, *, local: bool, gateway: bool = False) -> None:
     try:
         parsed = urlsplit(endpoint)
         port = parsed.port
@@ -201,12 +210,16 @@ def _safe_endpoint(endpoint: str, *, local: bool) -> None:
     if local:
         if parsed.scheme not in {"http", "https"} or parsed.hostname.lower() not in {"127.0.0.1", "localhost", "::1"}:
             raise InferenceConfigError("local endpoint must use an explicit loopback host")
+    elif gateway:
+        if endpoint != GATEWAY_ENDPOINT:
+            raise InferenceConfigError("gateway endpoint differs from the authorized loopback address")
     elif parsed.scheme != "https":
         raise InferenceConfigError("remote endpoint must use HTTPS")
 
 
 # What each provider can be told about retention of the prompt.
-DATA_POLICIES = {"openrouter": ("deny", "allow"), "command_code": ("provider_default",)}
+DATA_POLICIES = {"openrouter": ("deny", "allow"), "command_code": ("provider_default",),
+                 GATEWAY_PROVIDER: ("provider_default",)}
 
 
 @dataclass(frozen=True)
@@ -276,6 +289,27 @@ class InferenceTarget:
     schema_dialect: str | None = None
     data_policy: str | None = None
     valid_until: str | None = None
+    billing: Mapping[str, Any] | None = None
+    gateway_policy: Mapping[str, Any] | None = None
+
+    @property
+    def charge_cap(self) -> int | None:
+        return self.billing["max_extra_cost_per_call_microunits"] if self.billing is not None else None
+
+    @property
+    def billing_regime(self) -> str:
+        if self.billing is not None:
+            return self.billing["regime"]
+        if self.local:
+            return "local"
+        return "usage_based" if self.pricing is not None else "unknown"
+
+    def reservation_cost(self, output_limit: int) -> int:
+        if self.billing is not None:
+            if self.charge_cap is None:
+                raise InferenceRoutingError("gateway additional charge ceiling is unavailable")
+            return self.charge_cap
+        return self.pricing.ceiling(self.context_limit, output_limit) if self.pricing else 0
 
     def public(self) -> dict[str, Any]:
         return {
@@ -293,6 +327,8 @@ class InferenceTarget:
             **({"schema_dialect": self.schema_dialect} if self.schema_dialect else {}),
             **({"data_policy": self.data_policy} if self.data_policy else {}),
             **({"valid_until": self.valid_until} if self.valid_until else {}),
+            **({"billing": dict(self.billing)} if self.billing is not None else {}),
+            **({"gateway_policy": dict(self.gateway_policy)} if self.gateway_policy is not None else {}),
             "pricing": None if self.pricing is None else {
                 "currency": self.pricing.currency,
                 "input_microunits_per_million": self.pricing.input_microunits_per_million,
@@ -394,7 +430,7 @@ class ModelRegistry:
         expected = set(self._TARGET_FIELDS)
         if set(raw).issubset(expected) and expected - set(raw) <= {"fallback_target", "pricing"}:
             raw = {**raw, "fallback_target": raw.get("fallback_target"), "pricing": raw.get("pricing")}
-        if set(raw) - {"serving", "schema_dialect", "data_policy", "valid_until"} != expected:
+        if set(raw) - {"serving", "schema_dialect", "data_policy", "valid_until", "billing", "gateway_policy"} != expected:
             raise InferenceConfigError("inference target fields are invalid")
         target_id = _safe_id(raw.get("target_id"), "target_id")
         if key != target_id:
@@ -403,6 +439,10 @@ class ModelRegistry:
         model = raw.get("model")
         if not isinstance(model, str) or len(model) > 128 or _MODEL_ID.fullmatch(model) is None:
             raise InferenceConfigError("model is invalid")
+        if provider == GATEWAY_PROVIDER and (
+            "/" not in model or any(part.startswith("auto") for part in model.casefold().split("/"))
+        ):
+            raise InferenceConfigError("OmniRoute requires an explicit provider/model")
         backend_type = raw.get("backend_type")
         if backend_type not in BACKEND_TYPES:
             raise InferenceConfigError("backend_type is invalid")
@@ -424,7 +464,10 @@ class ModelRegistry:
         if endpoint is not None and (not isinstance(endpoint, str) or len(endpoint) > 2048):
             raise InferenceConfigError("target endpoint is invalid")
         if endpoint is not None:
-            _safe_endpoint(endpoint, local=raw["local"])
+            _safe_endpoint(endpoint, local=raw["local"], gateway=provider == GATEWAY_PROVIDER)
+        if provider == GATEWAY_PROVIDER and (raw["local"] or backend_type != "remote_openai_compatible"
+                                             or endpoint != GATEWAY_ENDPOINT):
+            raise InferenceConfigError("the gateway is a remote route on its authorized endpoint")
         if backend_type == "local_openai_compatible" and (not raw["local"] or endpoint is None):
             raise InferenceConfigError("local backend requires a loopback endpoint")
         if backend_type == "remote_openai_compatible" and (raw["local"] or endpoint is None):
@@ -454,7 +497,27 @@ class ModelRegistry:
                 _bounded_int(pricing_raw.get("output_microunits_per_million"), "output price"),
                 _bounded_int(pricing_raw.get("cached_input_microunits_per_million", 0), "cached input price"),
             )
-        if raw["paid"] and pricing is None:
+        billing = raw.get("billing")
+        gateway_policy = raw.get("gateway_policy")
+        if "billing" in raw or "gateway_policy" in raw:
+            if (provider != GATEWAY_PROVIDER or model not in (*GATEWAY_MODELS, *CHATGPT_LUNA_MODELS) or not raw["paid"]
+                    or pricing is not None or fallback is not None or "serving" not in raw
+                    or not isinstance(billing, Mapping)
+                    or set(billing) != {"regime", "currency", "max_extra_cost_per_call_microunits"}
+                    or billing["regime"] not in ("monthly_subscription", "unknown")
+                    or billing["currency"] != "USD"):
+                raise InferenceConfigError("subscription billing requires a fixed, identified OmniRoute target")
+            charge_cap = billing["max_extra_cost_per_call_microunits"]
+            if charge_cap is not None:
+                _bounded_int(charge_cap, "gateway additional charge ceiling", positive=True)
+                if billing["regime"] == "unknown":
+                    raise InferenceConfigError("unknown billing cannot declare an enforced charge ceiling")
+            try:
+                gateway_policy = policy_pin(gateway_policy)
+            except ValueError as error:
+                raise InferenceConfigError(str(error)) from error
+            billing = dict(billing)
+        if raw["paid"] and pricing is None and billing is None:
             raise InferenceConfigError("paid target requires explicit integer pricing")
         serving = None
         if "serving" in raw:
@@ -469,10 +532,14 @@ class ModelRegistry:
                 _safe_id(upstream, "OpenRouter upstream slug")
                 if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
+            elif provider == GATEWAY_PROVIDER and not raw["local"]:
+                if (digest is not None or upstream is not None
+                        or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)):
+                    raise InferenceConfigError("the gateway requires the expected serving provider")
             elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
                 raise InferenceConfigError("serving identity is incompatible with the provider")
             # A remote route is either priced or declared free with explicit zeros.
-            if fallback is not None or (not raw["local"] and (
+            if fallback is not None or (not raw["local"] and billing is None and (
                     pricing is None or pricing.currency != "USD" or raw["paid"] == pricing.free)):
                 raise InferenceConfigError("serving identity requires a single route and bounded USD pricing for remote")
             serving = ServingIdentity(digest, upstream, reported)
@@ -493,7 +560,7 @@ class ModelRegistry:
             target_id, provider, model, backend_type, raw["enabled"], raw["local"],
             raw["paid"], raw["tier"], tuple(capabilities), context_limit,
             max_output_tokens, group, endpoint, env_name, timeout_seconds, fallback,
-            pricing, serving, dialect, data_policy, valid_until,
+            pricing, serving, dialect, data_policy, valid_until, billing, gateway_policy,
         )
 
     def _validate_fallbacks(self) -> None:
@@ -534,7 +601,7 @@ class ModelRegistry:
                 raise InferenceConfigError("enabled local target requires allow_local")
             if not target.local and not self.allow_remote:
                 raise InferenceConfigError("enabled remote target requires allow_remote")
-            if target.paid and (not self.allow_paid or target.pricing is None):
+            if target.paid and (not self.allow_paid or (target.pricing is None and target.billing is None)):
                 raise InferenceConfigError("paid target requires allow_paid and explicit pricing")
             if target.backend_type == "fake":
                 # A fake may exist in test policy, but a production preflight
@@ -1143,6 +1210,7 @@ class InferenceResult:
     provider_cost: str | None = None
     provider_currency: str | None = None
     served_upstream: str | None = None
+    gateway_evidence: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.response, str) or "\x00" in self.response:
@@ -1400,6 +1468,20 @@ class InferenceStore:
             self._atomic(path, encoded)
             return self._regular_json(path)
 
+    def persist_gateway_rejection(self, call_id: str, proof: Mapping[str, str]) -> str:
+        _safe_id(call_id, "call_id")
+        path = self.receipts_dir / f"{call_id}.gateway-rejection"
+        encoded = canonical_bytes(proof) + b"\n"
+        with self._lock():
+            if path.is_symlink():
+                raise InferenceIntegrityError("gateway rejection path is symlinked")
+            if path.exists():
+                if not path.is_file() or path.read_bytes() != encoded:
+                    raise InferenceIntegrityError("conflicting signed gateway rejection")
+            else:
+                self._atomic(path, encoded)
+        return sha256(encoded)
+
     def persist_rejected(self, call_id: str, data: bytes) -> dict[str, Any]:
         """Keep a rejected response as bounded, private, untrusted data. Nothing reads it back."""
         _safe_id(call_id, "call_id")
@@ -1574,6 +1656,7 @@ class InferenceRuntime:
         self, root: str | Path, ledger: BudgetLedger, registry: ModelRegistry,
         backends: Mapping[str, InferenceBackend], *, clock: Any | None = None,
         fault: Any | None = None, contract_root: str | Path | None = None,
+        raw_response_plan_sha256: str | None = None,
     ):
         if ledger.run_id is None:
             raise InferenceConfigError("ledger run identity is invalid")
@@ -1591,6 +1674,8 @@ class InferenceRuntime:
         self.store = InferenceStore(
             self.root, ledger.run_id, clock=clock, contract_root=self.contract_root,
         )
+        self.raw_responses = (RawResponses(self.store, raw_response_plan_sha256)
+                              if raw_response_plan_sha256 is not None else None)
 
     @staticmethod
     def call_id(request: InferenceRequest, decision: RouteDecision) -> str:
@@ -1651,6 +1736,13 @@ class InferenceRuntime:
             "call_id": call_id, **self.store.persist_rejected(call_id, data),
         }, level="WARNING")
 
+    def _persist_receipt(self, receipt: InferenceReceipt, reason: str | None = None) -> dict[str, Any]:
+        if self.raw_responses is not None:
+            document = receipt.public()
+            document["receipt_hash"] = sha256(canonical_bytes(document))
+            self.raw_responses.bind(document, reason)
+        return self.store.persist_receipt(receipt)
+
     @staticmethod
     def _receipt_from_manifest(manifest: Mapping[str, Any]) -> InferenceReceipt:
         names = InferenceReceipt.__dataclass_fields__
@@ -1661,11 +1753,9 @@ class InferenceRuntime:
 
     @staticmethod
     def _estimated_cost(request: InferenceRequest, target: InferenceTarget) -> int:
-        if target.pricing is None:
-            return 0
         if target.serving is not None:
-            return target.pricing.ceiling(target.context_limit, request.max_output_tokens)
-        return target.pricing.cost(request.estimate_tokens, request.max_output_tokens, 0)
+            return target.reservation_cost(request.max_output_tokens)
+        return target.pricing.cost(request.estimate_tokens, request.max_output_tokens, 0) if target.pricing else 0
 
     def _canonical_cost(self, result: InferenceResult, target: InferenceTarget) -> tuple[int | None, str | None]:
         if target.pricing is None:
@@ -1732,6 +1822,11 @@ class InferenceRuntime:
         if decision.reason_code == "NO_INFERENCE_REQUIRED":
             return {"decision": decision.identity(), "result": None, "receipt": None, "replayed": False}
         target = self.registry.target(str(decision.target_id))
+        if self.raw_responses is not None and (
+            not target.local or target.provider != "ollama" or target.api_key_env is not None
+            or target.endpoint != "http://127.0.0.1:11434/v1/chat/completions"
+        ):
+            raise InferenceConfigError("raw response capture requires credential-free Ollama loopback")
         registered_backend = self.backends.get(target.backend_type)
         if target.backend_type == "fake" or getattr(registered_backend, "is_test_double", False):
             if live or not allow_test_doubles:
@@ -1756,6 +1851,8 @@ class InferenceRuntime:
                     ))
                 ):
                     raise InferenceIntegrityError("receipt and durable output binding differ")
+            if self.raw_responses is not None:
+                self.raw_responses.bind(existing)
             reconciled = self._reconcile_receipt(existing)
             self._require_usable(existing, reconciled)
             return {"decision": persisted_route, "result": None, "receipt": existing, "reconciled": reconciled, "replayed": True}
@@ -1767,9 +1864,14 @@ class InferenceRuntime:
         if not target.local and request.context_hash is None:
             raise InferenceRoutingError("remote routing requires a hash-bound materialized context")
         if target.paid and (
-            target.pricing is None
-            or self.ledger.max_run_cost_microunits is None
-            or self.ledger.currency != target.pricing.currency
+            self.ledger.max_run_cost_microunits is None
+            or (target.billing is not None and (
+                target.charge_cap is None or self.ledger.currency != "USD"
+                or target.charge_cap > self.ledger.max_run_cost_microunits
+            ))
+            or (target.billing is None and (
+                target.pricing is None or self.ledger.currency != target.pricing.currency
+            ))
         ):
             raise InferenceRoutingError("paid routing lacks matching monetary enforcement")
         if not target.local:
@@ -1797,6 +1899,13 @@ class InferenceRuntime:
                     "BACKEND_FAILURE", "configured credential environment variable is unavailable",
                     sent=False, detail="credential_missing",
                 )
+            if target.provider == GATEWAY_PROVIDER:
+                readiness = backend.preflight(target)
+                if readiness.get("ready") is not True:
+                    raise InferenceBackendError(
+                        "BACKEND_FAILURE", "OmniRoute dispatch preflight blocked", sent=False,
+                        detail=next(iter(readiness.get("blockers", ())), "gateway_preflight_required"),
+                    )
         self.ledger.logger.emit("inference_routed", {
             "call_id": call_id, "target_id": target.target_id,
             "provider": target.provider, "model": target.model,
@@ -1826,7 +1935,7 @@ class InferenceRuntime:
             if reservation.get("status") not in {"ADMITTED", "UNCERTAIN", "RECONCILED"}:
                 raise InferenceIntegrityError("durable output exists before a compatible admission")
             recovered_receipt = self._receipt_from_manifest(durable_output["manifest"])
-            persisted_receipt = self.store.persist_receipt(recovered_receipt)
+            persisted_receipt = self._persist_receipt(recovered_receipt)
             reconciled = self._reconcile_receipt(persisted_receipt)
             self._require_usable(persisted_receipt, reconciled)
             return {
@@ -1854,9 +1963,19 @@ class InferenceRuntime:
                 self.fault("after_admit")
             if backend is None:
                 raise InferenceIntegrityError("backend is unexpectedly unavailable for a new call")
-            result = backend.complete(request, target)
+            with capture_call(self.raw_responses, call_id, request, target):
+                result = backend.complete(request, target)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)
+            if target.gateway_policy is not None:
+                try:
+                    verified = verify_receipt(result.gateway_evidence, target.gateway_policy, model=target.model,
+                                              request_key=request.request_hash, accepted=True,
+                                              output_limit=request.max_output_tokens, require_wire_limit=True)
+                except ValueError as error:
+                    raise InferenceBackendError("BACKEND_FAILURE", "signed OmniRoute receipt invalid", sent=True) from error
+                if result.served_model != verified["served_model"] or result.served_upstream != verified["provider"]:
+                    raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute reply differs from signed evidence", sent=True)
             result = effective_usage(result)
             if len(result.response.encode("utf-8")) > max(4096, target.max_output_tokens * 32):
                 self._keep_rejected(call_id, result.response.encode("utf-8"))
@@ -1873,6 +1992,8 @@ class InferenceRuntime:
                 if failure is not None:
                     document, finish_reason, validation_reason = None, "error", failure
                 evidence["failure"] = failure
+                if result.gateway_evidence is not None:
+                    evidence["gateway_receipt"] = dict(result.gateway_evidence)
                 if target.schema_dialect is not None:
                     evidence["transport_schema_sha256"] = sha256(canonical_bytes(transport))
             else:
@@ -1908,7 +2029,7 @@ class InferenceRuntime:
                     self.fault("after_output")
             if document is None:
                 self._keep_rejected(call_id, result.response.encode("utf-8"))
-            persisted_receipt = self.store.persist_receipt(receipt)
+            persisted_receipt = self._persist_receipt(receipt, validation_reason)
             self.ledger.logger.emit("inference_receipt", {
                 "call_id": call_id, "receipt_id": receipt_id,
                 "target_id": target.target_id, "provider": target.provider,
@@ -1938,10 +2059,25 @@ class InferenceRuntime:
                     self._keep_rejected(call_id, body)
                 reason = error.reason_code if isinstance(error, InferenceBackendError) else "BACKEND_FAILURE"
                 self.ledger.mark_uncertain(reservation["reservation_id"], reason.lower(), receipt_id=receipt_id)
+                if self.raw_responses is not None:
+                    self.raw_responses.record_error(
+                        call_id, reason, error.detail if isinstance(error, InferenceBackendError) else None,
+                    )
+                rejection_sha = None
+                proof = getattr(error, "gateway_evidence", None)
+                if proof is not None and target.gateway_policy is not None:
+                    try:
+                        verify_receipt(proof, target.gateway_policy, model=target.model,
+                                       request_key=request.request_hash, accepted=False,
+                                       output_limit=request.max_output_tokens, require_wire_limit=True)
+                    except ValueError as invalid:
+                        raise InferenceIntegrityError("signed gateway rejection invalid") from invalid
+                    rejection_sha = self.store.persist_gateway_rejection(call_id, proof)
                 self.ledger.logger.emit("inference_uncertain", {
                     "call_id": call_id, "receipt_id": receipt_id,
                     "target_id": target.target_id, "reason_code": reason,
                     "attempt": request.attempt,
+                    **({"gateway_rejection_sha256": rejection_sha} if rejection_sha is not None else {}),
                     **({"detail": error.detail} if getattr(error, "detail", None) else {}),
                 }, level="WARNING")
             raise
@@ -1986,7 +2122,9 @@ class InferenceRuntime:
             elif output is not None:
                 raise InferenceIntegrityError("interrupted call has unexpected durable output")
             if candidate is not None:
-                receipt = self.store.persist_receipt(candidate)
+                receipt = self._persist_receipt(candidate)
+            elif self.raw_responses is not None:
+                self.raw_responses.bind(receipt)
             projected = self._reconcile_receipt(receipt)
             (settled if projected["status"] == "RECONCILED" else unresolved).append(call_id)
         return {"reconciled": sorted(settled), "unresolved": sorted(unresolved)}
@@ -2072,7 +2210,7 @@ def validate_provider_receipt(
     ):
         raise InferenceIntegrityError("provider receipt differs from the frozen role, route or reservation")
     output_limit = evidence["output_token_limit"]
-    reserve = target.pricing.ceiling(target.context_limit, output_limit) if target.pricing else 0
+    reserve = target.reservation_cost(output_limit)
     if not 0 < output_limit <= target.max_output_tokens or reservation["estimated_cost_microunits"] != reserve:
         raise InferenceIntegrityError("provider receipt exceeds the frozen reservation")
     observed = InferenceResult(
@@ -2086,6 +2224,17 @@ def validate_provider_receipt(
     computed["failure"] = provider_failure(observed, target, output_limit, computed)
     recorded = dict(evidence)
     digest = recorded.pop("transport_schema_sha256", None)
+    gateway_receipt = recorded.pop("gateway_receipt", None)
+    if target.gateway_policy is not None:
+        try:
+            verified = verify_receipt(gateway_receipt, target.gateway_policy, model=target.model,
+                                      request_key=route["request_hash"], accepted=True, output_limit=output_limit)
+        except ValueError as error:
+            raise InferenceIntegrityError("persisted gateway receipt is invalid") from error
+        if observed.served_model != verified["served_model"] or observed.served_upstream != verified["provider"]:
+            raise InferenceIntegrityError("persisted identity differs from signed gateway evidence")
+    elif gateway_receipt is not None:
+        raise InferenceIntegrityError("unexpected signed gateway receipt")
     if (recorded != computed or (digest is None) != (target.schema_dialect is None) or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
             or (computed["failure"] is not None and (
                 receipt["finish_reason"] != "error" or receipt["output_sha256"] is not None
@@ -2108,7 +2257,12 @@ def provider_debit(evidence: Mapping[str, Any]) -> int:
 
 def provider_failure(result: InferenceResult, target: InferenceTarget, output_limit: int,
                      evidence: Mapping[str, Any]) -> str | None:
-    if not target.serving.matches(target.model, result.served_model, result.served_upstream):
+    requested = target.model
+    # The gateway may name the model without its provider prefix; the prefix is
+    # checked separately through the reported serving provider.
+    if target.provider == GATEWAY_PROVIDER and result.served_model == requested.split("/", 1)[-1]:
+        requested = result.served_model
+    if not target.serving.matches(requested, result.served_model, result.served_upstream):
         return "PROVIDER_IDENTITY_MISMATCH"
     if (provider_debit(evidence) > evidence["reserved_cost_microunits"]
             or (evidence["quoted_cost_microunits"] or 0) > evidence["reserved_cost_microunits"]):

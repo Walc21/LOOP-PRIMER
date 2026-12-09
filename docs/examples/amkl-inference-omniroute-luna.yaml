@@ -1,0 +1,91 @@
+# ADR-062. Seleção candidata para inspeção offline. O preflight bloqueia o despacho.
+version: 2
+modality: remote
+endpoint: http://127.0.0.1:20128/v1/chat/completions
+credential_env: OMNIROUTE_API_KEY
+gateway_policy:
+  instance: null
+  sha256: null
+  public_key: null
+max_run_cost_microunits: null
+operational_limits:
+  max_calls: 4
+  max_tokens: 36096
+  max_wall_seconds: 3600
+  max_concurrency: 1
+  max_retries: 0
+quota:
+  observed_families: {}
+  absolute_limits: null
+  shared_limit: null
+targets:
+  producer:
+    provider: omniroute
+    model: chatgpt/gpt-6-luna
+    independence_group: gpt-6-luna
+    context_limit: 9024
+    max_output_tokens: 1024
+    timeout_seconds: 600
+    schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
+    accept_unverified_structured_output: true
+    reported_upstream: chatgpt
+    billing:
+      regime: monthly_subscription
+      currency: USD
+      max_extra_cost_per_call_microunits: null
+  reviewer:
+    provider: omniroute
+    model: chatgpt/gpt-5.6-luna-low
+    independence_group: gpt-5.6-luna
+    context_limit: 9024
+    max_output_tokens: 1024
+    timeout_seconds: 900
+    schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
+    accept_unverified_structured_output: true
+    reported_upstream: chatgpt
+    billing:
+      regime: monthly_subscription
+      currency: USD
+      max_extra_cost_per_call_microunits: null
+roles:
+  W11: producer
+  W12: producer
+  W13: producer
+  W21: producer
+  W22: producer
+  W23: producer
+  W31: producer
+  W32: producer
+  W33: producer
+  W41: producer
+  W42: producer
+  W43: producer
+  W51: producer
+  W52: producer
+  W53: producer
+  juror-math: reviewer
+  juror-contrib: reviewer
+  juror-clarity: reviewer
+  meta-reviewer: reviewer
+remote_context_roles:
+  - W11
+  - W12
+  - W13
+  - W21
+  - W22
+  - W23
+  - W31
+  - W32
+  - W33
+  - W41
+  - W42
+  - W43
+  - W51
+  - W52
+  - W53
+  - juror-math
+  - juror-contrib
+  - juror-clarity
+  - meta-reviewer

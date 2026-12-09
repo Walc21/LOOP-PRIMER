@@ -19,6 +19,7 @@ from article_loop.amkl.evidence import EXTRACT_PREFIX, SCOPE_PREFIX
 from article_loop.amkl.transfer import transfer_audit_scope
 from article_loop.amkl.verification import Proof, canonical, identity
 from article_loop.blackboard import Blackboard
+from article_loop.delivery import DeliveryError, verify_delivery
 from article_loop.inference import InferenceIntegrityError, InferenceResult, ModelRegistry
 from article_loop.synthesis import tree_hash
 from control.amkl_cumulative_integration import _PROOFS, install_simulated_transport
@@ -199,7 +200,7 @@ class MaterialStudyTests(unittest.TestCase):
         with self.assertRaisesRegex(StudyError, "sources changed"):
             self.reopen()
 
-    def run_fixture(self, attempt, plan_hash, problem, *, interrupted=False):
+    def run_fixture(self, attempt, plan_hash, problem, *, interrupted=False, standalone=False):
         jury = JudgmentBackend()
         jury.mutate = lambda payload: payload.update(correctness_math_pass=[True, False]) \
             if "correctness_math_pass" in payload else None
@@ -252,8 +253,9 @@ class MaterialStudyTests(unittest.TestCase):
             stack.enter_context(patch.object(runner, "_ollama_catalog", return_value=catalog))
             install_simulated_transport(stack, registry, reply, sent)
             args = {"human_authorized": True, "deadline": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat(),
-                    "approved_plan_sha256": plan_hash, "experiment_directory": self.out,
-                    "registration_sha256": self.seal}
+                    "approved_plan_sha256": plan_hash}
+            if not standalone:
+                args.update(experiment_directory=self.out, registration_sha256=self.seal)
             if interrupted:
                 create = runner.InferenceRuntime
 
@@ -262,12 +264,43 @@ class MaterialStudyTests(unittest.TestCase):
                         raise KeyboardInterrupt()
 
                 with patch.object(runner, "InferenceRuntime",
-                                  side_effect=lambda *args: create(*args, fault=stop)):
+                                  side_effect=lambda *args, **kwargs: create(*args, **kwargs, fault=stop)):
                     with self.assertRaises(KeyboardInterrupt):
                         runner.run(attempt.name, **args)
                 self.assertEqual(len(sent), 1)
                 return None
             return runner.run(attempt.name, **args)
+
+    def test_local_raw_response_custody_is_verified_by_m13(self):
+        settings, math = self.s.documents(("B", "P01", 102))
+        settings.pop("experiment")
+        inputs = self.base / "pilot-inputs"
+        inputs.mkdir()
+        for name, document in (("amkl.json", settings), ("math.json", math), ("local.json", self.selection)):
+            (inputs / name).write_bytes(canonical(document))
+        plan = runner.prepare(amkl_config=inputs / "amkl.json", math_policy=inputs / "math.json",
+                              inference_config=inputs / "local.json", source_dir=self.out / "sources/P01",
+                              capture_raw_responses=True)
+        self.assertTrue(plan["capture_raw_responses"])
+        attempt = self.attempts / plan["attempt_id"]
+        preflight = runner.preflight(attempt.name)
+        self.assertTrue(preflight["configuration_ready"])
+        self.assertFalse(preflight["local_digests_checked"])
+        outcome = self.run_fixture(attempt, plan["plan_sha256"], "P01", standalone=True)
+        self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
+        audit = verify_delivery(attempt, outcome["run_id"])
+        captures = sorted((attempt / "state/inference" / outcome["run_id"] / "raw-responses").glob("*.body.json"))
+        self.assertEqual(len(captures), audit["routed_inference"]["calls"])
+        self.assertGreater(len(captures), 7)
+        captured = captures[0]
+        previous = captured.read_bytes()
+        corrupted = json.loads(previous)
+        corrupted["body_sha256"] = "0" * 64
+        captured.write_bytes(canonical(corrupted) + b"\n")
+        with self.assertRaisesRegex(DeliveryError, "raw response receipt evidence differs"):
+            verify_delivery(attempt, outcome["run_id"])
+        captured.write_bytes(previous)
+        self.assertEqual(verify_delivery(attempt, outcome["run_id"]), audit)
 
     def test_m12_m13_and_interrupted_census_with_real_lean(self):
         first, plan_hash = self.prep("B")

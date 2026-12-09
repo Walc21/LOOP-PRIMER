@@ -1,0 +1,420 @@
+--- a/src/app/api/v1/chat/completions/route.ts
++++ b/src/app/api/v1/chat/completions/route.ts
+@@ -1,6 +1,7 @@
+ import { z } from "zod";
+ import { CORS_HEADERS, handleCorsOptions } from "@/shared/utils/cors";
+ import { handleChat } from "@/sse/handlers/chat";
++import { amklDestinationPinned } from "@omniroute/open-sse/services/amklPinnedDestination.ts";
+ import { logAdmissionRejection } from "@/sse/handlers/admissionRejectionLog";
+ import { generateRequestId } from "@/shared/utils/requestId";
+ import { resolveIncomingCorrelationId } from "@/shared/utils/correlationPreserve.ts";
+@@ -132,6 +133,7 @@
+   // handler enforces authentication independently. Without this, a proxy
+   // bypass means unauthenticated upstream dispatch.
+   const nativeOnly = usesNativeRequiredApiKeyTransport(request);
++  const amklPinned = amklDestinationPinned();
+   const authRejection = await enforceClientApiRouteAuth(request);
+   if (authRejection) return authRejection;
+ 
+@@ -228,7 +230,7 @@
+           // every request): the cloud path already runs it once in handleChat(),
+           // and a second run would consume the rate-limit window twice, apply
+           // throttleDelayMs twice and check allowedModels before alias resolution.
+-          if (!nativeOnly && isSelfHostedEntryConfigured()) {
++          if (!amklPinned && !nativeOnly && isSelfHostedEntryConfigured()) {
+             const keyPolicy = await enforceApiKeyPolicy(
+               request,
+               typeof parsedBody.model === "string" ? parsedBody.model : null,
+@@ -305,7 +307,7 @@
+         }
+ 
+         // Resolve model alias before forwarding to handleChat
+-        if (parsedBody && typeof parsedBody === "object") {
++        if (!amklPinned && parsedBody && typeof parsedBody === "object") {
+           await resolveModelAliasWithSeedFallbackOnBody(parsedBody).catch(() => {
+             /* swallow — fall through with original model */
+           });
+@@ -348,8 +350,8 @@
+     const reqId = callerCorrelationId ?? generateRequestId();
+ 
+     // Bifrost Go sidecar fast-path routing check
+-    const relayBackend = nativeOnly ? "ts" : resolveRelayRoutingBackend();
+-    const bifrostConfig = nativeOnly ? null : getBifrostRoutingConfig();
++    const relayBackend = amklPinned || nativeOnly ? "ts" : resolveRelayRoutingBackend();
++    const bifrostConfig = amklPinned || nativeOnly ? null : getBifrostRoutingConfig();
+     let fallbackHeaderValue: string | undefined = undefined;
+ 
+     if (parsedBodyIsRecord && bifrostConfig) {
+@@ -448,12 +450,14 @@
+     }
+ 
+     const handlerResponse = await handleChat(request, null, parsedBody, reqId);
+-    const recoveryResponse = await maybeQueueQuotaSessionRecovery({
+-      request,
+-      body: parsedBody,
+-      response: handlerResponse,
+-      endpoint: "chat/completions",
+-    });
++    const recoveryResponse = amklPinned
++      ? handlerResponse
++      : await maybeQueueQuotaSessionRecovery({
++          request,
++          body: parsedBody,
++          response: handlerResponse,
++          endpoint: "chat/completions",
++        });
+     return finishAdmission(
+       withCompressionHeaderEcho(applyFallbackHeaders(recoveryResponse), compressionRequestHeader)
+     );
+--- a/src/sse/handlers/chat.ts
++++ b/src/sse/handlers/chat.ts
+@@ -195,6 +195,15 @@
+   resolveChatCombo,
+ } from "./chat/reservedAutoComboRouting.ts";
+ import { dispatchWithProviderFailover } from "./chat/providerFailover.ts";
++import {
++  admitAmklDestination,
++  allowsAmklResolvedModel,
++  allowsAmklRoute,
++  amklDestinationDenied,
++  amklDestinationPinned,
++  amklDestinationRefusal,
++  withAmklDestination,
++} from "@omniroute/open-sse/services/amklPinnedDestination.ts";
+ import { getComboFailureLogError } from "./comboFailureLogging";
+ import {
+   logAdmissionRejection,
+@@ -449,6 +458,7 @@
+   }
+ 
+   if ((body = rejectPayload(body, request, reqId)) instanceof Response) return body;
++  if (!admitAmklDestination(body?.model)) return amklDestinationRefusal();
+   // Only the server's policy resolver may attach execution directives or route traces.
+   // Discard lookalike JSON fields supplied by callers before evaluating any rule.
+   body = discardServerOnlyBodyFields(body);
+@@ -1093,6 +1103,7 @@
+   reasoningDecision = reasoningRouting.reasoningDecision;
+   requestRoutingTags = reasoningRouting.requestRoutingTags;
+ 
++  if (!allowsAmklRoute(resolvedModelStr)) return amklDestinationRefusal();
+   const autoRouting = await resolveAutoRoutingState(resolvedModelStr);
+   if (autoRouting.response) return autoRouting.response;
+ 
+@@ -1102,6 +1113,7 @@
+   if (comboRouting instanceof Response) return comboRouting;
+   let { combo } = comboRouting;
+   if (combo) {
++    if (amklDestinationPinned()) return amklDestinationRefusal();
+     const { comboPolicyName, isVirtualAutoCombo } = comboRouting;
+     if (reasoningDecision) {
+       const filtered = filterReasoningCombo(combo, reasoningDecision);
+@@ -1561,7 +1573,7 @@
+ export const handleChat = chatAdmission.withChatAdmission(
+   (...args: Parameters<typeof handleChatImplementation>) =>
+     runWithRequestTokenVault(() =>
+-      runWithTurnExecutionOwnership(() => handleChatImplementation(...args))
++      runWithTurnExecutionOwnership(() => withAmklDestination(() => handleChatImplementation(...args)))
+     )
+ );
+ 
+@@ -1637,6 +1649,7 @@
+   comboStrategy: string | null = null,
+   isCombo: boolean = false
+ ): Promise<Response> {
++  if (!allowsAmklRoute(modelStr)) return amklDestinationRefusal();
+   const requestUpstreamStartTimeoutMs = resolveInternalUpstreamStartTimeoutMs(request);
+ 
+   // Resolve the optional family before model metadata, credential and breaker gates.
+@@ -1666,6 +1679,7 @@
+   // to combo flow. This handles the case where the auto-fuzzy match in
+   // resolveModelOrError found a combo but the main handler's combo lookup missed it.
+   if ("combo" in resolved && resolved.combo) {
++    if (amklDestinationPinned()) return amklDestinationRefusal();
+     const redirectCombo = resolved.combo;
+     const redirectPolicy = getRedirectComboPolicy(request, apiKeyInfo, modelStr, resolved);
+     if (redirectPolicy.rejection) return redirectPolicy.rejection;
+@@ -1788,6 +1802,7 @@
+   })();
+   // Custom OpenAI-compatible node: a POST with an ambiguous outcome is never replayed
+   // (see chat/customNodeReplayPolicy.ts); definite rejections keep normal fallback.
++  if (!allowsAmklResolvedModel(provider, model)) return amklDestinationRefusal();
+   const customProviderNoReplay = isCustomOpenAICompatibleProvider(provider);
+   const resolvedModelGate = resolvedPolicy.createVisibleResolvedModelGate({
+     apiKeyInfo,
+@@ -2476,6 +2491,7 @@
+         );
+       } catch (error) {
+         releaseAttempt();
++        if (amklDestinationDenied()) return amklDestinationRefusal();
+         throw error;
+       }
+       if (telemetry) telemetry.endPhase();
+@@ -2484,6 +2500,10 @@
+         return execution.localResourcePressureResult.response;
+       }
+       const { result, tlsFingerprintUsed, wasProviderProbe } = execution;
++      if (amklDestinationDenied()) {
++        releaseAttempt();
++        return amklDestinationRefusal();
++      }
+       markCustomJsonNoReplay(result.response, credentials?.providerSpecificData);
+       markAmbiguousCustomNodeFailure(provider, result);
+       if (!result.success) releaseOAuthSession();
+@@ -2497,6 +2517,7 @@
+           )
+         );
+       else agyLease.release(leaseId);
++      if (amklDestinationPinned() && !result.success) return result.response;
+       const staleCodexFailure = !result.success && !isCodexResponseCurrent(result.response);
+       if (
+         staleCodexFailure &&
+@@ -2927,7 +2948,8 @@
+       // Combo targets never emergency-hop: the combo is the operator's fallback policy
+       // (target-level orchestration plus the global fallback #689 after it), and a
+       // per-target hop burns extra upstream calls against exhausted providers (#1731).
+-      const emergencyHopAllowed = !runtimeOptions.providerFailoverPending && !comboName;
++      const emergencyHopAllowed =
++        !amklDestinationPinned() && !runtimeOptions.providerFailoverPending && !comboName;
+       if (!runtimeOptions.emergencyFallbackTried && emergencyHopAllowed) {
+         const fallbackDecision = await resolveEmergencyFallbackDecision(
+           Number(result.status || 0),
+--- a/open-sse/executors/antigravity/executeAttempt.ts
++++ b/open-sse/executors/antigravity/executeAttempt.ts
+@@ -1,3 +1,8 @@
++import {
++  admitAmklWireSend,
++  amklDestinationPinned,
++  amklDestinationRefusal,
++} from "../../services/amklPinnedDestination.ts";
+ import {
+   retainHttpResponse,
+   selectHttpResponse,
+@@ -204,6 +209,8 @@
+   metadata?: HttpAttemptMetadata,
+   timing?: PhysicalSendTiming
+ ): Promise<Response> {
++  if (!admitAmklWireSend(metadata?.provider, init.body)) return amklDestinationRefusal();
++  if (amklDestinationPinned()) init = { ...init, [PROXY_FETCH_NO_REPLAY]: true };
+   const boundedTimeoutMs = Math.max(0, Math.floor(timeoutMs));
+   if (boundedTimeoutMs <= 0) {
+     return observeTimedAntigravitySend(
+--- a/open-sse/handlers/chatCore/executeProviderRequest.ts
++++ b/open-sse/handlers/chatCore/executeProviderRequest.ts
+@@ -1,3 +1,4 @@
++import { allowsAmklResolvedModel, denyAmklDestination } from "../../services/amklPinnedDestination.ts";
+ import { inheritModelAvailabilityEvidence } from "../../services/modelAvailabilityEvidence.ts";
+ import type { ModelAvailabilityObserver } from "../../utils/modelAvailabilityTypes.ts";
+ import type {
+@@ -268,6 +269,10 @@
+     upstreamStream,
+     userAgent: _userAgent,
+   } = deps;
++  if (!allowsAmklResolvedModel(provider, modelToCall)) {
++    denyAmklDestination();
++    throw new Error("AMKL destination denied");
++  }
+   const body = rawBody;
+   // The combo marked this attempt: it resumes a cut at its next target, so the same-target
+   // continuation after commitment stays out of the way (a pre-content retry is unaffected).
+--- /dev/null
++++ b/open-sse/services/amklPinnedDestination.ts
+@@ -0,0 +1,85 @@
++import { AsyncLocalStorage } from "node:async_hooks";
++
++// Opt in only on the dedicated AMKL instance. The regular gateway stays generic.
++const configured = process.env.AMKL_OMNIROUTE_PINNED_MODELS;
++const allowedModels = configured === undefined ? null : new Set(configured.split(","));
++if (allowedModels && [...allowedModels].some((id) => !/^agy\/[a-z0-9][a-z0-9._-]*$/.test(id))) {
++  throw new Error("AMKL_OMNIROUTE_PINNED_MODELS must contain explicit agy model IDs");
++}
++
++interface Admission {
++  requested?: string;
++  denied: boolean;
++  submitted: boolean;
++}
++
++const admission = new AsyncLocalStorage<Admission>();
++
++export function amklDestinationPinned(): boolean {
++  return allowedModels !== null;
++}
++
++export function withAmklDestination<T>(action: () => T): T {
++  return amklDestinationPinned() ? admission.run({ denied: false, submitted: false }, action) : action();
++}
++
++export function admitAmklDestination(requested: unknown): boolean {
++  if (allowedModels === null) return true;
++  const state = admission.getStore();
++  if (!state || state.denied || state.requested !== undefined ||
++      typeof requested !== "string" || !allowedModels.has(requested)) return false;
++  state.requested = requested;
++  return true;
++}
++
++export function allowsAmklRoute(model: string): boolean {
++  if (!amklDestinationPinned()) return true;
++  const state = admission.getStore();
++  return !!state && !state.denied && state.requested === model;
++}
++
++export function allowsAmklResolvedModel(provider: string, model: string): boolean {
++  if (!amklDestinationPinned()) return true;
++  const state = admission.getStore();
++  if (!state?.requested || state.denied || (provider !== "antigravity" && provider !== "agy")) {
++    return false;
++  }
++  const bare = state.requested.slice(4);
++  return model === bare || model === state.requested || model === "antigravity/" + bare;
++}
++
++export function admitAmklWireSend(provider: string | undefined, body: unknown): boolean {
++  if (!amklDestinationPinned()) return true;
++  const state = admission.getStore();
++  if (!state?.requested || state.denied || state.submitted ||
++      provider !== "antigravity" || typeof body !== "string") {
++    return false;
++  }
++  try {
++    if (JSON.parse(body)?.model !== state.requested.slice(4)) return false;
++    state.submitted = true;
++    return true;
++  } catch {
++    return false;
++  }
++}
++
++export function denyAmklDestination(): void {
++  const state = admission.getStore();
++  if (state) state.denied = true;
++}
++
++export function amklDestinationDenied(): boolean {
++  return admission.getStore()?.denied === true;
++}
++
++export function amklDestinationRefusal(): Response {
++  denyAmklDestination();
++  return Response.json({
++    error: {
++      message: "AMKL destination denied",
++      type: "permission_error",
++      code: "amkl_destination_denied",
++    },
++  }, { status: 403 });
++}
+--- /dev/null
++++ b/tests/integration/amkl-pinned-destination.test.ts
+@@ -0,0 +1,111 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++
++const hydrogen = "gemini-4-hydrogen-low";
++const sonnet = "claude-sonnet-5-5-low";
++const amklIds = [hydrogen, sonnet];
++process.env.AMKL_OMNIROUTE_PINNED_MODELS = amklIds.map((id) => "agy/" + id).join(",");
++process.env.REQUIRE_API_KEY = "false";
++process.env.API_KEY_SECRET = "fixture-not-a-real-key-amkl-e2e";
++process.env.OMNIROUTE_EMERGENCY_FALLBACK = "true";
++
++const forwarded: string[] = [];
++const unexpected: string[] = [];
++const simulatedMetadata: string[] = [];
++let nextStatus = 200;
++const originalFetch = globalThis.fetch;
++const fixtureFetch: typeof globalThis.fetch = async (input, init) => {
++  const url = String(input instanceof Request ? input.url : input);
++  const target = new URL(url);
++  if (target.hostname === "oauth2.googleapis.com" && target.pathname === "/token") {
++    simulatedMetadata.push("token");
++    return Response.json({access_token:"fixture-refresh-result-not-real",expires_in:3600});
++  }
++  const cloudCode = /^([a-z-]*cloudcode-pa)(\.sandbox)?\.googleapis\.com$/.test(target.hostname);
++  if (cloudCode && /^\/v1internal:(loadCodeAssist|fetchAvailableModels|retrieveUserQuota|retrieveUserQuotaSummary)$/.test(target.pathname)) {
++    simulatedMetadata.push(target.pathname);
++    return Response.json({error:{message:"fixture metadata unavailable"}},{status:404});
++  }
++  if (!cloudCode || target.pathname !== "/v1internal:streamGenerateContent") {
++    unexpected.push(target.host + target.pathname);
++    throw new Error("Non-fixture upstream blocked");
++  }
++  const body = JSON.parse(String(init?.body));
++  forwarded.push(body.model);
++  if (nextStatus !== 200) {
++    return Response.json({error:{code:nextStatus, message:"fixture quota exceeded"}}, {status:nextStatus});
++  }
++  const data = {response:{candidates:[{content:{parts:[{text:"fixture ok"}]},finishReason:"STOP"}],
++    usageMetadata:{promptTokenCount:8,candidatesTokenCount:2,totalTokenCount:10}}};
++  return new Response("data: " + JSON.stringify(data) + "\n\n", {
++    headers: {"Content-Type": "text/event-stream"}
++  });
++};
++
++const core = await import("../../src/lib/db/core.ts");
++const providers = await import("../../src/lib/db/providers.ts");
++const models = await import("../../src/lib/db/models.ts");
++const versions = await import("../../open-sse/services/antigravityVersion.ts");
++const route = await import("../../src/app/api/v1/chat/completions/route.ts");
++// Intercept below the executor after the app has installed its proxy wrapper.
++globalThis.fetch = fixtureFetch;
++
++test.after(() => {
++  globalThis.fetch = originalFetch;
++  core.resetDbInstance();
++});
++
++function post(model: string, override?: string) {
++  const headers = new Headers({"Content-Type":"application/json"});
++  if (override) headers.set("x-route-model", override);
++  return route.POST(new Request("http://localhost/v1/chat/completions", {
++    method:"POST", headers,
++    body: JSON.stringify({model, messages:[{role:"user",content:"fixture"}], max_tokens:32, stream:false}),
++  }));
++}
++
++test("chat route keeps the exact AMKL model through Antigravity serialized transport", async () => {
++  versions.seedAntigravityIdeVersionCache("2.8.0");
++  versions.seedAntigravityCliVersionCache("1.5.20");
++  const connection = await providers.createProviderConnection({
++    provider:"agy", authType:"oauth", name:"AMKL isolation fixture",
++    accessToken:"fixture-access-token-not-real", refreshToken:"fixture-refresh-token-not-real",
++    expiresAt:new Date(Date.now()+3_600_000).toISOString(), projectId:"fixture-project",
++    providerSpecificData:{clientProfile:"cli",projectId:"fixture-project"},
++    isActive:true, testStatus:"active"
++  });
++  await models.replaceSyncedAvailableModelsForConnection("agy", connection.id,
++    amklIds.map((id) => ({id,name:id,inputTokenLimit:32768,outputTokenLimit:4096})));
++  for (const id of amklIds) {
++    const response = await post("agy/" + id);
++    const text = await response.text();
++    assert.equal(response.status, 200, text);
++    assert.match(text, /fixture ok/);
++    console.log("fixture route metadata", id, response.headers.get("x-omniroute-provider"), response.headers.get("x-omniroute-model"));
++  }
++  assert.deepEqual(forwarded.splice(0), amklIds);
++
++  const override = await post("agy/" + hydrogen, "agy/" + sonnet);
++  assert.equal(override.status, 403, await override.clone().text());
++  assert.equal((await override.json()).error.code, "amkl_destination_denied");
++  assert.deepEqual(forwarded, []);
++
++  const unrelated = await post("nvidia/e2e-other-model");
++  assert.equal(unrelated.status, 403, await unrelated.clone().text());
++  assert.deepEqual(forwarded, []);
++
++  await models.setMitmAliasAll("antigravity", {[hydrogen]: "gemini-4-hydrogen-high"});
++  const changed = await post("agy/" + hydrogen);
++  assert.equal(changed.status, 403, await changed.clone().text());
++  assert.equal((await changed.json()).error.code, "amkl_destination_denied");
++  assert.deepEqual(forwarded, []);
++  await models.setMitmAliasAll("antigravity", {});
++
++  nextStatus = 402;
++  const denied = await post("agy/" + hydrogen);
++  assert.equal(denied.ok, false);
++  await denied.text();
++  assert.deepEqual(forwarded, [hydrogen]);
++  assert.deepEqual(unexpected, []);
++  console.log("fixture metadata requests", simulatedMetadata.length);
++});

@@ -1,0 +1,203 @@
+"""Signed policy and transport evidence for the dedicated ADR-062 gateway."""
+
+import base64
+import binascii
+import hashlib
+import json
+from collections.abc import Mapping
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+
+
+HYDROGEN = "agy/gemini-4-hydrogen-low"
+SONNET = "agy/claude-sonnet-5-5-low"
+GATEWAY_MODELS = (SONNET, HYDROGEN)
+CHATGPT_LUNA_PRODUCER = "chatgpt/gpt-6-luna"
+CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"
+CHATGPT_LUNA_MODELS = (CHATGPT_LUNA_PRODUCER, CHATGPT_LUNA_REVIEWER)
+_DECLARABLE_MODELS = frozenset((*GATEWAY_MODELS, SONNET[4:], HYDROGEN[4:]))
+GATEWAY_UPSTREAM = "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse"
+GATEWAY_ENDPOINT = "http://127.0.0.1:20128/v1/chat/completions"
+GATEWAY_OUTPUT_LIMIT_FIELD = "request.generationConfig.maxOutputTokens"
+POLICY_HEADER = "X-OmniRoute-AMKL-Policy"
+RECEIPT_HEADER = "X-OmniRoute-AMKL-Signed-Receipt"
+_HEX = re.compile(r"[0-9a-f]{64}\Z")
+_INSTANCE = re.compile(r"[A-Za-z0-9_-]{16,64}\Z")
+_ED25519_DER = bytes.fromhex("302a300506032b6570032100")
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _unique(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError("duplicate evidence field")
+    return value
+
+
+def _object(raw):
+    try:
+        value = json.loads(raw, object_pairs_hook=_unique)
+    except (ValueError, UnicodeError, RecursionError, TypeError) as error:
+        raise ValueError("malformed gateway evidence") from error
+    if not isinstance(value, dict):
+        raise ValueError("gateway evidence must be a JSON object")
+    return value
+
+
+def _decode(value, limit):
+    if not isinstance(value, str) or not 0 < len(value) <= limit or not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("invalid gateway evidence encoding")
+    try:
+        return base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+    except binascii.Error as error:
+        raise ValueError("invalid gateway evidence encoding") from error
+
+
+def policy_pin(value):
+    """Validate public trust anchors without substituting defaults for missing evidence."""
+    if not isinstance(value, Mapping) or set(value) != {"instance", "sha256", "public_key"}:
+        raise ValueError("invalid gateway policy pin")
+    if any(value[key] is not None and (not isinstance(value[key], str) or not pattern.fullmatch(value[key]))
+           for key, pattern in (("instance", _INSTANCE), ("sha256", _HEX))):
+        raise ValueError("invalid gateway policy identity or hash")
+    if value["public_key"] is not None and len(_decode(value["public_key"], 43)) != 32:
+        raise ValueError("invalid Ed25519 public key")
+    if any(item is None for item in value.values()) and any(item is not None for item in value.values()):
+        raise ValueError("partial gateway policy pin")
+    return dict(value)
+
+
+def _verified(evidence, pin):
+    if (not isinstance(evidence, Mapping) or set(evidence) != {"payload", "signature"}
+            or pin is None or pin["public_key"] is None):
+        raise ValueError("gateway signature or trust anchor missing")
+    raw = _decode(evidence["payload"], 8192)
+    signature = _decode(evidence["signature"], 86)
+    if len(signature) != 64:
+        raise ValueError("invalid gateway signature")
+    # OpenSSL 3 Ed25519 is one-shot. Only public verification data reaches disk.
+    with tempfile.TemporaryDirectory(prefix="amkl-signature-") as directory:
+        root = Path(directory)
+        (root / "public.der").write_bytes(_ED25519_DER + _decode(pin["public_key"], 43))
+        (root / "signed").write_bytes(raw)
+        (root / "signature").write_bytes(signature)
+        try:
+            result = subprocess.run(
+                ["openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER",
+                 "-inkey", "public.der", "-rawin", "-in", "signed", "-sigfile", "signature"],
+                cwd=root, env={"PATH": "/usr/bin:/bin"}, timeout=2,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError("gateway signature verifier unavailable") from error
+    if result.returncode:
+        raise ValueError("gateway signature verification failed")
+    return _object(raw)
+
+
+def verify_policy(raw, pin, challenge, *, require_output_limit=False):
+    if not 0 < len(raw) <= 12288:
+        raise ValueError("missing or oversized gateway policy proof")
+    proof = _verified(_object(raw), pin)
+    if (set(proof) != {"kind", "challenge", "policy", "issued_at_ms"}
+            or proof["kind"] != "amkl-policy" or proof["challenge"] != challenge):
+        raise ValueError("gateway challenge mismatch")
+    issued_at = proof["issued_at_ms"]
+    now_ms = time.time_ns() // 1_000_000
+    if type(issued_at) is not int or not 0 <= now_ms - issued_at <= 10_000:
+        raise ValueError("gateway challenge proof expired or issued in the future")
+    manifest = _decode(proof["policy"], 4096)
+    policy = _object(manifest)
+    version = policy.get("version")
+    if type(version) is not int or version not in (1, 2) or (require_output_limit and version != 2):
+        raise ValueError("gateway policy does not attest the required output limit")
+    expected = {
+        "version": version, "instance": pin["instance"], "endpoint": GATEWAY_ENDPOINT,
+        "models": list(GATEWAY_MODELS), "upstream": GATEWAY_UPSTREAM,
+        "provider": "antigravity", "fallback": False, "substitution": False,
+        "retries": 0, "upstream_proxy": False, "upstream_identity": "response.modelVersion",
+        "idempotency": "required",
+    }
+    if version == 2:
+        expected["output_token_limit"] = GATEWAY_OUTPUT_LIMIT_FIELD
+    build = policy.pop("build_sha256", None)
+    if (policy != expected or type(policy["version"]) is not int or type(policy["retries"]) is not int
+            or policy["fallback"] is not False or policy["substitution"] is not False
+            or policy["upstream_proxy"] is not False
+            or not isinstance(build, str) or not _HEX.fullmatch(build) or digest(manifest) != pin["sha256"]):
+        raise ValueError("effective gateway policy differs from the authorization")
+    return {**policy, "build_sha256": build, "sha256": pin["sha256"]}
+
+
+def signed_receipt(header):
+    return _object(_decode(header, 12288))
+
+
+def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
+                   response_body=None, http_status=None, accepted=None, output_limit=None,
+                   require_wire_limit=False):
+    record = _verified(evidence, pin)
+    required = {
+        "kind", "version", "instance", "policy_sha256", "upstream_destination",
+        "request_body_sha256", "request_key_sha256", "requested_model",
+        "transport_model", "upstream_model", "upstream_model_declarations",
+        "served_model", "provider", "upstream_http_status", "gateway_http_status",
+        "upstream_body_sha256", "normalized_body_sha256", "verification", "reason",
+    }
+    version = record.get("version")
+    if type(version) is not int or version not in (2, 3) or (require_wire_limit and version != 3):
+        raise ValueError("gateway receipt does not attest the required output limit")
+    if version == 3:
+        required.update({"output_token_limit", "upstream_request_sha256"})
+        wire_limit, wire_digest = record.get("output_token_limit"), record.get("upstream_request_sha256")
+        if (type(wire_limit) is not int or not 1 <= wire_limit <= 2**53 - 1
+                or (output_limit is not None and wire_limit != output_limit)
+                or not isinstance(wire_digest, str) or not _HEX.fullmatch(wire_digest)):
+            raise ValueError("gateway receipt wire evidence differs from the output limit")
+    native = model.removeprefix("agy/")
+    status = record.get("gateway_http_status")
+    success = type(status) is int and 200 <= status < 300
+    if (set(record) != required or record["kind"] != "amkl-receipt"
+            or record["instance"] != pin["instance"] or record["policy_sha256"] != pin["sha256"]
+            or record["upstream_destination"] != GATEWAY_UPSTREAM
+            or record["request_key_sha256"] != digest(request_key.encode("ascii"))
+            or model not in GATEWAY_MODELS or record["requested_model"] != model
+            or record["transport_model"] != native or record["provider"] != "antigravity"
+            or type(status) is not int or not 200 <= status <= 599
+            or (http_status is not None and status != http_status)
+            or (accepted is not None and success != accepted)
+            or record["verification"] != ("accepted" if success else "rejected")):
+        raise ValueError("signed gateway receipt differs from the request or policy")
+    for field in ("request_body_sha256", "normalized_body_sha256", "upstream_body_sha256"):
+        value = record[field]
+        if value is None and field == "upstream_body_sha256" and not success:
+            continue
+        if not isinstance(value, str) or not _HEX.fullmatch(value):
+            raise ValueError("signed gateway receipt has an invalid body hash")
+    declarations = record["upstream_model_declarations"]
+    if (not isinstance(declarations, list) or len(declarations) > len(_DECLARABLE_MODELS)
+            or any(not isinstance(item, str) or item not in _DECLARABLE_MODELS for item in declarations)
+            or (record["upstream_model"] not in declarations and record["upstream_model"] is not None)):
+        raise ValueError("invalid upstream identity declarations")
+    upstream_status = record["upstream_http_status"]
+    if upstream_status is not None and (type(upstream_status) is not int or not 200 <= upstream_status <= 599):
+        raise ValueError("invalid upstream HTTP status")
+    if success:
+        if (record["served_model"] != native or record["reason"] is not None
+                or upstream_status is None or not 200 <= upstream_status < 300 or not declarations
+                or any(item not in (native, model) for item in declarations)
+                or record["upstream_model"] not in declarations):
+            raise ValueError("signed gateway receipt does not prove the declared model")
+    elif (record["served_model"] is not None or not isinstance(record["reason"], str)
+          or not re.fullmatch(r"amkl_[a-z_]{1,100}", record["reason"])):
+        raise ValueError("invalid signed rejection")
+    for body, field in ((request_body, "request_body_sha256"), (response_body, "normalized_body_sha256")):
+        if body is not None and record[field] != digest(body):
+            raise ValueError("signed gateway receipt body hash mismatch")
+    return record

@@ -1,0 +1,94 @@
+# ADR-062. Configuração de referência. Preencha os pinos públicos da
+# instância dedicada e os tetos de cobrança com evidência do operador.
+version: 2
+modality: remote
+endpoint: http://127.0.0.1:20128/v1/chat/completions
+credential_env: OMNIROUTE_API_KEY
+gateway_policy:
+  instance: null
+  sha256: null
+  public_key: null
+max_run_cost_microunits: null
+operational_limits:
+  max_calls: 22
+  max_tokens: 120000
+  max_wall_seconds: 3600
+  max_concurrency: 1
+  max_retries: 0
+quota:
+  observed_families:
+    agy/gemini-4-hydrogen-low: 'family:gemini'
+    agy/claude-sonnet-5-5-low: 'family:claude'
+  absolute_limits: null
+  shared_limit: null
+targets:
+  hydrogen:
+    provider: omniroute
+    model: agy/gemini-4-hydrogen-low
+    independence_group: gemini
+    context_limit: 32768
+    max_output_tokens: 2048
+    timeout_seconds: 600
+    schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
+    accept_unverified_structured_output: true
+    reported_upstream: antigravity
+    billing:
+      regime: monthly_subscription
+      currency: USD
+      max_extra_cost_per_call_microunits: null
+  sonnet:
+    provider: omniroute
+    model: agy/claude-sonnet-5-5-low
+    independence_group: claude
+    context_limit: 32768
+    max_output_tokens: 4096
+    timeout_seconds: 900
+    schema_dialect: json_schema_subset_v1
+    data_policy: provider_default
+    accept_unverified_structured_output: true
+    reported_upstream: antigravity
+    billing:
+      regime: monthly_subscription
+      currency: USD
+      max_extra_cost_per_call_microunits: null
+roles:
+  W11: hydrogen
+  W12: hydrogen
+  W13: hydrogen
+  W21: hydrogen
+  W22: hydrogen
+  W23: hydrogen
+  W31: hydrogen
+  W32: hydrogen
+  W33: hydrogen
+  W41: hydrogen
+  W42: hydrogen
+  W43: hydrogen
+  W51: hydrogen
+  W52: hydrogen
+  W53: hydrogen
+  juror-math: sonnet
+  juror-contrib: sonnet
+  juror-clarity: sonnet
+  meta-reviewer: sonnet
+remote_context_roles:
+  - W11
+  - W12
+  - W13
+  - W21
+  - W22
+  - W23
+  - W31
+  - W32
+  - W33
+  - W41
+  - W42
+  - W43
+  - W51
+  - W52
+  - W53
+  - juror-math
+  - juror-contrib
+  - juror-clarity
+  - meta-reviewer

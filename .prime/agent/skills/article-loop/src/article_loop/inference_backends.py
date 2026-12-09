@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import http.client
 from decimal import Decimal
@@ -12,13 +13,19 @@ import socket
 import time
 from pathlib import Path
 import re
+import secrets
 from typing import Any, Mapping
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit
 
+from .gateway_isolation import gateway_network_isolated
+from .gateway_evidence import (
+    CHATGPT_LUNA_MODELS, HYDROGEN, POLICY_HEADER, RECEIPT_HEADER, SONNET,
+    signed_receipt, verify_policy, verify_receipt,
+)
 from .inference import (
-    _MODEL_ID, _UPSTREAM,
+    _MODEL_ID, _UPSTREAM, GATEWAY_PROVIDER,
     InferenceBackendError,
     InferenceConfigError,
     InferenceIntegrityError,
@@ -30,6 +37,7 @@ from .inference import (
     transport_schema,
     sha256,
 )
+from .raw_response import capture_active, read_response
 
 
 OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA = "openai_chat_completions_json_schema"
@@ -80,6 +88,35 @@ def _provider_cost(value: Any) -> str | None:
             text = text.rstrip("0").rstrip(".")
         return text if _DECIMAL_COST.fullmatch(text) else None
     return None
+
+
+# ADR-062: ask the gateway not to answer from cache, inject memory or rewrite the prompt.
+_GATEWAY_REQUEST_HEADERS = {
+    "X-OmniRoute-No-Cache": "true", "x-omniroute-no-memory": "true", "x-omniroute-compression": "off",
+}
+
+
+def _gateway_identity(headers: Any) -> tuple[str | None, str | None]:
+    """Served model and provider from the gateway, refusing any substituted answer.
+
+    The gateway offers no request switch against fallback, so it is detected here.
+    """
+    values = {str(key).lower(): str(value).strip().lower() for key, value in dict(headers).items()}
+
+    def used(name: str) -> bool:
+        return values.get("x-omniroute-" + name, "") not in ("", "0", "false", "none")
+
+    compression = values.get("x-omniroute-compression", "off").split(";")[0].strip()
+    if (values.get("x-omniroute-cache") == "hit" or values.get("x-omniroute-cache-hit") == "true"
+            or used("emergency-fallback") or used("fallback-attempts") or used("account-fallbacks")
+            or values.get("x-routing-fallback") or values.get("x-routing-fallback-reason")
+            or compression != "off"):
+        raise InferenceBackendError(
+            "BACKEND_FAILURE", "gateway answered through cache, fallback or compression", sent=True,
+            detail="gateway_substitution",
+        )
+    original = {str(key).lower(): str(value).strip() for key, value in dict(headers).items()}
+    return original.get("x-omniroute-model"), original.get("x-omniroute-provider")
 
 
 def _http_json_bytes(value: Any) -> bytes:
@@ -360,7 +397,12 @@ class LocalOpenAICompatibleBackend:
         return value if type(value) is int and 0 <= value <= 2**63 - 1 else None
 
     def complete(self, request: InferenceRequest, target: InferenceTarget) -> InferenceResult:
-        self.preflight(target)
+        readiness = self.preflight(target)
+        if target.provider == GATEWAY_PROVIDER and not readiness["ready"]:
+            raise InferenceBackendError(
+                "BACKEND_FAILURE", "OmniRoute dispatch preflight blocked", sent=False,
+                detail=readiness["blockers"][0],
+            )
         if self.native_ollama_chat and "structured_output" not in request.required_capabilities:
             raise InferenceBackendError(
                 "ROUTE_CAPABILITY_INSUFFICIENT",
@@ -431,6 +473,18 @@ class LocalOpenAICompatibleBackend:
                 "stream": False,
             })
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        gateway = target.provider == GATEWAY_PROVIDER
+        signed_gateway = gateway and target.gateway_policy is not None
+        if gateway:
+            headers.update(_GATEWAY_REQUEST_HEADERS)
+        if signed_gateway:
+            expected_model = SONNET if request.actor_kind == "evaluator" else HYDROGEN
+            if target.model != expected_model:
+                raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute model differs from the role", sent=False,
+                                            detail="gateway_role_model_mismatch")
+            headers[POLICY_HEADER] = target.gateway_policy["sha256"]
+            headers["Idempotency-Key"] = request.request_hash
+        response_headers: Any = {}
         secret = None
         if target.api_key_env is not None:
             secret = os.environ.get(target.api_key_env)
@@ -440,13 +494,33 @@ class LocalOpenAICompatibleBackend:
         http_request = urllib.request.Request(http_endpoint, data=body, headers=headers, method="POST")
         started = time.monotonic()
         try:
-            with self._opener.open(http_request, timeout=target.timeout_seconds) as response:
-                raw = response.read(self.max_response_bytes + 1)
+            response_context = (self._signed_gateway_response(http_request, target) if signed_gateway
+                                else self._opener.open(http_request, timeout=target.timeout_seconds))
+            with response_context as response:
+                raw = read_response(response, self.max_response_bytes, started)
                 if len(raw) > self.max_response_bytes:
                     raise InferenceBackendError("BACKEND_FAILURE", "backend response exceeds size limit", sent=True)
+                if gateway:
+                    response_headers = response.headers
+                response_status = getattr(response, "status", 200)
+                if signed_gateway and not 200 <= response_status < 300:
+                    proof = None
+                    if response_headers.get(RECEIPT_HEADER) is not None:
+                        proof, _ = self._receipt(response_headers, raw, response_status, request, target, body,
+                                                 accepted=False)
+                    raise InferenceBackendError(
+                        "TIMEOUT" if response_status == 408 else "BACKEND_FAILURE",
+                        f"backend returned HTTP {response_status}", sent=True,
+                        detail=_http_failure_detail(response_status), gateway_evidence=proof,
+                    )
         except urllib.error.HTTPError as error:
             with error:
                 code = error.code if type(error.code) is int else 0
+                try:
+                    read_response(error, self.max_response_bytes, started, error_response=True)
+                except (http.client.HTTPException, TimeoutError, ConnectionError):
+                    # Preserve the HTTP classifier after a failed error-body read.
+                    pass
                 raise InferenceBackendError(
                     "TIMEOUT" if code == 408 else "BACKEND_FAILURE",
                     f"backend returned HTTP {code}", sent=True,
@@ -460,7 +534,14 @@ class LocalOpenAICompatibleBackend:
             if isinstance(error.reason, (TimeoutError, socket.timeout)):
                 raise InferenceBackendError("TIMEOUT", "local backend timed out", sent=True) from error
             raise InferenceBackendError("BACKEND_FAILURE", "local backend connection failed", sent=True) from error
+        except (OSError, http.client.HTTPException) as error:
+            if not signed_gateway:
+                raise
+            raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute transport failed", sent=True) from error
         elapsed = max(0, math.ceil(time.monotonic() - started))
+        proof, record = (None, None)
+        if signed_gateway:
+            proof, record = self._receipt(response_headers, raw, response_status, request, target, body, accepted=True)
         try:
             if secret is not None and secret.encode("utf-8") in raw:
                 raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
@@ -481,7 +562,8 @@ class LocalOpenAICompatibleBackend:
                 finish = choice.get("finish_reason")
                 default_finish = "unknown"
         except (UnicodeDecodeError, json.JSONDecodeError, KeyError, IndexError, TypeError) as error:
-            raise InferenceBackendError("BACKEND_FAILURE", "local backend response envelope is malformed", sent=True) from error
+            raise InferenceBackendError("BACKEND_FAILURE", "local backend response envelope is malformed", sent=True,
+                                        detail="malformed_response" if capture_active() else None) from error
         if finish is None or finish == "":
             finish = default_finish
         if secret is not None and isinstance(content, str) and secret in content:
@@ -489,7 +571,7 @@ class LocalOpenAICompatibleBackend:
         if not isinstance(content, str) or not isinstance(finish, str):
             raise InferenceBackendError(
                 "BACKEND_FAILURE", "backend content or finish reason is invalid", sent=True,
-                rejected_body=raw,
+                rejected_body=raw, detail="invalid_response_content" if capture_active() else None,
             )
         normalized_finish = {"stop": "stop", "length": "length", "tool_calls": "tool_call", "tool_call": "tool_call"}.get(finish, "unknown")
         if self.native_ollama_chat:
@@ -513,8 +595,20 @@ class LocalOpenAICompatibleBackend:
         served = envelope.get("model")
         if not isinstance(served, str) or not _MODEL_ID.fullmatch(served):
             served = None
+        upstream = envelope.get("provider")
+        if gateway:
+            # Identity comes from the routing headers, never from an echo of the request.
+            served, upstream = _gateway_identity(response_headers)
+            if served is not None and not _MODEL_ID.fullmatch(served):
+                served = None
+            if record is not None and (served != record["served_model"] or upstream != record["provider"]
+                                       or envelope.get("model") not in (served, target.model)):
+                raise InferenceBackendError("BACKEND_FAILURE", "gateway identity signals disagree", sent=True,
+                                            detail="gateway_identity_mismatch")
         usage_value = envelope.get("usage")
-        raw_cost = usage_value.get("cost") if isinstance(usage_value, Mapping) else None
+        # OmniRoute's generic per-token figure does not attest an incremental
+        # charge against a subscription. Retain the approved cap in the ledger.
+        raw_cost = usage_value.get("cost") if isinstance(usage_value, Mapping) and target.billing is None else None
         provider_cost = _provider_cost(raw_cost)
         if target.serving and raw_cost is not None and provider_cost is None:
             raise InferenceBackendError("BACKEND_FAILURE", "provider returned an invalid cost field", sent=True)
@@ -524,7 +618,6 @@ class LocalOpenAICompatibleBackend:
             currency = "USD"
         if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
             currency = None
-        upstream = envelope.get("provider")
         if not isinstance(upstream, str) or not _UPSTREAM.fullmatch(upstream):
             upstream = None
         if secret is not None and any(secret in value for value in (served, upstream) if value):
@@ -535,11 +628,62 @@ class LocalOpenAICompatibleBackend:
             finish_reason=normalized_finish,
             served_model=served, provider_cost=provider_cost,
             provider_currency=currency, served_upstream=upstream,
+            gateway_evidence=proof,
         )
+
+    def _receipt(self, headers, raw, status, request, target, request_body, *, accepted):
+        try:
+            if len(raw) > self.max_response_bytes or len(headers.get_all(RECEIPT_HEADER, [])) != 1:
+                raise ValueError("missing, ambiguous or oversized gateway receipt")
+            proof = signed_receipt(headers.get(RECEIPT_HEADER))
+            record = verify_receipt(proof, target.gateway_policy, model=target.model,
+                                    request_key=request.request_hash, request_body=request_body,
+                                    response_body=raw, http_status=status, accepted=accepted,
+                                    output_limit=request.max_output_tokens, require_wire_limit=True)
+        except ValueError as error:
+            raise InferenceBackendError(
+                "BACKEND_FAILURE", "signed OmniRoute receipt invalid", sent=True,
+                detail="gateway_receipt_unverified",
+            ) from error
+        return proof, record
+
+    @contextmanager
+    def _signed_gateway_response(self, request, target):
+        """Use the attested socket for chat and fail closed if it cannot be reused."""
+        parsed = urlsplit(request.full_url)
+        connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=min(3, target.timeout_seconds))
+        try:
+            try:
+                connection.connect()
+                connection.auto_open = 0
+                attested_socket = connection.sock
+                challenge = secrets.token_hex(32)
+                connection.request("OPTIONS", parsed.path, headers=_challenge_headers(challenge))
+                with connection.getresponse() as proof:
+                    if proof.status != 200 or proof.will_close:
+                        raise ValueError("gateway did not attest a reusable connection")
+                    verify_policy(proof.read(12289), target.gateway_policy, challenge, require_output_limit=True)
+                if attested_socket is None or connection.sock is not attested_socket:
+                    raise ValueError("attested gateway connection closed")
+                connection.sock.settimeout(target.timeout_seconds)
+            except (OSError, ValueError, http.client.HTTPException) as error:
+                raise InferenceBackendError(
+                    "BACKEND_FAILURE", "OmniRoute connection failed policy verification", sent=False,
+                    detail="gateway_policy_channel_unverified",
+                ) from error
+            connection.request("POST", parsed.path, body=request.data, headers=dict(request.header_items()))
+            with connection.getresponse() as response:
+                yield response
+        finally:
+            connection.close()
+
+
+def _challenge_headers(challenge: str) -> dict[str, str]:
+    return {"X-OmniRoute-AMKL-Challenge": challenge, "Cache-Control": "no-store"}
 
 
 class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
-    """Bounded HTTPS client with redirects and environment proxies disabled."""
+    """Bounded remote client with redirects and environment proxies disabled."""
 
     is_test_double = False
 
@@ -547,13 +691,51 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
         if target.backend_type != "remote_openai_compatible" or target.local or target.endpoint is None:
             raise InferenceBackendError("BACKEND_FAILURE", "remote backend target is invalid", sent=False)
         try:
-            _safe_endpoint(target.endpoint, local=False)
+            _safe_endpoint(target.endpoint, local=False, gateway=target.provider == GATEWAY_PROVIDER)
         except InferenceConfigError as error:
             raise InferenceBackendError("BACKEND_FAILURE", "remote endpoint is invalid", sent=False) from error
         if target.api_key_env is None:
             raise InferenceBackendError("BACKEND_FAILURE", "remote target lacks a credential environment variable name", sent=False)
         if target.timeout_seconds <= 0:
             raise InferenceBackendError("BACKEND_FAILURE", "remote timeout is invalid", sent=False)
+        if target.provider == GATEWAY_PROVIDER:
+            isolated = gateway_network_isolated()
+            credential_ready = credential_usable(os.environ.get(target.api_key_env))
+            chatgpt_luna = target.model in CHATGPT_LUNA_MODELS
+            # Plan usage via Sign in with ChatGPT cannot enforce max_output_tokens.
+            blockers = ["gateway_output_ceiling_unsupported", "gateway_quota_groups_unverified"] if chatgpt_luna else []
+            policy = None
+            if not isolated:
+                blockers.append("gateway_namespace_required")
+            pin = target.gateway_policy
+            if not chatgpt_luna and isolated and pin is not None and pin["public_key"] is not None:
+                challenge = secrets.token_hex(32)
+                probe = urllib.request.Request(
+                    target.endpoint, method="OPTIONS", headers=_challenge_headers(challenge),
+                )
+                try:
+                    with self._opener.open(probe, timeout=min(3, target.timeout_seconds)) as response:
+                        if response.status == 200:
+                            policy = verify_policy(response.read(12289), pin, challenge, require_output_limit=True)
+                except urllib.error.HTTPError as error:
+                    error.close()
+                except (OSError, ValueError, http.client.HTTPException):
+                    pass
+            if policy is None:
+                blockers.append("gateway_model_policy_unverified")
+            if target.billing is not None and target.charge_cap is None:
+                blockers.append("gateway_cost_ceiling_unverified")
+            if not credential_ready:
+                blockers.append("credential_missing")
+            return {
+                "ready": not blockers, "test_double": False,
+                "network": "isolated_gateway_loopback",
+                "isolation_verified": isolated, "model_policy_verified": policy is not None,
+                **({"effective_policy": policy} if policy is not None else {}),
+                "credential_source": "environment", "credential_ready": credential_ready,
+                "billing_regime": target.billing_regime,
+                "redirects": False, "proxies": False, "blockers": blockers,
+            }
         return {
             "ready": credential_usable(os.environ.get(target.api_key_env)),
             "test_double": False,
