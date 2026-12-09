@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
-- Baseline da última sessão: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
-- Inventário: 430 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (612725 bytes; SHA-256 `10c984bb9325e30d`).
+- Fingerprint atual das fontes: `da0ba4121814e5be090de3c39b5e387677bbe6681bbfdbe646604cf71706d0c6`
+- Baseline da última sessão: `da0ba4121814e5be090de3c39b5e387677bbe6681bbfdbe646604cf71706d0c6`
+- Inventário: 348 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (628822 bytes; SHA-256 `6091c7a861e6f96b`).
 
 ## Estado e limites atuais
 
@@ -30,11 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 119.
-- `session-c136c9df208861c71e16` — Consolidação documental da AMKL para revisão de integração
-  - mudança: Atualiza o README com arquitetura cumulativa, estado, Lean, transferência, orçamento e limitações experimentais.
-  - risco: Três ciclos remotos e superioridade científica ainda não foram validados; P02 local bloqueou e avaliadores falharam nos controles.
-  - próximo: Publicar branch e abrir PR draft para revisão e CI.
+- Sessões estruturadas registradas: 120.
 - `session-b272869d948d526b82d8` — Auditoria e orçamento de geração de até 50.000 tokens por chamada
   - mudança: Congela o contrato Markdown, aplica os tetos por run, papel, alvo e contexto e vincula o despacho e o consumo aos recibos M12/M13.
   - decisão: Mantém a configuração de geração opt-in e os orçamentos financeiros independentes. Conserva o NO-GO de ChatGPT Luna pelo OmniRoute.
@@ -45,6 +41,11 @@
   - decisão: NO-GO para preparar plano científico executável. Sign in with ChatGPT descarta o teto, e o preflight remoto de generation permanece fechado. OpenRouter direto é candidato para qualificação.
   - risco: Identidade da implantação, autorização, teto efetivo, quotas e gasto precisam de evidência da rota candidata.
   - próximo: Qualificação remota depende de validação de capacidade e autorização específica do operador.
+- `session-f18874bfa73e374d53a7` — Seleção OmniRoute Luna na porta 2128 com admissão fechada
+  - mudança: Adiciona a seleção v3 com IDs exatos, inspeção autenticada somente leitura e orçamento explícito de 66 chamadas; preserva o perfil v2.
+  - decisão: NO-GO para plano científico executável enquanto Sign in with ChatGPT não oferecer teto upstream comprovável e a política, quota e custo não forem verificáveis.
+  - risco: A chave exportada está no ambiente do operador. O catálogo real segue sem confirmação no endereço solicitado, sem listener observado.
+  - próximo: Uma futura qualificação depende da disponibilidade da porta, catálogo autenticado e modalidade autorizada com teto e evidência de upstream.
 
 ## Roteamento obrigatório por escopo
 
