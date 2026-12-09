@@ -1332,6 +1332,12 @@
       "lines": 110,
       "sha256": "da979b7a2ba97f1f42e9cbc14f329d818694baa18777a54375f0e3d315571fd5"
     },
+    "docs/amkl-validacao-transporte-remoto.md": {
+      "bytes": 15847,
+      "kind": "text",
+      "lines": 210,
+      "sha256": "2cf9f8042811bf70aae65f17862e1131845321d7c02ba81786c0fad2bbd3e0ca"
+    },
     "docs/architecture.md": {
       "bytes": 28537,
       "kind": "text",
@@ -1541,6 +1547,12 @@
       "kind": "text",
       "lines": 240,
       "sha256": "caf4630cd2f9b55e655a4f0a7a1b85cd4ba55d9bd7e84597477de4117ff64aa7"
+    },
+    "docs/examples/openrouter-generation-preflight-proposta.patch": {
+      "bytes": 1679,
+      "kind": "text",
+      "lines": 26,
+      "sha256": "219502a3a81dd317bc6b0b6a5f8322da408fc6477f47846ae6d6c7f1001c0ba5"
     },
     "docs/local-qwen-mvp-run.md": {
       "bytes": 2359,
@@ -2569,14 +2581,14 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0",
+  "fingerprint": "8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20",
   "git": {
     "available": true,
     "branch": "feature/amkl",
-    "head": "cc0bd2ae3e353b9fb74e2d672cd42f2fc68ad35b",
+    "head": "c9c65ccecfd01d19d9923f7e4d46acf8b7a4c0f1",
     "status": []
   },
-  "recorded_at": "2026-12-09T02:41:31Z",
+  "recorded_at": "2026-12-09T02:52:31Z",
   "schema_version": "1.0.0",
-  "session_id": "session-b272869d948d526b82d8"
+  "session_id": "session-90d02ec81f9b7682bb00"
 }

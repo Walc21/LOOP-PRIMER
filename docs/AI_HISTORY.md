@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0`
-- Registrado em: `2026-12-09T02:41:31Z`
-- Git: branch `feature/amkl`, HEAD `cc0bd2ae3e35`
-- Arquivos relevantes: 428
+- Fingerprint das fontes: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
+- Registrado em: `2026-12-09T02:52:31Z`
+- Git: branch `feature/amkl`, HEAD `c9c65ccecfd0`
+- Arquivos relevantes: 430
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-08 | 158 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-08 | 160 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -297,6 +297,8 @@
 | `7e837d5fc` | 2026-12-08 | sem marco explícito | docs(amkl): update architecture, mathematical foundations and operational documentation | AI_CONTEXT.md, README.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | `c194f5e16` | 2026-12-08 | sem marco explícito | feat(amkl): enforce per-call generation budgets | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/in… |
 | `cc0bd2ae3` | 2026-12-08 | sem marco explícito | docs(amkl): inventory generation limits and operating controls | README.md, docs/amkl-generation-budget-audit.md |
+| `bbfd109fc` | 2026-12-08 | sem marco explícito | docs(amkl): record generation budget checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `c9c65ccec` | 2026-12-08 | sem marco explícito | docs(amkl): validate remote generation admission | docs/amkl-validacao-transporte-remoto.md, docs/examples/openrouter-generation-preflight-proposta.patch |
 
 ## Decisões arquiteturais
 
@@ -6681,3 +6683,37 @@
 | modified | `scripts/amkl_study.py` | `0434e503388e` | `fd4b208cbe3d` |
 | modified | `scripts/amkl_study_inputs.py` | `8182090bc155` | `91bd218b6d06` |
 | modified | `scripts/local_loopback_full_cycle.py` | `516c43533ae3` | `9222ee15ffa8` |
+
+### 2026-12-09T02:52:31Z — Impedimento de geração remota pela assinatura e alternativa OpenRouter
+
+- Session ID: `session-90d02ec81f9b7682bb00`
+- Fingerprint final: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
+- Git final: `c9c65ccecfd0`; status relevante: 0 item(ns)
+- Delta factual: 2 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Documenta a validação estática, a matriz de admissibilidade e o orçamento de 66 chamadas; acrescenta proposta de patch sem aplicação.
+
+**Decisões**
+
+- NO-GO para preparar plano científico executável. Sign in with ChatGPT descarta o teto, e o preflight remoto de generation permanece fechado. OpenRouter direto é candidato para qualificação.
+
+**Validações**
+
+- bin/check.sh e 83 testes offline passaram; fixture isolada confirmou sanitização do executor; agenda sintética exigiu 5.453.376 tokens. Zero chamadas de inferência real.
+
+**Riscos/limites**
+
+- Identidade da implantação, autorização, teto efetivo, quotas e gasto precisam de evidência da rota candidata.
+
+**Próximos passos**
+
+- Qualificação remota depende de validação de capacidade e autorização específica do operador.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/amkl-validacao-transporte-remoto.md` | `-` | `2cf9f8042811` |
+| added | `docs/examples/openrouter-generation-preflight-proposta.patch` | `-` | `219502a3a81d` |

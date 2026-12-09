@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0`
-- Baseline da última sessão: `9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0`
-- Inventário: 428 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (610883 bytes; SHA-256 `7c2fbea9880afc9e`).
+- Fingerprint atual das fontes: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
+- Baseline da última sessão: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
+- Inventário: 430 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (612725 bytes; SHA-256 `10c984bb9325e30d`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 118.
-- `session-91de092c1b7dd2bd40ad` — Controle de raciocínio local confirmado e avaliadores reprovados no júri
-  - mudança: Publica quatro ensaios sintéticos pelo transporte compatível OpenAI com vereditos, métricas de reserva e auditoria de captura bruta.
-  - decisão: Manter P02 em NO-GO. Spark e Qwen3.5 2B entregaram JSON sem raciocínio visível, mas nenhum discriminou e escolheu consistentemente o argumento matematicamente válido.
-  - risco: O metaveredito negativo do Qwen3.5 foi correto. Isso não qualifica seus vereditos matemáticos nem resolve a independência preferida entre famílias.
-  - próximo: Somente um avaliador que passe na validade estrutural e no julgamento matemático permite preparar novo P02 com autorização própria.
+- Sessões estruturadas registradas: 119.
 - `session-c136c9df208861c71e16` — Consolidação documental da AMKL para revisão de integração
   - mudança: Atualiza o README com arquitetura cumulativa, estado, Lean, transferência, orçamento e limitações experimentais.
   - risco: Três ciclos remotos e superioridade científica ainda não foram validados; P02 local bloqueou e avaliadores falharam nos controles.
@@ -45,6 +40,11 @@
   - decisão: Mantém a configuração de geração opt-in e os orçamentos financeiros independentes. Conserva o NO-GO de ChatGPT Luna pelo OmniRoute.
   - risco: Capacidade e aplicação do teto na rota ChatGPT da assinatura continuam indisponíveis. Nenhuma inferência real nesta rodada.
   - próximo: Uma futura execução científica requer backend com capacidade verificável e autorização específica vinculada ao plano.
+- `session-90d02ec81f9b7682bb00` — Impedimento de geração remota pela assinatura e alternativa OpenRouter
+  - mudança: Documenta a validação estática, a matriz de admissibilidade e o orçamento de 66 chamadas; acrescenta proposta de patch sem aplicação.
+  - decisão: NO-GO para preparar plano científico executável. Sign in with ChatGPT descarta o teto, e o preflight remoto de generation permanece fechado. OpenRouter direto é candidato para qualificação.
+  - risco: Identidade da implantação, autorização, teto efetivo, quotas e gasto precisam de evidência da rota candidata.
+  - próximo: Qualificação remota depende de validação de capacidade e autorização específica do operador.
 
 ## Roteamento obrigatório por escopo
 
