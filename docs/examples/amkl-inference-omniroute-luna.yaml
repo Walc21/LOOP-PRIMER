@@ -1,7 +1,7 @@
 # ADRs 062/063. Projeção de três ciclos. Capacidades e custo upstream ainda sem prova.
 version: 3
 modality: remote
-endpoint: http://localhost:2128/v1/chat/completions
+endpoint: http://localhost:20128/v1/chat/completions
 credential_env: OMNIROUTE_API_KEY
 gateway_policy:
   instance: null

@@ -53,7 +53,7 @@ from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.finalization import TransactionalFinalizer
-from article_loop.gateway_evidence import LUNA_2128_ENDPOINT
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT
 from article_loop.inference import (
     GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
     backend_readiness, generation_reserve, load_generation_contract, model_output_schema,
@@ -542,8 +542,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     source, size, digest = _source_pdf(source_dir)
     if type(amkl_cycles) is not int or not 1 <= amkl_cycles <= 10 or (amkl_config is None and amkl_cycles != 1):
         raise LocalCycleError("invalid configured AMKL cycle ceiling")
-    if selection is not None and selection[1].get("gateway_endpoint") == LUNA_2128_ENDPOINT and amkl_cycles > 3:
-        raise LocalCycleError("OmniRoute 2128 supports up to three cycles per attempt")
+    if selection is not None and selection[1].get("gateway_endpoint") == LUNA_20128_ENDPOINT and amkl_cycles > 3:
+        raise LocalCycleError("OmniRoute 20128 supports up to three cycles per attempt")
     settings_doc = None
     settings = None
     if amkl_config is not None:
@@ -657,7 +657,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             if operational := scope.get("operational_limits"):
                 for key, limit in operational.items():
                     # v3 time and token budgets are explicit; v2 retains the previous bounds.
-                    explicit = scope.get("gateway_endpoint") == LUNA_2128_ENDPOINT and key != "max_calls"
+                    explicit = scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT and key != "max_calls"
                     plan["limits"][key] = limit if explicit else min(plan["limits"][key], limit)
             if "generation" in selection[0]:
                 limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
@@ -693,7 +693,7 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     calls_per_cycle = 0
     cost = 0
     timeout_per_cycle = 0
-    luna = scope.get("gateway_endpoint") == LUNA_2128_ENDPOINT
+    luna = scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
     per_department: dict[str, int] = {}
     per_model: dict[str, int] = {}
 
@@ -744,8 +744,8 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
 def inspect_luna(path: Path, *, catalog: bool = False) -> dict[str, Any]:
     """Validate a three-cycle Luna selection without preparing a scientific attempt."""
     routing, scope = _load_inference_selection(path)
-    if scope.get("gateway_endpoint") != LUNA_2128_ENDPOINT:
-        raise LocalCycleError("inspection requires the OmniRoute 2128 selection")
+    if scope.get("gateway_endpoint") != LUNA_20128_ENDPOINT:
+        raise LocalCycleError("inspection requires the OmniRoute 20128 selection")
     registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
     limits = _configured_limits(scope, (len(WORKER_ROLES) + 7) * 3, 3)
     backends = _backends(ROOT, registry)
@@ -753,7 +753,7 @@ def inspect_luna(path: Path, *, catalog: bool = False) -> dict[str, Any]:
                for key, target in registry.targets.items()}
     return {
         "status": "blocked",
-        "endpoint": LUNA_2128_ENDPOINT,
+        "endpoint": LUNA_20128_ENDPOINT,
         "targets": targets,
         "generation_schedule": _generation_schedule(registry, scope, {"max_cycles": 3}, limits),
         "operator_cost_ceiling_microunits": scope["max_run_cost_microunits"],
@@ -1452,7 +1452,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         )
         approval = f"human-authorized:{attempt_id}" + (f":{frozen_plan}" if configured else "")
         scope = plan.get("inference_selection", {})
-        token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_2128_ENDPOINT else MAX_TOKENS
+        token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT else MAX_TOKENS
         _authorize(ledger, approval, token_limit=token_limit,
                    amkl_policy_sha256=settings.fingerprint if settings else None)
         registry = ModelRegistry.from_project(attempt)

@@ -3053,9 +3053,9 @@ Uma interrupção com consumo confirmado é contabilizada sem publicar saída
 científica. Este contrato não cria retry nem continuação. O bloqueio para
 ChatGPT Luna descrito no ADR-062 permanece em vigor.
 
-### Seleção OmniRoute Luna 2128 — adendo aos ADRs 062 e 063
+### Seleção OmniRoute Luna 20128 — adendo aos ADRs 062 e 063
 
-A seleção AMKL v3 fixa `http://localhost:2128/v1/chat/completions` e
+A seleção AMKL v3 fixa `http://localhost:20128/v1/chat/completions` e
 `OMNIROUTE_API_KEY`. Somente `chatgpt/gpt-6-luna` pode ser selecionado para
 produção e somente `chatgpt/gpt-5.6-luna` para júri e meta-revisão. A rota
 continua remota, com privacidade explícita e sem fallback. Os endpoints e

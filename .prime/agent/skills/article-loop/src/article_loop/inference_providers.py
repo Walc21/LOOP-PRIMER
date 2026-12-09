@@ -19,7 +19,7 @@ from .inference import (
     _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
 )
 from .inference_backends import structured_chat_path_allowed
-from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_2128_ENDPOINT, LUNA_2128_MODELS, SONNET
+from .gateway_evidence import CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, SONNET
 
 
 @dataclass(frozen=True)
@@ -121,8 +121,8 @@ def provider_target(
 
 
 def _catalog_endpoint(selected: ProviderPreset, model: Any, requested: Any) -> str:
-    if selected.name == GATEWAY_PROVIDER and requested == LUNA_2128_ENDPOINT and model in LUNA_2128_MODELS:
-        return LUNA_2128_ENDPOINT
+    if selected.name == GATEWAY_PROVIDER and requested == LUNA_20128_ENDPOINT and model in LUNA_20128_MODELS:
+        return LUNA_20128_ENDPOINT
     return selected.endpoint
 
 
@@ -203,17 +203,17 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
     if not isinstance(document, Mapping) or type(document.get("version")) is not int:
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    luna_2128 = document["version"] == 3
+    luna_20128 = document["version"] == 3
     modern = document["version"] in (2, 3)
     if modern:
         fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
     if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3):
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    endpoint = LUNA_2128_ENDPOINT if luna_2128 else GATEWAY_ENDPOINT
+    endpoint = LUNA_20128_ENDPOINT if luna_20128 else GATEWAY_ENDPOINT
     if modern and (document["endpoint"] != endpoint or document["credential_env"] != "OMNIROUTE_API_KEY"):
         raise InferenceConfigError("AMKL gateway endpoint or credential reference is not authorized")
-    if luna_2128 and "generation" not in document:
-        raise InferenceConfigError("OmniRoute 2128 requires the generation contract")
+    if luna_20128 and "generation" not in document:
+        raise InferenceConfigError("OmniRoute 20128 requires the generation contract")
     raw_targets, roles = document["targets"], document["roles"]
     role_ids = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
     if (not isinstance(raw_targets, Mapping) or not 1 <= len(raw_targets) <= len(role_ids)
@@ -288,8 +288,8 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         }
     budget = document.get("generation_budget", {})
     if ("generation_budget" in document and (
-        "generation" not in document or (modern and not luna_2128) or not isinstance(budget, Mapping)
-        or set(budget) - GENERATION_BUDGET_FIELDS or (luna_2128 and "total_tokens" in budget)
+        "generation" not in document or (modern and not luna_20128) or not isinstance(budget, Mapping)
+        or set(budget) - GENERATION_BUDGET_FIELDS or (luna_20128 and "total_tokens" in budget)
         or any(type(value) is not int or not 0 < value <= 2**63 - 1 for value in budget.values())
     )):
         raise InferenceConfigError("AMKL generation budget overrides are invalid")
@@ -302,7 +302,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
         scope["generation_budget"] = dict(budget)
     if modern:
         scope.update(operational_limits=document["operational_limits"], quota=document["quota"])
-    if luna_2128:
+    if luna_20128:
         scope["gateway_endpoint"] = endpoint
     validate_amkl_scope(registry, scope)
     return policy, scope
@@ -316,23 +316,23 @@ def _valid_limit(limit: Any, paid: bool, provisional: bool) -> bool:
 
 def _validate_gateway_scope(registry, scope, roles):
     operational = scope.get("operational_limits")
-    luna_2128 = any(target.endpoint == LUNA_2128_ENDPOINT for target in registry.targets.values())
-    if luna_2128 and (scope.get("gateway_endpoint") != LUNA_2128_ENDPOINT or registry.generation is None
-                      or len(registry.targets) != len(LUNA_2128_MODELS)
-                      or any(target.endpoint != LUNA_2128_ENDPOINT for target in registry.targets.values())):
-        raise InferenceConfigError("OmniRoute 2128 scope differs from its frozen generation route")
-    if not luna_2128 and "gateway_endpoint" in scope:
+    luna_20128 = any(target.endpoint == LUNA_20128_ENDPOINT for target in registry.targets.values())
+    if luna_20128 and (scope.get("gateway_endpoint") != LUNA_20128_ENDPOINT or registry.generation is None
+                      or len(registry.targets) != len(LUNA_20128_MODELS)
+                      or any(target.endpoint != LUNA_20128_ENDPOINT for target in registry.targets.values())):
+        raise InferenceConfigError("OmniRoute 20128 scope differs from its frozen generation route")
+    if not luna_20128 and "gateway_endpoint" in scope:
         raise InferenceConfigError("unexpected endpoint on historical gateway scope")
     if (not isinstance(operational, Mapping) or set(operational) != {
         "max_calls", "max_tokens", "max_wall_seconds", "max_concurrency", "max_retries",
     } or any(type(value) is not int for value in operational.values())
-            or not 1 <= operational["max_calls"] <= (66 if luna_2128 else 2**31 - 1)
-            or not 1 <= operational["max_tokens"] <= (2**63 - 1 if luna_2128 else 120_000)
-            or not 1 <= operational["max_wall_seconds"] <= (2**31 - 1 if luna_2128 else 3_600)
+            or not 1 <= operational["max_calls"] <= (66 if luna_20128 else 2**31 - 1)
+            or not 1 <= operational["max_tokens"] <= (2**63 - 1 if luna_20128 else 120_000)
+            or not 1 <= operational["max_wall_seconds"] <= (2**31 - 1 if luna_20128 else 3_600)
             or operational["max_concurrency"] != 1 or operational["max_retries"] != 0):
         raise InferenceConfigError("AMKL gateway operational limits are invalid")
-    chatgpt_luna = luna_2128 or {target.model for target in registry.targets.values()} == set(CHATGPT_LUNA_MODELS)
-    producer, reviewer = (LUNA_2128_MODELS if luna_2128
+    chatgpt_luna = luna_20128 or {target.model for target in registry.targets.values()} == set(CHATGPT_LUNA_MODELS)
+    producer, reviewer = (LUNA_20128_MODELS if luna_20128
                           else CHATGPT_LUNA_MODELS if chatgpt_luna else (HYDROGEN, SONNET))
     upstream = "chatgpt" if chatgpt_luna else "antigravity"
     observed_families = {} if chatgpt_luna else {HYDROGEN: "family:gemini", SONNET: "family:claude"}

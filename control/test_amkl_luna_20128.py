@@ -13,7 +13,7 @@ import yaml
 
 from control.test_m125_inference_routing import M125Base
 from article_loop.budget import BudgetLedger, BudgetLimits
-from article_loop.gateway_evidence import LUNA_2128_ENDPOINT, LUNA_2128_MODELS
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, LUNA_20128_MODELS
 from article_loop.inference import (
     GENERATION_CONTRACT, InferenceBackendError, InferenceConfigError,
     InferenceIntegrityError, InferenceRuntime, ModelRegistry,
@@ -43,25 +43,25 @@ class SelectionTests(TestCase):
     def test_only_the_two_exact_models_at_the_exact_endpoint(self):
         routing, scope = compile_selection(document())
         registry = ModelRegistry(routing)
-        self.assertEqual(scope["gateway_endpoint"], LUNA_2128_ENDPOINT)
+        self.assertEqual(scope["gateway_endpoint"], LUNA_20128_ENDPOINT)
         self.assertEqual(len(registry.role_routes), 19)
         self.assertFalse(registry.escalation_enabled)
-        for roles, model in ((AMKL_WORKER_ROLES, LUNA_2128_MODELS[0]), (AMKL_REVIEW_ROLES, LUNA_2128_MODELS[1])):
+        for roles, model in ((AMKL_WORKER_ROLES, LUNA_20128_MODELS[0]), (AMKL_REVIEW_ROLES, LUNA_20128_MODELS[1])):
             for role in roles:
                 target = registry.target(scope["roles"][role])
-                self.assertEqual((target.model, target.endpoint), (model, LUNA_2128_ENDPOINT))
+                self.assertEqual((target.model, target.endpoint), (model, LUNA_20128_ENDPOINT))
                 self.assertFalse(target.local)
                 self.assertIsNone(target.fallback_target)
         for change in (
-            {"endpoint": "http://127.0.0.1:2128/v1/chat/completions"},
-            {"endpoint": "http://localhost:20128/v1/chat/completions"},
-            {"endpoint": LUNA_2128_ENDPOINT + "?redirect=1"},
-            {"endpoint": LUNA_2128_ENDPOINT.replace("localhost", "provider.invalid")},
+            {"endpoint": "http://127.0.0.1:20128/v1/chat/completions"},
+            {"endpoint": "http://localhost:2128/v1/chat/completions"},
+            {"endpoint": LUNA_20128_ENDPOINT + "?redirect=1"},
+            {"endpoint": LUNA_20128_ENDPOINT.replace("localhost", "provider.invalid")},
             {"credential_env": "OTHER_KEY"},
         ):
             with self.subTest(change=change), self.assertRaises(InferenceConfigError):
                 compile_selection({**document(), **change})
-        for model in ("chatgpt/gpt-5.6-luna-low", "openai/gpt-5.6-luna", "auto/strong", LUNA_2128_MODELS[0]):
+        for model in ("chatgpt/gpt-5.6-luna-low", "openai/gpt-5.6-luna", "auto/strong", LUNA_20128_MODELS[0]):
             candidate = document()
             candidate["targets"]["reviewer"]["model"] = model
             with self.subTest(model=model), self.assertRaises(InferenceConfigError):
@@ -116,19 +116,19 @@ class CatalogTests(TestCase):
         with (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": key}),
               mock.patch("article_loop.inference_backends.http.client.HTTPConnection") as factory):
             conn = factory.return_value
-            conn.sock.getpeername.return_value = (peer, 2128)
+            conn.sock.getpeername.return_value = (peer, 20128)
             response = conn.getresponse.return_value.__enter__.return_value
             response.status = status
             response.read.return_value = json.dumps({"data": rows}).encode()
             report = inspect_luna_catalog()
-            factory.assert_called_once_with("localhost", 2128, timeout=4)
+            factory.assert_called_once_with("localhost", 20128, timeout=4)
             conn.close.assert_called_once_with()
         return report, conn
 
     def test_local_authenticated_catalog_only_projects_exact_ids(self):
-        report, conn = self.probe([{"id": model} for model in (*LUNA_2128_MODELS, "elsewhere/model")])
+        report, conn = self.probe([{"id": model} for model in (*LUNA_20128_MODELS, "elsewhere/model")])
         self.assertEqual(report["catalog_status"], "listed")
-        self.assertEqual(report["listed_models"], list(LUNA_2128_MODELS))
+        self.assertEqual(report["listed_models"], list(LUNA_20128_MODELS))
         self.assertNotIn(FIXTURE_KEY, repr(report))
         conn.request.assert_called_once_with("GET", "/v1/models", headers={
             "Authorization": "Bearer " + FIXTURE_KEY, "Accept": "application/json", "Cache-Control": "no-store",
@@ -137,7 +137,7 @@ class CatalogTests(TestCase):
     def test_catalog_rejects_redirect_missing_exact_id_and_ambiguous_id(self):
         report, _ = self.probe([{"id": "chatgpt/gpt-5.6-luna-low"}], status=302)
         self.assertEqual(report["http_status"], 302)
-        for rows in ([], [{"id": LUNA_2128_MODELS[0]}] * 2, [{"id": "chatgpt/gpt-5.6-luna-low"}]):
+        for rows in ([], [{"id": LUNA_20128_MODELS[0]}] * 2, [{"id": "chatgpt/gpt-5.6-luna-low"}]):
             report, _ = self.probe(rows)
             self.assertEqual(report["catalog_status"], "missing_or_ambiguous_model")
             self.assertEqual(report["listed_models"], [])

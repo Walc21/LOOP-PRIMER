@@ -22,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
-    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_2128_ENDPOINT, LUNA_2128_MODELS, POLICY_HEADER, RECEIPT_HEADER, SONNET,
+    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, POLICY_HEADER, RECEIPT_HEADER, SONNET,
     signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
@@ -775,8 +775,8 @@ def _challenge_headers(challenge: str) -> dict[str, str]:
 
 def inspect_luna_catalog() -> dict[str, Any]:
     """Check the pinned gateway catalog without dispatching an inference."""
-    parsed = urlsplit(LUNA_2128_ENDPOINT)
-    result = {"endpoint": LUNA_2128_ENDPOINT, "catalog_status": "unreachable", "listed_models": []}
+    parsed = urlsplit(LUNA_20128_ENDPOINT)
+    result = {"endpoint": LUNA_20128_ENDPOINT, "catalog_status": "unreachable", "listed_models": []}
     conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=4)
     try:
         conn.connect()
@@ -801,8 +801,8 @@ def inspect_luna_catalog() -> dict[str, Any]:
         rows = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             return {**result, "catalog_status": "invalid_catalog"}
-        listed = [model for model in LUNA_2128_MODELS if sum(row.get("id") == model for row in rows) == 1]
-        status = "listed" if len(listed) == len(LUNA_2128_MODELS) else "missing_or_ambiguous_model"
+        listed = [model for model in LUNA_20128_MODELS if sum(row.get("id") == model for row in rows) == 1]
+        status = "listed" if len(listed) == len(LUNA_20128_MODELS) else "missing_or_ambiguous_model"
         return {**result, "catalog_status": status, "listed_models": listed}
     except (OSError, http.client.HTTPException):
         return result
@@ -831,16 +831,16 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
         if target.provider == GATEWAY_PROVIDER:
             isolated = gateway_network_isolated()
             credential_ready = credential_usable(os.environ.get(target.api_key_env))
-            chatgpt_luna = target.model in (*CHATGPT_LUNA_MODELS, *LUNA_2128_MODELS)
-            if target.endpoint == LUNA_2128_ENDPOINT and (
-                not chatgpt_luna or target.model not in LUNA_2128_MODELS
+            chatgpt_luna = target.model in (*CHATGPT_LUNA_MODELS, *LUNA_20128_MODELS)
+            if target.endpoint == LUNA_20128_ENDPOINT and (
+                not chatgpt_luna or target.model not in LUNA_20128_MODELS
                 or target.api_key_env != "OMNIROUTE_API_KEY" or target.fallback_target is not None
             ):
-                raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute 2128 target is not authorized", sent=False)
+                raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute 20128 target is not authorized", sent=False)
             # Plan usage via Sign in with ChatGPT cannot enforce max_output_tokens.
             blockers = ["gateway_output_ceiling_unsupported", "gateway_quota_groups_unverified"] if chatgpt_luna else []
             policy = None
-            if target.endpoint == LUNA_2128_ENDPOINT:
+            if target.endpoint == LUNA_20128_ENDPOINT:
                 blockers.append("generation_capacity_unverified")
             if not isolated:
                 blockers.append("gateway_namespace_required")

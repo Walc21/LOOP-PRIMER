@@ -1,19 +1,19 @@
-# OmniRoute Luna na porta 2128
+# OmniRoute Luna na porta 20128
 
 A seleção v3 do LOOP-PRIMER reconhece exatamente `chatgpt/gpt-6-luna`
 para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão em
-`http://localhost:2128/v1/chat/completions`. O estado é **NO-GO para
+`http://localhost:20128/v1/chat/completions`. O estado é **NO-GO para
 congelar um plano científico executável**. Nenhuma chamada de inferência
 foi realizada. A seleção é adequada para inspeção offline.
 
 ## Evidência e impedimentos
 
-- A conexão à porta 2128 foi recusada tanto no catálogo quanto no endpoint
-  Chat. O serviço de usuário OmniRoute estava ativo, mas sem listener nessa
-  porta. Nenhum outro endpoint foi sondado em seu lugar. A presença da
-  credencial no shell do operador não a disponibiliza a processos já abertos.
-  O catálogo autenticado real e ambos os IDs permanecem sem confirmação
-  nessa implantação.
+- A porta correta é 20128. Em `http://localhost:20128`,
+  `GET /v1/models` sem chave retornou HTTP 401 e
+  `OPTIONS /v1/chat/completions` retornou HTTP 204. Isso confirma que
+  o gateway responde nessa porta. A chave disponível no terminal do
+  operador não estava exportada para o processo de verificação.
+  O catálogo autenticado e os dois IDs ficaram pendentes.
 - O executável público instalado aponta para OmniRoute 3.8.55. O registro
   `chatgpt` usa OAuth e Responses. Seu executor descarta os três nomes de
   teto de saída. A documentação oficial da assinatura exige omitir
@@ -81,7 +81,7 @@ e permanece ausente no exemplo.
 O comando a seguir compila o perfil e projeta somente os dois IDs
 autorizados no catálogo. Execute-o no terminal com a chave protegida
 exportada. A opção `--catalog` consulta apenas `GET /v1/models` na porta
-2128. Sem essa opção, a inspeção é offline.
+20128. Sem essa opção, a inspeção é offline.
 
 ```bash
 .venv/bin/python scripts/local_loopback_full_cycle.py inspect-luna \
