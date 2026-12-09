@@ -121,8 +121,11 @@ class CatalogTests(TestCase):
             response.status = status
             response.read.return_value = json.dumps({"data": rows}).encode()
             report = inspect_luna_catalog()
-            factory.assert_called_once_with("localhost", 20128, timeout=4)
-            conn.close.assert_called_once_with()
+            if key:
+                factory.assert_called_once_with("localhost", 20128, timeout=4)
+                conn.close.assert_called_once_with()
+            else:
+                factory.assert_not_called()
         return report, conn
 
     def test_local_authenticated_catalog_only_projects_exact_ids(self):

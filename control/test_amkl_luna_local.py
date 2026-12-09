@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import replace
 import json
 import os
+from pathlib import Path
 import shutil
 import socket
 import time
@@ -14,16 +15,17 @@ import yaml
 
 from control import test_amkl_gateway_policy as signed_fixture
 from control.test_m125_inference_routing import M125Base, scientific_payload
-from article_loop.budget import BudgetExceeded, BudgetLedger, BudgetLimits
+from article_loop.budget import BudgetExceeded, BudgetLedger, BudgetLimits, BudgetStateError
 from article_loop.gateway_evidence import (
     LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_MAX_RUN_COST_MICROUNITS, LUNA_UPSTREAM, digest,
 )
 from article_loop.inference import (
     InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
     InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry, load_generation_contract,
-    canonical_bytes, validate_provider_receipt,
+    canonical_bytes, sha256, transport_schema, validate_provider_receipt,
 )
-from article_loop.inference_providers import amkl_inference_policy
+from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
+from article_loop.routed_evaluation import META_PROMPT_VERSION
 from control.test_amkl_gateway_policy import INSTANCE, encoded, json_bytes, wire_headers
 from control.test_inference_providers import SECRET, _Response
 from article_loop.evaluation import DIMENSIONS
@@ -135,6 +137,8 @@ class LocalLunaTransportTests(M125Base):
         self.finish_reason = "stop"
         self.null_content = False
         self.posts = []
+        self.response_override = None
+        self.post_bytes = []
         self.same_channel_status = 200
         self.status = 200
         self.evaluator = False
@@ -159,7 +163,8 @@ class LocalLunaTransportTests(M125Base):
         routing, scope = amkl_inference_policy(document, contract_sha256=self.contract)
         registry = ModelRegistry(routing, privacy_mode="scoped_remote")
         self.backend = runner._backends(self.root, registry)["remote_openai_compatible"]
-        self.backend._opener = mock.Mock(open=self.respond)
+        self.backend._opener = mock.Mock()
+        self.backend._opener.open.side_effect = self.respond
         ledger = BudgetLedger(
             self.root, "run-1", clock=self.clock, inference_policy=routing, profile=runner.PROFILE,
             config_hash="b" * 64, live_enabled=True, deadline_at="2026-01-01T00:10:00Z",
@@ -196,6 +201,11 @@ class LocalLunaTransportTests(M125Base):
             response.status, response.will_close = 200, False
             return response
         self.posts.append(json.loads(request.data))
+        self.post_bytes.append(request.data)
+        self.assertEqual(request.selector, "/v1/chat/completions")
+        self.assertEqual(request.get_header("Host"), "localhost:20128")
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        self.assertEqual(request.get_header("Accept"), "application/json")
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.get_header("X-omniroute-amkl-policy"), digest(self.manifest))
         self.assertEqual(request.get_header("Authorization"), "Bearer " + SECRET)
@@ -210,11 +220,12 @@ class LocalLunaTransportTests(M125Base):
             }
         else:
             payload = scientific_payload()
-        body = json_bytes({
-            "model": native, "usage": self.usage,
-            "choices": [{"message": {"content": None if self.null_content else json.dumps(payload)},
-                         "finish_reason": self.finish_reason}],
-        } if accepted else {"error": {"code": "synthetic"}})
+        envelope = {
+            "object": "chat.completion", "model": native, "usage": self.usage,
+            "choices": [{"index": 0, "finish_reason": self.finish_reason,
+                         "message": {"role": "assistant", "content": None if self.null_content else json.dumps(payload)}}],
+        } if accepted else {"error": {"code": "synthetic"}}
+        body = self.response_override(envelope) if self.response_override else json_bytes(envelope)
         proof = self.sign({
             "kind": "amkl-receipt", "version": 4, "instance": INSTANCE, "policy_sha256": digest(self.manifest),
             "upstream_destination": LUNA_UPSTREAM, "request_body_sha256": digest(request.data),
@@ -258,8 +269,7 @@ class LocalLunaTransportTests(M125Base):
         post, = self.posts
         self.assertEqual(post["model"], LUNA_20128_MODELS[0])
         self.assertTrue(post["response_format"]["json_schema"]["strict"])
-        self.assertFalse({"max_tokens", "max_completion_tokens", "max_output_tokens",
-                          "provider", "models", "fallback"} & set(post))
+        self.assertEqual(set(post), {"model", "messages", "response_format", "stream"})
         prompt = post["messages"][0]["content"]
         self.assertIn("**12000 tokens de saída**", prompt)
         self.assertIn("Não há\nquantidade mínima", prompt)
@@ -296,6 +306,188 @@ class LocalLunaTransportTests(M125Base):
         self.assertEqual(receipt["model"], LUNA_20128_MODELS[1])
         self.assertEqual(receipt["generation"]["effective_output_tokens"], 24_000)
         self.assertEqual(len(self.posts), 1)
+
+    def test_exact_http_body_and_observed_envelopes_for_every_routed_role(self):
+        self.configure()
+        fixtures = json.loads((Path(__file__).parent / "fixtures/omniroute-luna-diagnostics.json").read_bytes())
+        for name in ("jury-verdict.schema.json", "meta-verdict.schema.json"):
+            shutil.copyfile(runner.ROOT / "config/schemas" / name, self.root / "config/schemas" / name)
+
+        self.assertEqual(sum(row["usage"]["total_tokens"] for model in fixtures.values()
+                             for row in model.values()), 154)
+
+        requests = [replace(self.request_value, role_id=role, department_id=f"S{role[1]}0")
+                    for role in AMKL_WORKER_ROLES]
+        for actor, route in AMKL_REVIEW_ROLES.items():
+            request = self.evaluator_request(routing_role_id=route)
+            if actor == "meta-reviewer":
+                request = replace(request, actor_id=actor, requested_output_schema="meta-verdict.schema.json",
+                                  prompt_version=META_PROMPT_VERSION)
+            requests.append(replace(request, actor_id=actor, context_hash="c" * 64, privacy_mode="scoped_remote",
+                                    max_output_tokens=50_000, producer_group="gpt-6-luna",
+                                    producer_model=LUNA_20128_MODELS[0]))
+
+        for request in requests:
+            with self.subTest(role=request.actor_id or request.role_id):
+                self.evaluator = request.actor_kind == "evaluator"
+                compiled = self.runtime.compile_request(request)
+                decision = self.runtime.router.route(compiled)
+                target = self.runtime.registry.target(decision.target_id)
+                self.assertEqual(target.model, LUNA_20128_MODELS[self.evaluator])
+                self.assertIsNone(target.fallback_target)
+                schema_name = compiled.requested_output_schema.removesuffix(".schema.json").replace("-", "_")
+                expected = {
+                    "model": target.model,
+                    "messages": [{"role": "user", "content": compiled.prompt}],
+                    "stream": False,
+                    "response_format": {"type": "json_schema", "json_schema": {
+                        "name": schema_name, "strict": True, "schema": transport_schema(self.root, compiled, target),
+                    }},
+                }
+                # Feed both observed response shapes through the one Chat Completions parser.
+                # Scientific payload acceptance is covered by the separate M12/M13 tests.
+                for kind, envelope in fixtures[target.model].items():
+                    self.response_override = lambda _, envelope=envelope: json_bytes(envelope)
+                    result = self.backend.complete(compiled, target)
+                    self.assertEqual(self.post_bytes[-1], json.dumps(
+                        expected, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode())
+                    self.assertNotIn(SECRET.encode(), self.post_bytes[-1])
+                    self.assertEqual(result.response, envelope["choices"][0]["message"]["content"])
+                    if kind == "json_schema":
+                        self.assertEqual(json.loads(result.response), {"status": "OK"})
+                    self.assertEqual(result.finish_reason, "stop")
+                    self.assertEqual(result.input_tokens + result.output_tokens, envelope["usage"]["total_tokens"])
+                self.connection.sock.settimeout.assert_called_with(target.timeout_seconds)
+                with self.assertRaises(InferenceBackendError) as error:
+                    self.backend.admit_generation(replace(compiled, estimate_tokens=len(self.post_bytes[-1]) - 1), target)
+                self.assertFalse(error.exception.sent)
+
+    def test_empty_scientific_content_and_invalid_json_are_reconciled_but_rejected(self):
+        self.configure()
+        for index, content in enumerate(("", "{")):
+            with self.subTest(content=content):
+                def invalid_content(envelope):
+                    envelope["choices"][0]["message"]["content"] = content
+                    return json_bytes(envelope)
+
+                self.response_override = invalid_content
+                request = replace(self.request_value, task_id=f"invalid-content-{index}")
+                with self.assertRaises(InferenceOutputError):
+                    self.runtime.execute(request, live=True)
+        receipts = self.runtime.store.receipts()
+        self.assertEqual(len(receipts), 2)
+        for receipt in receipts:
+            self.assertEqual(receipt["finish_reason"], "schema_invalid")
+            self.assertIsNone(receipt["output_sha256"])
+        self.assertEqual({row["status"] for row in self.runtime.ledger._state_locked()["reservations"].values()},
+                         {"RECONCILED"})
+
+    def test_unexpected_responses_api_envelope_cannot_publish_as_chat_completion(self):
+        self.configure()
+
+        def responses_envelope(envelope):
+            envelope["object"] = "response"
+            envelope["status"] = "completed"
+            envelope["output"] = [{"type": "message", "role": "assistant",
+                                   "content": [{"type": "output_text", "text": "{}"}]}]
+            # Include a valid-looking `choices` projection too.
+            return json_bytes(envelope)
+
+        self.response_override = responses_envelope
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_COMPLETION_INCOMPLETE"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertIsNone(receipt["output_sha256"])
+        self.assertEqual(self.reservation()["status"], "RECONCILED")
+
+    def test_invalid_outer_json_leaves_no_scientific_receipt(self):
+        self.configure()
+        compiled = self.runtime.compile_request(self.request_value)
+        self.response_override = lambda _: b""
+        with self.assertRaises(InferenceBackendError) as empty:
+            self.backend.complete(compiled, self.runtime.registry.target("producer"))
+        self.assertEqual(empty.exception.detail, "malformed_response")
+
+        self.response_override = lambda _: b"["
+        with self.assertRaises(InferenceBackendError) as error:
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(error.exception.detail, "malformed_response")
+        self.assertEqual(self.runtime.store.receipts(), [])
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+
+    def test_http_response_byte_limit_blocks_before_scientific_validation(self):
+        self.configure()
+        self.backend.max_response_bytes = 1024
+        self.response_override = lambda _: b"x" * 1025
+        with self.assertRaisesRegex(InferenceBackendError, "response exceeds size limit"):
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(self.runtime.store.receipts(), [])
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+
+    def test_incomplete_termination_is_rejected_and_debited(self):
+        self.configure()
+        self.finish_reason = "length"
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_COMPLETION_INCOMPLETE"):
+            self.runtime.execute(self.request_value, live=True)
+        receipt, = self.runtime.store.receipts()
+        self.verify_m13(receipt)
+        self.assertIsNone(receipt["output_sha256"])
+        self.assertEqual(self.reservation()["usage_tokens"], 18)
+
+    def test_missing_total_usage_leaves_reservation_uncertain(self):
+        self.configure()
+        del self.usage["total_tokens"]
+        with self.assertRaisesRegex(InferenceOutputError, "PROVIDER_USAGE_UNAVAILABLE"):
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+
+    def test_missing_credential_blocks_before_any_network_or_reservation(self):
+        self.configure()
+        with mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": ""}):
+            with self.assertRaises(InferenceBackendError) as error:
+                self.runtime.execute(self.request_value, live=True)
+            self.assertEqual(error.exception.detail, "credential_missing")
+            readiness = self.backend.preflight(self.runtime.registry.target("producer"))
+        self.assertIn("credential_missing", readiness["blockers"])
+        self.backend._opener.open.assert_not_called()
+        self.connection.connect.assert_not_called()
+        self.assertFalse(self.runtime.ledger._state_locked()["reservations"])
+
+    def test_credential_in_prompt_blocks_before_post(self):
+        self.configure()
+        prompt = "synthetic prompt " + SECRET
+        with self.assertRaises(InferenceBackendError) as error:
+            self.runtime.execute(replace(self.request_value, prompt=prompt, prompt_hash=sha256(prompt.encode())), live=True)
+        self.assertEqual(error.exception.detail, "credential_in_request")
+        self.assertFalse(error.exception.sent)
+        self.assertEqual(self.posts, [])
+        self.assertNotIn(SECRET, str(error.exception))
+
+    def test_reflected_credential_is_not_persisted(self):
+        self.configure()
+
+        def reflected(envelope):
+            content = "\\u%04x" % ord(SECRET[0]) + SECRET[1:]
+            body = json_bytes(envelope)
+            return body.replace(json_bytes(envelope["choices"][0]["message"]["content"]),
+                                ('"' + content + '"').encode())
+
+        self.response_override = reflected
+        with self.assertRaises(InferenceBackendError) as error:
+            self.runtime.execute(self.request_value, live=True)
+        self.assertNotIn(SECRET, str(error.exception))
+        self.assertEqual(self.runtime.store.receipts(), [])
+        self.assertFalse(list(self.runtime.store.inference_dir.rglob("*rejected*")))
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+
+    def test_stop_blocks_before_any_luna_dispatch(self):
+        self.configure()
+        self.runtime.ledger.stop()
+        with self.assertRaisesRegex(BudgetStateError, "run is stopped"):
+            self.runtime.execute(self.request_value, live=True)
+        self.backend._opener.open.assert_not_called()
+        self.assertFalse(self.runtime.ledger._state_locked()["reservations"])
 
     def test_reported_output_overrun_is_rejected_and_debited_in_full(self):
         self.configure()

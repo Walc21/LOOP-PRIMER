@@ -1717,3 +1717,15 @@ live exigem uma fase posterior e autorização específica.
 - Manter isolamento, autorização por papel, STOP e despacho único. Exigir política efetiva assinada no canal de despacho para limite financeiro verificável na assinatura, destino fixo e sem substituição, fallback ou retry.
 - Conservar a projeção v3 para três ciclos da Condição C. Verificar identidade, uso e custo nos recibos M12/M13, inclusive saída acima do limite e uso desconhecido. Bloquear a tentativa científica enquanto faltar evidência operacional.
 - Aplicar teto global de USD 10 à revisão financeira v4. Exigir teto efetivo por chamada coberto pela reserva M12 e conferir a soma do plano antes do congelamento.
+
+### Transporte canônico de OmniRoute Luna v4
+
+- Fazer o construtor HTTP existente serializar os mesmos quatro campos para
+  produtores, jurados e meta-revisão. Preservar a fiscalização de política
+  assinada, identidade do modelo, uso reportado e orçamento M12/M13.
+- Carregar a credencial no ambiente do runner autorizado a partir do caminho
+  absoluto do checkout operacional. Verificar o fluxo e a herança com fixture
+  fictícia, inclusive a partir de outro checkout.
+- Registrar o protocolo e os quatro diagnósticos manuais em
+  `docs/contracts/omniroute-luna-transport.md` e validar offline a igualdade
+  dos corpos HTTP e as rejeições do perfil v4.

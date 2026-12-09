@@ -274,11 +274,11 @@ def build_openai_structured_request(
     body = {
         "model": model,
         "messages": messages,
-        **({} if luna_local else {"max_tokens": max_output_tokens}),
         "response_format": response_format,
         "stream": False,
-        "temperature": 0,
     }
+    if not luna_local:
+        body.update(max_tokens=max_output_tokens, temperature=0)
     if reasoning_effort is not None:
         body["reasoning_effort"] = reasoning_effort
         # Compatibility with local Ollama builds whose model template exposes
@@ -528,8 +528,7 @@ class LocalOpenAICompatibleBackend:
             payload = json.loads(body)
             if (not generation or native_route or request.privacy_mode != "scoped_remote"
                     or request.context_hash is None or request.attempt != 0
-                    or "response_format" not in payload
-                    or set(payload) & {"max_tokens", "max_completion_tokens", "max_output_tokens", "num_predict"}
+                    or set(payload) != {"model", "messages", "response_format", "stream"}
                     or len(body) > request.estimate_tokens):
                 raise InferenceBackendError("BACKEND_FAILURE", "local Luna generation wire contract differs",
                                             sent=False, detail="generation_wire_limit_unverified")
@@ -581,6 +580,9 @@ class LocalOpenAICompatibleBackend:
             secret = os.environ.get(target.api_key_env)
             if not credential_usable(secret):
                 raise InferenceBackendError("BACKEND_FAILURE", "configured credential environment variable is unavailable", sent=False)
+            if target.luna_local_generation and secret.encode("utf-8") in body:
+                raise InferenceBackendError("BACKEND_FAILURE", "credential material in Luna request body", sent=False,
+                                            detail="credential_in_request")
             headers["Authorization"] = "Bearer " + secret
         http_request = urllib.request.Request(http_endpoint, data=body, headers=headers, method="POST")
         started = time.monotonic()
@@ -638,7 +640,9 @@ class LocalOpenAICompatibleBackend:
                 raise InferenceBackendError("BACKEND_FAILURE", "provider reflected credential material", sent=True)
             envelope = json.loads(raw.decode("utf-8"), parse_float=Decimal,
                                   object_pairs_hook=_unique_keys if request.requested_output_tokens is not None else None)
-            if isinstance(envelope, Mapping) and "error" in envelope and "choices" not in envelope:
+            if not isinstance(envelope, dict):
+                raise TypeError("response envelope must be an object")
+            if "error" in envelope and "choices" not in envelope:
                 raise InferenceBackendError(
                     "BACKEND_FAILURE", "backend returned an error body", sent=True,
                     detail="provider_error_body",
@@ -655,22 +659,26 @@ class LocalOpenAICompatibleBackend:
                     choices = envelope.get("choices")
                     # A signed envelope can still report usage when it has no
                     # usable completion. Preserve that usage for reconciliation.
-                    choice = choices[0] if isinstance(choices, list) and len(choices) == 1 else None
-                    message = choice.get("message") if isinstance(choice, dict) else None
-                    content = message.get("content") if isinstance(message, dict) else None
-                    finish = choice.get("finish_reason") if isinstance(choice, dict) else None
-                    if not isinstance(content, str):
-                        content, finish = "", "unknown"
-                    if not isinstance(finish, str):
-                        finish = "unknown"
+                    content, finish = "", "unknown"
+                    if (envelope.get("object") == "chat.completion"
+                            and isinstance(choices, list) and len(choices) == 1):
+                        choice = choices[0]
+                        if isinstance(choice, dict) and type(choice.get("index")) is int and choice["index"] == 0:
+                            message = choice.get("message")
+                            if (isinstance(message, dict) and message.get("role") == "assistant"
+                                    and isinstance(message.get("content"), str)):
+                                content = message["content"]
+                                finish = choice.get("finish_reason")
+                                if not isinstance(finish, str):
+                                    finish = "unknown"
                 else:
                     choice = envelope["choices"][0]
                     content = choice["message"]["content"]
                     finish = choice.get("finish_reason")
                 default_finish = "unknown"
-        except (UnicodeDecodeError, json.JSONDecodeError, InferenceOutputError, KeyError, IndexError, TypeError) as error:
-            raise InferenceBackendError("BACKEND_FAILURE", "local backend response envelope is malformed", sent=True,
-                                        detail="malformed_response" if capture_active() else None) from error
+        except (ValueError, InferenceOutputError, KeyError, IndexError, TypeError, RecursionError) as error:
+            raise InferenceBackendError("BACKEND_FAILURE", "backend response envelope is malformed", sent=True,
+                                        detail="malformed_response" if capture_active() or target.luna_local_generation else None) from error
         if finish is None or finish == "":
             finish = default_finish
         if secret is not None and isinstance(content, str) and secret in content:
@@ -700,7 +708,10 @@ class LocalOpenAICompatibleBackend:
                 output_tokens = self._integer(usage.get("completion_tokens"))
                 details = usage.get("prompt_tokens_details")
                 cache_tokens = self._integer(details.get("cached_tokens", 0)) if isinstance(details, Mapping) else 0
-                usage_available = input_tokens is not None and output_tokens is not None and cache_tokens is not None
+                usage_available = (
+                    input_tokens is not None and output_tokens is not None and cache_tokens is not None
+                    and (not target.luna_local_generation or "total_tokens" in usage)
+                )
                 if not usage_available:
                     input_tokens = output_tokens = cache_tokens = None
                 elif request.requested_output_tokens is not None:
@@ -823,15 +834,15 @@ def inspect_luna_catalog() -> dict[str, Any]:
     """Check the pinned gateway catalog without dispatching an inference."""
     parsed = urlsplit(LUNA_20128_ENDPOINT)
     result = {"endpoint": LUNA_20128_ENDPOINT, "catalog_status": "unreachable", "listed_models": []}
+    secret = os.environ.get("OMNIROUTE_API_KEY")
+    if not credential_usable(secret):
+        return {**result, "catalog_status": "credential_missing"}
     conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=4)
     try:
         conn.connect()
         if conn.sock is None or not ip_address(conn.sock.getpeername()[0]).is_loopback:
             return {**result, "catalog_status": "peer_not_loopback"}
         conn.auto_open = 0
-        secret = os.environ.get("OMNIROUTE_API_KEY")
-        if not credential_usable(secret):
-            return {**result, "catalog_status": "credential_missing"}
         conn.request("GET", "/v1/models", headers={
             "Authorization": "Bearer " + secret,
             "Accept": "application/json",
@@ -907,7 +918,8 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
             if not isolated:
                 blockers.append("gateway_namespace_required")
             pin = target.gateway_policy
-            if (luna_local or not chatgpt_luna) and isolated and pin is not None and pin["public_key"] is not None:
+            if ((luna_local and credential_ready or not chatgpt_luna)
+                    and isolated and pin is not None and pin["public_key"] is not None):
                 challenge = secrets.token_hex(32)
                 endpoint = target.endpoint
                 headers = _challenge_headers(challenge)

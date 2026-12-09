@@ -82,15 +82,14 @@ caber no orçamento global antes de congelar o plano.
 
 ## Verificação operacional
 
-O comando abaixo inspeciona o perfil e a agenda dentro do namespace. Ele
-pode fazer um `OPTIONS` para validar a política assinada quando o exemplo
-contiver o pin público verificado. A opção `--catalog` acrescenta apenas
-um `GET /v1/models` autenticado. Exporte a credencial no processo
-autorizado sem registrá-la em artefatos.
+O launcher carrega a credencial do checkout operacional e inspeciona o perfil
+e a agenda dentro do namespace. O runner pode fazer um `OPTIONS` para
+validar a política assinada quando o exemplo contiver o pin público
+verificado. A opção `--catalog` acrescenta um `GET /v1/models` autenticado.
+[Contrato canônico e autenticação](contracts/omniroute-luna-transport.md).
 
 ```bash
-.venv/bin/python scripts/amkl_gateway_isolation.py -- \
-  .venv/bin/python scripts/local_loopback_full_cycle.py inspect-luna \
+bin/run-omniroute-luna.sh inspect-luna \
   --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml
 ```
 

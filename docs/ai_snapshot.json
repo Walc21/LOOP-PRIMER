@@ -337,10 +337,10 @@
       "sha256": "4f103752d5239edab93c8e3ce6af4f24b37aea078cce18254c533105c2f5ee6d"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_backends.py": {
-      "bytes": 51915,
+      "bytes": 52623,
       "kind": "text",
-      "lines": 965,
-      "sha256": "43ccbd093a5d7e9db98ab3ee0b43fbcb9a5be93937f5e168ebd777fed8c78226"
+      "lines": 977,
+      "sha256": "41380738fc6b9a54ccaef9edac7b249c9b534589fb3d8be35ff631563cfa778c"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_providers.py": {
       "bytes": 24864,
@@ -553,10 +553,10 @@
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
     "PLANS.md": {
-      "bytes": 120934,
+      "bytes": 121601,
       "kind": "text",
-      "lines": 1719,
-      "sha256": "a66293515f375c0fc4d1a5f0f4f24b47a204aafdfb077fa9339726295ff3eeed"
+      "lines": 1731,
+      "sha256": "6d3eb38445abf32c907a6636025ff3f82c49d3f0135d4cd638ea5e4dbc16b91d"
     },
     "README.md": {
       "bytes": 59309,
@@ -611,6 +611,12 @@
       "kind": "text",
       "lines": 39,
       "sha256": "a330e4310da8d93700260c1ddb81aae43e6513f07e5a3c6db19034ccb39b1b8a"
+    },
+    "bin/run-omniroute-luna.sh": {
+      "bytes": 747,
+      "kind": "text",
+      "lines": 22,
+      "sha256": "14243f149a9c82596b85bed62d19e93fe806022e94db5c35852e375a7ff34d58"
     },
     "bin/start-control-center.sh": {
       "bytes": 1644,
@@ -1038,6 +1044,12 @@
       "lines": 23,
       "sha256": "a39f01b56788fd48b3172a47c328cc5abca2b8a2fa89ca9d26adc0f5ab37d353"
     },
+    "control/fixtures/omniroute-luna-diagnostics.json": {
+      "bytes": 1715,
+      "kind": "text",
+      "lines": 82,
+      "sha256": "318cf779a9da7055446b7d25ae4d38e71dde98a3052f7baffd6fcc924c8357c4"
+    },
     "control/m13_fixture.py": {
       "bytes": 14158,
       "kind": "text",
@@ -1099,16 +1111,16 @@
       "sha256": "2d0b8108630c29dee9a5ea16ba928c3a910e7871998204d1c5f9b98595e5ca78"
     },
     "control/test_amkl_luna_20128.py": {
-      "bytes": 12070,
+      "bytes": 12160,
       "kind": "text",
-      "lines": 215,
-      "sha256": "b1d9d5ed0aae835498052689e6d94b98ed08d6a935cdfd3667c2e95b05132230"
+      "lines": 218,
+      "sha256": "9fdb40091ff3e1350fd3ae8ea8535c389eab08e8e66f286a44e345147af07679"
     },
     "control/test_amkl_luna_local.py": {
-      "bytes": 23815,
+      "bytes": 34917,
       "kind": "text",
-      "lines": 422,
-      "sha256": "88184bfe5f9cd37f9ff1945e062591509b90762c22f48f9d6929455c4d92a22a"
+      "lines": 614,
+      "sha256": "aa03fc8e3de69b3d9de3566edac18431ffd028d1a7d70243181fcdb84fc9db57"
     },
     "control/test_amkl_raw_response.py": {
       "bytes": 11122,
@@ -1272,6 +1284,12 @@
       "lines": 66,
       "sha256": "ed18ee050f1165af9208514f011bf25e7839d765b9e0b25e27d30b9793a1cbf8"
     },
+    "control/test_omniroute_luna_launcher.py": {
+      "bytes": 3872,
+      "kind": "text",
+      "lines": 81,
+      "sha256": "207514d8ef6c4efb810187c8f1d66a8cb1559107468d61b175e6ab39a93b7393"
+    },
     "control/test_package_metadata.py": {
       "bytes": 2223,
       "kind": "text",
@@ -1339,10 +1357,10 @@
       "sha256": "8101e5a76347711e2fc6d538f84b0111a13ac5ac188b2f8108277243a46a95e4"
     },
     "docs/amkl-omniroute-luna-local.md": {
-      "bytes": 6567,
+      "bytes": 6523,
       "kind": "text",
-      "lines": 108,
-      "sha256": "70ca45466215edef4266b2723a50c7ddf9441a8ed64bad2800de50e5e4a76777"
+      "lines": 107,
+      "sha256": "d719b3a071da6dcd99cf3a22135bf3ee3b68fe466e9dcb2d564f85f2c6146013"
     },
     "docs/amkl-operational-validation-plan.md": {
       "bytes": 53339,
@@ -1392,6 +1410,12 @@
       "lines": 21,
       "sha256": "c83c457676293a4c15e561b9944404421c03a3b815ad2f48d19c9f28de142817"
     },
+    "docs/contracts/omniroute-luna-transport.md": {
+      "bytes": 7373,
+      "kind": "text",
+      "lines": 171,
+      "sha256": "b9f4305b7ad0c88a06ed599e62dd9b57d796844d5fb2c894f98bdc2f5ee3a5f6"
+    },
     "docs/control-center.md": {
       "bytes": 4258,
       "kind": "text",
@@ -1399,10 +1423,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 184159,
+      "bytes": 185090,
       "kind": "text",
-      "lines": 3101,
-      "sha256": "173d95f9155e21e79e59ce95836225d45be44772648dc7d0af83eef04384647a"
+      "lines": 3118,
+      "sha256": "c8d8c4f2ca374f54e9e69e3733214c43f5d340d1d53d914ac4aef4d9627251e2"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3428,
@@ -1927,10 +1951,10 @@
       "sha256": "6d379c3173b9067f65ecfa6b68efb81d80fbd3f8b2de67b9786ff7944c204bbe"
     },
     "scripts/ai_context.py": {
-      "bytes": 19178,
+      "bytes": 19209,
       "kind": "text",
       "lines": 369,
-      "sha256": "b305f0e58195d0143b1a6aaad6560f47ae72d7327b10b3f340e9ec96496edc99"
+      "sha256": "542e716e3aedb601a3f4f04bbc7927c6500e3fcf63acc61a6d8a7e30e1210b67"
     },
     "scripts/ai_handoff_common.py": {
       "bytes": 13818,
@@ -2113,14 +2137,26 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "93e013f3d32551d8b1478718033f50b89bedf22dadc31d896a5451e0210b80f2",
+  "fingerprint": "7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e",
   "git": {
     "available": true,
-    "branch": "feature/amkl",
-    "head": "94fdb1bb6cf689099287e7a5739b62a259080719",
-    "status": []
+    "branch": "(detached)",
+    "head": "c5f0bd350e4325c994206101a95bb6a8eac7d7ea",
+    "status": [
+      "M  .prime/agent/skills/article-loop/src/article_loop/inference_backends.py",
+      "M  PLANS.md",
+      "A  bin/run-omniroute-luna.sh",
+      "A  control/fixtures/omniroute-luna-diagnostics.json",
+      "M  control/test_amkl_luna_20128.py",
+      "M  control/test_amkl_luna_local.py",
+      "A  control/test_omniroute_luna_launcher.py",
+      "M  docs/amkl-omniroute-luna-local.md",
+      "A  docs/contracts/omniroute-luna-transport.md",
+      "M  docs/decisions.md",
+      "M  scripts/ai_context.py"
+    ]
   },
-  "recorded_at": "2026-12-09T04:50:27Z",
+  "recorded_at": "2026-12-09T05:50:20Z",
   "schema_version": "1.0.0",
-  "session_id": "session-a9b551d75ed8124c21cb"
+  "session_id": "session-705b99b508f2a494b54e"
 }

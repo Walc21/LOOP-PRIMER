@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `93e013f3d32551d8b1478718033f50b89bedf22dadc31d896a5451e0210b80f2`
-- Baseline da última sessão: `93e013f3d32551d8b1478718033f50b89bedf22dadc31d896a5451e0210b80f2`
-- Inventário: 352 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (641272 bytes; SHA-256 `1beadc6c67a6624c`).
+- Fingerprint atual das fontes: `7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e`
+- Baseline da última sessão: `7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e`
+- Inventário: 356 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (643882 bytes; SHA-256 `a862cdc9cff346a3`).
 
 ## Estado e limites atuais
 
@@ -30,10 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 126.
-- `session-b8f3a03db28ead200faa` — Registrar operação e diagnóstico real dos dois modelos Luna
-  - mudança: Documenta no contexto gerado o caminho local, a variável, o endpoint, os papéis e o fluxo de ciclo.
-  - risco: A rota de assinatura permanece sem teto upstream verificável para a execução científica.
+- Sessões estruturadas registradas: 127.
 - `session-29c9d2122eb53d54008e` — Implementar perfil experimental Luna com aceitação local
   - mudança: Adiciona seleção v4 para os dois modelos Luna na porta 20128, contrato Markdown e recibos M12/M13 para uso observado sem teto upstream.
   - decisão: Aceita ausência de teto upstream e registra janela e independência de quotas como não verificadas. Exige namespace, política assinada, identidade, autorização por papel e zero fallback ou retry.
@@ -43,12 +40,17 @@
   - mudança: Aumenta o limite autorizado para USD 10, vincula a reserva M12 ao teto efetivo assinado por chamada e valida o teto projetado antes de congelar o plano.
   - risco: A implantação disponível não comprovou o destino nem um teto financeiro efetivo. A credencial não estava disponível no ambiente da inspeção. Nenhum despacho ou plano congelado.
   - próximo: Fornecer a política efetiva assinada e a credencial no ambiente autorizado para repetir o preflight.
+- `session-705b99b508f2a494b54e` — Padronizar o transporte OmniRoute Luna v4
+  - mudança: Um corpo Chat Completions canônico para os 19 papéis roteados, com o JSON Schema do papel, sem temperature ou teto upstream no JSON.
+  - decisão: Preservados o ADR-065, o orçamento de USD 10, STOP e a verificação assinada M12/M13. Ausência de fallback e retries automáticos.
+  - risco: O preflight bloqueia a preparação científica enquanto a política assinada da rota e o teto financeiro por chamada não forem comprovados.
+  - próximo: Fornecer atestação efetiva da implantação e revalidar o preflight antes de submeter um novo plano à autorização.
 
 ## Roteamento obrigatório por escopo
 
-- OmniRoute Luna: a variável `OMNIROUTE_API_KEY` fica no `.env` da raiz do checkout operacional (`/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env`). O operador exporta a variável para o processo autorizado.
+- OmniRoute Luna: consulte `docs/contracts/omniroute-luna-transport.md`. O launcher `bin/run-omniroute-luna.sh` carrega `OMNIROUTE_API_KEY` do caminho absoluto `/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env` antes de iniciar o runner autorizado e seus subprocessos.
 - Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Use `chatgpt/gpt-6-luna` para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão.
-- Ciclo Luna v4: inspecione com `.venv/bin/python scripts/local_loopback_full_cycle.py inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml`. O ADR-065 aceita a ausência de teto upstream. `prepare --amkl-cycles 3` exige destino e teto incremental por chamada verificados, dentro do orçamento global de USD 10. Consulte `docs/amkl-omniroute-luna-local.md` para o preflight e a autorização por hash.
+- Ciclo Luna v4: inspecione com `bin/run-omniroute-luna.sh inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml`. O ADR-065 aceita a ausência de teto upstream. `prepare --amkl-cycles 3` exige destino e teto incremental por chamada verificados, dentro do orçamento global de USD 10. Consulte `docs/amkl-omniroute-luna-local.md` para o preflight e a autorização por hash.
 - Política, segurança, autorização ou checkpoint: `AGENTS.md`, `PLANS.md` e ADR aplicável em `docs/decisions.md`.
 - M2/M3: `state_machine.py`/`store.py` ou `ingestion.py`, schema aplicável e teste `control/test_m2_*` ou `control/test_m3_*`.
 - M4--M10: módulo do marco, schema, teste `control/test_mN_*` e handoff correspondente somente se necessário.

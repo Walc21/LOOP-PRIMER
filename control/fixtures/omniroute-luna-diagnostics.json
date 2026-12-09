@@ -1,0 +1,82 @@
+{
+  "chatgpt/gpt-6-luna": {
+    "text": {
+      "object": "chat.completion",
+      "model": "gpt-6-luna",
+      "choices": [
+        {
+          "index": 0,
+          "finish_reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": "OK"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 5,
+        "total_tokens": 17
+      }
+    },
+    "json_schema": {
+      "object": "chat.completion",
+      "model": "gpt-6-luna",
+      "choices": [
+        {
+          "index": 0,
+          "finish_reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": "{\"status\":\"OK\"}"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 43,
+        "completion_tokens": 17,
+        "total_tokens": 60
+      }
+    }
+  },
+  "chatgpt/gpt-5.6-luna": {
+    "text": {
+      "object": "chat.completion",
+      "model": "gpt-5.6-luna",
+      "choices": [
+        {
+          "index": 0,
+          "finish_reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": "OK"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 5,
+        "total_tokens": 17
+      }
+    },
+    "json_schema": {
+      "object": "chat.completion",
+      "model": "gpt-5.6-luna",
+      "choices": [
+        {
+          "index": 0,
+          "finish_reason": "stop",
+          "message": {
+            "role": "assistant",
+            "content": "{\"status\":\"OK\"}"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 43,
+        "completion_tokens": 17,
+        "total_tokens": 60
+      }
+    }
+  }
+}

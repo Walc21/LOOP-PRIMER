@@ -3099,3 +3099,20 @@ preços estimados do gateway não provam a política efetiva da conta.
 O M13 verifica a modalidade, a identidade e os
 recibos assinados separadamente da validação de uso. Os perfis históricos
 mantêm os contratos e as versões de recibo já aceitos.
+
+### Transporte canônico da seleção v4
+
+O corpo de Chat Completions para a dupla Luna contém somente `model`,
+`messages`, `response_format` e `stream`. O construtor comum omite
+`temperature` e os limites de saída upstream no perfil v4. O mesmo contrato
+de serialização vale para produtores, júri e meta-revisão. A resposta
+científica requer uma escolha de assistente com término completo, JSON
+válido e uso consistente. O M12 reconcilia uso confirmado mesmo quando a
+saída é inválida. Os controles do canal assinado e a verificação M13 continuam
+obrigatórios.
+
+O launcher operacional exporta `OMNIROUTE_API_KEY` do caminho absoluto
+do `.env` confiável antes de iniciar o runner isolado. A infraestrutura
+de inferência lê a variável herdada e usa Bearer no transporte. O
+[contrato de transporte Luna](contracts/omniroute-luna-transport.md)
+fixa o formato, o procedimento e o alcance dos diagnósticos manuais.
