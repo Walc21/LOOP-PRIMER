@@ -3451,3 +3451,39 @@ inelegível); fidelidade da formalização e mérito matemático.
 **Testes.** `control/test_adr075_review_contract.py` (formas observadas nas
 respostas reais) e `control/test_adr070_rehearsal.py` (caminho completo com Lean
 real até a admissão; rejeição, abstenção e ausência não admitem).
+
+## ADR-076 — Leitura segura dos journals M2 e M6
+
+Os leitores de journals do PR 55 fechavam lacunas de contenção, tipo de
+arquivo e tratamento de registros inválidos. A consolidação recupera essas
+verificações nos leitores atuais de M2 e M6. Caminhos relativos a uma raiz
+validada são abertos por componentes, sem seguir symlinks. A leitura verifica
+o tipo do descritor, usa somente arquivos regulares e percorre as linhas do
+JSONL. O M12 e o leitor de logs rotacionados usam a mesma abertura em fluxo.
+Ausência de journal continua representando estado inicial. Erros reais
+de I/O continuam falhas. UTF-8, JSON, aninhamento e hash malformados são
+reportados como erros do respectivo leitor. O bootstrap M6 valida o descritor
+do PDF antes de calcular seu hash.
+
+Formatos, hashes canônicos, vínculos M3, transições, idempotência e
+projeções de replay permanecem os do código Luna. O PR 55 fica disponível
+como origem das alterações e do material de CI e fuzzing.
+
+## ADR-077 — Prazo e orçamento efetivos no runner configurado
+
+O snapshot original tinha verificações úteis de paridade entre plano,
+configuração e ledger. O runner vincula o prazo efetivo do orçamento de
+geração ao plano e compara, antes de consultar o backend, prazo, tokens,
+chamadas, ciclos e os limites de geração declarados. Uma substituição de prazo
+em `generation_budget` só pode reduzir o teto vigente. A agenda verifica a
+soma de timeouts quando a redução é explícita, além das verificações Luna já
+aplicadas. Limites financeiros, destinos, retry e política de contabilização
+continuam regidos pelos mesmos contratos.
+
+Na admissão configurada, o prazo absoluto que chega ao ledger e ao marcador
+de início é limitado pela janela humana e pelo prazo congelado. A admissão
+material conserva a exigência de janela integral. Fora dos perfis Luna com
+teto explícito, a autorização de token padrão é limitada também pelo total
+do ledger. A recuperação continua subordinada ao prazo registrado e às
+regras existentes de extensão e reconciliação. A continuidade entre ciclos
+exige a auditoria de entrega M13 bem-sucedida.

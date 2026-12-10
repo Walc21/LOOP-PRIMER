@@ -656,6 +656,14 @@ e de um teto incremental verificável dentro do orçamento de USD 10. O comando
 `inspect-luna` projeta a agenda de 66 chamadas sem iniciar inferência.
 [Operação, evidências e orçamento](docs/amkl-omniroute-luna-local.md)
 
+Num checkout independente, o launcher Luna usa o Python da `.venv` desse
+checkout e a credencial do arquivo operacional descrito no contrato de
+transporte. Uma cópia local de evidências pode ser consultada em um diretório
+de referência ignorado pelo Git. Os caminhos e a identidade de execução
+continuam vinculados à origem. Se a implementação mudou, um plano congelado
+com a identidade anterior continua sendo evidência e exige outra tentativa,
+com autorização própria, para executar o código novo.
+
 ## Estado, evidências e observabilidade
 
 O estado científico pertence ao repositório, não à sessão de um modelo ou do

@@ -1800,3 +1800,21 @@ Causas: `dependencies=["S20"]` (d3a6e3fe) e W21 sem decisão de escopo em três
 tentativas. Campos relacionais passam ao protocolo; revisores respondem em
 `scope_reviews`. M6, síntese, certificação e concordância inalterados. Nova
 tentativa exige novo hash e autorização humana.
+
+## ADR-076 — Leitura segura dos journals M2 e M6
+
+- Recuperar do PR 55 a validação de arquivo regular, de caminhos sem symlinks
+  e de registros corrompidos. Preservar os hashes, o formato JSONL e as
+  validações de replay atuais. Recuperar a leitura em fluxo no M12 e nos
+  logs estruturados. Validar com unidades locais de M2, M6 e M12.
+
+## ADR-077 — Prazo e orçamento efetivos no runner configurado
+
+- Vincular o prazo do plano de geração ao orçamento efetivo e conferir os
+  limites declarados antes de verificar o backend.
+- Aceitar uma redução explícita de prazo onde já há orçamento de geração.
+  Conferir a soma de timeouts para essa redução. Preservar os tetos padrão
+  e a autorização explícita dos perfis Luna.
+- Aplicar a menor janela entre prazo humano e prazo efetivo da tentativa.
+  Manter admissão material, recuperação e auditoria de entrega sob seus
+  contratos atuais.
