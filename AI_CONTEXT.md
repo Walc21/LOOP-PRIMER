@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `b8a155571878d66d95620f276218f9ac48731e058603876033d5b49bb3ce148a`
-- Baseline da última sessão: `b8a155571878d66d95620f276218f9ac48731e058603876033d5b49bb3ce148a`
-- Inventário: 466 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (734084 bytes; SHA-256 `82a741c24e4863db`).
+- Fingerprint atual das fontes: `24aca9496558f31f704e7f3bc75575a8b27e0a486391034aa92632cd45c36ef6`
+- Baseline da última sessão: `24aca9496558f31f704e7f3bc75575a8b27e0a486391034aa92632cd45c36ef6`
+- Inventário: 382 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (750201 bytes; SHA-256 `58e1814e5daf162d`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 170.
-- `session-6a92e5386bc0e74722a7` — Auditados contratos da main e corrigidos o encaminhamento cooperativo e a continuação do Champion no runner.
-  - mudança: Orientação cooperativa usa os alvos registrados. Instruções do P2520 dependem do apoio congelado do papel.
-  - decisão: A nova execução real fica no checkpoint solicitado. Preservar o corpus e as tentativas congeladas.
-  - risco: O apêndice certificado permanece avulso. A expansão cumulativa exige um contrato para novos alvos e proveniência dos apêndices acumulados.
-  - próximo: Aguardar revisão do usuário antes de preparar ou iniciar uma nova tentativa.
+- Sessões estruturadas registradas: 171.
 - `session-8f1ddcf67fb99b505e57` — ADR-092: transporte Luna em duas mensagens e nova entrega formal após rejeição.
   - mudança: M6 e M8 separam instruções da tarefa no perfil Luna direto. O runtime vincula os papéis e o conteúdo à identidade e à estimativa de entrada.
   - decisão: SHA-256 continua sendo identidade da fonte imutável. Biblioteca AMKL e arquivo Pareto mantêm seus critérios de admissão. A tentativa científica anterior continua encerrada antes de M7.
@@ -45,6 +40,10 @@
   - decisão: A tentativa attempt-a4b1832f-312c-4914-b708-df709a910396 promoveu v0001 e o trabalho parou no primeiro champion materialmente diferente.
   - risco: As cinco tentativas anteriores foram preservadas sem promoção. O provedor não informou custo monetário.
   - próximo: Resultado e relatório entregues. Não restam chamadas pendentes deste ensaio.
+- `session-2a71eb99b82d49044d30` — Transferidos os três commits da primeira execução para codex/segunda-execucao-verdadeira e revalidada a compatibilidade com o corpus histórico.
+  - mudança: Fast-forward de 4fc62e9 para 9941b84, preservando os 68 caminhos versionados alterados desde o PR 81.
+  - decisão: O ZIP e seus 1.420 arquivos extraídos permanecem em runtime local, fora do Git. Nenhum recibo ou material científico foi regravado.
+  - risco: Um teste de preservação do M6 permaneceu em skip por ausência de duas tentativas históricas fora do Git. Os demais skips padrão foram cobertos nos ensaios complementares. Nenhuma inferência real nova foi despachada.
 
 ## Roteamento obrigatório por escopo
 

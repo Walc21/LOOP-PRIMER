@@ -39,6 +39,7 @@ _MODULE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*")
 _LEMMA = re.compile(r"AMKL\.[A-Za-z][A-Za-z0-9_]{0,63}")
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff]")
 _HARNESS = Path(__file__).with_name("Verify.lean")
+_PR81_HARNESS = _HARNESS.with_name("VerifyPR81.lean")
 _MAX_TERM_BYTES = 16_384
 _MAX_DECLARATIONS = 32
 _MAX_OUTPUT = 2_097_152
@@ -85,7 +86,8 @@ TACTIC_FORMS = {
 }
 
 
-def verifier_rules(toolchain: Path, imports: Sequence[str] = ()) -> dict[str, Any]:
+def verifier_rules(toolchain: Path, imports: Sequence[str] = (), *,
+                   allows_kernel_decide: bool = True) -> dict[str, Any]:
     """Describe what the pinned verifier accepts, without lemmas or proof strategy."""
     return {
         "lean": toolchain.name.rpartition("---")[2],
@@ -98,7 +100,9 @@ def verifier_rules(toolchain: Path, imports: Sequence[str] = ()) -> dict[str, An
         "axioms": sorted(STANDARD_AXIOMS),
         "rules": [
             "Any other syntax or tactic is rejected before elaboration.",
-            "decide +kernel is permitted for closed subproofs; native evaluation is forbidden.",
+            ("decide +kernel is permitted for closed subproofs; native evaluation is forbidden."
+             if allows_kernel_decide
+             else "Use plain decide for closed subproofs; native evaluation is forbidden."),
             "sorry, metavariables and free variables are rejected.",
             "The statement must be a closed proposition; the proof must have exactly that type.",
         ],
@@ -219,7 +223,10 @@ def verifier_audit_scope():
         yield
         for (_, imports, _, _), verifier in verifiers.items():
             verifier._check_inputs()
-            if verifier._source != "".join(f"import {module}\n" for module in imports) + _HARNESS.read_text():
+            prefix = "".join(f"import {module}\n" for module in imports)
+            if (verifier._source != prefix + _HARNESS.read_text()
+                    or (isinstance(verifier._pr81_source, str)
+                        and verifier._pr81_source != prefix + _PR81_HARNESS.read_text())):
                 raise VerificationUnavailable("Lean harness changed during the audit")
     finally:
         _audit_verifiers.reset(token)
@@ -256,7 +263,9 @@ class LeanVerifier:
         self.allowed_axioms = frozenset(allowed_axioms)
         self.timeout = timeout
         self.allowed_warnings = _ALLOWED_LEAN_WARNINGS
+        self.allows_kernel_decide = True
         self._source = "".join(f"import {module}\n" for module in imports) + _HARNESS.read_text()
+        self._pr81_source: str | None = None
         roots = (self.core, *self.import_roots)
         modules = [_module_paths(root) for root in roots]
         self._input_versions = {self.binary: _file_version(self.binary)}
@@ -285,12 +294,23 @@ class LeanVerifier:
         if self.context_id == fingerprint:
             return self
         legacy = {key: value for key, value in self.environment.items() if key != "allowed_warnings"}
+        source = self._source
+        allows_kernel_decide = self.allows_kernel_decide
         if identity(legacy) != fingerprint:
-            raise AMKLError("configured Lean environment differs from its verified fingerprint")
+            if self._pr81_source is None:
+                prefix = "".join(f"import {module}\n" for module in self.environment["imports"])
+                self._pr81_source = prefix + _PR81_HARNESS.read_text()
+            source = self._pr81_source
+            legacy["verifier"] = sha256(source.encode("utf-8")).hexdigest()
+            if identity(legacy) != fingerprint:
+                raise AMKLError("configured Lean environment differs from its verified fingerprint")
+            allows_kernel_decide = False
         bound = copy(self)
         bound.environment = legacy
         bound.context_id = fingerprint
         bound.allowed_warnings = ()
+        bound.allows_kernel_decide = allows_kernel_decide
+        bound._source = source
         return bound
 
     def budgeted(self, dispatcher: Callable) -> LeanVerifier:

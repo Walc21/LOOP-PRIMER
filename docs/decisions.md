@@ -3803,3 +3803,17 @@ extraído do plano congelado. O claim identifica a origem do trabalho e
 o enunciado identifica a prova atribuída ao papel. Uma revisão solicita
 novamente todos os campos exigidos na proposta. Uma resposta inválida
 pelo schema continua com a disposição do ADR-069.
+
+## ADR-093 — Verificador Lean do corpus histórico
+
+O corpus AMKL v1 vincula suas certificações à implementação Lean presente
+no PR 81. O ADR-087 alterou essa implementação, e a revalidação do corpus
+passou a recusar o ambiente antes do despacho. Distribuímos a implementação
+do PR 81, byte a byte, para selecionar o ambiente do corpus e de outros
+registros com o mesmo fingerprint.
+
+A seleção exige igualdade do fingerprint completo, incluindo a identidade
+do compilador, os imports, os axiomas e a implementação Lean. O verificador
+do PR 81 conserva sua gramática, teto de heartbeats e tratamento de avisos.
+Os prompts descrevem a gramática da implementação selecionada. As políticas
+de novos planos continuam usando o ambiente atual por padrão.

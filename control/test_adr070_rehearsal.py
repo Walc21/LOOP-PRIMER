@@ -51,7 +51,7 @@ def _prompt_facts(prompt):
                      "requires local Lean 4.28.0 and pdflatex")
 class OperationalRehearsal(unittest.TestCase):
     edits = False  # editorial roles propose a file operation (outside the reviewed source tree)
-    mismatch = False  # a second producer submits a proof whose locator is not in its evidence
+    mismatch = False  # the active producer also submits a proof outside its evidence
     verdicts = {}  # ADR-075: reviewer -> "approve" (default), "reject", "abstain" or "missing"
     target_shape = "registered"
 
@@ -105,10 +105,10 @@ class OperationalRehearsal(unittest.TestCase):
                     proofs[0].update(name="AMKL.Auxiliary", statement="True", proof="True.intro")
                 elif self.target_shape == "equivalent":
                     proofs[0]["statement"] = f"({statement})"
-            if role == "W32" and self.mismatch:
-                proofs = [{"claim": claims[0], "locator": "texto livre fora das evidencias",
-                           "name": "AMKL.Mismatch", "statement": "True", "proof": "True.intro",
-                           "dependencies": []}]
+                if self.mismatch:
+                    proofs.append({"claim": claims[0], "locator": "texto livre fora das evidencias",
+                                   "name": "AMKL.Mismatch", "statement": "True", "proof": "True.intro",
+                                   "dependencies": []})
             if role in {"W21", "W22"}:
                 seen.setdefault(role, formal)
                 self.assertIn("# Scope decisions", request.prompt)
@@ -157,13 +157,12 @@ class OperationalRehearsal(unittest.TestCase):
     def test_full_path_is_reachable_and_admits_a_lemma_in_a_disposable_library(self):
         attempt, outcome, prompts, answers, seen = self.rehearse()
         run = outcome["run_id"]
-        # prompts: every role got the brief; only the target holder got the assignment
+        # Every dispatched role got the brief, and only the assigned producer was dispatched.
         self.assertTrue(all("# Scientific brief" in text for text in prompts.values()))
+        self.assertEqual({"W31", "W32", "W33"} & prompts.keys(), {"W31"})
         self.assertIn("Assigned target: your principal objective", prompts["W31"])
-        self.assertNotIn("Assigned target: your principal objective", prompts["W32"])
-        for role in ("W31", "W32", "W33"):
-            self.assertIn("if one route stalls, try a different", prompts[role])
-            self.assertIn("a checkable next step", prompts[role])
+        self.assertIn("if one route stalls, try a different", prompts["W31"])
+        self.assertIn("a checkable next step", prompts["W31"])
         for field, target in LINKED_FIELDS:
             self.assertIn(f"`{field}` exactly equal to one element of `{target}`", prompts["W31"])
         self.assertIn("hard limit in characters", prompts["W31"])

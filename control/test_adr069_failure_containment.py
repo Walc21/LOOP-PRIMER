@@ -68,7 +68,8 @@ class SchemaContractTests(unittest.TestCase):
         from article_loop.scientific_brief import _responsibility
         text = "\n".join(_responsibility(ROOT, "W32", "RUN"))
         for phrase in ("never a precondition", "investigation task, not a reason to abstain",
-                       "do not invent proofs", "Partial results may be proposed"):
+                       "formulate intermediate and partial results and lemmas",
+                       "submit an empty list", "without claiming an unverified result"):
             self.assertIn(phrase, text)
         self.assertNotIn("never a precondition", "\n".join(_responsibility(ROOT, "W41", "RUN")))
 

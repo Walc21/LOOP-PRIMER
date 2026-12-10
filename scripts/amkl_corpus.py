@@ -149,14 +149,16 @@ def check(corpus: Path = CORPUS) -> dict[str, Any]:
 
 def validate(toolchain: Path, corpus: Path = CORPUS, *, write: bool = False) -> dict[str, Any]:
     """Certify every statement and reference route with the AMKL verifier."""
-    from article_loop.amkl.verification import LeanVerifier, Proof, ProofRejected
+    from article_loop.amkl.verification import AMKLError, LeanVerifier, Proof, ProofRejected
 
     public, reserved = load(corpus)
     check_structure(public, reserved, public_text=(corpus / PUBLIC).read_text(encoding="utf-8"))
     environment = public["problems"][0]["logical_environment"]
     verifier = LeanVerifier(toolchain, imports=tuple(environment["imports"]), timeout=60)
-    if verifier.context_id != environment["environment_sha256"]:
-        raise CorpusError("local Lean environment differs from the corpus environment")
+    try:
+        verifier = verifier.for_environment(environment["environment_sha256"])
+    except AMKLError as error:
+        raise CorpusError("local Lean environment differs from the corpus environment") from error
     problems = [p for p in public["problems"] if p["eligibility"]["status"] == "eligible"]
     statements = [p["lean_statement"] for p in problems]
     types: list[str] = []

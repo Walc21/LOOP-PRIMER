@@ -1982,3 +1982,12 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Repetir no suplemento de cada produtor de apêndice o alvo exato e o
   claim de origem, a partir do plano congelado. Nas revisões, pedir uma
   proposta científica completa com todos os campos exigidos pelo schema.
+
+## ADR-093 — Verificador Lean do corpus histórico
+
+- Distribuir a implementação Lean do PR 81 com os bytes exatos para
+  aceitar o fingerprint já registrado no corpus.
+- Selecionar a implementação e suas regras pela identidade completa do
+  ambiente. Preservar os recibos e a certificação do corpus existentes.
+- Revalidar offline o corpus congelado, o ensaio ADR-070 e o champion
+  restaurado com o mesmo hash de entrega.

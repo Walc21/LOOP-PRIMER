@@ -275,7 +275,8 @@ def cycle_reviews(orchestrator, state, plan):
 
 def _rules(root):
     settings = RunSettings.from_project(root)
-    return verifier_rules(settings.toolchain, settings.imports)
+    return verifier_rules(settings.toolchain, settings.imports,
+                          allows_kernel_decide=settings.verifier().allows_kernel_decide)
 
 
 def review_view(root, run, cycle, role):
@@ -670,7 +671,10 @@ class OperationalAMKL:
                 ][:3],
                 "root": view.root, "environment": self.settings.environment, "targets": role_targets,
                 "ready_reductions": assigned, "library_lemmas": lemmas,
-                "verifier_rules": verifier_rules(self.settings.toolchain, self.settings.imports),
+                "verifier_rules": verifier_rules(
+                    self.settings.toolchain, self.settings.imports,
+                    allows_kernel_decide=self.library.verifier.allows_kernel_decide,
+                ),
             }
             views[role] = _freeze(self.root, _location(self.root, self.run, self.cycle, role + ".json"),
                                   json.loads(canonical(document)))
