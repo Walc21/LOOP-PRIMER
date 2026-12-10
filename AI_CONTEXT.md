@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
-- Baseline da última sessão: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
-- Inventário: 370 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (674279 bytes; SHA-256 `3fd247b8f4de7327`).
+- Fingerprint atual das fontes: `2ae24d4c91228bb8924fb4f60f0fd7a34bce468753111d1ba2d9473bf0576baf`
+- Baseline da última sessão: `2ae24d4c91228bb8924fb4f60f0fd7a34bce468753111d1ba2d9473bf0576baf`
+- Inventário: 373 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (678033 bytes; SHA-256 `953365ed291f7fa2`).
 
 ## Estado e limites atuais
 
@@ -30,10 +30,13 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 149.
-- `session-e4810ffb4ee7cc2e744a` — ADR-074: W31,W32,W33 restritos a no_op para arquivos (lean_proofs preservado); tentativa 28c72eb5 bloqueada por W32 operations em S30; regressao 890 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-d3a6e3fe-d48e-425b-85f5-d87f49efd009 preparada, p…
+- Sessões estruturadas registradas: 150.
 - `session-052adb88c191aab553e1` — Execucao real attempt-d3a6e3fe (plano ba40d6e1): 8 chamadas, todos os departamentos complete, todos os trabalhadores no_op; bloqueada em SynthesisError 'proposal dependency is absent' porque W11 declarou dependencies=['S20'] (nome de departamento, nao id de p…
 - `session-709c4dd7f107f0319236` — ADR-075: dependencies/requested_validations/affected_claims de revisores pelo protocolo; W21/W22 respondem em scope_reviews (approve/reject/abstain); regressao 900 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-ac333fd6-ec8b-4cf4-b41f-7d002e8781…
+- `session-298643701ecaf19ca47b` — Consolidação local com leitores seguros de journals e orçamento de geração reconciliado
+  - mudança: ADR-076 recupera validação de journals e leitura em fluxo do PR 55.
+  - decisão: O checkout consolidado tem Git próprio. Evidência experimental permanece local e vinculada à origem.
+  - risco: A identidade do código corrigido difere da identidade congelada no plano preservado. O preflight bloqueia esse plano antes do backend.
 
 ## Roteamento obrigatório por escopo
 
