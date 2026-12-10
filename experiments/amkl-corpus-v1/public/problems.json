@@ -1,0 +1,626 @@
+{
+  "version": 1,
+  "corpus_id": "amkl-corpus-v1",
+  "description": "Corpus matemático público da AMKL: enunciados, ambiente lógico e critérios. Não contém provas.",
+  "problems": [
+    {
+      "id": "P01",
+      "declaration": "AMKL.SqSucc",
+      "title": "Quadrado do sucessor",
+      "statement": "Para todo natural n, (n + 1)(n + 1) = n·n + 2n + 1.",
+      "lean_statement": "∀ (n : Nat), (n + 1) * (n + 1) = n * n + 2 * n + 1",
+      "hypotheses": [],
+      "family": "identidades",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 1,
+      "dependencies": [],
+      "structure": [
+        "direct"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: add_mul_self_eq (com b = 1)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P02",
+      "declaration": "AMKL.SqSum",
+      "title": "Quadrado da soma",
+      "statement": "Para todos naturais a e b, (a + b)(a + b) = a·a + 2(a·b) + b·b.",
+      "lean_statement": "∀ (a b : Nat), (a + b) * (a + b) = a * a + 2 * (a * b) + b * b",
+      "hypotheses": [],
+      "family": "identidades",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 1,
+      "dependencies": [],
+      "structure": [
+        "direct",
+        "shared_dependency"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: add_mul_self_eq",
+        "Mathlib: add_sq (forma com potência)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P03",
+      "declaration": "AMKL.SqTwo",
+      "title": "Quadrado de n + 2",
+      "statement": "Para todo natural n, (n + 2)(n + 2) = n·n + 4n + 4.",
+      "lean_statement": "∀ (n : Nat), (n + 2) * (n + 2) = n * n + 4 * n + 4",
+      "hypotheses": [],
+      "family": "identidades",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 2,
+      "dependencies": [
+        "P02"
+      ],
+      "structure": [
+        "decomposable",
+        "alternative_routes",
+        "transfer"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: add_mul_self_eq (com b = 2)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P04",
+      "declaration": "AMKL.SqSumThree",
+      "title": "Quadrado de uma soma de três termos",
+      "statement": "Para todos naturais a, b e c, (a + b + c)² = a² + b² + c² + 2ab + 2bc + 2ac, escrito com produtos.",
+      "lean_statement": "∀ (a b c : Nat), (a + b + c) * (a + b + c) = a * a + b * b + c * c + 2 * (a * b) + 2 * (b * c) + 2 * (a * c)",
+      "hypotheses": [],
+      "family": "identidades",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 2,
+      "dependencies": [
+        "P02"
+      ],
+      "structure": [
+        "decomposable",
+        "alternative_routes",
+        "shared_dependency"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: add_mul_self_eq aplicado duas vezes"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P05",
+      "declaration": "AMKL.PowTwo",
+      "title": "Quadrado como potência",
+      "statement": "Para todo natural n, n² = n·n.",
+      "lean_statement": "∀ (n : Nat), n ^ 2 = n * n",
+      "hypotheses": [],
+      "family": "potências",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 1,
+      "dependencies": [],
+      "structure": [
+        "direct",
+        "shared_dependency"
+      ],
+      "mathlib_equivalents": [
+        "Núcleo Lean: Nat.pow_two",
+        "Mathlib: sq"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P06",
+      "declaration": "AMKL.SqSuccPow",
+      "title": "Quadrado do sucessor com potências",
+      "statement": "Para todo natural n, (n + 1)² = n² + 2n + 1.",
+      "lean_statement": "∀ (n : Nat), (n + 1) ^ 2 = n ^ 2 + 2 * n + 1",
+      "hypotheses": [],
+      "family": "potências",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 2,
+      "dependencies": [
+        "P01",
+        "P05"
+      ],
+      "structure": [
+        "decomposable",
+        "shared_dependency",
+        "transfer"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: add_sq (com b = 1)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P07",
+      "declaration": "AMKL.TwoPowSucc",
+      "title": "Duplicação de potências de dois",
+      "statement": "Para todo natural n, 2^(n+1) = 2^n + 2^n.",
+      "lean_statement": "∀ (n : Nat), 2 ^ (n + 1) = 2 ^ n + 2 ^ n",
+      "hypotheses": [],
+      "family": "potências",
+      "source": {
+        "kind": "classical",
+        "reference": "Identidade clássica de álgebra elementar; enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 1,
+      "dependencies": [],
+      "structure": [
+        "direct",
+        "shared_dependency"
+      ],
+      "mathlib_equivalents": [
+        "Núcleo Lean: Nat.two_pow_succ"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P08",
+      "declaration": "AMKL.Geom",
+      "title": "Soma geométrica de razão dois",
+      "statement": "Para todo natural n, 1 + 2 + 4 + … + 2^(n−1), acrescido de 1, é igual a 2^n.",
+      "lean_statement": "∀ (n : Nat), (List.map (fun i => 2 ^ i) (List.range n)).sum + 1 = 2 ^ n",
+      "hypotheses": [],
+      "family": "somas",
+      "source": {
+        "kind": "classical",
+        "reference": "Fórmula clássica de soma finita (folclore; atribuída tradicionalmente a Gauss para a soma aritmética); enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 3,
+      "dependencies": [
+        "P07"
+      ],
+      "structure": [
+        "decomposable",
+        "alternative_routes",
+        "shared_dependency"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: geom_sum_mul_add (com x = 1, em Finset)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P09",
+      "declaration": "AMKL.Gauss",
+      "title": "Soma aritmética",
+      "statement": "Para todo natural n, o dobro de 0 + 1 + … + n é n(n + 1).",
+      "lean_statement": "∀ (n : Nat), 2 * (List.range (n + 1)).sum = n * (n + 1)",
+      "hypotheses": [],
+      "family": "somas",
+      "source": {
+        "kind": "classical",
+        "reference": "Fórmula clássica de soma finita (folclore; atribuída tradicionalmente a Gauss para a soma aritmética); enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 3,
+      "dependencies": [],
+      "structure": [
+        "direct",
+        "shared_dependency"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: Finset.sum_range_id_mul_two (índices deslocados, em Finset)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P10",
+      "declaration": "AMKL.GaussSucc",
+      "title": "Soma aritmética até n + 1",
+      "statement": "Para todo natural n, o dobro de 0 + 1 + … + (n + 1) é (n + 1)(n + 2).",
+      "lean_statement": "∀ (n : Nat), 2 * (List.range (n + 2)).sum = (n + 1) * (n + 2)",
+      "hypotheses": [],
+      "family": "somas",
+      "source": {
+        "kind": "classical",
+        "reference": "Fórmula clássica de soma finita (folclore; atribuída tradicionalmente a Gauss para a soma aritmética); enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 2,
+      "dependencies": [
+        "P09"
+      ],
+      "structure": [
+        "transfer",
+        "decomposable"
+      ],
+      "mathlib_equivalents": [
+        "Instância de P09"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P11",
+      "declaration": "AMKL.GaussHalf",
+      "title": "Soma aritmética com divisão",
+      "statement": "Para todo natural n, 0 + 1 + … + n = n(n + 1)/2 (divisão inteira).",
+      "lean_statement": "∀ (n : Nat), (List.range (n + 1)).sum = n * (n + 1) / 2",
+      "hypotheses": [],
+      "family": "somas",
+      "source": {
+        "kind": "classical",
+        "reference": "Fórmula clássica de soma finita (folclore; atribuída tradicionalmente a Gauss para a soma aritmética); enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 3,
+      "dependencies": [
+        "P09"
+      ],
+      "structure": [
+        "decomposable",
+        "transfer"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: Finset.sum_range_id (índices deslocados, em Finset)"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P12",
+      "declaration": "AMKL.OddSum",
+      "title": "Soma dos ímpares",
+      "statement": "Para todo natural n, a soma dos n primeiros ímpares é n².",
+      "lean_statement": "∀ (n : Nat), (List.map (fun i => 2 * i + 1) (List.range n)).sum = n * n",
+      "hypotheses": [],
+      "family": "somas",
+      "source": {
+        "kind": "classical",
+        "reference": "Fórmula clássica de soma finita (folclore; atribuída tradicionalmente a Gauss para a soma aritmética); enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 3,
+      "dependencies": [],
+      "structure": [
+        "direct",
+        "transfer"
+      ],
+      "mathlib_equivalents": [
+        "Não identificado no Mathlib com este enunciado; família de Finset.sum_range_succ"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    },
+    {
+      "id": "P13",
+      "declaration": "AMKL.EvenSum",
+      "title": "Soma dos pares",
+      "statement": "Para todo natural n, 0 + 2 + 4 + … + 2n = n(n + 1).",
+      "lean_statement": "∀ (n : Nat), (List.map (fun i => 2 * i) (List.range (n + 1))).sum = n * (n + 1)",
+      "hypotheses": [],
+      "family": "somas",
+      "source": {
+        "kind": "classical",
+        "reference": "Fórmula clássica de soma finita (folclore; atribuída tradicionalmente a Gauss para a soma aritmética); enunciado escrito para este corpus."
+      },
+      "logical_environment": {
+        "lean_toolchain": "leanprover/lean4:v4.28.0",
+        "imports": [],
+        "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+        "verifier_policy": "kernel-checked-closed-propositions-v1",
+        "allowed_axioms": [
+          "Classical.choice",
+          "Quot.sound",
+          "propext"
+        ]
+      },
+      "success_criterion": {
+        "kind": "lean_kernel_certificate",
+        "description": "Certificado do núcleo Lean para uma declaração cujo tipo elaborado é idêntico ao do enunciado registrado, no ambiente registrado, sem axiomas fora da lista permitida e sem diagnósticos."
+      },
+      "difficulty": 2,
+      "dependencies": [
+        "P09"
+      ],
+      "structure": [
+        "decomposable",
+        "alternative_routes",
+        "transfer"
+      ],
+      "mathlib_equivalents": [
+        "Mathlib: Finset.sum_range_id_mul_two combinado com Finset.mul_sum"
+      ],
+      "eligibility": {
+        "status": "eligible",
+        "conditions": [
+          "A",
+          "B",
+          "C"
+        ],
+        "note": "Solução de referência certificada no ambiente registrado (ver validation/)."
+      }
+    }
+  ]
+}

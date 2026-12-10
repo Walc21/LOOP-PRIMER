@@ -1,0 +1,26 @@
+--- a/.prime/agent/skills/article-loop/src/article_loop/inference_backends.py
++++ b/.prime/agent/skills/article-loop/src/article_loop/inference_backends.py
+@@ -777,6 +777,23 @@
+
+     is_test_double = False
+
++    def generation_preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
++        if target.provider != "openrouter":
++            return super().generation_preflight(target)
++        if (target.local or target.endpoint != "https://openrouter.ai/api/v1/chat/completions"
++                or target.serving is None or target.serving.upstream is None
++                or target.serving.reported_upstream is None or target.data_policy != "deny"
++                or target.fallback_target is not None or target.pricing is None):
++            return {"ready": False, "blockers": ["openrouter_generation_target_unpinned"]}
++        return self._verify_openrouter_generation(target)
++
++    def _verify_openrouter_generation(self, target: InferenceTarget) -> Mapping[str, Any]:
++        """Future admission boundary for operator-authorized, hash-bound evidence."""
++        # Implement and review verification of the pinned endpoint, model and
++        # tier, accepted wire parameter, both capacities, and the spending cap.
++        # The documented model ceiling is insufficient on its own.
++        return {"ready": False, "blockers": ["openrouter_generation_evidence_missing"]}
++
+     def preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
+         if target.backend_type != "remote_openai_compatible" or target.local or target.endpoint is None:
+             raise InferenceBackendError("BACKEND_FAILURE", "remote backend target is invalid", sent=False)

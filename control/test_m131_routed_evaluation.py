@@ -186,7 +186,8 @@ class RoutedEvaluationTests(unittest.TestCase):
         self.assertEqual(outcome["state"], "CYCLE_COMPLETE")
         self.assertEqual(outcome["audit"]["routed_inference"]["calls"], 10)
         self.assertEqual(len(self.backend.calls), 7)
-        self.assertEqual(len(guard_calls), 12)
+        # The thirteenth guard also checks the deadline after the delivery audit.
+        self.assertEqual(len(guard_calls), 13)
 
     def test_local_cycle_stop_blocks_first_jury_call(self):
         from control.test_local_loopback_full_cycle import runner

@@ -57,12 +57,16 @@ if yaml is not None:
         _construct_unique_mapping,
     )
 
+from .journal_io import journal_lines
 from .observability import StructuredLogger
 
 
 SCHEMA_VERSION = "1.0.0"
 MAX_INTEGER = 2**63 - 1
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
+# Model identifiers may carry a vendor namespace (``vendor/model``); they are
+# never used to build paths.
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 _EVENT_TYPES = frozenset({
     "AUTHORIZATION", "RESERVED", "ADMITTED", "RECONCILED", "RELEASED",
@@ -121,6 +125,14 @@ def _timestamp(value: Any, label: str = "timestamp") -> str:
         raise BudgetError(f"{label} is invalid") from error
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise BudgetError(f"{label} must contain a timezone")
+    return value
+
+
+def _safe_model(value: Any, label: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 128 or _MODEL_ID.fullmatch(value) is None:
+        raise BudgetError(f"{label} is invalid")
     return value
 
 
@@ -212,6 +224,7 @@ class RunAuthorization:
     routing_policy_hash: str | None = None
     max_run_cost_microunits: int | None = None
     currency: str | None = None
+    formal_policy_sha256: str | None = None
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any]) -> "RunAuthorization":
@@ -223,7 +236,7 @@ class RunAuthorization:
         if not isinstance(config_hash, str) or _SHA.fullmatch(config_hash) is None:
             raise BudgetAuthorizationError("authorization.config_hash is invalid")
         provider = _safe_id(value.get("provider"), "authorization.provider", allow_none=True)
-        model = _safe_id(value.get("model"), "authorization.model", allow_none=True)
+        model = _safe_model(value.get("model"), "authorization.model")
         token_limit = _integer(value.get("token_limit"), "authorization.token_limit")
         approved_at = _timestamp(value.get("approved_at"), "authorization.approved_at")
         reference = value.get("approval_reference")
@@ -245,10 +258,14 @@ class RunAuthorization:
             raise BudgetAuthorizationError("authorization.currency is invalid")
         if (max_run_cost is None) != (currency is None):
             raise BudgetAuthorizationError("authorization monetary ceiling and currency must be paired")
+        formal_policy = value.get("formal_policy_sha256")
+        if formal_policy is not None and (
+                not isinstance(formal_policy, str) or _SHA.fullmatch(formal_policy) is None):
+            raise BudgetAuthorizationError("authorization formal policy hash is invalid")
         return cls(
             run_id, profile, config_hash, provider, model, token_limit,
             approved_at, reference.strip(), routing_policy_hash,
-            max_run_cost, currency,
+            max_run_cost, currency, formal_policy,
         )
 
     def public(self) -> dict[str, Any]:
@@ -269,6 +286,8 @@ class RunAuthorization:
         if self.max_run_cost_microunits is not None:
             result["max_run_cost_microunits"] = self.max_run_cost_microunits
             result["currency"] = self.currency
+        if self.formal_policy_sha256 is not None:
+            result["formal_policy_sha256"] = self.formal_policy_sha256
         return result
 
 
@@ -643,16 +662,14 @@ class BudgetLedger:
                 temporary.unlink()
 
     def read_events(self) -> list[dict[str, Any]]:
-        path = self.ledger_path
-        if not path.exists():
-            return []
+        parts = self.ledger_path.relative_to(self.root).parts
         events: list[dict[str, Any]] = []
-        for line in path.read_bytes().splitlines(keepends=True):
+        for line in journal_lines(self.root, *parts, unsafe=BudgetIntegrityError):
             if not line.endswith(b"\n"):
                 raise BudgetIntegrityError("partial budget event")
             try:
-                event = json.loads(line)
-            except json.JSONDecodeError as error:
+                event = json.loads(line.decode("utf-8"))
+            except (ValueError, RecursionError) as error:
                 raise BudgetIntegrityError("invalid budget event JSON") from error
             self._validate_event(event, len(events), events[-1]["event_hash"] if events else None)
             events.append(event)
@@ -810,6 +827,17 @@ class BudgetLedger:
                     raise BudgetIntegrityError("reservation event lacks identity")
                 if reservation_id in reservations:
                     raise BudgetIntegrityError("duplicate reservation lifecycle")
+                if "operation_kind" in payload:
+                    if (payload["operation_kind"] != "lean"
+                            or not isinstance(payload.get("formal_request_sha256"), str)
+                            or not _SHA.fullmatch(payload["formal_request_sha256"])
+                            or payload.get("call_id") != "lean-" + payload["formal_request_sha256"]
+                            or payload.get("estimate_tokens") != 0
+                            or payload.get("estimated_cost_microunits") != 0
+                            or payload.get("formal_policy_sha256") is None
+                            or not authorization
+                            or payload["formal_policy_sha256"] != authorization.get("formal_policy_sha256")):
+                        raise BudgetIntegrityError("invalid formal reservation")
                 reservations[reservation_id] = {**payload, "status": "RESERVED", "reserved_at": event["occurred_at"]}
             elif event["event_type"] in {"ADMITTED", "RECONCILED", "RELEASED", "UNCERTAIN"}:
                 if reservation_id not in reservations:
@@ -826,6 +854,16 @@ class BudgetLedger:
                         raise BudgetIntegrityError("RECONCILED is not a valid reservation transition")
                     if item.get("receipt_id") != payload.get("receipt_id"):
                         raise BudgetIntegrityError("conflicting reconciliation receipt")
+                    if item.get("operation_kind") == "lean" and (
+                        not isinstance(payload.get("formal_receipt_sha256"), str)
+                        or not _SHA.fullmatch(payload["formal_receipt_sha256"])
+                        or any(payload.get(field) != 0 for field in (
+                            "input_tokens", "output_tokens", "cache_tokens", "usage_tokens"))
+                        or payload.get("cost_microunits") is not None
+                    ):
+                        raise BudgetIntegrityError("formal reconciliation lacks bounded receipt evidence")
+                    if "formal_receipt_sha256" in payload and item.get("operation_kind") != "lean":
+                        raise BudgetIntegrityError("formal receipt cannot reconcile inference")
                     item.update({**payload, "status": "RECONCILED"})
                 elif event["event_type"] == "RELEASED":
                     if item["status"] != "RESERVED":
@@ -894,6 +932,7 @@ class BudgetLedger:
         attempt: int,
         extra_judgment: bool,
         deadline_at: str | None,
+        formal: bool = False,
     ) -> None:
         if state["state"] in {"PAUSED", "STOPPED"}:
             raise BudgetStateError(f"run is {state['state'].lower()}")
@@ -914,6 +953,11 @@ class BudgetLedger:
             raise BudgetStateError("unresolved uncertain reservation blocks new reservations")
         confirmed = [item for item in reservations if item.get("status") == "RECONCILED"]
         open_items = [item for item in reservations if self._open(item)]
+        if any(item.get("operation_kind") == "lean" for item in open_items) or (
+                formal and open_items):
+            raise BudgetStateError("formal verification requires exclusive budget admission")
+        if any(item.get("over_wall_reserve") is True for item in confirmed):
+            raise BudgetExceeded("formal verification exceeded a wall-time reservation")
         if any(
             item.get("status") == "RECONCILED"
             and int(item.get("cost_microunits", 0) or 0) > int(item.get("estimated_cost_microunits", 0) or 0)
@@ -940,7 +984,9 @@ class BudgetLedger:
             if value is not None:
                 self._check_limit(name, prior, estimate_tokens)
         self._check_limit("max_wall_time_seconds", sum(int(item.get("wall_time_seconds", 0) or 0) for item in confirmed) + sum(int(item.get("estimated_wall_time_seconds", 0) or 0) for item in open_items), estimated_wall_time_seconds)
-        self._check_limit("max_calls", len(reservations), 1)
+        if not formal:
+            calls = sum(item.get("operation_kind") != "lean" for item in reservations)
+            self._check_limit("max_calls", calls, 1)
         self._check_limit("max_concurrent_children", sum(int(item.get("children", 0) or 0) for item in open_items), children)
         self._check_limit("max_retries", sum(int(item.get("attempt", 0) or 0) for item in reservations), attempt)
         self._check_limit("max_extra_judgments", sum(1 for item in reservations if item.get("extra_judgment") is True), int(extra_judgment))
@@ -1032,7 +1078,8 @@ class BudgetLedger:
             raise BudgetAuthorizationError("authorization is expired")
 
     def authorize(self, authorization: RunAuthorization | Mapping[str, Any]) -> dict[str, Any]:
-        auth = authorization if isinstance(authorization, RunAuthorization) else RunAuthorization.from_mapping(authorization)
+        auth = RunAuthorization.from_mapping(
+            authorization.public() if isinstance(authorization, RunAuthorization) else authorization)
         if auth.run_id != self.run_id or auth.config_hash != self.config_hash or auth.profile != self.profile:
             raise BudgetAuthorizationError("authorization is not bound to this run/config/profile")
         if auth.token_limit < 1 or auth.token_limit > self.max_integer:
@@ -1187,6 +1234,20 @@ class BudgetLedger:
             self.deadline_at = next_deadline_text
             return event
 
+    def reserve_formal(self, request_sha256: str, policy_sha256: str, *, cycle_id: int,
+                       wall_time_seconds: int) -> dict[str, Any]:
+        """Reserve local Lean time in the same ledger as routed inference."""
+        if any(not isinstance(value, str) or not _SHA.fullmatch(value)
+               for value in (request_sha256, policy_sha256)):
+            raise BudgetError("invalid formal verification identity")
+        if type(wall_time_seconds) is not int or wall_time_seconds <= 0:
+            raise BudgetError("formal verification requires a finite positive wall-time reservation")
+        return self.reserve(
+            "lean-" + request_sha256, 0, cycle_id=cycle_id,
+            estimated_wall_time_seconds=wall_time_seconds,
+            _formal_policy_sha256=policy_sha256,
+        )
+
     def reserve(
         self,
         call_id: str,
@@ -1207,6 +1268,7 @@ class BudgetLedger:
         live: bool = False,
         dry_run: bool = False,
         reservation_id: str | None = None,
+        _formal_policy_sha256: str | None = None,
     ) -> dict[str, Any]:
         _safe_id(call_id, "call_id")
         estimate_tokens = _integer(estimate_tokens, "estimate_tokens")
@@ -1219,12 +1281,23 @@ class BudgetLedger:
         routing_role_id = _safe_id(routing_role_id, "routing_role_id", allow_none=True)
         effective_routing_role_id = routing_role_id if routing_role_id is not None else role_id
         provider = _safe_id(provider, "provider", allow_none=True)
-        model = _safe_id(model, "model", allow_none=True)
+        model = _safe_model(model, "model")
         estimated_wall_time_seconds = _integer(estimated_wall_time_seconds, "estimated_wall_time_seconds")
         estimated_cost_microunits = _integer(estimated_cost_microunits, "estimated_cost_microunits")
         children = _integer(children, "children")
         if type(extra_judgment) is not bool or type(live) is not bool or type(dry_run) is not bool:
             raise BudgetError("boolean reservation flags are invalid")
+        formal = _formal_policy_sha256 is not None
+        if formal and (
+            not isinstance(_formal_policy_sha256, str) or not _SHA.fullmatch(_formal_policy_sha256)
+            or not call_id.startswith("lean-") or not _SHA.fullmatch(call_id[5:])
+            or any((estimate_tokens, estimated_cost_microunits, attempt, children, extra_judgment,
+                    live, dry_run, reservation_id))
+            or any(value is not None for value in
+                   (department_id, role_id, routing_role_id, provider, model))
+            or estimated_wall_time_seconds < 1
+        ):
+            raise BudgetError("formal work cannot carry inference fields")
         if deadline_at is not None:
             deadline_at = _timestamp(deadline_at, "deadline_at")
         if reservation_id is None:
@@ -1254,6 +1327,7 @@ class BudgetLedger:
                 }
                 if routing_role_id is not None:
                     expected["routing_role_id"] = routing_role_id
+                expected["formal_policy_sha256"] = _formal_policy_sha256
                 if any(
                     prior.get(key, 0 if key == "estimated_cost_microunits" else None) != value
                     for key, value in expected.items()
@@ -1278,13 +1352,15 @@ class BudgetLedger:
             )
             if live and effective_deadline_at is None:
                 raise BudgetAuthorizationError("live reservation requires an absolute deadline")
+            if formal:
+                self._formal_authorized(state, _formal_policy_sha256, effective_deadline_at)
             self._check_reservation_limits(
                 state, cycle_id=cycle_id, department_id=department_id, role_id=role_id,
                 model=model, estimate_tokens=estimate_tokens,
                 estimated_cost_microunits=estimated_cost_microunits,
                 estimated_wall_time_seconds=estimated_wall_time_seconds,
                 children=children, attempt=attempt, extra_judgment=extra_judgment,
-                deadline_at=effective_deadline_at,
+                deadline_at=effective_deadline_at, formal=formal,
             )
             if live:
                 self._authorization_valid(
@@ -1308,6 +1384,9 @@ class BudgetLedger:
             }
             if routing_role_id is not None:
                 payload["routing_role_id"] = routing_role_id
+            if formal:
+                payload.update(operation_kind="lean", formal_request_sha256=call_id[5:],
+                               formal_policy_sha256=_formal_policy_sha256)
             if self.max_run_cost_microunits is not None:
                 payload["budget_max_run_cost_microunits"] = self.max_run_cost_microunits
             if effective_deadline_at is not None:
@@ -1327,14 +1406,38 @@ class BudgetLedger:
         except KeyError as error:
             raise BudgetStateError("unknown reservation") from error
 
-    def admit(self, reservation_id: str, receipt_id: str) -> dict[str, Any]:
+    def _formal_authorized(self, state: Mapping[str, Any], policy: str, deadline: str | None) -> None:
+        raw = state.get("authorization")
+        if (not raw or raw.get("formal_policy_sha256") != policy
+                or raw.get("config_hash") != self.config_hash or raw.get("profile") != self.profile
+                or raw.get("run_id") != self.run_id):
+            raise BudgetAuthorizationError("formal verification policy is not authorized for this run")
+        if deadline is None or self.limits.max_wall_time_seconds is None:
+            raise BudgetAuthorizationError("formal verification requires a shared deadline and wall budget")
+        now = _parse_datetime(self.clock.now_utc())
+        approved = _parse_datetime(raw["approved_at"])
+        if not now - timedelta(days=3650) <= approved <= now:
+            raise BudgetAuthorizationError("formal authorization timestamp is outside its validity")
+
+    def admit(self, reservation_id: str, receipt_id: str, *, require_new: bool = False) -> dict[str, Any]:
         _safe_id(receipt_id, "receipt_id")
         with self._lock():
             state = self._state_locked(); item = self._find(state, reservation_id)
-            if item["status"] == "ADMITTED" and item.get("receipt_id") == receipt_id:
+            if not require_new and item["status"] == "ADMITTED" and item.get("receipt_id") == receipt_id:
                 return item
             if item["status"] != "RESERVED":
                 raise BudgetStateError("only a RESERVED operation can be admitted")
+            if item.get("operation_kind") == "lean":
+                if receipt_id != "lean-r-" + item["formal_request_sha256"]:
+                    raise BudgetStateError("invalid formal admission receipt identity")
+                self._formal_authorized(state, item["formal_policy_sha256"], item["deadline_at"])
+                stop = self.root / "control" / "STOP"
+                if state["state"] != "RUNNING" or stop.exists() or stop.is_symlink():
+                    raise BudgetStateError("formal admission blocked by STOP or paused run")
+                remaining = (_parse_datetime(item["deadline_at"])
+                             - _parse_datetime(self.clock.now_utc())).total_seconds()
+                if remaining < item["estimated_wall_time_seconds"]:
+                    raise BudgetExceeded("formal reservation no longer fits the deadline")
             event = self._append_locked(
                 "ADMITTED", idempotency_key=f"admit:{reservation_id}",
                 cycle_id=item["cycle_id"], department_id=item.get("department_id"),
@@ -1376,7 +1479,14 @@ class BudgetLedger:
         cost_microunits: int | None = None,
         currency: str | None = None,
         usage_available: bool | None = None,
+        _formal_receipt_sha256: str | None = None,
+        inference_receipt_sha256: str | None = None,
     ) -> dict[str, Any]:
+        if inference_receipt_sha256 is not None and (
+            not isinstance(inference_receipt_sha256, str) or not _SHA.fullmatch(inference_receipt_sha256)
+            or _formal_receipt_sha256 is not None
+        ):
+            raise BudgetError("inference reconciliation hash is invalid")
         _safe_id(receipt_id, "receipt_id")
         values = {"input_tokens": input_tokens, "output_tokens": output_tokens, "cache_tokens": cache_tokens}
         for name, value in values.items():
@@ -1393,9 +1503,26 @@ class BudgetLedger:
             raise BudgetError("currency requires a calculable cost")
         with self._lock():
             state = self._state_locked(); item = self._find(state, reservation_id)
+            formal = item.get("operation_kind") == "lean"
+            if formal:
+                from .amkl.formal_receipts import read_receipt, validate_reservation
+
+                receipt = read_receipt(self.root, self.run_id, receipt_id)
+                validate_reservation(receipt, item)
+                if (receipt["sha256"] != _formal_receipt_sha256
+                        or wall_time_seconds != receipt["wall_time_seconds"]
+                        or (item["status"] == "RECONCILED"
+                            and item["formal_receipt_sha256"] != receipt["sha256"])
+                        or any(value != 0 for value in values.values())
+                        or cost_microunits is not None or usage_available is not True):
+                    raise BudgetStateError("formal reconciliation requires matching durable usage")
+            elif _formal_receipt_sha256 is not None:
+                raise BudgetStateError("formal reconciliation is incompatible with inference")
             if item.get("receipt_id") != receipt_id:
                 raise BudgetIdempotencyError("reconciliation receipt differs")
             if item["status"] == "RECONCILED":
+                if inference_receipt_sha256 != item.get("inference_receipt_sha256"):
+                    raise BudgetIntegrityError("replayed inference receipt hash differs from reconciliation")
                 return item
             if item["status"] not in {"ADMITTED", "UNCERTAIN"}:
                 raise BudgetStateError("only an admitted operation can reconcile")
@@ -1427,6 +1554,11 @@ class BudgetLedger:
                     and cost_microunits > int(item.get("estimated_cost_microunits", 0) or 0)
                 ),
             }
+            if inference_receipt_sha256 is not None:
+                payload["inference_receipt_sha256"] = inference_receipt_sha256
+            if formal:
+                payload.update(formal_receipt_sha256=_formal_receipt_sha256,
+                               over_wall_reserve=wall > item["estimated_wall_time_seconds"])
             event = self._append_locked(
                 "RECONCILED", idempotency_key=f"reconcile:{reservation_id}",
                 cycle_id=item["cycle_id"], department_id=item.get("department_id"),
@@ -1435,6 +1567,16 @@ class BudgetLedger:
             )
             self._emit_threshold_alerts_locked()
             return {**self._state_locked()["reservations"][reservation_id], "event_hash": event["event_hash"]}
+
+    def reconcile_formal(self, reservation_id: str, receipt_id: str) -> dict[str, Any]:
+        from .amkl.formal_receipts import read_receipt
+
+        receipt = read_receipt(self.root, self.run_id, receipt_id)
+        return self.reconcile(
+            reservation_id, receipt_id=receipt_id, input_tokens=0, output_tokens=0,
+            cache_tokens=0, wall_time_seconds=receipt["wall_time_seconds"], usage_available=True,
+            _formal_receipt_sha256=receipt["sha256"],
+        )
 
     def release_unadmitted(self, reservation_id: str, proof: str) -> dict[str, Any]:
         if not isinstance(proof, str) or not proof.strip() or len(proof) > 256:
@@ -1554,7 +1696,8 @@ class BudgetLedger:
                 used = sum(committed_tokens(item) for item in reservations if str(item.get(field)) == scope)
                 emit_threshold(name, limit, used, scope=scope, cycle_id=current_cycle or 0)
         emit_threshold("max_wall_time_seconds", self.limits.max_wall_time_seconds, sum(committed_wall(item) for item in reservations), cycle_id=current_cycle or 0)
-        emit_threshold("max_calls", self.limits.max_calls, len(reservations), cycle_id=current_cycle or 0)
+        calls = sum(item.get("operation_kind") != "lean" for item in reservations)
+        emit_threshold("max_calls", self.limits.max_calls, calls, cycle_id=current_cycle or 0)
         emit_threshold("max_concurrent_children", self.limits.max_concurrent_children, sum(_integer(item.get("children", 0) or 0, "children") or 0 for item in open_items), cycle_id=current_cycle or 0)
         emit_threshold("max_retries", self.limits.max_retries, sum(_integer(item.get("attempt", 0) or 0, "attempt") or 0 for item in reservations), cycle_id=current_cycle or 0)
         emit_threshold("max_extra_judgments", self.limits.max_extra_judgments, sum(1 for item in reservations if item.get("extra_judgment") is True), cycle_id=current_cycle or 0)
@@ -1611,6 +1754,8 @@ class BudgetLedger:
             self.check_alerts(current_cycle=current_cycle)
         state = self._state_locked()
         reservations = list(state["reservations"].values())
+        formal_checks = sum(item.get("operation_kind") == "lean" for item in reservations)
+        calls = len(reservations) - formal_checks
         confirmed = [item for item in reservations if item.get("status") == "RECONCILED"]
         open_items = [item for item in reservations if self._open(item)]
         def metric(item: Mapping[str, Any], confirmed_field: str, reserved_field: str) -> tuple[int, int]:
@@ -1659,7 +1804,7 @@ class BudgetLedger:
             "per_role_tokens": scoped_report("per_role_tokens", "role_id", self.limits.per_role_tokens),
             "per_model_tokens": scoped_report("per_model_tokens", "model", self.limits.per_model_tokens),
             "max_wall_time_seconds": report("max_wall_time_seconds", "seconds", self.limits.max_wall_time_seconds, confirmed_wall, reserved_wall),
-            "max_calls": report("max_calls", "calls", self.limits.max_calls, len(reservations), 0),
+            "max_calls": report("max_calls", "calls", self.limits.max_calls, calls, 0),
             "max_concurrent_children": report("max_concurrent_children", "children", self.limits.max_concurrent_children, 0, sum(_integer(item.get("children", 0) or 0, "children") or 0 for item in open_items)),
             "max_retries": report("max_retries", "retries", self.limits.max_retries, sum(_integer(item.get("attempt", 0) or 0, "attempt") or 0 for item in reservations), 0),
             "max_extra_judgments": report("max_extra_judgments", "judgments", self.limits.max_extra_judgments, sum(1 for item in reservations if item.get("extra_judgment") is True), 0),
@@ -1721,7 +1866,8 @@ class BudgetLedger:
             "reservations": sorted(public_reservations, key=lambda item: item["reservation_id"]),
             "open_reservations": len(open_items),
             "children": sum(int(item.get("children", 0) or 0) for item in open_items),
-            "calls": len(reservations),
+            "calls": calls,
+            **({"formal_checks": formal_checks} if formal_checks else {}),
             "retries": sum(int(item.get("attempt", 0) or 0) for item in reservations),
             "limit_extensions": len(state["limit_extensions"]),
             "last_improvement": last_improvement,

@@ -11,7 +11,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -25,11 +25,23 @@ from urllib.parse import urlsplit
 
 import jsonschema
 
+from .raw_response import RawResponses, capture_call
 from .schema_validation import validator
 from .budget import BudgetLedger
+from .gateway_evidence import (
+    CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
+    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
+    luna_run_cost_authorized, policy_pin, verify_receipt,
+)
 
 
 SCHEMA_VERSION = "1.0.0"
+MAX_OUTPUT_TOKENS = 50_000
+GENERATION_CONTRACT = Path("docs/contracts/model-generation-budget.md")
+LUNA_GENERATION_CONTRACT = Path("docs/contracts/luna-local-generation.md")
+_OUTPUT_PLACEHOLDER = "{{max_output_tokens}}"
+# Allowance for the transport envelope and model-side prompt framing.
+GENERATION_INPUT_OVERHEAD = 512
 RECEIPT_SCHEMA_VERSION = "1.1.0"
 PRIME_PER_CHILD_MODEL_SELECTION = "unknown_on_current_version"
 PAID_RUNTIME_READY = True
@@ -53,8 +65,14 @@ BACKEND_TYPES = frozenset({"fake", "local_openai_compatible", "remote_openai_com
 TIERS = frozenset({"low", "mid", "high", "high_assurance"})
 FINISH_REASONS = frozenset({"stop", "length", "tool_call", "error", "unknown", "schema_invalid"})
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
+# Model identifiers may carry a vendor namespace (``vendor/model``); they are
+# never used to build paths.
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
+_UPSTREAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,127}\Z")
 _ENV = re.compile(r"[A-Z_][A-Z0-9_]{0,127}\Z")
+_BEARER = re.compile(r"[A-Za-z0-9._~+/-]+={0,8}\Z")
+_DECIMAL = re.compile(r"(0|[1-9][0-9]{0,17})(\.[0-9]{1,18})?\Z")
 
 
 class InferenceError(RuntimeError):
@@ -76,18 +94,42 @@ class InferenceIntegrityError(InferenceError):
 class InferenceBackendError(InferenceError):
     """A backend failed; ``sent`` indicates whether consumption is possible."""
 
-    def __init__(self, reason_code: str, message: str, *, sent: bool):
+    def __init__(self, reason_code: str, message: str, *, sent: bool,
+                 detail: str | None = None, rejected_body: bytes | None = None,
+                 gateway_evidence: Mapping[str, str] | None = None):
         if reason_code not in ESCALATION_REASONS:
             raise ValueError("invalid backend reason code")
+        if detail is not None and (not isinstance(detail, str) or _ID.fullmatch(detail) is None):
+            raise ValueError("invalid backend failure detail")
         super().__init__(message)
         self.reason_code = reason_code
         self.sent = sent
+        # Provider-level classification (for example ``http_429``); it is
+        # logged for diagnosis and never relaxes the fail-closed accounting.
+        self.detail = detail
+        self.rejected_body = rejected_body
+        self.gateway_evidence = gateway_evidence
 
 
 class InferenceOutputError(InferenceError):
     """The backend responded, but the requested output contract did not pass."""
 
     reason_code = "OUTPUT_SCHEMA_INVALID"
+
+
+class InferenceSchemaRejected(InferenceOutputError):
+    """ADR-069: one answer failed its schema after its receipt was durably reconciled.
+
+    The consumption is accounted, the bytes and hash are kept, and no retry or
+    repair follows.  It is an individual failure of one role, not a system fault."""
+
+    def __init__(self, message: str, *, call_id: str, receipt_id: str, response_hash: str | None):
+        super().__init__(message)
+        self.call_id, self.receipt_id, self.response_hash = call_id, receipt_id, response_hash
+
+
+def credential_usable(value: str | None) -> bool:
+    return bool(value and len(value) <= 4096 and _BEARER.fullmatch(value))
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -102,6 +144,34 @@ def routing_policy_hash(policy: Mapping[str, Any]) -> str:
     if not isinstance(policy, Mapping):
         raise InferenceConfigError("inference policy must be an object")
     return sha256(canonical_bytes(policy))
+
+
+def load_generation_contract(root: str | Path, expected: str | None = None, *,
+                             luna_local: bool = False) -> tuple[str, str]:
+    path = Path(root)
+    contract = LUNA_GENERATION_CONTRACT if luna_local else GENERATION_CONTRACT
+    for part in contract.parts:
+        path = path / part
+        if path.is_symlink():
+            raise InferenceIntegrityError("generation contract path is unsafe")
+    try:
+        if not path.is_file() or not 0 < path.stat().st_size <= 8192:
+            raise ValueError("invalid contract size")
+        data = path.read_bytes()
+        content = data.decode("utf-8")
+        digest = sha256(data)
+        if (content.count(_OUTPUT_PLACEHOLDER) != 1 or "\x00" in content
+                or (expected is not None and expected != digest)):
+            raise ValueError("invalid contract content or digest")
+    except (OSError, ValueError) as error:
+        raise InferenceIntegrityError("generation contract differs from the declared source") from error
+    return content, digest
+
+
+def generation_reserve(estimate: int, output: int, target: "InferenceTarget") -> int:
+    # M12 historically counts cache separately. Remote usage may include a
+    # cache count up to the entire prompt. Native Ollama reports no such debit.
+    return estimate * (1 if target.local else 2) + output
 
 
 def load_requested_output_schema(
@@ -171,7 +241,11 @@ def _timestamp(value: Any) -> str:
     return value
 
 
-def _safe_endpoint(endpoint: str, *, local: bool) -> None:
+# ADR-062: the exact OmniRoute loopback authorities are remote for privacy.
+GATEWAY_PROVIDER = "omniroute"
+
+
+def _safe_endpoint(endpoint: str, *, local: bool, gateway: bool = False) -> None:
     try:
         parsed = urlsplit(endpoint)
         port = parsed.port
@@ -184,8 +258,16 @@ def _safe_endpoint(endpoint: str, *, local: bool) -> None:
     if local:
         if parsed.scheme not in {"http", "https"} or parsed.hostname.lower() not in {"127.0.0.1", "localhost", "::1"}:
             raise InferenceConfigError("local endpoint must use an explicit loopback host")
+    elif gateway:
+        if endpoint not in (GATEWAY_ENDPOINT, LUNA_20128_ENDPOINT):
+            raise InferenceConfigError("gateway endpoint differs from the authorized loopback address")
     elif parsed.scheme != "https":
         raise InferenceConfigError("remote endpoint must use HTTPS")
+
+
+# What each provider can be told about retention of the prompt.
+DATA_POLICIES = {"openrouter": ("deny", "allow"), "command_code": ("provider_default",),
+                 GATEWAY_PROVIDER: ("provider_default",)}
 
 
 @dataclass(frozen=True)
@@ -196,6 +278,15 @@ class TargetPricing:
     input_microunits_per_million: int
     output_microunits_per_million: int
     cached_input_microunits_per_million: int = 0
+
+    @property
+    def free(self) -> bool:
+        return not (self.input_microunits_per_million or self.output_microunits_per_million
+                    or self.cached_input_microunits_per_million)
+
+    def ceiling(self, context_limit: int, output_limit: int) -> int:
+        input_price = max(self.input_microunits_per_million, self.cached_input_microunits_per_million)
+        return (context_limit * input_price + output_limit * self.output_microunits_per_million + 999_999) // 1_000_000
 
     def cost(self, input_tokens: int, output_tokens: int, cache_tokens: int = 0) -> int:
         values = (input_tokens, output_tokens, cache_tokens)
@@ -208,6 +299,19 @@ class TargetPricing:
             + output_tokens * self.output_microunits_per_million
         )
         return (numerator + 999_999) // 1_000_000
+
+
+@dataclass(frozen=True)
+class ServingIdentity:
+    local_digest: str | None
+    upstream: str | None
+    reported_upstream: str | None
+
+    def matches(self, requested: str, served: str | None, upstream: str | None) -> bool:
+        return requested == served and (
+            self.reported_upstream is None or
+            (upstream is not None and self.reported_upstream.casefold() == upstream.casefold())
+        )
 
 
 @dataclass(frozen=True)
@@ -229,6 +333,41 @@ class InferenceTarget:
     timeout_seconds: int
     fallback_target: str | None = None
     pricing: TargetPricing | None = None
+    serving: ServingIdentity | None = None
+    schema_dialect: str | None = None
+    data_policy: str | None = None
+    valid_until: str | None = None
+    billing: Mapping[str, Any] | None = None
+    gateway_policy: Mapping[str, Any] | None = None
+    generation_control: str | None = None
+
+    @property
+    def luna_local_generation(self) -> bool:
+        return self.generation_control in LUNA_CONTROLS
+
+    @property
+    def luna_exploratory(self) -> bool:
+        """ADR-066: reported identity only, with an operator-declared account state."""
+        return self.generation_control == LUNA_EXPLORATORY_CONTROL
+
+    @property
+    def charge_cap(self) -> int | None:
+        return self.billing["max_extra_cost_per_call_microunits"] if self.billing is not None else None
+
+    @property
+    def billing_regime(self) -> str:
+        if self.billing is not None:
+            return self.billing["regime"]
+        if self.local:
+            return "local"
+        return "usage_based" if self.pricing is not None else "unknown"
+
+    def reservation_cost(self, output_limit: int) -> int:
+        if self.billing is not None:
+            if self.charge_cap is None:
+                raise InferenceRoutingError("gateway additional charge ceiling is unavailable")
+            return self.charge_cap
+        return self.pricing.ceiling(self.context_limit, output_limit) if self.pricing else 0
 
     def public(self) -> dict[str, Any]:
         return {
@@ -242,6 +381,13 @@ class InferenceTarget:
             "endpoint": self.endpoint, "api_key_env": self.api_key_env,
             "timeout_seconds": self.timeout_seconds,
             "fallback_target": self.fallback_target,
+            **({"serving": dict(vars(self.serving))} if self.serving else {}),
+            **({"schema_dialect": self.schema_dialect} if self.schema_dialect else {}),
+            **({"data_policy": self.data_policy} if self.data_policy else {}),
+            **({"valid_until": self.valid_until} if self.valid_until else {}),
+            **({"billing": dict(self.billing)} if self.billing is not None else {}),
+            **({"gateway_policy": dict(self.gateway_policy)} if self.gateway_policy is not None else {}),
+            **({"generation_control": self.generation_control} if self.luna_local_generation else {}),
             "pricing": None if self.pricing is None else {
                 "currency": self.pricing.currency,
                 "input_microunits_per_million": self.pricing.input_microunits_per_million,
@@ -266,7 +412,7 @@ class ModelRegistry:
     }
 
     def __init__(self, policy: Mapping[str, Any], *, privacy_mode: str | None = None):
-        if not isinstance(policy, Mapping) or set(policy) != self._POLICY_FIELDS:
+        if not isinstance(policy, Mapping) or set(policy) - {"generation"} != self._POLICY_FIELDS:
             raise InferenceConfigError("inference policy fields are invalid")
         if policy.get("schema_version") != SCHEMA_VERSION or policy.get("routing_mode") != "deterministic":
             raise InferenceConfigError("inference policy version/mode is invalid")
@@ -320,6 +466,43 @@ class ModelRegistry:
         self.role_routes = self._routes(policy.get("role_routes"))
         self.policy = dict(policy)
         self.policy_hash = routing_policy_hash(policy)
+        self.generation = policy.get("generation")
+        if "generation" in policy:
+            config = self.generation
+            if (not isinstance(config, Mapping)
+                    or set(config) != {"max_output_tokens", "max_input_tokens", "role_max_output_tokens", "contract_sha256"}
+                    or not isinstance(config["contract_sha256"], str)
+                    or not _SHA.fullmatch(config["contract_sha256"])
+                    or not isinstance(config["role_max_output_tokens"], Mapping)
+                    or set(config["role_max_output_tokens"]) - set(self.role_routes)
+                    or escalation != {"enabled": False, "max_route_attempts": 1}
+                    or any(len(route["targets"]) != 1 for route in self.role_routes.values())
+                    or any(target.fallback_target is not None or target.serving is None
+                           or "structured_output" not in target.capabilities for target in self.targets.values())):
+                raise InferenceConfigError("invalid generation policy or non-fixed structured route")
+            _bounded_int(config["max_input_tokens"], "generation.max_input_tokens", positive=True)
+            limit = _bounded_int(config["max_output_tokens"], "generation.max_output_tokens", positive=True)
+            if limit > MAX_OUTPUT_TOKENS or any(
+                _bounded_int(value, "role max_output_tokens", positive=True) > limit
+                for value in config["role_max_output_tokens"].values()
+            ):
+                raise InferenceConfigError("generation output limit exceeds its ceiling")
+        self.luna_local_generation = any(target.luna_local_generation for target in self.targets.values())
+        if self.luna_local_generation:
+            from .inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES
+
+            roles = {**dict.fromkeys(AMKL_WORKER_ROLES, LUNA_20128_MODELS[0]),
+                     **dict.fromkeys(AMKL_REVIEW_ROLES.values(), LUNA_20128_MODELS[1])}
+            if (self.generation is None or self.generation["max_output_tokens"] != MAX_OUTPUT_TOKENS
+                    or len(self.targets) != 2 or set(self.role_routes) != set(roles)
+                    or not all(target.enabled and target.luna_local_generation for target in self.targets.values())
+                    or len({target.generation_control for target in self.targets.values()}) != 1
+                    or any(self.targets[self.role_routes[role]["targets"][0]].model != model
+                           for role, model in roles.items())
+                    or privacy_mode not in (None, "scoped_remote")
+                    or independence.get("mode", "independence_group") != "independence_group"
+                    or not independence["jury_must_differ_from_producer_group"]):
+                raise InferenceConfigError("local generation control requires the fixed Luna role and privacy scope")
         self.max_route_attempts = escalation["max_route_attempts"]
         self.escalation_enabled = escalation["enabled"]
         self.jury_independence = independence["jury_must_differ_from_producer_group"]
@@ -343,13 +526,21 @@ class ModelRegistry:
         expected = set(self._TARGET_FIELDS)
         if set(raw).issubset(expected) and expected - set(raw) <= {"fallback_target", "pricing"}:
             raw = {**raw, "fallback_target": raw.get("fallback_target"), "pricing": raw.get("pricing")}
-        if set(raw) != expected:
+        optional = {"serving", "schema_dialect", "data_policy", "valid_until", "billing",
+                    "gateway_policy", "generation_control"}
+        if set(raw) - optional != expected:
             raise InferenceConfigError("inference target fields are invalid")
         target_id = _safe_id(raw.get("target_id"), "target_id")
         if key != target_id:
             raise InferenceConfigError("target key and target_id differ")
         provider = _safe_id(raw.get("provider"), "provider")
-        model = _safe_id(raw.get("model"), "model")
+        model = raw.get("model")
+        if not isinstance(model, str) or len(model) > 128 or _MODEL_ID.fullmatch(model) is None:
+            raise InferenceConfigError("model is invalid")
+        if provider == GATEWAY_PROVIDER and (
+            "/" not in model or any(part.startswith("auto") for part in model.casefold().split("/"))
+        ):
+            raise InferenceConfigError("OmniRoute requires an explicit provider/model")
         backend_type = raw.get("backend_type")
         if backend_type not in BACKEND_TYPES:
             raise InferenceConfigError("backend_type is invalid")
@@ -364,14 +555,17 @@ class ModelRegistry:
         context_limit = _bounded_int(raw.get("context_limit"), "context_limit", positive=True)
         max_output_tokens = _bounded_int(raw.get("max_output_tokens"), "max_output_tokens", positive=True)
         timeout_seconds = _bounded_int(raw.get("timeout_seconds"), "timeout_seconds", positive=True)
-        if max_output_tokens > context_limit:
+        if max_output_tokens > min(context_limit, MAX_OUTPUT_TOKENS):
             raise InferenceConfigError("target output limit exceeds context limit")
         group = _safe_id(raw.get("independence_group"), "independence_group")
         endpoint = raw.get("endpoint")
         if endpoint is not None and (not isinstance(endpoint, str) or len(endpoint) > 2048):
             raise InferenceConfigError("target endpoint is invalid")
         if endpoint is not None:
-            _safe_endpoint(endpoint, local=raw["local"])
+            _safe_endpoint(endpoint, local=raw["local"], gateway=provider == GATEWAY_PROVIDER)
+        if provider == GATEWAY_PROVIDER and (raw["local"] or backend_type != "remote_openai_compatible"
+                                             or endpoint not in (GATEWAY_ENDPOINT, LUNA_20128_ENDPOINT)):
+            raise InferenceConfigError("the gateway is a remote route on its authorized endpoint")
         if backend_type == "local_openai_compatible" and (not raw["local"] or endpoint is None):
             raise InferenceConfigError("local backend requires a loopback endpoint")
         if backend_type == "remote_openai_compatible" and (raw["local"] or endpoint is None):
@@ -401,13 +595,106 @@ class ModelRegistry:
                 _bounded_int(pricing_raw.get("output_microunits_per_million"), "output price"),
                 _bounded_int(pricing_raw.get("cached_input_microunits_per_million", 0), "cached input price"),
             )
-        if raw["paid"] and pricing is None:
+        billing = raw.get("billing")
+        gateway_policy = raw.get("gateway_policy")
+        control = raw.get("generation_control")
+        luna_local = control in LUNA_CONTROLS
+        exploratory = control == LUNA_EXPLORATORY_CONTROL
+        if "generation_control" in raw and (
+            not luna_local or endpoint != LUNA_20128_ENDPOINT or not isinstance(billing, Mapping)
+            or billing.get("regime") != "monthly_subscription"
+            or not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits"))
+        ):
+            raise InferenceConfigError("local generation control requires the Luna subscription and an authorized call reserve")
+        if endpoint == LUNA_20128_ENDPOINT and (
+            provider != GATEWAY_PROVIDER or model not in LUNA_20128_MODELS
+            or env_name != "OMNIROUTE_API_KEY" or billing is None or "gateway_policy" not in raw
+        ):
+            raise InferenceConfigError("OmniRoute 20128 requires an authorized Luna model and credential reference")
+        if "billing" in raw or "gateway_policy" in raw:
+            allowed_gateway_models = (LUNA_20128_MODELS if endpoint == LUNA_20128_ENDPOINT
+                                      else (*GATEWAY_MODELS, *CHATGPT_LUNA_MODELS))
+            if (provider != GATEWAY_PROVIDER or model not in allowed_gateway_models or not raw["paid"]
+                    or pricing is not None or fallback is not None or "serving" not in raw
+                    or not isinstance(billing, Mapping)
+                    or set(billing) != {"regime", "currency", "max_extra_cost_per_call_microunits",
+                                        *(("operator_declaration",) if exploratory else ())}
+                    or billing["regime"] not in ("monthly_subscription", "unknown")
+                    or billing["currency"] != "USD"):
+                raise InferenceConfigError("subscription billing requires a fixed, identified OmniRoute target")
+            charge_cap = billing["max_extra_cost_per_call_microunits"]
+            if charge_cap is not None:
+                _bounded_int(charge_cap, "gateway additional charge ceiling", positive=not luna_local)
+                if billing["regime"] == "unknown":
+                    raise InferenceConfigError("unknown billing cannot declare an enforced charge ceiling")
+            try:
+                gateway_policy = policy_pin(gateway_policy)
+            except ValueError as error:
+                raise InferenceConfigError(str(error)) from error
+            if exploratory:
+                # ADR-066 carries no trust anchor and the operator statement is shape-checked only.
+                declaration = billing["operator_declaration"]
+                if (any(value is not None for value in gateway_policy.values())
+                        or not isinstance(declaration, Mapping) or set(declaration) != {
+                            "credit_balance_zero", "additional_credits_enabled",
+                            "usage_billing_enabled", "declared_at"}
+                        or any(declaration[key] is not None and type(declaration[key]) is not bool
+                               for key in ("credit_balance_zero", "additional_credits_enabled",
+                                           "usage_billing_enabled"))):
+                    raise InferenceConfigError("exploratory Luna requires no trust anchor and an operator declaration")
+                declared_at = declaration["declared_at"]
+                if declared_at is not None:
+                    try:
+                        if date.fromisoformat(declared_at).isoformat() != declared_at:
+                            raise ValueError
+                    except (TypeError, ValueError) as error:
+                        raise InferenceConfigError("operator declaration date must be ISO") from error
+                billing = {**billing, "operator_declaration": dict(declaration)}
+            billing = dict(billing)
+        if raw["paid"] and pricing is None and billing is None:
             raise InferenceConfigError("paid target requires explicit integer pricing")
+        serving = None
+        if "serving" in raw:
+            identity = raw["serving"]
+            if not isinstance(identity, Mapping) or set(identity) != {"local_digest", "upstream", "reported_upstream"}:
+                raise InferenceConfigError("serving identity fields are invalid")
+            digest, upstream, reported = (identity[key] for key in ("local_digest", "upstream", "reported_upstream"))
+            if provider == "ollama" and raw["local"]:
+                if not isinstance(digest, str) or not _SHA.fullmatch(digest) or upstream is not None or reported is not None:
+                    raise InferenceConfigError("Ollama serving identity requires a local digest")
+            elif provider == "openrouter" and not raw["local"]:
+                _safe_id(upstream, "OpenRouter upstream slug")
+                if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
+                    raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
+            elif provider == GATEWAY_PROVIDER and not raw["local"]:
+                if (digest is not None or upstream is not None
+                        or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)):
+                    raise InferenceConfigError("the gateway requires the expected serving provider")
+            elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
+                raise InferenceConfigError("serving identity is incompatible with the provider")
+            # A remote route is either priced or declared free with explicit zeros.
+            if fallback is not None or (not raw["local"] and billing is None and (
+                    pricing is None or pricing.currency != "USD" or raw["paid"] == pricing.free)):
+                raise InferenceConfigError("serving identity requires a single route and bounded USD pricing for remote")
+            serving = ServingIdentity(digest, upstream, reported)
+        dialect = raw.get("schema_dialect")
+        if "schema_dialect" in raw and (dialect not in SCHEMA_DIALECTS or raw["local"] or serving is None):
+            raise InferenceConfigError("schema dialect requires a closed value on an identified remote target")
+        data_policy, valid_until = raw.get("data_policy"), raw.get("valid_until")
+        if "data_policy" in raw and (raw["local"] or serving is None or data_policy not in
+                                     DATA_POLICIES.get(provider, ())):
+            raise InferenceConfigError("data policy is not available for this provider")
+        if "valid_until" in raw:
+            try:
+                if raw["local"] or date.fromisoformat(valid_until).isoformat() != valid_until:
+                    raise ValueError
+            except (TypeError, ValueError) as error:
+                raise InferenceConfigError("model validity must be a remote ISO date") from error
         return InferenceTarget(
             target_id, provider, model, backend_type, raw["enabled"], raw["local"],
             raw["paid"], raw["tier"], tuple(capabilities), context_limit,
             max_output_tokens, group, endpoint, env_name, timeout_seconds, fallback,
-            pricing,
+            pricing, serving, dialect, data_policy, valid_until, billing, gateway_policy, control,
         )
 
     def _validate_fallbacks(self) -> None:
@@ -448,7 +735,7 @@ class ModelRegistry:
                 raise InferenceConfigError("enabled local target requires allow_local")
             if not target.local and not self.allow_remote:
                 raise InferenceConfigError("enabled remote target requires allow_remote")
-            if target.paid and (not self.allow_paid or target.pricing is None):
+            if target.paid and (not self.allow_paid or (target.pricing is None and target.billing is None)):
                 raise InferenceConfigError("paid target requires allow_paid and explicit pricing")
             if target.backend_type == "fake":
                 # A fake may exist in test policy, but a production preflight
@@ -460,6 +747,14 @@ class ModelRegistry:
             return self.targets[target_id]
         except KeyError as error:
             raise InferenceRoutingError("unknown inference target") from error
+
+    def output_limit(self, role: str, target: InferenceTarget) -> int:
+        if self.generation is None:
+            return target.max_output_tokens
+        return min(
+            target.max_output_tokens, self.generation["max_output_tokens"],
+            self.generation["role_max_output_tokens"].get(role, MAX_OUTPUT_TOKENS),
+        )
 
     def status(self) -> dict[str, Any]:
         return {
@@ -474,6 +769,7 @@ class ModelRegistry:
             "paid_runtime_ready": PAID_RUNTIME_READY,
             "inference_backend_routing": "available" if self.enabled else "disabled",
             "prime_child_model_routing": PRIME_PER_CHILD_MODEL_SELECTION,
+            **({"generation": dict(self.generation)} if self.generation is not None else {}),
         }
 
 
@@ -507,6 +803,7 @@ class InferenceRequest:
     routing_role_id: str | None = None
     actor_kind: str | None = None
     actor_id: str | None = None
+    requested_output_tokens: int | None = None
 
     def __post_init__(self) -> None:
         _safe_id(self.run_id, "request.run_id")
@@ -529,6 +826,13 @@ class InferenceRequest:
         _bounded_int(self.cycle_id, "request.cycle_id")
         _bounded_int(self.estimate_tokens, "request.estimate_tokens")
         _bounded_int(self.max_output_tokens, "request.max_output_tokens", positive=True)
+        if self.max_output_tokens > MAX_OUTPUT_TOKENS or (
+            self.requested_output_tokens is not None and (
+                type(self.requested_output_tokens) is not int
+                or not self.max_output_tokens <= self.requested_output_tokens <= MAX_OUTPUT_TOKENS
+            )
+        ):
+            raise InferenceConfigError("request generation ceiling is invalid")
         _bounded_int(self.attempt, "request.attempt")
         if type(self.extra_judgment) is not bool or type(self.jury) is not bool:
             raise InferenceConfigError("request flags are invalid")
@@ -566,7 +870,8 @@ class InferenceRequest:
         if self.producer_group is not None:
             _safe_id(self.producer_group, "request.producer_group")
         if self.producer_model is not None:
-            _safe_id(self.producer_model, "request.producer_model")
+            if not isinstance(self.producer_model, str) or not _MODEL_ID.fullmatch(self.producer_model):
+                raise InferenceConfigError("request.producer_model is invalid")
         if self.jury and (self.producer_target is None or self.producer_group is None):
             raise InferenceConfigError("jury request requires producer identity metadata")
         if self.context_hash is not None and _SHA.fullmatch(self.context_hash) is None:
@@ -617,7 +922,8 @@ class InferenceRequest:
         if producer_group is not None:
             _safe_id(producer_group, "producer_group")
         if producer_model is not None:
-            _safe_id(producer_model, "producer_model")
+            if not isinstance(producer_model, str) or not _MODEL_ID.fullmatch(producer_model):
+                raise InferenceConfigError("producer_model is invalid")
         if context_hash is not None and _SHA.fullmatch(context_hash) is None:
             raise InferenceConfigError("context_hash is invalid")
         if privacy_mode not in PRIVACY_MODES:
@@ -671,6 +977,8 @@ class InferenceRequest:
                 "actor_kind": self.actor_kind,
                 "actor_id": self.actor_id,
             })
+        if self.requested_output_tokens is not None:
+            identity["requested_output_tokens"] = self.requested_output_tokens
         return identity
 
     @property
@@ -733,8 +1041,19 @@ def output_identity_values(request: InferenceRequest) -> dict[str, Any]:
     return {field: getattr(request, request_field) for field, request_field in bindings}
 
 
+# Optional canonical field requested only from AMKL proof producers.
+_LEAN_PROOF_FIELD = "lean_proofs"
+_LEAN_PROOF_ROLES = frozenset({"W31", "W32", "W33"})
+# ADR-073: any file operation makes the candidate uncertifiable and a technical one blocks its
+# department (M6). Under AMKL every worker except the two assigned proof authors may only
+# answer `no_op`; W33 keeps `lean_proofs`.
+# ADR-074: the proof authors (W31..W33) also answer `no_op` for files; their proofs travel in
+# `lean_proofs`, so no file operation of theirs can block a department (M6).
+_NO_OP_ONLY_ROLES = frozenset(f"W{d}{n}" for d in range(1, 6) for n in range(1, 4))
+
+
 def agent_proposal_payload_schema(
-    canonical_schema: Mapping[str, Any],
+    canonical_schema: Mapping[str, Any], *, lean_proofs: bool = False, no_op_only: bool = False,
 ) -> dict[str, Any]:
     """Project canonical constraints onto model-owned scientific fields only."""
     if not isinstance(canonical_schema, Mapping):
@@ -756,37 +1075,186 @@ def agent_proposal_payload_schema(
     if not isinstance(properties, dict) or not isinstance(required, list):
         raise InferenceIntegrityError("canonical output schema properties are missing")
     fields = set(properties)
-    if fields != _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS:
+    base = _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS
+    # Frozen attempts carry the earlier schema, which has no proof field.
+    if fields - {_LEAN_PROOF_FIELD, "scope_reviews"} != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
         raise InferenceIntegrityError("AgentProposal field ownership is incomplete")
     if any(not isinstance(properties[field], dict) or "$ref" in properties[field]
            for field in fields):
         raise InferenceIntegrityError("AgentProposal property is unsafe")
-    if set(required) != fields or any(not isinstance(field, str) for field in required):
+    if set(required) != base or any(not isinstance(field, str) for field in required):
         raise InferenceIntegrityError("AgentProposal required fields differ from ownership")
+    model_fields = _AGENT_PROPOSAL_MODEL_FIELDS | ({_LEAN_PROOF_FIELD} if lean_proofs else set())
     payload = {
         "$schema": schema.get("$schema"),
         "$id": "agent-proposal-payload.schema.json",
         "title": "AgentProposalScientificPayload",
         "type": "object",
         "additionalProperties": False,
-        "required": sorted(_AGENT_PROPOSAL_MODEL_FIELDS),
+        "required": sorted(model_fields),
         "properties": {
             field: deepcopy(properties[field])
-            for field in sorted(_AGENT_PROPOSAL_MODEL_FIELDS)
+            for field in sorted(model_fields)
         },
     }
+    if no_op_only:
+        variants = [item for item in payload["properties"]["patch_or_operations"].get("oneOf", ())
+                    if item.get("properties", {}).get("kind", {}).get("const") == "no_op"]
+        if len(variants) != 1:
+            raise InferenceIntegrityError("AgentProposal has no unique no_op variant")
+        payload["properties"]["patch_or_operations"] = deepcopy(variants[0])
     try:
         jsonschema.Draft202012Validator.check_schema(payload)
     except jsonschema.SchemaError as error:
         raise InferenceIntegrityError("AgentProposal payload schema is malformed") from error
-    return payload
+    return _grammar_safe(payload)
+
+
+# Transport dialects a target may declare. The canonical schema always validates
+# the response; a projection only decides what the provider is asked to enforce.
+SCHEMA_DIALECTS = ("json_schema_full", "json_schema_subset_v1")
+_SUBSET_KEPT = frozenset({"type", "enum", "additionalProperties", "required"})
+_SUBSET_DROPPED = frozenset({
+    "$schema", "$id", "title", "description", "format", "pattern", "minLength",
+    "maxLength", "minItems", "maxItems", "uniqueItems", "minimum", "maximum",
+    "allOf", "if", "then", "else",
+})
+
+
+def project_schema(schema: Mapping[str, Any], dialect: str) -> dict[str, Any]:
+    """Derive the schema sent to a provider: constraints are only removed or respelled."""
+    if dialect == "json_schema_full":
+        return deepcopy(dict(schema))
+    if dialect != "json_schema_subset_v1":
+        raise InferenceIntegrityError("schema dialect is unsupported")
+
+    def project(node: Any) -> dict[str, Any]:
+        if not isinstance(node, Mapping):
+            raise InferenceIntegrityError("schema construct has no projection rule")
+        result: dict[str, Any] = {}
+        for key, value in node.items():
+            if key in _SUBSET_DROPPED:
+                continue
+            if key in _SUBSET_KEPT:
+                result[key] = deepcopy(value)
+            elif key == "const" and "enum" not in node:
+                result["enum"] = [deepcopy(value)]
+            elif key == "properties":
+                result[key] = {name: project(item) for name, item in value.items()}
+            elif key == "items":
+                result[key] = project(value)
+            elif key in ("anyOf", "oneOf") and not {"anyOf", "oneOf"} <= set(node):
+                result["anyOf"] = [project(item) for item in value]
+            else:
+                raise InferenceIntegrityError("schema construct has no projection rule")
+        return result
+
+    return project(schema)
+
+
+def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -> dict[str, Any]:
+    schema = model_output_schema(root, request)
+    return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
+
+
+def _grammar_safe(value: Any) -> Any:
+    """Keep very large length bounds local: grammar-based decoders cannot compile them."""
+    if isinstance(value, dict):
+        return {key: _grammar_safe(item) for key, item in value.items()
+                if not (key == "maxLength" and type(item) is int and item > 1024)}
+    if isinstance(value, list):
+        return [_grammar_safe(item) for item in value]
+    return value
+
+
+# ADR-075: relational rules the model used to be asked for in prose.
+_SCOPE_FIELD = "scope_reviews"
+_REVIEW_ROLES = frozenset({"W21", "W22"})
+_VERDICTS = ("approve", "reject", "abstain")
+
+
+def _scientific(root: str | Path) -> bool:
+    # The synthetic-article rehearsal has no frozen math policy and needs editorial operations.
+    return ((Path(root) / "config/amkl.json").is_file()
+            and (Path(root) / "config/math-evidence-policy.json").is_file())
+
+
+def _review_view(root: str | Path, role_id: str, run_id: str | None, cycle_id: int | None) -> dict[str, Any] | None:
+    """The frozen scope-review view of this reviewer, or None before it exists."""
+    if role_id not in _REVIEW_ROLES or run_id is None or cycle_id is None:
+        return None
+    from .amkl.operational import review_view
+
+    return review_view(root, run_id, cycle_id, role_id)
+
+
+def _run_claims(root: str | Path, run_id: str | None) -> list[str]:
+    if run_id is None:
+        return []
+    from .blackboard import Blackboard
+
+    try:
+        return sorted(Blackboard(root).claims(run_id))
+    except Exception:  # no board: the identifier stays unconstrained
+        return []
+
+
+def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
+                   cycle_id: int | None = None) -> dict[str, Any]:
+    """Fields the protocol fills under the scientific profile (ADR-075).
+
+    `dependencies` name other proposals of the cycle, whose identifiers no role can know.
+    Only W22 may raise the canonical verification request, which approves nothing.
+    """
+    if not _scientific(root):
+        return {}
+    owned: dict[str, Any] = {"dependencies": [], "requested_validations": []}
+    view = _review_view(root, role_id, run_id, cycle_id)
+    # The cycle's claims; a view without any falls back to the claims of the run's board.
+    claims = list(view["claims"]) or _run_claims(root, run_id) if view is not None else []
+    if claims:
+        owned["affected_claims"] = claims
+    if role_id == "W22":
+        owned["requested_validations"] = (
+            ["correctness_math"] if view is None or claims else [])
+    return owned
+
+
+def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | None = None,
+                                cycle_id: int | None = None) -> dict[str, Any]:
+    """The payload schema the validator applies to a role's model output."""
+    canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
+    amkl = (Path(root) / "config/amkl.json").is_file()
+    scientific = _scientific(root)
+    schema = agent_proposal_payload_schema(canonical, lean_proofs=(
+        role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {}) and amkl
+    ), no_op_only=scientific and role_id in _NO_OP_ONLY_ROLES)
+    if not scientific:
+        return schema
+    properties = schema["properties"]
+    for name in protocol_owned(root, role_id, run_id, cycle_id):
+        properties.pop(name, None)
+    claims = _run_claims(root, run_id)
+    if claims and "affected_claims" in properties:
+        properties["affected_claims"]["items"] = {"type": "string", "enum": claims}
+    view = _review_view(root, role_id, run_id, cycle_id)
+    if view is not None and view["extracts"] and _SCOPE_FIELD in canonical.get("properties", {}):
+        identifiers = [item["id"] for item in view["extracts"]]
+        decision = {"type": "object", "additionalProperties": False, "required": ["verdict", "reason"],
+                    "properties": {"verdict": {"type": "string", "enum": list(_VERDICTS)},
+                                   "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}
+        properties[_SCOPE_FIELD] = {
+            "type": "object", "additionalProperties": False, "required": identifiers,
+            "properties": {item: deepcopy(decision) for item in identifiers}}
+    schema["required"] = sorted(properties)
+    return schema
 
 
 def model_output_schema(root: str | Path, request: InferenceRequest) -> dict[str, Any]:
     """Select the strict model contract without changing the final contract."""
     canonical = load_requested_output_schema(root, request.requested_output_schema)
     if request.requested_output_schema == "agent-proposal.schema.json":
-        return agent_proposal_payload_schema(canonical)
+        return agent_proposal_model_schema(root, request.role_id, request.run_id, request.cycle_id)
     if request.judgment_context is not None:
         from .routed_evaluation import judgment_payload_schema
         return judgment_payload_schema(canonical, prompt_version=request.prompt_version)
@@ -825,16 +1293,34 @@ def compose_agent_proposal(
         raise InferenceIntegrityError("AgentProposal composition requested for another schema")
     if not isinstance(payload, Mapping):
         raise InferenceOutputError("model payload must be an object")
+    owned = protocol_owned(root, request.role_id, request.run_id, request.cycle_id)
+    payload = dict(payload)
+    for name, value in owned.items():
+        if name not in payload:
+            continue
+        supplied = payload.pop(name)
+        # An answer may restate a protocol-owned value, never choose another one.
+        if name == "affected_claims":
+            try:
+                validator(canonical["properties"][name]).validate(supplied)
+            except jsonschema.ValidationError as error:
+                raise InferenceOutputError("model payload has invalid affected_claims") from error
+            if not set(supplied) <= set(value):
+                raise InferenceOutputError("model payload names an unknown claim")
+        elif supplied != value:
+            raise InferenceOutputError("model payload sets a protocol-owned field")
     try:
-        validator(agent_proposal_payload_schema(canonical)).validate(payload)
+        validator(model_output_schema(root, request)).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
     envelope = trusted_protocol_envelope(root, request, payload)
-    proposal = {**envelope, **deepcopy(dict(payload))}
+    proposal = {**envelope, **deepcopy(payload), **deepcopy(owned)}
     try:
         validator(canonical).validate(proposal)
     except jsonschema.ValidationError as error:
-        raise InferenceIntegrityError("composed AgentProposal violates canonical schema") from error
+        # Large length bounds exist only canonically; exceeding one is a bad answer.
+        failure = InferenceOutputError if error.validator == "maxLength" else InferenceIntegrityError
+        raise failure("composed AgentProposal violates canonical schema") from error
     if not output_identity_matches(request, proposal):
         raise InferenceIntegrityError("composed AgentProposal identity differs from AgentTask")
     return proposal
@@ -868,6 +1354,7 @@ class RouteDecision:
     independence_group: str | None
     context_hash: str | None = None
     privacy_mode: str = "deny_remote"
+    generation: Mapping[str, Any] | None = None
 
     def identity(self) -> dict[str, Any]:
         return {
@@ -884,6 +1371,7 @@ class RouteDecision:
             "independence_group": self.independence_group,
             "context_hash": self.context_hash,
             "privacy_mode": self.privacy_mode,
+            **({"generation": dict(self.generation)} if self.generation is not None else {}),
         }
 
     @property
@@ -936,7 +1424,7 @@ class ModelRouter:
                 continue
             if not target.local and request.privacy_mode == "deny_remote":
                 continue
-            if request.max_output_tokens > target.max_output_tokens or request.estimate_tokens + request.max_output_tokens > target.context_limit:
+            if request.max_output_tokens > self.registry.output_limit(request.effective_routing_role_id, target) or request.estimate_tokens + request.max_output_tokens > target.context_limit:
                 continue
             if len(request.prompt.encode("utf-8")) > max(4096, target.context_limit * 16):
                 continue
@@ -959,6 +1447,17 @@ class ModelRouter:
         if request.attempt >= len(eligible):
             raise InferenceRoutingError("no higher authorized fallback target exists")
         target = eligible[request.attempt]
+        generation = None
+        if self.registry.generation is not None:
+            if request.requested_output_tokens is None:
+                raise InferenceRoutingError("generation prompt was not compiled")
+            generation = {
+                "requested_output_tokens": request.requested_output_tokens,
+                "effective_output_tokens": request.max_output_tokens,
+                "estimated_input_tokens": request.estimate_tokens,
+                "contract_sha256": self.registry.generation["contract_sha256"],
+                **({"control": target.generation_control} if target.luna_local_generation else {}),
+            }
         reason = "ROLE_POLICY_MATCH" if request.attempt == 0 else str(request.escalation_reason)
         return RouteDecision(
             request.request_hash, self.registry.policy_hash, target.target_id,
@@ -966,7 +1465,7 @@ class ModelRouter:
             request.attempt, target.local, target.paid, required,
             tuple(sorted(set(required) & set(target.capabilities))),
             tuple(item.target_id for item in eligible), target.independence_group,
-            request.context_hash, request.privacy_mode,
+            request.context_hash, request.privacy_mode, generation,
         )
 
 
@@ -981,15 +1480,42 @@ class InferenceResult:
     currency: str | None = None
     wall_time_seconds: int = 0
     finish_reason: str = "unknown"
+    served_model: str | None = None
+    provider_cost: str | None = None
+    provider_currency: str | None = None
+    served_upstream: str | None = None
+    gateway_evidence: Mapping[str, str] | None = None
+    wire_output_parameter: str | None = None
+    wire_output_tokens: int | None = None
+    reasoning_tokens: int | None = None
+    usage_inconsistent: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.response, str) or "\x00" in self.response:
             raise InferenceBackendError("BACKEND_FAILURE", "backend response is invalid", sent=True)
-        for name in ("input_tokens", "output_tokens", "cache_tokens", "cost_microunits", "wall_time_seconds"):
+        if self.served_model is not None and (
+            not isinstance(self.served_model, str) or not self.served_model
+            or len(self.served_model) > 256 or any(ord(char) < 32 for char in self.served_model)
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend served model is invalid", sent=True)
+        if self.provider_cost is not None and (
+            not isinstance(self.provider_cost, str)
+            or _DECIMAL.fullmatch(self.provider_cost) is None
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend provider cost is invalid", sent=True)
+        if self.provider_currency is not None and (
+            not isinstance(self.provider_currency, str) or not re.fullmatch(r"[A-Z]{3}", self.provider_currency)
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend currency is invalid", sent=True)
+        if self.served_upstream is not None and (
+            not isinstance(self.served_upstream, str) or not _UPSTREAM.fullmatch(self.served_upstream)
+        ):
+            raise InferenceBackendError("BACKEND_FAILURE", "backend upstream is invalid", sent=True)
+        for name in ("input_tokens", "output_tokens", "cache_tokens", "cost_microunits", "wall_time_seconds", "reasoning_tokens"):
             value = getattr(self, name)
             if value is not None and (type(value) is not int or value < 0 or value > 2**63 - 1):
                 raise InferenceBackendError("BACKEND_FAILURE", f"backend {name} is invalid", sent=True)
-        if type(self.usage_available) is not bool:
+        if type(self.usage_available) is not bool or type(self.usage_inconsistent) is not bool:
             raise InferenceBackendError("BACKEND_FAILURE", "backend usage flag is invalid", sent=True)
         if self.finish_reason not in FINISH_REASONS:
             raise InferenceBackendError("BACKEND_FAILURE", "backend finish reason is invalid", sent=True)
@@ -1041,13 +1567,58 @@ class InferenceReceipt:
     actor_kind: str | None = None
     actor_id: str | None = None
 
+    provider_evidence: Mapping[str, Any] | None = None
+    generation: Mapping[str, Any] | None = None
+
     def public(self) -> dict[str, Any]:
         value = dict(self.__dict__)
         evaluator = self.actor_kind is not None
         if not evaluator:
             for field in ("routing_role_id", "actor_kind", "actor_id"):
                 value.pop(field)
-        return {"schema_version": "1.2.0" if evaluator else RECEIPT_SCHEMA_VERSION, **value}
+        if self.provider_evidence is not None:
+            version = "1.4.0" if evaluator else "1.3.0"
+        else:
+            value.pop("provider_evidence")
+            version = "1.2.0" if evaluator else RECEIPT_SCHEMA_VERSION
+        if self.generation is None:
+            value.pop("generation")
+        else:
+            if self.generation.get("control") in LUNA_CONTROLS:
+                version = "1.8.0" if evaluator else "1.7.0"
+            else:
+                version = "1.6.0" if evaluator else "1.5.0"
+        return {"schema_version": version, **value}
+
+
+# Degenerate generation: one unit of at most 200 characters, with a letter or
+# digit, repeated 12 or more times in a row over at least 600 characters.
+_REPETITION = re.compile(r"((?=[^\n]{0,199}?[^\W_]).{1,200}?)\1{11,}", re.DOTALL)
+REPETITION_MIN_CHARS = 600
+MAX_REJECTED_BYTES = 262_144
+
+
+def degenerate_repetition(text: str) -> bool:
+    return any(len(match.group(0)) >= REPETITION_MIN_CHARS for match in _REPETITION.finditer(text))
+
+
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise InferenceOutputError("model output repeats an object key")
+    return result
+
+
+def effective_usage(result: Any) -> Any:
+    """Treat contradictory usage as unknown, so the whole call ceiling stays debited."""
+    if result.usage_available and (
+        any(value is None for value in (result.input_tokens, result.output_tokens, result.cache_tokens))
+        or result.input_tokens == 0
+        or result.output_tokens == 0 and (result.response or result.finish_reason == "length")
+    ):
+        return replace(result, input_tokens=None, output_tokens=None, cache_tokens=None,
+                       usage_available=False)
+    return result
 
 
 class InferenceStore:
@@ -1183,6 +1754,43 @@ class InferenceStore:
             self._atomic(path, encoded)
             return self._regular_json(path)
 
+    def persist_gateway_rejection(self, call_id: str, proof: Mapping[str, str]) -> str:
+        _safe_id(call_id, "call_id")
+        path = self.receipts_dir / f"{call_id}.gateway-rejection"
+        encoded = canonical_bytes(proof) + b"\n"
+        with self._lock():
+            if path.is_symlink():
+                raise InferenceIntegrityError("gateway rejection path is symlinked")
+            if path.exists():
+                if not path.is_file() or path.read_bytes() != encoded:
+                    raise InferenceIntegrityError("conflicting signed gateway rejection")
+            else:
+                self._atomic(path, encoded)
+        return sha256(encoded)
+
+    def persist_rejected(self, call_id: str, data: bytes) -> dict[str, Any]:
+        """Keep a rejected response as bounded, private, untrusted data. Nothing reads it back."""
+        _safe_id(call_id, "call_id")
+        directory = self.inference_dir / "rejected"
+        self._ensure_dir(directory)
+        path = directory / f"{call_id}.txt"
+        stored = data[:MAX_REJECTED_BYTES]
+        with self._lock():
+            if not path.exists() and not path.is_symlink():
+                handle, temporary = tempfile.mkstemp(prefix=".tmp-rejected-", dir=directory)
+                try:
+                    os.fchmod(handle, 0o600)
+                    with os.fdopen(handle, "wb") as stream:
+                        stream.write(stored)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary, path)
+                    self._fsync_dir(directory)
+                finally:
+                    if os.path.exists(temporary):
+                        os.unlink(temporary)
+        return {"sha256": sha256(stored), "bytes": len(stored), "truncated": len(data) > len(stored)}
+
     def persist_output(
         self, call_id: str, document: Mapping[str, Any], metadata: Mapping[str, Any],
     ) -> dict[str, Any]:
@@ -1194,7 +1802,7 @@ class InferenceStore:
         output_sha = sha256(output_bytes)
         locator = f"state/inference/{self.run_id}/outputs/{call_id}/{output_sha}.json"
         metadata_version = metadata.get("schema_version")
-        if metadata_version not in {"1.1.0", "1.2.0"}:
+        if metadata_version not in {"1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"}:
             raise InferenceIntegrityError("output metadata schema version is invalid")
         manifest = {
             **dict(metadata), "schema_version": metadata_version,
@@ -1327,6 +1935,16 @@ class InferenceStore:
         return values
 
 
+def backend_readiness(backend: InferenceBackend, target: InferenceTarget, generation: bool) -> dict[str, Any]:
+    readiness = dict(backend.preflight(target))
+    if generation and readiness["ready"] and not target.luna_local_generation:
+        verify = getattr(backend, "generation_preflight", None)
+        readiness.update(verify(target) if verify else {
+            "ready": False, "blockers": ["generation_capacity_unverified"],
+        })
+    return readiness
+
+
 class InferenceRuntime:
     """Coordinate exactly one route/reserve/admit/backend/receipt/reconcile call."""
 
@@ -1334,6 +1952,7 @@ class InferenceRuntime:
         self, root: str | Path, ledger: BudgetLedger, registry: ModelRegistry,
         backends: Mapping[str, InferenceBackend], *, clock: Any | None = None,
         fault: Any | None = None, contract_root: str | Path | None = None,
+        raw_response_plan_sha256: str | None = None,
     ):
         if ledger.run_id is None:
             raise InferenceConfigError("ledger run identity is invalid")
@@ -1351,6 +1970,8 @@ class InferenceRuntime:
         self.store = InferenceStore(
             self.root, ledger.run_id, clock=clock, contract_root=self.contract_root,
         )
+        self.raw_responses = (RawResponses(self.store, raw_response_plan_sha256)
+                              if raw_response_plan_sha256 is not None else None)
 
     @staticmethod
     def call_id(request: InferenceRequest, decision: RouteDecision) -> str:
@@ -1371,11 +1992,12 @@ class InferenceRuntime:
             if backend is None:
                 target_status[target_id] = {"ready": False, "reason": "backend_not_registered"}
             else:
-                target_status[target_id] = dict(backend.preflight(target))
+                target_status[target_id] = backend_readiness(backend, target, self.registry.generation is not None)
         return {**result, "targets": target_status}
 
     def route(self, request: InferenceRequest) -> RouteDecision:
         self.ledger.assert_new_inference_permitted()
+        request = self.compile_request(request)
         decision = self.router.route(request, self.ledger.status(current_cycle=request.cycle_id))
         if decision.reason_code != "NO_INFERENCE_REQUIRED":
             self.store.persist_route(decision)
@@ -1383,8 +2005,10 @@ class InferenceRuntime:
 
     def _validated_document(self, request: InferenceRequest, response: str) -> tuple[dict[str, Any] | None, str | None]:
         contract_root = getattr(self, "contract_root", self.root)
+        if degenerate_repetition(response):
+            return None, "OUTPUT_REPETITION_DETECTED"
         try:
-            value = json.loads(response)
+            value = json.loads(response, object_pairs_hook=_unique_keys)
             if request.requested_output_schema == "agent-proposal.schema.json":
                 return compose_agent_proposal(contract_root, request, value), None
             if request.judgment_context is not None:
@@ -1404,6 +2028,18 @@ class InferenceRuntime:
             return None, "OUTPUT_CONTRACT_INVALID"
         return value, None
 
+    def _keep_rejected(self, call_id: str, data: bytes) -> None:
+        self.ledger.logger.emit("inference_rejected_output", {
+            "call_id": call_id, **self.store.persist_rejected(call_id, data),
+        }, level="WARNING")
+
+    def _persist_receipt(self, receipt: InferenceReceipt, reason: str | None = None) -> dict[str, Any]:
+        if self.raw_responses is not None:
+            document = receipt.public()
+            document["receipt_hash"] = sha256(canonical_bytes(document))
+            self.raw_responses.bind(document, reason)
+        return self.store.persist_receipt(receipt)
+
     @staticmethod
     def _receipt_from_manifest(manifest: Mapping[str, Any]) -> InferenceReceipt:
         names = InferenceReceipt.__dataclass_fields__
@@ -1414,9 +2050,9 @@ class InferenceRuntime:
 
     @staticmethod
     def _estimated_cost(request: InferenceRequest, target: InferenceTarget) -> int:
-        if target.pricing is None:
-            return 0
-        return target.pricing.cost(request.estimate_tokens, request.max_output_tokens, 0)
+        if target.serving is not None:
+            return target.reservation_cost(request.max_output_tokens)
+        return target.pricing.cost(request.estimate_tokens, request.max_output_tokens, 0) if target.pricing else 0
 
     def _canonical_cost(self, result: InferenceResult, target: InferenceTarget) -> tuple[int | None, str | None]:
         if target.pricing is None:
@@ -1430,14 +2066,82 @@ class InferenceRuntime:
         )
         return cost, target.pricing.currency
 
+    @staticmethod
+    def provider_evidence(result: InferenceResult, target: InferenceTarget, reserve: int, output_limit: int) -> dict[str, Any]:
+        quoted = None
+        if target.pricing and result.usage_available:
+            quoted = target.pricing.cost(result.input_tokens, result.output_tokens, result.cache_tokens)
+        reported = None
+        if result.provider_cost is not None and result.provider_currency == "USD":
+            reported = _usd_microunits(result.provider_cost)
+            if reported > 2**63 - 1:
+                raise InferenceBackendError("BACKEND_FAILURE", "reported cost exceeds accounting range", sent=True)
+        # A reported cost is only trusted below the ceiling when usage is known too.
+        if reported is not None and not result.usage_available and reported <= reserve:
+            reported = None
+        status = (
+            "confirmed" if reported is not None else "local_zero" if target.local
+            else "estimated" if quoted is not None and result.provider_cost is None else "unknown"
+        )
+        return {
+            "output_token_limit": output_limit,
+            "backend_finish_reason": result.finish_reason,
+            "served_model": result.served_model,
+            "served_upstream": result.served_upstream,
+            "local_model_sha256": target.serving.local_digest,
+            "provider_cost": result.provider_cost,
+            "provider_currency": result.provider_currency,
+            "cost_status": status,
+            "quoted_cost_microunits": quoted,
+            "reserved_cost_microunits": reserve,
+            # ADR-066: served_* above are reported by the gateway, not attested.
+            **({"identity_attestation": "none", "cost_attestation": "operator_declaration"}
+               if target.luna_exploratory else {}),
+        }
+
     def _reconcile_receipt(self, value: Mapping[str, Any]) -> dict[str, Any]:
         return self.ledger.reconcile(
             value["reservation_id"], receipt_id=value["receipt_id"],
             input_tokens=value.get("input_tokens"), output_tokens=value.get("output_tokens"),
             cache_tokens=value.get("cache_tokens"), wall_time_seconds=value.get("wall_time_seconds"),
             cost_microunits=value.get("cost_microunits"), currency=value.get("currency"),
-            usage_available=value.get("usage_available"),
+            usage_available=(False if generation_usage_conflicts(value)
+                             else value.get("usage_available")),
+            inference_receipt_sha256=value["receipt_hash"] if "provider_evidence" in value else None,
         )
+
+    def compile_request(self, request: InferenceRequest) -> InferenceRequest:
+        """Derive the exact prompt and request identity used for admission and replay."""
+        if request.requested_output_tokens is not None:
+            raise InferenceRoutingError("generation requires an uncompiled request")
+        config = self.registry.generation
+        if config is None or request.activation_mode == "FREEZE":
+            return request
+        route = self.registry.role_routes.get(request.effective_routing_role_id)
+        if route is None:
+            raise InferenceRoutingError("generation requires a fixed route")
+        target = self.registry.target(route["targets"][0])
+        contract, _ = load_generation_contract(self.contract_root, config["contract_sha256"],
+                                               luna_local=target.luna_local_generation)
+        requested = request.max_output_tokens
+        ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
+        schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
+
+        def render(limit: int) -> str:
+            return contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n" + request.prompt
+
+        # Use the initial (longest) decimal value for the bound. Reducing the
+        # ceiling cannot increase the UTF-8 size of the compiled wire prompt.
+        estimated_input = (len(canonical_bytes(render(ceiling))) + schema_bytes
+                           + GENERATION_INPUT_OVERHEAD)
+        estimated_input = max(request.estimate_tokens, estimated_input)
+        effective = min(ceiling, target.context_limit - estimated_input)
+        if effective < 1 or estimated_input > config["max_input_tokens"]:
+            raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
+        prompt = render(effective)
+        return replace(request, prompt=prompt, prompt_hash=sha256(prompt.encode("utf-8")),
+                       estimate_tokens=estimated_input, max_output_tokens=effective,
+                       requested_output_tokens=requested)
 
     def execute(
         self, request: InferenceRequest, *, live: bool = False,
@@ -1448,10 +2152,16 @@ class InferenceRuntime:
         if self.registry.privacy_mode is not None and request.privacy_mode != self.registry.privacy_mode:
             raise InferenceRoutingError("request privacy mode differs from project policy")
         self.ledger.assert_new_inference_permitted()
+        request = self.compile_request(request)
         decision = self.router.route(request, self.ledger.status(current_cycle=request.cycle_id))
         if decision.reason_code == "NO_INFERENCE_REQUIRED":
             return {"decision": decision.identity(), "result": None, "receipt": None, "replayed": False}
         target = self.registry.target(str(decision.target_id))
+        if self.raw_responses is not None and (
+            not target.local or target.provider != "ollama" or target.api_key_env is not None
+            or target.endpoint != "http://127.0.0.1:11434/v1/chat/completions"
+        ):
+            raise InferenceConfigError("raw response capture requires credential-free Ollama loopback")
         registered_backend = self.backends.get(target.backend_type)
         if target.backend_type == "fake" or getattr(registered_backend, "is_test_double", False):
             if live or not allow_test_doubles:
@@ -1470,35 +2180,94 @@ class InferenceRuntime:
                     or durable["manifest"].get("output_locator") != existing.get("output_locator")
                     or durable["manifest"].get("context_hash") != existing.get("context_hash")
                     or durable["manifest"].get("privacy_mode") != existing.get("privacy_mode")
+                    or (target.serving is not None and any(
+                        durable["manifest"].get(key) != value for key, value in existing.items()
+                        if key != "receipt_hash"
+                    ))
                 ):
                     raise InferenceIntegrityError("receipt and durable output binding differ")
+            if self.raw_responses is not None:
+                self.raw_responses.bind(existing)
             reconciled = self._reconcile_receipt(existing)
+            self._require_usable(existing, reconciled)
             return {"decision": persisted_route, "result": None, "receipt": existing, "reconciled": reconciled, "replayed": True}
         target = self.registry.target(str(decision.target_id))
         if "structured_output" in target.capabilities:
             # Validate the exact project-local schema before reserve/admit so
             # an unsafe generation contract can never consume a backend call.
-            model_output_schema(self.contract_root, request)
+            transport = transport_schema(self.contract_root, request, target)
         if not target.local and request.context_hash is None:
             raise InferenceRoutingError("remote routing requires a hash-bound materialized context")
         if target.paid and (
-            target.pricing is None
-            or self.ledger.max_run_cost_microunits is None
-            or self.ledger.currency != target.pricing.currency
+            self.ledger.max_run_cost_microunits is None
+            or (target.billing is not None and (
+                target.charge_cap is None or self.ledger.currency != "USD"
+                or target.charge_cap > self.ledger.max_run_cost_microunits
+            ))
+            or (target.billing is None and (
+                target.pricing is None or self.ledger.currency != target.pricing.currency
+            ))
         ):
             raise InferenceRoutingError("paid routing lacks matching monetary enforcement")
+        if not target.local:
+            if any(str(path) in request.prompt for path in (self.root, self.contract_root, Path.home())):
+                raise InferenceRoutingError("remote prompt carries a local filesystem path")
         durable_output = self.store.output_for_call(call_id)
         backend = None
+        model_context_tokens = None
         if durable_output is None:
             backend = self.backends.get(target.backend_type)
             if backend is None:
                 raise InferenceBackendError("BACKEND_FAILURE", "selected backend is not registered", sent=False)
+            now = self.clock.now_utc() if self.clock is not None else _now()
+            if target.valid_until is not None and str(now)[:10] > target.valid_until:
+                raise InferenceRoutingError("the declared model validity has expired")
             is_test_double = getattr(backend, "is_test_double", False)
             if is_test_double:
                 if not allow_test_doubles or live:
                     raise InferenceBackendError("BACKEND_FAILURE", "test double is not authorized", sent=False)
             elif not live:
                 raise InferenceBackendError("BACKEND_FAILURE", "real inference requires live authorization", sent=False)
+            if not is_test_double and target.api_key_env is not None and not credential_usable(os.environ.get(target.api_key_env)):
+                # Refuse before reserve/admit: a missing credential is provably
+                # not a sent request and must not leave an UNCERTAIN call.
+                raise InferenceBackendError(
+                    "BACKEND_FAILURE", "configured credential environment variable is unavailable",
+                    sent=False, detail="credential_missing",
+                )
+            if target.luna_local_generation and (
+                not luna_run_cost_authorized(self.ledger.max_run_cost_microunits) or self.ledger.currency != "USD"
+            ):
+                raise InferenceRoutingError("Luna local generation requires a run authorization within USD 10")
+            if decision.generation is not None:
+                admit_generation = getattr(backend, "admit_generation", None)
+                if admit_generation is None:
+                    raise InferenceBackendError("BACKEND_FAILURE", "backend has no verifiable generation contract", sent=False)
+                model_context_tokens = admit_generation(request, target)
+                if (not target.luna_local_generation and
+                        (type(model_context_tokens) is not int or model_context_tokens < target.context_limit)):
+                    raise InferenceBackendError("BACKEND_FAILURE", "backend context capacity differs", sent=False)
+            gateway_status = getattr(backend, "gateway_status", None)
+            if gateway_status is not None and target.luna_local_generation:
+                # ADR-072: nothing is reserved or dispatched while the gateway is unavailable.
+                catalog_status = gateway_status(target)
+                if catalog_status != "listed":
+                    self.ledger.logger.emit("gateway_unavailable", {
+                        "call_id": call_id, "target_id": target.target_id,
+                        "role_id": request.role_id, "cycle_id": request.cycle_id,
+                        "catalog_status": catalog_status,
+                    })
+                    raise InferenceBackendError(
+                        "BACKEND_FAILURE", "gateway_unavailable: " + catalog_status,
+                        sent=False, detail="gateway_unavailable",
+                    )
+            if target.provider == GATEWAY_PROVIDER and not target.luna_local_generation:
+                readiness = backend.preflight(target)
+                if readiness.get("ready") is not True:
+                    raise InferenceBackendError(
+                        "BACKEND_FAILURE", "OmniRoute dispatch preflight blocked", sent=False,
+                        detail=next(iter(readiness.get("blockers", ())), "gateway_preflight_required"),
+                    )
         self.ledger.logger.emit("inference_routed", {
             "call_id": call_id, "target_id": target.target_id,
             "provider": target.provider, "model": target.model,
@@ -1515,7 +2284,9 @@ class InferenceRuntime:
             # while ModelRouter separately adds max_output_tokens to the input
             # estimate for context admission. Reserve the full projected usage
             # here so a response at its output ceiling cannot be underbudgeted.
-            call_id, request.estimate_tokens + request.max_output_tokens, cycle_id=request.cycle_id,
+            call_id, (generation_reserve(request.estimate_tokens, request.max_output_tokens, target)
+                      if decision.generation is not None else request.estimate_tokens + request.max_output_tokens),
+            cycle_id=request.cycle_id,
             department_id=request.department_id, role_id=request.role_id,
             routing_role_id=request.routing_role_id,
             attempt=request.attempt, provider=target.provider, model=target.model,
@@ -1528,8 +2299,11 @@ class InferenceRuntime:
             if reservation.get("status") not in {"ADMITTED", "UNCERTAIN", "RECONCILED"}:
                 raise InferenceIntegrityError("durable output exists before a compatible admission")
             recovered_receipt = self._receipt_from_manifest(durable_output["manifest"])
-            persisted_receipt = self.store.persist_receipt(recovered_receipt)
+            if decision.generation is not None:
+                validate_provider_receipt(recovered_receipt.public(), persisted_route, reservation, self.registry)
+            persisted_receipt = self._persist_receipt(recovered_receipt)
             reconciled = self._reconcile_receipt(persisted_receipt)
+            self._require_usable(persisted_receipt, reconciled)
             return {
                 "decision": persisted_route, "result": None,
                 "receipt": persisted_receipt, "reconciled": reconciled,
@@ -1549,22 +2323,70 @@ class InferenceRuntime:
             )
         if self.fault is not None:
             self.fault("after_reserve")
-        self.ledger.admit(reservation["reservation_id"], receipt_id)
+        self.ledger.admit(reservation["reservation_id"], receipt_id, require_new=True)
         try:
             if self.fault is not None:
                 self.fault("after_admit")
             if backend is None:
                 raise InferenceIntegrityError("backend is unexpectedly unavailable for a new call")
-            result = backend.complete(request, target)
+            with capture_call(self.raw_responses, call_id, request, target):
+                result = backend.complete(request, target)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)
-            if len(result.response.encode("utf-8")) > max(4096, target.max_output_tokens * 32):
+            if target.gateway_policy is not None and not target.luna_exploratory:
+                try:
+                    verified = verify_receipt(result.gateway_evidence, target.gateway_policy, model=target.model,
+                                              request_key=request.request_hash, accepted=True,
+                                              output_limit=request.max_output_tokens,
+                                              require_wire_limit=not target.luna_local_generation,
+                                              luna_local=target.luna_local_generation)
+                except ValueError as error:
+                    raise InferenceBackendError("BACKEND_FAILURE", "signed OmniRoute receipt invalid", sent=True) from error
+                if result.served_model != verified["served_model"] or result.served_upstream != verified["provider"]:
+                    raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute reply differs from signed evidence", sent=True)
+                if target.luna_local_generation and (
+                    result.provider_currency != "USD" or result.provider_cost is None
+                    or _usd_microunits(result.provider_cost) != verified["incremental_cost_microunits"]
+                ):
+                    raise InferenceBackendError("BACKEND_FAILURE", "Luna charge differs from signed evidence", sent=True)
+            generation = None
+            if decision.generation is not None:
+                if (result.wire_output_parameter != generation_parameter(target)
+                        or result.wire_output_tokens != (None if target.luna_local_generation
+                                                         else request.max_output_tokens)):
+                    raise InferenceBackendError("BACKEND_FAILURE", "backend wire output ceiling differs", sent=True)
+                generation = {**decision.generation, "wire_output_parameter": result.wire_output_parameter,
+                              "wire_output_tokens": result.wire_output_tokens,
+                              "reasoning_tokens": result.reasoning_tokens,
+                              "usage_inconsistent": result.usage_inconsistent,
+                              "model_context_tokens": model_context_tokens}
+                if target.luna_local_generation:
+                    generation.update(luna_local_evidence(target))
+            result = effective_usage(result)
+            response_limit = request.max_output_tokens if generation is not None else target.max_output_tokens
+            if (not target.luna_local_generation
+                    and len(result.response.encode("utf-8")) > max(4096, response_limit * 32)):
+                self._keep_rejected(call_id, result.response.encode("utf-8"))
                 raise InferenceBackendError("BACKEND_FAILURE", "backend content exceeds the routed output bound", sent=True)
             document, validation_reason = self._validated_document(request, result.response)
             schema_valid = document is not None
             finish_reason = result.finish_reason if schema_valid else "schema_invalid"
             created_at = self.clock.now_utc() if self.clock is not None else _now()
-            cost_microunits, currency = self._canonical_cost(result, target)
+            evidence = None
+            if target.serving is not None:
+                evidence = self.provider_evidence(result, target, estimated_cost, request.max_output_tokens)
+                cost_microunits, currency = provider_debit(evidence), "USD"
+                failure = provider_failure(result, target, request.max_output_tokens, evidence,
+                                           generation=generation)
+                if failure is not None:
+                    document, finish_reason, validation_reason = None, "error", failure
+                evidence["failure"] = failure
+                if result.gateway_evidence is not None:
+                    evidence["gateway_receipt"] = dict(result.gateway_evidence)
+                if target.schema_dialect is not None:
+                    evidence["transport_schema_sha256"] = sha256(canonical_bytes(transport))
+            else:
+                cost_microunits, currency = self._canonical_cost(result, target)
             receipt = InferenceReceipt(
                 receipt_id, request.run_id, request.cycle_id, request.task_id,
                 request.role_id, call_id, reservation["reservation_id"],
@@ -1579,6 +2401,7 @@ class InferenceRuntime:
                 request.escalation_reason, created_at,
                 None, None, request.context_hash, request.privacy_mode,
                 request.routing_role_id, request.actor_kind, request.actor_id,
+                evidence, generation,
             )
             if document is not None:
                 output_manifest = self.store.persist_output(
@@ -1593,7 +2416,9 @@ class InferenceRuntime:
                 )
                 if self.fault is not None:
                     self.fault("after_output")
-            persisted_receipt = self.store.persist_receipt(receipt)
+            if document is None:
+                self._keep_rejected(call_id, result.response.encode("utf-8"))
+            persisted_receipt = self._persist_receipt(receipt, validation_reason)
             self.ledger.logger.emit("inference_receipt", {
                 "call_id": call_id, "receipt_id": receipt_id,
                 "target_id": target.target_id, "provider": target.provider,
@@ -1605,6 +2430,8 @@ class InferenceRuntime:
                 "output_tokens": result.output_tokens,
                 "cache_tokens": result.cache_tokens,
                 "wall_time_seconds": result.wall_time_seconds,
+                **({"served_model": result.served_model} if result.served_model is not None else {}),
+                **({"provider_cost": result.provider_cost} if result.provider_cost is not None else {}),
             })
             if self.fault is not None:
                 self.fault("after_receipt")
@@ -1616,16 +2443,40 @@ class InferenceRuntime:
             # an already-persisted receipt recoverable rather than rewriting
             # the ledger during teardown.
             if not isinstance(error, (SystemExit, KeyboardInterrupt)):
+                body = getattr(error, "rejected_body", None)
+                if body:
+                    self._keep_rejected(call_id, body)
                 reason = error.reason_code if isinstance(error, InferenceBackendError) else "BACKEND_FAILURE"
                 self.ledger.mark_uncertain(reservation["reservation_id"], reason.lower(), receipt_id=receipt_id)
+                if self.raw_responses is not None:
+                    self.raw_responses.record_error(
+                        call_id, reason, error.detail if isinstance(error, InferenceBackendError) else None,
+                    )
+                rejection_sha = None
+                proof = getattr(error, "gateway_evidence", None)
+                if proof is not None and target.gateway_policy is not None and not target.luna_exploratory:
+                    try:
+                        verify_receipt(proof, target.gateway_policy, model=target.model,
+                                       request_key=request.request_hash, accepted=False,
+                                       output_limit=request.max_output_tokens,
+                                       require_wire_limit=not target.luna_local_generation,
+                                       luna_local=target.luna_local_generation)
+                    except ValueError as invalid:
+                        raise InferenceIntegrityError("signed gateway rejection invalid") from invalid
+                    rejection_sha = self.store.persist_gateway_rejection(call_id, proof)
                 self.ledger.logger.emit("inference_uncertain", {
                     "call_id": call_id, "receipt_id": receipt_id,
                     "target_id": target.target_id, "reason_code": reason,
                     "attempt": request.attempt,
+                    **({"gateway_rejection_sha256": rejection_sha} if rejection_sha is not None else {}),
+                    **({"detail": error.detail} if getattr(error, "detail", None) else {}),
                 }, level="WARNING")
             raise
+        self._require_usable(persisted_receipt, reconciled)
         if not schema_valid:
-            raise InferenceOutputError("backend output does not satisfy requested schema")
+            raise InferenceSchemaRejected(
+                "backend output does not satisfy requested schema", call_id=call_id,
+                receipt_id=persisted_receipt["receipt_id"], response_hash=persisted_receipt.get("response_hash"))
         if self.fault is not None:
             self.fault("after_reconcile")
         return {
@@ -1633,6 +2484,56 @@ class InferenceRuntime:
             "receipt": persisted_receipt, "reconciled": reconciled,
             "replayed": False,
         }
+
+    def reconcile_interrupted(self) -> dict[str, Any]:
+        """Close admissions with durable proof. This path never dispatches."""
+        reservations = self.ledger._state_locked()["reservations"]
+        routes = {route["route_decision_hash"]: route for route in self.store.routes()}
+        settled, unresolved = [], []
+        for item in reservations.values():
+            if item.get("operation_kind") == "lean" or not self.ledger._open(item):
+                continue
+            call_id = item["call_id"]
+            receipt = self.store.receipt_for_call(call_id)
+            output = self.store.output_for_call(call_id)
+            if item["status"] == "RESERVED" or (receipt is None and output is None):
+                unresolved.append(call_id)
+                continue
+            candidate = None
+            if receipt is None:
+                candidate = self._receipt_from_manifest(output["manifest"])
+                receipt = candidate.public()
+            route = routes.get(receipt["route_decision_hash"])
+            if route is None:
+                raise InferenceIntegrityError("interrupted call lacks its durable route")
+            validate_provider_receipt(receipt, route, item, self.registry)
+            if receipt["output_sha256"] is not None:
+                if output is None or any(
+                    output["manifest"].get(key) != value for key, value in receipt.items() if key != "receipt_hash"
+                ):
+                    raise InferenceIntegrityError("interrupted call lacks its matching durable output")
+            elif output is not None:
+                raise InferenceIntegrityError("interrupted call has unexpected durable output")
+            if candidate is not None:
+                receipt = self._persist_receipt(candidate)
+            elif self.raw_responses is not None:
+                self.raw_responses.bind(receipt)
+            projected = self._reconcile_receipt(receipt)
+            (settled if projected["status"] == "RECONCILED" else unresolved).append(call_id)
+        return {"reconciled": sorted(settled), "unresolved": sorted(unresolved)}
+
+    @staticmethod
+    def _require_usable(receipt: Mapping[str, Any], reservation: Mapping[str, Any]) -> None:
+        evidence = receipt.get("provider_evidence")
+        if evidence is not None:
+            if evidence["failure"] is not None:
+                raise InferenceOutputError("provider response rejected: " + evidence["failure"])
+            if reservation["status"] != "RECONCILED":
+                raise InferenceOutputError("provider usage is unresolved")
+            if receipt["finish_reason"] == "schema_invalid":
+                raise InferenceSchemaRejected(
+                    "backend output does not satisfy requested schema", call_id=receipt["call_id"],
+                    receipt_id=receipt["receipt_id"], response_hash=receipt.get("response_hash"))
 
     def escalation(self, request: InferenceRequest, previous: RouteDecision, reason_code: str) -> RouteDecision:
         escalated = request.escalated(previous.decision_hash, reason_code)
@@ -1653,7 +2554,7 @@ class InferenceRuntime:
             target = receipt["target_id"]
             model = receipt["model"]
             calls_by_target[target] = calls_by_target.get(target, 0) + 1
-            if receipt.get("usage_available"):
+            if receipt.get("usage_available") and not generation_usage_conflicts(receipt):
                 tokens = sum(int(receipt.get(field) or 0) for field in ("input_tokens", "output_tokens", "cache_tokens"))
                 tokens_by_target[target] = tokens_by_target.get(target, 0) + tokens
                 tokens_by_model[model] = tokens_by_model.get(model, 0) + tokens
@@ -1672,6 +2573,187 @@ class InferenceRuntime:
         }
 
 
+def generation_parameter(target: InferenceTarget) -> str | None:
+    if target.luna_local_generation:
+        return None
+    return "num_predict" if target.local else "max_tokens"
+
+
+def luna_local_evidence(target: InferenceTarget) -> dict[str, Any]:
+    return {
+        "upstream_output_ceiling": "unsupported_operator_accepted",
+        "context_capacity": "declared_unverified",
+        "declared_context_tokens": target.context_limit,
+        "quota_independence": "unverified_operator_accepted",
+        "output_acceptance": "observed_usage",
+    }
+
+
+def generation_usage_conflicts(receipt: Mapping[str, Any]) -> bool:
+    evidence = receipt.get("provider_evidence") or {}
+    return (receipt.get("generation") is not None
+            and evidence.get("failure") == "PROVIDER_USAGE_CONTRADICTORY")
+
+
+def validate_provider_receipt(
+    receipt: Mapping[str, Any], route: Mapping[str, Any], reservation: Mapping[str, Any],
+    registry: ModelRegistry,
+) -> None:
+    """Recompute strict admission and evidence for M13 and offline reconciliation."""
+    from .inference_providers import AMKL_REVIEW_ROLES
+
+    target = registry.target(receipt["target_id"])
+    if target.endpoint == LUNA_20128_ENDPOINT and not target.luna_local_generation:
+        raise InferenceIntegrityError("OmniRoute Luna has no supported upstream output ceiling evidence")
+    role = receipt.get("routing_role_id") or receipt["role_id"]
+    policy_route = registry.role_routes.get(role)
+    evidence = receipt.get("provider_evidence")
+    identity_fields = ("target_id", "provider", "model", "backend_type", "independence_group")
+    route_fields = (*identity_fields, "context_hash", "privacy_mode", "attempt", "routing_policy_hash")
+    reserve_fields = ("cycle_id", "call_id", "role_id", "routing_role_id", "provider", "model", "attempt", "receipt_id")
+    if (
+        target.serving is None or not evidence or policy_route is None
+        or policy_route["targets"] != (target.target_id,) or not target.enabled
+        or registry.escalation_enabled or registry.max_route_attempts != 1
+        or (receipt.get("actor_id") is not None and AMKL_REVIEW_ROLES.get(receipt["actor_id"]) != role)
+        or any(receipt[key] != getattr(target, key) for key in identity_fields)
+        or any(receipt[key] != route[key] for key in route_fields)
+        or any(receipt.get(key) != reservation.get(key) for key in reserve_fields)
+        or receipt["reservation_id"] != reservation["reservation_id"]
+        or receipt["receipt_id"] != InferenceRuntime.receipt_id(receipt["call_id"])
+        or receipt["route_decision_hash"] != route["route_decision_hash"]
+        or receipt["attempt"] != 0 or receipt["routing_policy_hash"] != registry.policy_hash
+        or receipt["privacy_mode"] != registry.privacy_mode
+        or receipt["context_hash"] is None
+        or (not target.local and registry.privacy_mode != "scoped_remote")
+    ):
+        raise InferenceIntegrityError("provider receipt differs from the frozen role, route or reservation")
+    output_limit = evidence["output_token_limit"]
+    generation = receipt.get("generation")
+    if registry.generation is not None:
+        if not isinstance(generation, Mapping) or not isinstance(route.get("generation"), Mapping):
+            raise InferenceIntegrityError("generation evidence is required by the frozen route")
+        routed = route["generation"]
+        estimate = routed["estimated_input_tokens"]
+        limit = min(routed["requested_output_tokens"], registry.output_limit(role, target),
+                    target.context_limit - estimate)
+        if (dict(routed) != {key: generation.get(key) for key in routed}
+                or routed["contract_sha256"] != registry.generation["contract_sha256"]
+                or not 0 < estimate <= registry.generation["max_input_tokens"]
+                or not 0 < limit == output_limit == routed["effective_output_tokens"]
+                or generation["wire_output_parameter"] != generation_parameter(target)
+                or routed["requested_output_tokens"] > MAX_OUTPUT_TOKENS
+                or reservation["estimate_tokens"] != generation_reserve(estimate, limit, target)):
+            raise InferenceIntegrityError("generation receipt, forwarded ceiling or reservation differs")
+        if target.luna_local_generation:
+            if (routed.get("control") != target.generation_control
+                    or generation["wire_output_tokens"] is not None or generation["model_context_tokens"] is not None
+                    or any(generation.get(key) != value for key, value in luna_local_evidence(target).items())):
+                raise InferenceIntegrityError("Luna receipt misstates local or upstream generation controls")
+        elif (routed.get("control") is not None or generation.get("control") is not None
+              or generation["wire_output_tokens"] != limit
+              or generation["model_context_tokens"] < target.context_limit):
+            raise InferenceIntegrityError("strict generation requires the forwarded ceiling and verified capacity")
+    elif generation is not None or route.get("generation") is not None:
+        raise InferenceIntegrityError("unexpected generation evidence")
+    reserve = target.reservation_cost(output_limit)
+    if not 0 < output_limit <= target.max_output_tokens or reservation["estimated_cost_microunits"] != reserve:
+        raise InferenceIntegrityError("provider receipt exceeds the frozen reservation")
+    observed = InferenceResult(
+        "", receipt["input_tokens"], receipt["output_tokens"], receipt["cache_tokens"],
+        receipt["usage_available"], wall_time_seconds=receipt["wall_time_seconds"],
+        finish_reason=evidence["backend_finish_reason"],
+        served_model=evidence["served_model"], served_upstream=evidence["served_upstream"],
+        provider_cost=evidence["provider_cost"], provider_currency=evidence["provider_currency"],
+        reasoning_tokens=generation["reasoning_tokens"] if generation is not None else None,
+        usage_inconsistent=generation["usage_inconsistent"] if generation is not None else False,
+    )
+    computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit)
+    computed["failure"] = provider_failure(observed, target, output_limit, computed, generation=generation)
+    recorded = dict(evidence)
+    digest = recorded.pop("transport_schema_sha256", None)
+    gateway_receipt = recorded.pop("gateway_receipt", None)
+    if target.gateway_policy is not None and not target.luna_exploratory:
+        try:
+            verified = verify_receipt(gateway_receipt, target.gateway_policy, model=target.model,
+                                      request_key=route["request_hash"], accepted=True, output_limit=output_limit,
+                                      require_wire_limit=generation is not None and not target.luna_local_generation,
+                                      luna_local=target.luna_local_generation)
+        except ValueError as error:
+            raise InferenceIntegrityError("persisted gateway receipt is invalid") from error
+        if observed.served_model != verified["served_model"] or observed.served_upstream != verified["provider"]:
+            raise InferenceIntegrityError("persisted identity differs from signed gateway evidence")
+        if target.luna_local_generation and (
+            observed.provider_currency != "USD" or observed.provider_cost is None
+            or _usd_microunits(observed.provider_cost) != verified["incremental_cost_microunits"]
+        ):
+            raise InferenceIntegrityError("persisted subscription charge differs from signed gateway evidence")
+    elif gateway_receipt is not None:
+        raise InferenceIntegrityError("unexpected signed gateway receipt")
+    if (recorded != computed or (digest is None) != (target.schema_dialect is None) or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
+            or (computed["failure"] is not None and (
+                receipt["finish_reason"] != "error" or receipt["output_sha256"] is not None
+            )) or (computed["failure"] is None and receipt["finish_reason"] not in {"stop", "schema_invalid"})):
+        raise InferenceIntegrityError("provider receipt monetary or serving evidence differs")
+
+
+def _usd_microunits(decimal_cost: str) -> int:
+    dollars, _, fraction = decimal_cost.partition(".")
+    micros = int(fraction[:6].ljust(6, "0"))
+    round_up = bool(fraction[6:].strip("0"))
+    return int(dollars) * 1_000_000 + micros + int(round_up)
+
+
+def provider_debit(evidence: Mapping[str, Any]) -> int:
+    if evidence["cost_status"] == "confirmed":
+        return _usd_microunits(evidence["provider_cost"])
+    return evidence["reserved_cost_microunits"]
+
+
+def provider_failure(result: InferenceResult, target: InferenceTarget, output_limit: int,
+                     evidence: Mapping[str, Any], *, generation: Mapping[str, Any] | None = None) -> str | None:
+    if generation is not None and result.usage_available and (
+        result.usage_inconsistent or (not target.luna_local_generation and (
+            result.input_tokens > generation["estimated_input_tokens"] or result.output_tokens > output_limit
+        ))
+        or result.cache_tokens > result.input_tokens or (target.local and result.cache_tokens != 0)
+        or (result.reasoning_tokens is not None and result.reasoning_tokens > result.output_tokens)
+    ):
+        return "PROVIDER_USAGE_CONTRADICTORY"
+    requested = target.model
+    # The gateway may name the model without its provider prefix; the prefix is
+    # checked separately through the reported serving provider.
+    if target.provider == GATEWAY_PROVIDER and result.served_model == requested.split("/", 1)[-1]:
+        requested = result.served_model
+    if target.luna_exploratory:
+        # ADR-066: reported identity only. A missing gateway provider header is not invented.
+        # Only the native name observed in the real diagnostics is accepted: no prefix, case or suffix aliases.
+        reported = target.serving.reported_upstream
+        identity_ok = result.served_model == target.model.removeprefix("chatgpt/") and (
+            result.served_upstream is None or result.served_upstream.casefold() == reported.casefold())
+    else:
+        identity_ok = target.serving.matches(requested, result.served_model, result.served_upstream)
+    if not identity_ok:
+        return "PROVIDER_IDENTITY_MISMATCH"
+    if (provider_debit(evidence) > evidence["reserved_cost_microunits"]
+            or (evidence["quoted_cost_microunits"] or 0) > evidence["reserved_cost_microunits"]):
+        return "PROVIDER_COST_OVERRUN"
+    if result.provider_cost is not None and result.provider_currency != "USD":
+        return "PROVIDER_CURRENCY_UNVERIFIED"
+    if not result.usage_available:
+        return "PROVIDER_USAGE_UNAVAILABLE"
+    if (result.input_tokens > target.context_limit or result.output_tokens > output_limit
+            or result.cache_tokens > result.input_tokens
+            or (target.luna_local_generation and generation is not None
+                and result.input_tokens > generation["estimated_input_tokens"])):
+        return "PROVIDER_TOKEN_OVERRUN"
+    if result.wall_time_seconds > target.timeout_seconds:
+        return "PROVIDER_TIMEOUT_OVERRUN"
+    if result.finish_reason != "stop":
+        return "PROVIDER_COMPLETION_INCOMPLETE"
+    return None
+
+
 def inference_preflight(root: str | Path) -> dict[str, Any]:
     registry = ModelRegistry.from_project(root)
     registry.validate_enabled_policy()
@@ -1681,7 +2763,7 @@ def inference_preflight(root: str | Path) -> dict[str, Any]:
 __all__ = [
     "BACKEND_TYPES", "CAPABILITIES", "ESCALATION_REASONS", "InferenceBackend",
     "InferenceBackendError", "InferenceConfigError", "InferenceError",
-    "InferenceIntegrityError", "InferenceOutputError", "InferenceReceipt",
+    "InferenceIntegrityError", "InferenceOutputError", "InferenceReceipt", "InferenceSchemaRejected",
     "InferenceRequest", "InferenceResult", "InferenceRuntime", "InferenceStore",
     "InferenceTarget", "ModelRegistry", "ModelRouter", "PAID_RUNTIME_READY",
     "PRIME_PER_CHILD_MODEL_SELECTION", "PRIVACY_MODES", "RECEIPT_SCHEMA_VERSION",

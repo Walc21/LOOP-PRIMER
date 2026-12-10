@@ -12,17 +12,26 @@
     "role_id": {"type": "string", "pattern": "^(M00|S[1-5]0|W[1-5][1-3])$"},
     "cycle_id": {"type": "integer", "minimum": 0},
     "base_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-    "scope": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "evidence_locators": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "scope": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 2048}},
+    "evidence_locators": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 40000}},
     "patch_or_operations": {
       "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "justification"],
+          "properties": {
+            "kind": {"const": "no_op"},
+            "justification": {"type": "string", "minLength": 10, "maxLength": 500}
+          }
+        },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "patch"],
           "properties": {
             "kind": {"const": "unified_diff"},
-            "patch": {"type": "string", "minLength": 1}
+            "patch": {"type": "string", "minLength": 1, "maxLength": 200000}
           }
         },
         {
@@ -34,14 +43,16 @@
             "operations": {
               "type": "array",
               "minItems": 1,
+              "maxItems": 64,
+              "uniqueItems": true,
               "items": {
                 "type": "object",
                 "additionalProperties": false,
                 "required": ["op", "target", "value"],
                 "properties": {
                   "op": {"enum": ["add", "replace", "remove", "annotate"]},
-                  "target": {"type": "string", "minLength": 1},
-                  "value": {"type": ["string", "null"]}
+                  "target": {"type": "string", "minLength": 1, "maxLength": 512},
+                  "value": {"type": ["string", "null"], "maxLength": 200000}
                 }
               }
             }
@@ -49,20 +60,47 @@
         }
       ]
     },
-    "affected_claims": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
-    "dependencies": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "lean_proofs": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "locator", "name", "statement", "proof", "dependencies"],
+        "properties": {
+          "claim": {"type": "string", "minLength": 1, "maxLength": 128},
+          "locator": {"type": "string", "minLength": 1, "maxLength": 2048},
+          "name": {"type": "string", "pattern": "^AMKL[.][A-Za-z][A-Za-z0-9_]{0,63}$"},
+          "statement": {"type": "string", "minLength": 1, "maxLength": 16384},
+          "proof": {"type": "string", "minLength": 1, "maxLength": 16384},
+          "dependencies": {"type": "array", "maxItems": 31, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+        }
+      }
+    },
+    "scope_reviews": {
+      "type": "object",
+      "maxProperties": 24,
+      "additionalProperties": false,
+      "patternProperties": {"^[a-f0-9]{64}$": {
+        "type": "object", "additionalProperties": false, "required": ["verdict", "reason"],
+        "properties": {"verdict": {"enum": ["approve", "reject", "abstain"]},
+                       "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}}
+    },
+    "affected_claims": {"type": "array", "uniqueItems": true, "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
+    "dependencies": {"type": "array", "uniqueItems": true, "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
     "risk": {
       "type": "object",
       "additionalProperties": false,
       "required": ["level", "factors", "technical_effect_possible"],
       "properties": {
         "level": {"enum": ["low", "medium", "high", "critical"]},
-        "factors": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "factors": {"type": "array", "uniqueItems": true, "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 2048}},
         "technical_effect_possible": {"type": "boolean"}
       }
     },
     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-    "requested_validations": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "requested_validations": {"type": "array", "uniqueItems": true, "maxItems": 16, "items": {"type": "string", "minLength": 1, "maxLength": 128}},
     "prompt_version": {"type": "string", "minLength": 1}
   }
 }

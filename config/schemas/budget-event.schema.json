@@ -13,6 +13,7 @@
   "properties": {
     "schema_version": {"const": "1.0.0"},
     "event_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "sequence": {"type": "integer", "minimum": 0},
     "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 256},
     "event_type": {"enum": ["AUTHORIZATION", "RESERVED", "ADMITTED", "RECONCILED", "RELEASED", "UNCERTAIN", "PROGRESS", "ALERT", "LIMITS_EXTENDED", "PAUSED", "RESUMED", "STOPPED"]},
     "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -26,5 +27,33 @@
     "payload": {"type": "object"},
     "previous_event_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
     "event_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
-  }
+  },
+  "allOf": [{
+    "if": {"properties": {"payload": {"required": ["inference_receipt_sha256"]}}},
+    "then": {"properties": {
+      "event_type": {"const": "RECONCILED"},
+      "payload": {
+        "properties": {"inference_receipt_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+        "not": {"required": ["formal_receipt_sha256"]}
+      }
+    }}
+  }, {
+    "if": {"properties": {"payload": {"required": ["operation_kind"]}}},
+    "then": {
+      "properties": {
+        "event_type": {"const": "RESERVED"},
+        "payload": {
+          "required": ["formal_request_sha256", "formal_policy_sha256", "estimated_wall_time_seconds", "estimate_tokens", "estimated_cost_microunits"],
+          "properties": {
+            "operation_kind": {"const": "lean"},
+            "formal_request_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "formal_policy_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "estimated_wall_time_seconds": {"type": "integer", "minimum": 1},
+            "estimate_tokens": {"const": 0},
+            "estimated_cost_microunits": {"const": 0}
+          }
+        }
+      }
+    }
+  }]
 }

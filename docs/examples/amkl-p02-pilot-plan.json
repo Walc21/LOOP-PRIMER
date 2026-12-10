@@ -1,0 +1,126 @@
+{
+  "adaptive_reductions": [],
+  "budget": {
+    "currency": "USD",
+    "external_cost_microunits": 0,
+    "fallback": null,
+    "lean_timeout_seconds": 60,
+    "max_calls": 22,
+    "max_concurrency": 1,
+    "max_cycles": 1,
+    "max_extensions": 0,
+    "max_extra_judgments": 0,
+    "max_output_tokens_per_call": 2048,
+    "max_retries": 0,
+    "max_tokens": 120000,
+    "wall_seconds": 3600
+  },
+  "capture_raw_responses": true,
+  "comparison_registration": null,
+  "condition": "B",
+  "frozen_inputs": {
+    "config_and_prompt_file_count": 82,
+    "config_and_prompt_sha256": "1f3f75c61b55282ee33579525b4d944dac3efa663b3536e49e97cee72e03ab0c",
+    "implementation_file_count": 54,
+    "implementation_sha256": "6d5ac6f948e67637c83cff6d41ff30f00336af836806363ede845b3a511d535b"
+  },
+  "head_reference": "4eb022940b7467eeb32101defdc3c5f091bd19cd",
+  "inference_selection": {
+    "max_run_cost_microunits": 0,
+    "modality": "local",
+    "remote_context_roles": [],
+    "roles": {
+      "W11": "producer",
+      "W12": "producer",
+      "W13": "producer",
+      "W21": "producer",
+      "W22": "producer",
+      "W23": "producer",
+      "W31": "producer",
+      "W32": "producer",
+      "W33": "producer",
+      "W41": "producer",
+      "W42": "producer",
+      "W43": "producer",
+      "W51": "producer",
+      "W52": "producer",
+      "W53": "producer",
+      "juror-clarity": "reviewer",
+      "juror-contrib": "reviewer",
+      "juror-math": "reviewer",
+      "meta-reviewer": "reviewer"
+    },
+    "targets": {
+      "producer": {
+        "context_limit": 16384,
+        "independence_group": "qwen",
+        "local_digest": "ce40a49b0aa2b3b607d26a603e0f2db06a256cecbc9cca7adf893ae11a80275a",
+        "max_output_tokens": 2048,
+        "model": "qwen2.5-coder:3b",
+        "provider": "ollama",
+        "timeout_seconds": 150
+      },
+      "reviewer": {
+        "context_limit": 16384,
+        "independence_group": "spark2_5",
+        "local_digest": "dfac3786be9f2965951995a5b04e0eb18080f17230278a1fb137e9b1a832f34e",
+        "max_output_tokens": 2048,
+        "model": "maternion/spark-x2.5-heretic:4b-q6_K",
+        "provider": "ollama",
+        "timeout_seconds": 150
+      }
+    },
+    "version": 1
+  },
+  "initial_library": "empty",
+  "kind": "amkl_operational_pilot_specification",
+  "lean": {
+    "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+    "external_human_reviewers": [],
+    "import_roots": [],
+    "imports": [],
+    "math_policy_mode": "attested",
+    "programs": [],
+    "version": "4.28.0"
+  },
+  "mode": "partial",
+  "name": "P02",
+  "ollama": {
+    "binary_sha256": "5b8be7213d4ba3ba587bceaeed897ef39a09fc44c51e490c098aa31ba7b9d3cf",
+    "cloud": false,
+    "context_tokens": 16384,
+    "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+    "external_network": false,
+    "snap_revision": 144,
+    "temperature": 0
+  },
+  "required_before_admission": [
+    "reviewer_fidelity_record",
+    "pdf_and_zip_hashes",
+    "isolated_ollama_preflight",
+    "authorized_neutral_schema_and_limit_check",
+    "new_attempt_id_and_utc_deadline",
+    "explicit_authorization_bound_to_specification_and_run_plan_sha256"
+  ],
+  "source": {
+    "claim_anchor": {
+      "excerpt": "Para todos naturais a e b, (a + b)(a + b) = a·a + 2(a·b) + b·b.",
+      "line": 18,
+      "path": "latex-source/paper.tex"
+    },
+    "declaration": "AMKL.SqSum",
+    "lean_statement": "∀ (a b : Nat), (a + b) * (a + b) = a * a + 2 * (a * b) + b * b",
+    "lean_statement_sha256": "62620d97162a5eb43bc9f7a8a4eeaeda3d6b663b8c4c0bb04c3623df179f0143",
+    "page": 1,
+    "problem": "P02",
+    "registry": "experiments/amkl-corpus-v1/public/problems.json",
+    "registry_sha256": "b33b25466aa923d88bab3f9d0ac7b241d1e86795b46aa49e5c115b34e2339778",
+    "section": "thm:main",
+    "statement": "Para todos naturais a e b, (a + b)(a + b) = a·a + 2(a·b) + b·b.",
+    "statement_only_tex_sha256": "6fdd461d177b8c5efaa662c99b96a59295fb84f6966850f6915e43611aac70fc",
+    "target": "W31"
+  },
+  "synthetic_article": false,
+  "transfer": null,
+  "version": 1
+}

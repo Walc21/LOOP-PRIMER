@@ -1,0 +1,136 @@
+"""ADR-067: per-proposal target screening before synthesis admission."""
+import unittest
+
+from article_loop.store import DurableStore, IntegrityError
+from article_loop.synthesis import M7Pipeline, SynthesisError
+
+from control import test_m7_synthesis_gates as base
+
+# Sanitized regression fixture: the real W41 proposal of attempt-9dcdf875
+# (ADR-066 run) used a natural-language locator instead of a candidate path.
+W41_NATURAL_LANGUAGE_TARGET = "página 1, seção 1: «Pelo teorema de Pitágoras, e pela definição de perímetro P e área A, valem»"
+W41_VALUE = "Pelo teorema de Pitágoras e pelas definições de perímetro P e de área A, valem"
+
+
+class ProposalScreeningTests(base.M7ReceiptIntegrationTests):
+    overrides = {}
+
+    def _proposal(self, role):
+        proposal = super()._proposal(role)
+        change = self.overrides.get(role)
+        if change:
+            proposal = change(proposal)
+        return proposal
+
+    @staticmethod
+    def _operations(*operations, dependencies=()):
+        def apply(proposal):
+            proposal["patch_or_operations"] = {"kind": "operations", "operations": list(operations)}
+            proposal["dependencies"] = list(dependencies)
+            return proposal
+        return apply
+
+    _used = False
+
+    def _screen(self, **overrides):
+        if self._used:  # each scenario needs a fresh M6 run
+            base.M7ReceiptIntegrationTests.tearDown(self)
+            self.setUp()
+        self._used = True
+        type(self).overrides = overrides
+        state = self._m6_state()
+        pipe = M7Pipeline(self.root)
+        champion = self.root / "versions/champion/v0000"
+        return state, pipe, champion, pipe.screen_proposals(state["receipts"], run_id=self.run_id, champion=champion)
+
+    def tearDown(self):
+        type(self).overrides = {}
+        super().tearDown()
+
+    def test_w41_natural_language_target_is_rejected_and_the_run_continues(self):
+        state, pipe, champion, rejected = self._screen(W41=self._operations(
+            {"op": "replace", "target": W41_NATURAL_LANGUAGE_TARGET, "value": W41_VALUE}))
+        self.assertEqual(set(rejected), {"p-W41"})
+        self.assertIn("natural-language", rejected["p-W41"])
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id, rejections=rejected)
+        decision = synthesis["decision"]
+        self.assertNotIn("p-W41", decision["application_order"])
+        self.assertEqual(decision["rejected"], [{"proposal_id": "p-W41", "reason": rejected["p-W41"]}])
+        self.assertIn("p-W41", decision["proposal_receipts"])  # evidence preserved
+        self.assertIn("p-W41", decision["proposal_hashes"])
+        store = DurableStore(self.root)
+        pipe.record_synthesis(store, synthesis)
+        manifest = pipe.build(synthesis, champion)
+        pipe.record_candidate(store, manifest)
+        candidate = self.root / "versions/challengers" / manifest["candidate_id"]
+        self.assertTrue((candidate / "evidence/w11.txt").is_file())
+        self.assertFalse((candidate / "evidence/w41.txt").exists())
+        self.assertGreater(decision["effective_operation_count"], 0)
+
+    def test_without_screening_the_same_proposal_still_fails_closed(self):
+        type(self).overrides = {"W41": self._operations(
+            {"op": "replace", "target": W41_NATURAL_LANGUAGE_TARGET, "value": W41_VALUE})}
+        state = self._m6_state()
+        pipe = M7Pipeline(self.root)
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id)
+        with self.assertRaises(IntegrityError):
+            pipe.build(synthesis, self.root / "versions/champion/v0000")
+
+    def test_target_and_operation_compatibility(self):
+        cases = {
+            "replace_missing": {"op": "replace", "target": "latex-source/absent.tex", "value": "x"},
+            "remove_missing": {"op": "remove", "target": "evidence/none.txt", "value": None},
+            "add_existing": {"op": "add", "target": "latex-source/paper.tex", "value": "x"},
+            "traversal": {"op": "replace", "target": "../outside.tex", "value": "x"},
+            "absolute": {"op": "add", "target": "/etc/x", "value": "x"},
+            "manifest": {"op": "add", "target": "manifest.json", "value": "{}"},
+            "locator": {"op": "annotate", "target": "blackboard:clm-1", "value": "n"},
+        }
+        for name, operation in cases.items():
+            with self.subTest(name):
+                _, _, _, rejected = self._screen(W41=self._operations(operation))
+                self.assertEqual(set(rejected), {"p-W41"}, rejected)
+
+    def test_valid_replace_on_existing_file_is_admitted_unchanged(self):
+        _, _, _, rejected = self._screen(W41=self._operations(
+            {"op": "replace", "target": "latex-source/paper.tex", "value": "\\documentclass{article}\n"}))
+        self.assertEqual(rejected, {})
+
+    def test_overlap_and_dependency_cascade(self):
+        shared = {"op": "add", "target": "evidence/shared.txt", "value": "a"}
+        _, _, _, rejected = self._screen(
+            W41=self._operations(shared), W42=self._operations({**shared, "value": "b"}))
+        self.assertEqual(set(rejected), {"p-W42"})
+        self.assertIn("overlapping", rejected["p-W42"])
+        _, _, _, rejected = self._screen(
+            W41=self._operations({"op": "replace", "target": "nowhere.tex", "value": "x"}),
+            W42=self._operations({"op": "add", "target": "evidence/ok.txt", "value": "x"}, dependencies=["p-W41"]))
+        self.assertEqual(set(rejected), {"p-W41", "p-W42"})
+        self.assertIn("depends on rejected", rejected["p-W42"])
+
+    def test_empty_effective_synthesis_is_reported_as_no_effect(self):
+        noop = {"kind": "no_op", "justification": "fixture: nothing to change"}
+        def make_noop(proposal):
+            proposal["patch_or_operations"] = noop
+            return proposal
+        roles = {f"W{i}{j}": make_noop for i in range(1, 6) for j in range(1, 4)}
+        state, pipe, champion, rejected = self._screen(**roles)
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id, rejections=rejected)
+        self.assertEqual(synthesis["decision"]["effective_operation_count"], 0)
+
+    def test_rejection_must_name_a_real_proposal_with_a_reason(self):
+        state = self._m6_state()
+        pipe = M7Pipeline(self.root)
+        with self.assertRaises(SynthesisError):
+            pipe.synthesize(state["receipts"], run_id=self.run_id, rejections={"p-ghost": "x"})
+        with self.assertRaises(SynthesisError):
+            pipe.synthesize(state["receipts"], run_id=self.run_id, rejections={"p-W41": ""})
+
+
+# Inherited integration tests are covered by their own module; disable them here.
+for _name in dir(base.M7ReceiptIntegrationTests):
+    if _name.startswith("test_") and _name not in ProposalScreeningTests.__dict__:
+        setattr(ProposalScreeningTests, _name, None)
+
+if __name__ == "__main__":
+    unittest.main()

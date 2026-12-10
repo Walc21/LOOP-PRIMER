@@ -1,0 +1,118 @@
+diff --git a/open-sse/services/amklPinnedDestination.ts b/open-sse/services/amklPinnedDestination.ts
+--- a/open-sse/services/amklPinnedDestination.ts
++++ b/open-sse/services/amklPinnedDestination.ts
+@@ -36,13 +36,13 @@
+   throw new Error("Invalid signed AMKL deployment");
+ }
+ const manifest = signingKey ? Buffer.from(JSON.stringify({
+-  version: 1, instance, endpoint, models: [...(allowedModels ?? [])].sort(),
++  version: 2, instance, endpoint, models: [...(allowedModels ?? [])].sort(),
+   upstream: destination, provider: "antigravity", fallback: false, substitution: false,
+   retries: 0, upstream_proxy: false, upstream_identity: "response.modelVersion", idempotency: "required",
+-  build_sha256: buildSha,
++  build_sha256: buildSha, output_token_limit: "request.generationConfig.maxOutputTokens",
+ })) : null;
+ const policySha = manifest ? sha256(manifest) : null;
+-const requestHashes = new WeakMap<Request, string>();
++const signedRequests = new WeakMap<Request, { sha: string; outputLimit: number | null }>();
+ 
+ function signed(payload: Record<string, unknown>) {
+   if (!signingKey) throw new Error("AMKL signing key unavailable");
+@@ -56,17 +56,34 @@
+ 
+ export function amklPolicyProof(request: Request): Response | null {
+   const challenge = request.headers.get("x-omniroute-amkl-challenge");
+-  if (!manifest || !challenge || !/^[0-9a-f]{64}$/.test(challenge)) return null;
++  if (!manifest || request.method !== "OPTIONS" || !challenge || !/^[0-9a-f]{64}$/.test(challenge)) return null;
+   return Response.json(signed({ kind: "amkl-policy", challenge, policy: manifest.toString("base64url"), issued_at_ms: Date.now() }),
+     { headers: { "cache-control": "no-store" } });
+ }
+ 
++function requestedOutputLimit(body: unknown): number | null {
++  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
++  const values = body as Record<string, unknown>;
++  if ("max_output_tokens" in values) return null;
++  const stated = ["max_tokens", "max_completion_tokens"].filter((field) => field in values);
++  const limit = values[stated[0]];
++  if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit <= 0 ||
++      stated.some((field) => values[field] !== limit)) return null;
++  return limit;
++}
++
+ export async function parseSignedAmklBody(request: Request): Promise<unknown> {
+   if (!manifest) return request.json();
+   // The route calls this only after the normal bounded body-ingest admission.
+   const bytes = new Uint8Array(await request.arrayBuffer());
+-  requestHashes.set(request, sha256(bytes));
+-  return JSON.parse(new TextDecoder().decode(bytes));
++  const body = JSON.parse(new TextDecoder().decode(bytes));
++  const outputLimit = requestedOutputLimit(body);
++  signedRequests.set(request, { sha: sha256(bytes), outputLimit });
++  if (outputLimit !== null) {
++    body.max_tokens = outputLimit;
++    delete body.max_completion_tokens;
++  }
++  return body;
+ }
+ 
+ interface Admission {
+@@ -74,6 +91,8 @@
+   denied: boolean;
+   key?: string;
+   requestBodySha?: string;
++  outputLimit?: number;
++  upstreamRequestSha?: string;
+   reservation?: DispatchReservation;
+   upstreamModel?: string[];
+   upstreamStatus?: number;
+@@ -151,8 +170,9 @@
+         reason: state.terminal?.code ?? (servedModel ? null : "amkl_gateway_failure"),
+       };
+       const proof = manifest && signed({
+-        ...record, version: 2, kind: "amkl-receipt", instance, policy_sha256: policySha,
++        ...record, version: 3, kind: "amkl-receipt", instance, policy_sha256: policySha,
+         upstream_destination: destination, request_body_sha256: state.requestBodySha,
++        output_token_limit: state.outputLimit, upstream_request_sha256: state.upstreamRequestSha,
+       });
+       const receipt = JSON.stringify(proof ?? record);
+       const published = await publishAmklReceipt(state.reservation, receipt);
+@@ -185,10 +205,15 @@
+   const state = admission.getStore();
+   if (!state?.requested) return amklDestinationRefusal();
+   if (manifest) {
+-    state.requestBodySha = requestHashes.get(request);
+-    if (!state.requestBodySha || request.headers.get("x-omniroute-amkl-policy") !== policySha) {
++    const evidence = signedRequests.get(request);
++    if (!evidence || request.headers.get("x-omniroute-amkl-policy") !== policySha) {
+       return amklError(403, "amkl_policy_binding_required", "permission_error");
+     }
++    if (evidence.outputLimit === null) {
++      return stopAmkl(state, 400, "amkl_output_limit_required", "invalid_request_error");
++    }
++    state.requestBodySha = evidence.sha;
++    state.outputLimit = evidence.outputLimit;
+   }
+   const key = request.headers.get("idempotency-key");
+   if (!key || !/^[A-Za-z0-9_-]{16,128}$/.test(key)) {
+@@ -230,7 +255,12 @@
+       (manifest !== null && url !== destination)) return amklDestinationRefusal();
+   if (state.reservation) return amklError(409, "amkl_duplicate_dispatch", "conflict_error");
+   try {
+-    if (JSON.parse(body)?.model !== state.requested.slice(4)) return amklDestinationRefusal();
++    const wire = JSON.parse(body);
++    if (wire?.model !== state.requested.slice(4)) return amklDestinationRefusal();
++    if (manifest && (state.outputLimit === undefined ||
++        wire.request?.generationConfig?.maxOutputTokens !== state.outputLimit)) {
++      return stopAmkl(state, 400, "amkl_output_limit_changed", "invalid_request_error");
++    }
+   } catch {
+     return amklDestinationRefusal();
+   }
+@@ -238,6 +268,7 @@
+     const reservation = await reserveAmklDispatch(state.key, state.requested);
+     if (!reservation) return stopAmkl(state, 409, "amkl_duplicate_dispatch", "conflict_error");
+     state.reservation = reservation;
++    if (manifest) state.upstreamRequestSha = sha256(body);
+     return null;
+   } catch {
+     return stopAmkl(state, 503, "amkl_evidence_unavailable", "server_error");

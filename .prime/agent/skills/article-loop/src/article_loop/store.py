@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from .journal_io import journal_lines
 from .state_machine import State, TransitionError, require_transition
 
 SCHEMA_VERSION = "1.1.0"
@@ -247,7 +248,11 @@ class DurableStore:
                 State(event["state_from"])
         except (TypeError, ValueError) as error:
             raise IntegrityError("event state is invalid") from error
-        if event["event_hash"] != self._ehash(event):
+        try:
+            expected_hash = self._ehash(event)
+        except (ValueError, RecursionError) as error:
+            raise IntegrityError("event JSON cannot be hashed") from error
+        if event["event_hash"] != expected_hash:
             raise IntegrityError("event hash mismatch")
 
     def read_events(self, run_id: str) -> list[dict[str, Any]]:
@@ -258,16 +263,13 @@ class DurableStore:
         the evidence and choose an explicit recovery action.
         """
         run_id = self._run_id(run_id)
-        path = self._log(run_id)
-        if not path.exists():
-            return []
         events: list[dict[str, Any]] = []
-        for line in path.read_bytes().splitlines(keepends=True):
+        for line in self._journal_lines(run_id):
             if not line.endswith(b"\n"):
                 raise IntegrityError("partial event line")
             try:
-                event = json.loads(line)
-            except json.JSONDecodeError as error:
+                event = json.loads(line.decode("utf-8"))
+            except (ValueError, RecursionError) as error:
                 raise IntegrityError("invalid event JSON") from error
             previous_hash = events[-1]["event_hash"] if events else None
             self._validate_event(event, run_id, len(events), previous_hash)
@@ -278,6 +280,9 @@ class DurableStore:
                 raise IntegrityError("duplicate idempotency_key in log")
             events.append(event)
         return events
+
+    def _journal_lines(self, run_id: str):
+        return journal_lines(self.root, "state", "events", f"{run_id}.jsonl", unsafe=StoreError)
 
     def _validate_replay_transition(
         self, event: Mapping[str, Any], events: list[dict[str, Any]]
@@ -415,7 +420,7 @@ class DurableStore:
                 event, run_id, len(events), events[-1]["event_hash"] if events else None,
             )
             log = self._log(run_id)
-            prior = log.read_bytes() if log.exists() else b""
+            prior = b"".join(self._journal_lines(run_id))
             self._atomic_bytes(log, prior + _bytes(event) + b"\n")
             self.read_events(run_id)
             self.rebuild_snapshot(run_id, persist=True)

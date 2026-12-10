@@ -1,0 +1,226 @@
+{
+  "version": 2,
+  "protocol_id": "amkl-protocol-v2",
+  "status": "Fase 2: execução integrada validável localmente",
+  "corpus": {
+    "id": "amkl-corpus-v1",
+    "manifest_sha256": "c825c4d597a2f71362a4bf9981f1c52c8a8da0c22354111d7ff6fd7ced6a13e4",
+    "problem_order": [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      "P09",
+      "P10",
+      "P11",
+      "P12",
+      "P13"
+    ]
+  },
+  "conditions": {
+    "A": {
+      "name": "Baseline",
+      "mode": "baseline",
+      "library": false,
+      "retrieval": false,
+      "adaptive": false,
+      "certification": true,
+      "chain": false
+    },
+    "B": {
+      "name": "Parcial",
+      "mode": "partial",
+      "library": true,
+      "retrieval": true,
+      "adaptive": false,
+      "certification": true,
+      "chain": true
+    },
+    "C": {
+      "name": "Completa",
+      "mode": "complete",
+      "library": true,
+      "retrieval": true,
+      "adaptive": true,
+      "certification": true,
+      "chain": true
+    }
+  },
+  "reserved_conditions": {
+    "D": {
+      "name": "Completa com biblioteca externa pré-construída",
+      "mode": "complete",
+      "status": "reservada, fora do protocolo executável"
+    }
+  },
+  "historical_reference": {
+    "tag": "amkl-experimental-base",
+    "commit": "5e35ef966b1c004f2fcd6227632ced590d0ce6d7",
+    "role": "referência histórica do código anterior à AMKL; não substitui a condição A, que roda o código atual com a biblioteca desligada"
+  },
+  "controlled": {
+    "lean_toolchain": "leanprover/lean4:v4.28.0",
+    "environment_sha256": "a60d553db6e868dee1a37f5b6c329d88d2cd35c1e2f8d619b3ede0250216184a",
+    "lean_timeout_seconds": 60,
+    "amkl_cycles": 2,
+    "target_worker": "W31",
+    "claim_type": "theorem",
+    "temperature": 0,
+    "per_attempt_limits": {
+      "max_model_calls": 44,
+      "max_tokens": 120000,
+      "max_wall_seconds": 3600,
+      "max_concurrency": 1,
+      "max_retries": 0
+    },
+    "inference": {
+      "producer": {
+        "provider": null,
+        "model": null
+      },
+      "juror": {
+        "provider": null,
+        "model": null
+      },
+      "selection": "definida pelo operador antes da autorização; idêntica nas três condições"
+    }
+  },
+  "seeds": {
+    "sampling": [
+      101,
+      102,
+      103
+    ],
+    "jury_order": [
+      7001,
+      7002,
+      7003
+    ],
+    "limitations": [
+      "Os clientes compatíveis com OpenAI não enviam o parâmetro seed; com temperatura 0 a geração ainda pode variar entre execuções e provedores.",
+      "A ordem do júri é fixa no código atual (juror-math, juror-contrib, juror-clarity); a semente de ordem do júri é registrada para uso futuro e não altera a execução.",
+      "As sementes identificam réplicas pareadas; não garantem reprodutibilidade bit a bit da inferência."
+    ]
+  },
+  "isolation": [
+    "Cada tentativa tem diretório, estado, ledger, histórico e biblioteca próprios (library_id deriva da execução e da política).",
+    "As cadeias B e C só importam bibliotecas de tentativas anteriores da mesma condição e da mesma semente.",
+    "A condição A não importa biblioteca nem semente de transferência.",
+    "O material reservado do corpus nunca é copiado para uma tentativa.",
+    "Uma transferência fixa a publicação final M13 da origem. A identidade e os dois ciclos do destino são vinculados à configuração AMKL."
+  ],
+  "budgets": {
+    "reduced": {
+      "problems": [
+        "P01",
+        "P02",
+        "P03",
+        "P09",
+        "P10"
+      ],
+      "seeds": 1,
+      "conditions": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "intermediate": {
+      "problems": [
+        "P01",
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P06",
+        "P07",
+        "P08",
+        "P09",
+        "P10",
+        "P11",
+        "P12",
+        "P13"
+      ],
+      "seeds": 1,
+      "conditions": [
+        "A",
+        "B",
+        "C"
+      ]
+    },
+    "extended": {
+      "problems": [
+        "P01",
+        "P02",
+        "P03",
+        "P04",
+        "P05",
+        "P06",
+        "P07",
+        "P08",
+        "P09",
+        "P10",
+        "P11",
+        "P12",
+        "P13"
+      ],
+      "seeds": 3,
+      "conditions": [
+        "A",
+        "B",
+        "C"
+      ]
+    }
+  },
+  "metrics": {
+    "primary": [
+      "taxa de objetivos certificados sob orçamento fixo",
+      "custo por objetivo certificado",
+      "diferença Completa − Baseline"
+    ],
+    "contrasts": [
+      "B-A",
+      "C-B",
+      "C-A"
+    ],
+    "units": "unidades originais (chamadas, tokens, milissegundos Lean, segundos de inferência, microunidades por moeda); sem conversão nem soma entre unidades",
+    "denominator": "todas as tentativas planejadas, inclusive interrompidas, rejeitadas e bloqueadas por gate"
+  },
+  "reductions": {
+    "P03": [
+      {
+        "premises": [
+          "∀ (n : Nat), (n + 2) * (n + 2) = n * n + 2 * (n * 2) + 2 * 2"
+        ],
+        "applications": [
+          "fun n => {lemma} n 2"
+        ],
+        "conditional_proof": "fun h n => Eq.trans (h n) (by\n  rw [Nat.mul_comm n 2, ← Nat.mul_assoc])",
+        "worker": "W31",
+        "family": "square-specialization",
+        "gain": 3,
+        "premise_problems": [
+          "P02"
+        ]
+      }
+    ],
+    "P10": [
+      {
+        "premises": [
+          "∀ (n : Nat), 2 * (List.range (n + 1)).sum = n * (n + 1)"
+        ],
+        "conditional_proof": "fun h n => h (n + 1)",
+        "worker": "W31",
+        "family": "range-sum-shift",
+        "gain": 3,
+        "premise_problems": [
+          "P09"
+        ]
+      }
+    ]
+  }
+}

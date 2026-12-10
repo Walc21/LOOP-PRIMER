@@ -22,6 +22,8 @@ import tempfile
 from typing import Any, Mapping
 
 
+from .journal_io import journal_lines
+
 SCHEMA_VERSION = "1.0.0"
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _EVENT_TYPES = frozenset({
@@ -30,6 +32,7 @@ _EVENT_TYPES = frozenset({
     "budget_progress", "budget_alert", "budget_limits_extended", "budget_paused", "budget_resumed",
     "budget_stopped", "supervisor_step",
     "inference_routed", "inference_receipt", "inference_uncertain",
+    "inference_rejected_output", "gateway_unavailable",
 })
 _SAFE_KEYS = frozenset({
     "alert_code", "approval_reference", "assurance", "attempt", "available", "call_id",
@@ -45,6 +48,10 @@ _SAFE_KEYS = frozenset({
     "previous_limits_hash", "new_limits_hash", "max_calls",
     "max_wall_time_seconds",
     "route_decision_hash", "routing_policy_hash", "target_id", "usage_available",
+    # Provider diagnostics (ADR-051): failure class, served model, reported cost.
+    "detail", "served_model", "provider_cost", "gateway_rejection_sha256", "catalog_status",
+    # Identity of a preserved rejected response (ADR-060), never its content.
+    "sha256", "bytes", "truncated",
 })
 
 
@@ -211,12 +218,12 @@ class StructuredLogger:
     def read_events(self) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
         for path in self._all_log_paths():
-            for line in path.read_bytes().splitlines(keepends=True):
+            for line in journal_lines(self.root, "logs", path.name, unsafe=ObservabilityError, missing_ok=False):
                 if not line.endswith(b"\n"):
                     raise ObservabilityError("partial structured log record")
                 try:
-                    item = json.loads(line)
-                except json.JSONDecodeError as error:
+                    item = json.loads(line.decode("utf-8"))
+                except (ValueError, RecursionError) as error:
                     raise ObservabilityError("invalid structured log JSON") from error
                 self._validate_event(item)
                 events.append(item)

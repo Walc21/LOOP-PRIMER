@@ -23,7 +23,7 @@ from article_loop.policy import decide
 from article_loop.finalization import TransactionalFinalizer
 from article_loop.store import DurableStore
 from article_loop.synthesis import M7Pipeline
-from scripts.synthetic_article import BASE_SOURCE, REVISED_SOURCE, verify_synthetic_candidate
+from scripts.synthetic_article import BASE_SOURCE, CLAIM_ANCHOR, REVISED_SOURCE, verify_synthetic_candidate
 
 
 def canonical(value):
@@ -32,6 +32,11 @@ def canonical(value):
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def inventory(root):
+    return {path.relative_to(root).as_posix(): (digest(path), path.stat().st_mode)
+            for path in root.rglob("*") if path.is_file() and not path.is_symlink()}
 
 
 def synthetic_pdf():
@@ -87,7 +92,7 @@ class RecordingJuror(FakeJurorAdapter):
 class SyntheticCycle:
     """Compose the public stages; never assign a state snapshot or gate result."""
 
-    def __init__(self, root, *, routed=False, inference_policy=None):
+    def __init__(self, root, *, routed=False, inference_policy=None, persist_activation=True):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=False)
         for relative in ("input/inbox", "artifacts/original", "artifacts/extracted", "artifacts/rendered", "versions/champion", "workspaces", "state", "reports"):
@@ -124,7 +129,8 @@ class SyntheticCycle:
         self.store = DurableStore(self.root)
         self.base_hash = self.initial["base_hash"]
         claim = Blackboard(self.root).append(self.run_id, "claims", {
-            "text": "If x=1, then x+x=2", "type": "theorem", "location": {"page": 1, "section": "proof"},
+            "text": "If x=1, then x+x=2", "type": "theorem",
+            "location": {"page": 1, "section": "proof", "source_anchor": CLAIM_ANCHOR},
             "dependencies": [], "evidence": ["page:1"], "status": "active", "severity": 10,
             "source_hash": self.base_hash, "last_validated_cycle": 0,
         })
@@ -132,8 +138,9 @@ class SyntheticCycle:
         impact = Impact((self.claim_id,), ("section:proof",), ("equation:1",), ("reference:1",), tuple(f"W{i}{j}" for i in range(1, 6) for j in range(1, 4)), 10)
         self.plan = ActivationPlanner().plan(cycle_id=0, impact=impact).activation_map()
         board = self.root / "state/blackboard" / self.run_id
-        for filename in ("activation-c0000.json", "activation_map.json"):
-            (board / filename).write_bytes(canonical(self.plan))
+        if persist_activation:
+            for filename in ("activation-c0000.json", "activation_map.json"):
+                (board / filename).write_bytes(canonical(self.plan))
         self.pipe = M7Pipeline(self.root)
 
     def proposal(self, role):

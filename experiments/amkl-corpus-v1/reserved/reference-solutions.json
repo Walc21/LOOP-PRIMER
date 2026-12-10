@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "corpus_id": "amkl-corpus-v1",
+  "access": "reserved",
+  "description": "Soluções de referência. Não devem ser copiadas para tentativas, prompts ou contextos de agentes produtores.",
+  "solutions": [
+    {
+      "problem": "P01",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.SqSucc",
+              "statement": "∀ (n : Nat), (n + 1) * (n + 1) = n * n + 2 * n + 1",
+              "term": "by intro n; rw [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.two_mul, Nat.add_assoc, Nat.add_assoc, Nat.add_assoc]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P02",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.SqSum",
+              "statement": "∀ (a b : Nat), (a + b) * (a + b) = a * a + 2 * (a * b) + b * b",
+              "term": "by intro a b; rw [Nat.add_mul, Nat.mul_add, Nat.mul_add, Nat.mul_comm b a, Nat.two_mul]; simp only [Nat.add_assoc]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P03",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.SqTwo",
+              "statement": "∀ (n : Nat), (n + 2) * (n + 2) = n * n + 4 * n + 4",
+              "term": "by intro n; rw [Nat.add_mul, Nat.mul_add, Nat.mul_add, Nat.mul_comm n 2, show (4 : Nat) * n = 2 * n + 2 * n from Nat.add_mul 2 2 n]; simp only [Nat.add_assoc]"
+            }
+          ]
+        },
+        {
+          "route": "via:P02",
+          "declarations": [
+            {
+              "name": "AMKL.SqSum",
+              "statement": "∀ (a b : Nat), (a + b) * (a + b) = a * a + 2 * (a * b) + b * b",
+              "term": "by intro a b; rw [Nat.add_mul, Nat.mul_add, Nat.mul_add, Nat.mul_comm b a, Nat.two_mul]; simp only [Nat.add_assoc]"
+            },
+            {
+              "name": "AMKL.SqTwo",
+              "statement": "∀ (n : Nat), (n + 2) * (n + 2) = n * n + 4 * n + 4",
+              "term": "fun n => (AMKL.SqSum n 2).trans (by rw [Nat.mul_comm n 2, (Nat.mul_assoc 2 2 n).symm])"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P04",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.SqSumThree",
+              "statement": "∀ (a b c : Nat), (a + b + c) * (a + b + c) = a * a + b * b + c * c + 2 * (a * b) + 2 * (b * c) + 2 * (a * c)",
+              "term": "by intro a b c; simp only [Nat.add_mul, Nat.mul_add, Nat.two_mul, Nat.mul_comm b a, Nat.mul_comm c a, Nat.mul_comm c b, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]"
+            }
+          ]
+        },
+        {
+          "route": "via:P02",
+          "declarations": [
+            {
+              "name": "AMKL.SqSum",
+              "statement": "∀ (a b : Nat), (a + b) * (a + b) = a * a + 2 * (a * b) + b * b",
+              "term": "by intro a b; rw [Nat.add_mul, Nat.mul_add, Nat.mul_add, Nat.mul_comm b a, Nat.two_mul]; simp only [Nat.add_assoc]"
+            },
+            {
+              "name": "AMKL.SqSumThree",
+              "statement": "∀ (a b c : Nat), (a + b + c) * (a + b + c) = a * a + b * b + c * c + 2 * (a * b) + 2 * (b * c) + 2 * (a * c)",
+              "term": "fun a b c => by rw [AMKL.SqSum (a + b) c, AMKL.SqSum a b]; simp only [Nat.mul_add, Nat.add_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P05",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.PowTwo",
+              "statement": "∀ (n : Nat), n ^ 2 = n * n",
+              "term": "fun n => Nat.pow_two n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P06",
+      "routes": [
+        {
+          "route": "via:P01,P05",
+          "declarations": [
+            {
+              "name": "AMKL.SqSucc",
+              "statement": "∀ (n : Nat), (n + 1) * (n + 1) = n * n + 2 * n + 1",
+              "term": "by intro n; rw [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.two_mul, Nat.add_assoc, Nat.add_assoc, Nat.add_assoc]"
+            },
+            {
+              "name": "AMKL.PowTwo",
+              "statement": "∀ (n : Nat), n ^ 2 = n * n",
+              "term": "fun n => Nat.pow_two n"
+            },
+            {
+              "name": "AMKL.SqSuccPow",
+              "statement": "∀ (n : Nat), (n + 1) ^ 2 = n ^ 2 + 2 * n + 1",
+              "term": "fun n => by rw [AMKL.PowTwo (n + 1), AMKL.PowTwo n, AMKL.SqSucc n]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P07",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.TwoPowSucc",
+              "statement": "∀ (n : Nat), 2 ^ (n + 1) = 2 ^ n + 2 ^ n",
+              "term": "fun n => by rw [Nat.pow_succ, Nat.mul_two]"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P08",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.Geom",
+              "statement": "∀ (n : Nat), (List.map (fun i => 2 ^ i) (List.range n)).sum + 1 = 2 ^ n",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.map_append, List.sum_append_nat]; simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.succ_eq_add_one, Nat.pow_succ, Nat.mul_two]; rw [Nat.add_assoc, Nat.add_comm (2 ^ k) 1, (Nat.add_assoc _ 1 _).symm, ih]) n"
+            }
+          ]
+        },
+        {
+          "route": "via:P07",
+          "declarations": [
+            {
+              "name": "AMKL.TwoPowSucc",
+              "statement": "∀ (n : Nat), 2 ^ (n + 1) = 2 ^ n + 2 ^ n",
+              "term": "fun n => by rw [Nat.pow_succ, Nat.mul_two]"
+            },
+            {
+              "name": "AMKL.Geom",
+              "statement": "∀ (n : Nat), (List.map (fun i => 2 ^ i) (List.range n)).sum + 1 = 2 ^ n",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.map_append, List.sum_append_nat]; simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero, Nat.succ_eq_add_one]; rw [AMKL.TwoPowSucc k, Nat.add_assoc, Nat.add_comm (2 ^ k) 1, (Nat.add_assoc _ 1 _).symm, ih]) n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P09",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.Gauss",
+              "statement": "∀ (n : Nat), 2 * (List.range (n + 1)).sum = n * (n + 1)",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.sum_append_nat, Nat.mul_add, ih]; simp only [List.sum_cons, List.sum_nil, Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.add_zero, Nat.two_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]) n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P10",
+      "routes": [
+        {
+          "route": "via:P09",
+          "declarations": [
+            {
+              "name": "AMKL.Gauss",
+              "statement": "∀ (n : Nat), 2 * (List.range (n + 1)).sum = n * (n + 1)",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.sum_append_nat, Nat.mul_add, ih]; simp only [List.sum_cons, List.sum_nil, Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.add_zero, Nat.two_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]) n"
+            },
+            {
+              "name": "AMKL.GaussSucc",
+              "statement": "∀ (n : Nat), 2 * (List.range (n + 2)).sum = (n + 1) * (n + 2)",
+              "term": "fun n => AMKL.Gauss (n + 1)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P11",
+      "routes": [
+        {
+          "route": "via:P09",
+          "declarations": [
+            {
+              "name": "AMKL.Gauss",
+              "statement": "∀ (n : Nat), 2 * (List.range (n + 1)).sum = n * (n + 1)",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.sum_append_nat, Nat.mul_add, ih]; simp only [List.sum_cons, List.sum_nil, Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.add_zero, Nat.two_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]) n"
+            },
+            {
+              "name": "AMKL.GaussHalf",
+              "statement": "∀ (n : Nat), (List.range (n + 1)).sum = n * (n + 1) / 2",
+              "term": "fun n => (Nat.mul_div_cancel_left (List.range (n + 1)).sum (by decide : 0 < 2)).symm.trans (congrArg (fun x => x / 2) (AMKL.Gauss n))"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P12",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.OddSum",
+              "statement": "∀ (n : Nat), (List.map (fun i => 2 * i + 1) (List.range n)).sum = n * n",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.map_append, List.sum_append_nat, ih]; simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.two_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]) n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "problem": "P13",
+      "routes": [
+        {
+          "route": "direct",
+          "declarations": [
+            {
+              "name": "AMKL.EvenSum",
+              "statement": "∀ (n : Nat), (List.map (fun i => 2 * i) (List.range (n + 1))).sum = n * (n + 1)",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.map_append, List.sum_append_nat, ih]; simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.two_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]) n"
+            }
+          ]
+        },
+        {
+          "route": "via:P09",
+          "declarations": [
+            {
+              "name": "AMKL.Gauss",
+              "statement": "∀ (n : Nat), 2 * (List.range (n + 1)).sum = n * (n + 1)",
+              "term": "fun n => Nat.rec rfl (fun k ih => by rw [List.range_succ, List.sum_append_nat, Nat.mul_add, ih]; simp only [List.sum_cons, List.sum_nil, Nat.succ_eq_add_one, Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul, Nat.add_zero, Nat.two_mul, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]) n"
+            },
+            {
+              "name": "AMKL.EvenSum",
+              "statement": "∀ (n : Nat), (List.map (fun i => 2 * i) (List.range (n + 1))).sum = n * (n + 1)",
+              "term": "fun n => by rw [show ∀ (l : List Nat), (List.map (fun i => 2 * i) l).sum = 2 * l.sum from fun l => List.rec rfl (fun a t ih => by simp only [List.map_cons, List.sum_cons, ih, Nat.mul_add]) l, AMKL.Gauss n]"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

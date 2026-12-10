@@ -18,6 +18,7 @@ REVISED_SOURCE = BASE_SOURCE.replace(
 )
 APPROVED_REVISIONS = (REVISED_SOURCE, REVISED_SOURCE.removesuffix("\n"))
 CLAIM = "If x=1, then x+x=2"
+CLAIM_ANCHOR = {"path": "latex-source/paper.tex", "line": 3, "excerpt": "If $x=1$, then $x+x=2$."}
 
 
 def verify_synthetic_candidate(candidate: Path) -> list[dict]:
@@ -61,6 +62,6 @@ def verify_synthetic_candidate(candidate: Path) -> list[dict]:
     return [record_math_verification(
         candidate, claim_id=claim_id, proposal_id=proposal_id,
         verifier_id="synthetic-arithmetic", verifier_version="1.0.0",
-        method="independent-recalculation",
+        method="manual-proof-check",
         summary="For the fixed synthetic theorem, substitution gives 1 + 1 = 2.",
     )]

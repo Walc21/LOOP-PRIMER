@@ -17,12 +17,16 @@ import yaml
 
 from .blackboard import Blackboard
 from .ingestion import _directory_hash
+from .math_attestation import (
+    PROGRAM_METHODS, digest as policy_digest, load_policy as load_evidence_policy,
+    require_independent_verifier, text_digest as claim_text_digest, verify_attested,
+)
 from .state_machine import State
 from .store import DurableStore
 from .synthesis import (
     IntegrityError, M7Pipeline, SynthesisError, _atomic, _contained,
     _inventory, _json, _m6_receipt, _regular, _sha, _validate_schema,
-    _walk, tree_hash,
+    _walk, recorded_root, tree_hash,
 )
 
 REQUIRED_GATES = (
@@ -85,7 +89,17 @@ def _manifest(root: Path, candidate: Path) -> dict[str, Any]:
     return manifest
 
 
-def _synthesis(root: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
+def _receipt_origin(manifest: Mapping[str, Any], synthesis: Mapping[str, Any]) -> Path:
+    """Root that recorded the frozen M6 receipts of a hash-bound synthesis."""
+    try:
+        decision = synthesis["decision"]
+        receipts = [*decision["packet_receipts"].values(), *decision["proposal_receipts"].values()]
+        return recorded_root(manifest["run_id"], receipts)
+    except (KeyError, AttributeError, TypeError, SynthesisError) as exc:
+        raise IntegrityError("frozen M6 receipts do not name one canonical recording root") from exc
+
+
+def _synthesis(root: Path, manifest: Mapping[str, Any], *, restored: bool = False) -> dict[str, Any]:
     expected = f"state/synthesis/{manifest.get('synthesis_hash')}/synthesis.json"
     if manifest.get("merge_receipt_locator") != expected:
         raise IntegrityError("synthesis locator is not canonical")
@@ -94,7 +108,8 @@ def _synthesis(root: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
     if _sha(raw) != manifest.get("synthesis_hash") or raw != _json(synthesis):
         raise IntegrityError("frozen synthesis bytes/hash failed")
     try:
-        rebuilt = M7Pipeline(root)._validated_synthesis({"synthesis_hash": _sha(raw), "frozen_bytes": raw})
+        origin = _receipt_origin(manifest, synthesis) if restored else None
+        rebuilt = M7Pipeline(root, origin=origin)._validated_synthesis({"synthesis_hash": _sha(raw), "frozen_bytes": raw})
     except SynthesisError as exc:
         raise IntegrityError("frozen synthesis cannot be rebuilt") from exc
     if raw != rebuilt["frozen_bytes"]:
@@ -113,12 +128,14 @@ def _synthesis(root: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
     return synthesis
 
 
-def _proposals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+def _proposals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any], *,
+               origin: Path | None = None) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
     receipts = synthesis["decision"]["proposal_receipts"]
     for proposal_id in synthesis["decision"]["application_order"]:
         try:
-            proposal, raw = _m6_receipt(root, manifest["run_id"], receipts[proposal_id], "agent-proposal.schema.json")
+            proposal, raw = _m6_receipt(root, manifest["run_id"], receipts[proposal_id], "agent-proposal.schema.json",
+                                        origin=origin)
         except (KeyError, SynthesisError) as exc:
             raise IntegrityError("proposal receipt unavailable") from exc
         if (_sha(raw) != synthesis["decision"]["proposal_hashes"].get(proposal_id)
@@ -139,10 +156,12 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
         raise IntegrityError("base manifest schema failed") from exc
     if (base_manifest.get("candidate_id") != manifest.get("base_candidate_id")
             or base_manifest.get("content_hash") != manifest.get("base_hash")
-            # M3's baseline manifest is bound with its file-only directory hash;
-            # challengers use M7's stricter tree hash.  Verify each artifact with
-            # the algorithm declared by the milestone that published it.
-            or _directory_hash(base, exclude={"manifest.json"}) != manifest.get("base_hash")):
+            # M3 publishes v0000 with a file-only hash; promoted M7 trees use
+            # the tree hash, including directory identities.
+            or (_directory_hash(base, exclude={"manifest.json"})
+                if base_manifest.get("candidate_id") == "v0000"
+                and base_manifest.get("candidate_kind") == "baseline"
+                else tree_hash(base, exclude={"manifest.json"})) != manifest.get("base_hash")):
         raise IntegrityError("base champion identity/content differs")
     ingestion, _ = _read_json(base / "ingestion-manifest.json")
     baseline = base / "baseline.pdf"
@@ -157,7 +176,7 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
     touched = {
         operation["target"]
         for proposal in proposals.values()
-        for operation in proposal["patch_or_operations"]["operations"]
+        for operation in proposal["patch_or_operations"].get("operations", ())
     }
     base_files = {r: p for r, p, s in _walk(base, {"manifest.json"}) if stat.S_ISREG(s.st_mode)}
     candidate_files = {r: p for r, p, s in _walk(candidate, {"manifest.json"}) if stat.S_ISREG(s.st_mode)}
@@ -264,8 +283,13 @@ def _math_requests(proposals: Mapping[str, Mapping[str, Any]]) -> dict[tuple[str
 
 def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_id: str,
                              verifier_id: str, verifier_version: str, method: str,
-                             summary: str) -> dict[str, Any]:
-    """Persist a separate canonical approval; a request can never approve itself."""
+                             summary: str, attestation: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Persist a separate canonical approval; a request can never approve itself.
+
+    Without ``attestation`` the legacy 1.0.0 evidence is written.  With an
+    attestation the 1.1.0 evidence is bound to the attempt policy and to the
+    claim text, and it is fully re-verified before it is persisted.
+    """
     candidate = Path(candidate).resolve()
     root = candidate.parents[2]
     manifest = _manifest(root, candidate)
@@ -274,6 +298,7 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
     requests = _math_requests(proposals)
     if (proposal_id, claim_id) not in requests:
         raise SynthesisError("verification has no matching canonical request")
+    require_independent_verifier(root, manifest["run_id"], verifier_id)
     receipt = synthesis["decision"]["proposal_receipts"][proposal_id]
     evidence_body = {
         "schema_version": "1.0.0", "run_id": manifest["run_id"], "cycle_id": manifest["cycle_id"],
@@ -282,7 +307,27 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
         "proposal_id": proposal_id, "request_receipt_sha256": receipt["sha256"],
         "method": method, "conclusion": "valid", "summary": summary,
     }
-    _validate_schema(root, "math-evidence.schema.json", evidence_body)
+    policy = load_evidence_policy(root)
+    if attestation is None:
+        if method == "formal":
+            raise SynthesisError("formal evidence requires a Lean kernel attestation")
+        if method in PROGRAM_METHODS:
+            raise SynthesisError("program evidence requires an authenticated execution receipt")
+        if policy is not None and policy["mode"] == "attested":
+            raise SynthesisError("the attempt policy requires attested evidence")
+        _validate_schema(root, "math-evidence.schema.json", evidence_body)
+    else:
+        claim = Blackboard(root).claims(manifest["run_id"]).get(claim_id) or {}
+        evidence_body.update({
+            "schema_version": "1.1.0", "policy_sha256": policy_digest(policy) if policy else "0" * 64,
+            "claim_binding": {"text_sha256": claim_text_digest(str(claim.get("text", ""))),
+                              "type": str(claim.get("type", ""))},
+            "attestation": dict(attestation),
+        })
+        _validate_schema(root, "math-evidence-attested.schema.json", evidence_body)
+        verify_attested(root, manifest, evidence_body,
+                        {"verifier_id": verifier_id, "verifier_version": verifier_version},
+                        Blackboard(root).claims(manifest["run_id"]), policy)
     evidence_raw = _json(evidence_body)
     evidence_hash = _sha(evidence_raw)
     evidence_path = root / "state/math-evidence" / manifest["candidate_id"] / f"{evidence_hash}.json"
@@ -318,6 +363,8 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
 
 def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any], proposals: Mapping[str, Mapping[str, Any]]) -> list[str]:
     requests = _math_requests(proposals)
+    policy = load_evidence_policy(root)
+    claims = Blackboard(root).claims(manifest["run_id"])
     directory = root / "state/math-verifications" / manifest["candidate_id"]
     if not directory.is_dir():
         raise IntegrityError("mathematical requests have no independent approvals")
@@ -348,12 +395,23 @@ def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[
         if (verification.get("request_receipt_locator") != receipt["immutable_path"]
                 or verification.get("request_receipt_sha256") != receipt["sha256"]):
             raise IntegrityError("mathematical request receipt differs")
+        require_independent_verifier(root, manifest["run_id"], verification["verifier_id"])
         evidence_path = _contained(root, verification["evidence_locator"], True)
         evidence, evidence_raw = _read_json(evidence_path)
+        attested = evidence.get("schema_version") == "1.1.0"
         try:
-            _validate_schema(root, "math-evidence.schema.json", evidence)
+            _validate_schema(root, "math-evidence-attested.schema.json" if attested
+                             else "math-evidence.schema.json", evidence)
         except SynthesisError as exc:
             raise IntegrityError("mathematical evidence schema failed") from exc
+        if attested:
+            verify_attested(root, manifest, evidence, verification, claims, policy)
+        elif evidence.get("method") == "formal":
+            raise IntegrityError("formal evidence lacks a verifiable Lean kernel attestation")
+        elif evidence.get("method") in PROGRAM_METHODS:
+            raise IntegrityError("program evidence lacks an authenticated execution receipt")
+        elif policy is not None and policy["mode"] == "attested":
+            raise IntegrityError("the attempt policy refuses unattested mathematical evidence")
         if (_sha(evidence_raw) != verification["evidence_hash"] or evidence_raw != _json(evidence)
                 or evidence_path != root / "state/math-evidence" / manifest["candidate_id"] / f"{verification['evidence_hash']}.json"
                 or any(evidence.get(k) != manifest.get(k) for k in ("run_id", "cycle_id", "base_hash", "candidate_id"))
@@ -368,6 +426,8 @@ def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[
         locators.extend([verification["verification_locator"], verification["evidence_locator"]])
     if approved != set(requests):
         raise IntegrityError("not every affected claim has an approval")
+    if policy is not None:
+        locators.append("config/math-evidence-policy.json")
     return locators
 
 
@@ -553,6 +613,15 @@ def verify_gate_report(root: str | Path, report_locator: str | Path, *,
             or report.get("report_locator") != canonical or locator != canonical
             or path != root / canonical):
         raise SynthesisError("gate report hash/id/locator is not canonical")
+    if correctness:
+        # A published report may be reread after the attempt is restored under
+        # another path; its frozen M6 receipts keep naming the recording root.
+        # Their bytes are still read from this root's canonical store by hash.
+        synthesis = _synthesis(root, manifest, restored=True)
+        proposals = _proposals(root, manifest, synthesis, origin=_receipt_origin(manifest, synthesis))
+        approvals = _math_approvals(root, manifest, synthesis, proposals)
+        if approvals != gates[REQUIRED_GATES.index("correctness_math")]["evidence_locators"]:
+            raise IntegrityError("mathematical gate report differs from the independently verified approvals")
     if require_candidate_built:
         active_store = store or DurableStore(root)
         _candidate_built_binding(active_store, manifest, SynthesisError)

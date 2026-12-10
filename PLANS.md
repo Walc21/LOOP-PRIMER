@@ -10,6 +10,246 @@ champion, challengers e arquivo Pareto.
 A fonte normativa de arquitetura é `docs/architecture.md`; a autoridade da
 integração Prime Agent continua sendo `docs/compatibility.md`.
 
+## Piloto operacional P02 — custódia local de respostas
+
+- Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob
+  opção do plano individual, com limite de leitura e arquivo lateral imutável.
+- Auditar o vínculo com a chamada, o texto do modelo, a saída canônica e o
+  recibo. Preservar o tratamento histórico de falhas e a reconciliação offline.
+- Validar com transportes sintéticos e entrega M13. Separar a especificação
+  congelada de P02 do futuro plano individual sujeito a autorização.
+
+## ADR-062 — rota OmniRoute (sem execução científica)
+
+1. Rota remota em loopback no catálogo fechado, com IDs explícitos
+   `provedor/modelo` e identidade pelos cabeçalhos. A seleção desta execução
+   fixa os dois IDs sob `agy/`.
+2. Exigir o namespace da ponte no preflight e no despacho. Bloquear o envio
+   enquanto a política efetiva do gateway contra substituições for desconhecida.
+3. Reservar Hydrogen Low para os quinze especialistas e avaliar Sonnet Low
+   para os três jurados e o meta-revisor. Confirmar o catálogo da conta,
+   as quotas, a identidade efetiva e os limites antes do despacho.
+4. Validar offline as superfícies alteradas. A sondagem e a run ficam sujeitas
+   às autorizações e limites do projeto.
+5. Preparar para revisão uma variante isolada do OmniRoute que vincula o
+   destino à requisição e confere o modelo do envelope final. O teste
+   simulado da rota, o build backend-only 3.8.55 e as recusas HTTP no
+   standalone passaram em isolamento. A aplicação no serviço e a
+   admissão live dependem de validação própria.
+
+### Fase 2.1 — identidade na fronteira upstream
+
+- Verificar `response.modelVersion` antes da tradução, no modo dedicado.
+  Divergência, metadado ausente e resposta não verificável encerram a chamada.
+- Vincular a chave de idempotência a uma reserva durável antes do envio. O
+  recibo do gateway registra identidade upstream, status e hashes de corpo.
+- Validar as recusas, os status upstream e a política após reiniciar o
+  standalone isolado. A integração e a admissão live seguem fora desta fase.
+
+### Fase 2.3 — política verificável e orçamento por assinatura
+
+- Verificar na ponte isolada uma prova de posse da chave de assinatura,
+  vinculada à instância e à política carregada. Exigir a mesma política
+  na admissão do despacho e verificar a assinatura do recibo do gateway.
+- Vincular destinos HTTPS e modelos exatos antes do envio. Manter
+  idempotência e registrar a proveniência disponível para auditoria M13.
+- Separar o teto monetário conservador por chamada e tentativa das
+  observações de custo, das quotas da conta e dos limites operacionais.
+- Validar com standalone isolado, upstream sintético e Lean local.
+  A fase não autoriza novo despacho real nem preparação de uma run.
+- Encaminhar o desafio assinado até a rota dedicada, limitar a validade da
+  prova e usar o cliente e o dispatcher da mesma versão do Undici com TLS.
+
+### Candidato ChatGPT Luna pelo OmniRoute
+
+- Compilar em configuração própria `chatgpt/gpt-6-luna` para os produtores
+  e `chatgpt/gpt-5.6-luna-low` para júri e meta-revisão, vinculados ao mesmo
+  endpoint local. Validar a atribuição de papéis e o provedor exato.
+- Registrar grupos de quota desconhecidos. As famílias de modelo distintas
+  identificam a seleção, mas a conta pode compartilhar franquia.
+- Recusar a rota ChatGPT antes da reserva e de qualquer acesso de rede.
+  A rota da assinatura não aplica o teto de saída. Ela também carece de
+  prova de independência das quotas e de política assinada para os IDs.
+- Testar a seleção, a recusa e a regressão da variante Antigravity offline.
+
+### Fase 2.7 — Prova assinada e teto no transporte
+
+- Confirmar a diferença entre o middleware CORS da instância ativa e a
+  rota de desafio da variante dedicada. Preservar o gateway ativo.
+- Exigir no despacho uma política assinada que identifique o campo de teto
+  aplicado no transporte. Vincular o desafio fresco à conexão do chat.
+- Validar `max_tokens` e `max_completion_tokens` no ingresso e comparar o
+  teto solicitado com o campo final antes de reservar ou enviar.
+- Vincular o teto e o hash da requisição upstream ao recibo assinado.
+  Manter a leitura dos recibos anteriores e testar a reconciliação.
+- Preservar a recusa da rota da assinatura ChatGPT, que não aceita o
+  parâmetro de saída. Validar o transporte compatível somente com upstream
+  sintético, sem alterar papéis, quotas ou contratos matemáticos.
+
+## AMKL — implementação incremental
+
+1. Delimitar a entrada do Lean 4, verificar o enunciado e a prova com o kernel,
+   extrair axiomas e dependências e emitir evidência formal.
+2. Publicar registros imutáveis por ambiente com revisão de escopo, vínculo aos
+   recibos, ordenação por dependências e recuperação após interrupção.
+3. Recuperar lemas de uma vista fixada, verificar aplicações e reduções, e
+   alimentar o M5 com impacto auditável dentro dos limites existentes.
+4. Selecionar baseline, AMKL parcial ou completa por configuração explícita e
+   instrumentar os contrastes propostos, sem iniciar o estudo.
+5. Testar o núcleo Lean, os caminhos adversariais, a recuperação, a composição
+   com M5–M10 e a regressão M0–M14.
+
+O manuscrito teórico e o documento de contratos definem o escopo. O ADR-047
+registra as fronteiras de certificação, publicação e integração.
+
+A integração operacional usa reservas Lean tipadas no ledger M12 e verifica
+a cobertura dos recibos de inferência e de Lean no M13. O ADR-048 registra
+o contrato compartilhado e a validação de histórico para ciclos sucessivos.
+
+### Integração operacional M12–M13
+
+1. Tipar reservas Lean no ledger existente. Aplicar tempo, prazo, STOP e
+   incerteza em comum, e preservar a contagem histórica de inferência.
+2. Publicar recibos de verificação formal e ligar solicitação, reserva,
+   resultado, tempo medido, raízes e reconciliação por hash.
+3. Vincular M5 e M6 à condição experimental, à vista certificada e à revisão
+   do extrato. Exercitar o despacho e o impacto entre ciclos com dublês nas
+   fronteiras de inferência e Lean real.
+4. Auditar os dois tipos de evidência no M13, repetir a regressão e atualizar
+   o relatório técnico.
+5. Na reutilização de champion promovido, verificar o hash de árvore publicado
+   pelo M10 no merge, nos gates M7 e no M8. O baseline M3 conserva seu hash próprio.
+   Vincular novos ciclos M6 ao champion publicado antes de admitir tarefas e
+   exercitar uma promoção M10 real na regressão M8 sem depender da AMKL.
+6. Elaborar os mesmos alvos configurados nas três condições e expor resultados
+   por alvo a partir da publicação de ciclo verificada pelo auditor M13.
+7. Permitir uma rodada de transferência em uma nova tentativa, fixando a
+   vista de uma tentativa de construção encerrada e auditando a origem local.
+8. Medir tempo de parede exclusivo em planejamento, recuperação, geração,
+   revisão e verificação para os três modos no comando local. Preservar os
+   custos das tentativas encerradas por gate ou erro e expor a medição junto
+   aos compromissos de eventos, sem debitá-la novamente no M12.
+9. Vincular o histórico entregue a um especialista AMKL aos próprios recibos
+   anteriores. Medir o fluxo de manuscrito genérico sem afrouxar o limite de
+   contexto nem trocar a verificação matemática independente por um certificado local.
+10. Auditar a publicação AMKL de uma tentativa encerrada no M7, preservando
+    a distinção entre certificação formal, custo observado e disposição do
+    manuscrito. Usar os mesmos verificadores de recibos e orçamento.
+11. Registrar um subtotal da medição no evento que vincula a publicação
+    formal, antes da construção do challenger, para comparar custo até a
+    certificação e custo integral do ciclo em separado.
+
+### Fase 4 — validade experimental da AMKL
+
+1. Registrar antes do despacho o censo A/B/C, os bytes comuns de entrada,
+   o ambiente Lean e o catálogo local por papel. Preparar cada célula com o
+   runner configurável e exigir o mesmo compromisso no início e na auditoria.
+2. Conferir a origem imediata do fluxo B/C, preservar o estado vazio em A e
+   no primeiro problema de cada fluxo e reabrir as evidências M12 e M13.
+3. Exportar o censo com custos observados, faltantes explícitos e ocorrências
+   formais por tempo de aquisição. Agregar contrastes por fluxo pareado.
+4. Preservar o corpus histórico público e certificar um conjunto independente
+   sob custódia local, com acesso dos produtores restrito a arquivos públicos.
+
+### Fase 3 — inferência configurável da AMKL
+
+1. Ampliar a entrada do runner com uma política congelada que escolhe Ollama,
+   OpenRouter ou Command Code por papel, com seleção única e autorização
+   explícita por tentativa. Manter a execução e a certificação Lean locais.
+2. Vincular identidade observada, consumo e custo ao recibo M12 e ao ledger.
+   O teto comum cobre reservas e débitos. Custos sem valor confirmado em moeda
+   compatível conservam o débito conservador. Rejeitar identidade divergente,
+   resposta inválida e extrapolação da reserva antes da publicação científica.
+3. Conservar o contexto fechado do M6, a vista cega do M8, a transferência e a
+   agenda adaptativa. Auditar a relação entre papel, rota, recibo e ledger no
+   M13 e demonstrar as três modalidades com HTTP simulado e Lean real.
+4. Permitir reconciliação contábil por evidência durável após interrupção,
+   sem novo despacho nem reabertura de tentativa congelada. ADR-055.
+
+### Prontidão experimental — inventário de 2026-12-08
+
+Estado inicial conferido: `feature/amkl` em `afadd9d`, remoto em `ed78e4f`,
+`main` e `amkl-experimental-base` em `5e35ef9`, árvore limpa, regressão com
+606 casos, 1 exceção M6 documentada e 0 falhas.
+
+| ID | Pendência observada no código | Etapa |
+| --- | --- | --- |
+| A1 | `record_math_verification` aceita qualquer `method` e um resumo textual. Uma aprovação `formal` não exige recibo Lean. | Atestação M7 |
+| A2 | Nada impede que um identificador de modelo ou papel conste como verificador. | Atestação M7 |
+| A3 | Não há vínculo entre a afirmação, sua formalização pré-registrada e o certificado do alvo. | Atestação M7 |
+| B1 | Após `PROMOTE`, o ID do claim muda com o hash do champion. A continuidade foi testada com um claim regravado no teste, sem função de produto. | Revalidação |
+| B2 | O comando local encerra o ciclo seguinte quando o champion muda. | Revalidação |
+| C1 | O adaptador remoto exige o caminho exato `/v1/chat/completions` e recusa o endpoint do OpenRouter. | Provedores |
+| C2 | A ausência de credencial é detectada depois da admissão M12, deixando a reserva incerta. | Provedores |
+| C3 | HTTP 429, 401/403 e 5xx recebem a mesma classificação. Modelo servido e custo informado pelo provedor não são registrados. | Provedores |
+| C4 | O comando local aceita apenas o serviço Ollama em loopback. | Provedores |
+| D1 | Não há corpus. O verificador rejeita provas com `omega` e a gramática não contém `%`, `∣`, `∃` e `←`. | Corpus |
+| E1 | As três políticas são montadas manualmente e o isolamento entre condições não é verificado. | Condições |
+| F1 | Não há exportação consolidada nem contrastes B−A, C−B e C−A. | Métricas |
+
+Plano incremental, com um commit por etapa.
+
+1. Atestação M7 versão 1.1.0. Uma política de evidência por tentativa ativa o
+   modo atestado. A evidência formal referencia o recibo Lean do alvo
+   registrado para a afirmação e o recibo de inspeção do enunciado. O modo
+   legado recusa `formal` sem recibo. Revisão humana e programas exigem
+   identidades pré-registradas. Identidades de modelos ou papéis não podem
+   aprovar (ADR-049).
+2. Revalidação após promoção vinculada ao ponteiro do champion, ao recibo
+   M10, ao challenger e ao relatório M7. Afirmações não afetadas são
+   transportadas, as aprovadas no M7 são revalidadas e as demais ficam
+   bloqueadas. O registro é imutável e a operação pode ser repetida (ADR-050).
+3. Catálogo fechado de provedores, sufixo `/v1/chat/completions` para
+   endpoints remotos, checagem de credencial antes da reserva,
+   classificação de erros HTTP e registro do modelo servido. O comando local
+   seleciona o provedor por nome (ADR-051).
+4. Corpus congelado com área pública e área reservada, enunciados Lean
+   elaborados e soluções de referência certificadas com o verificador real.
+5. Protocolo das condições A, B e C, geração de políticas isoladas,
+   exportação de métricas e contrastes pareados.
+6. Regressão integral, relatório de prontidão e checkpoint de contexto.
+
+Estado ao fim da sessão de 2026-12-08 (commits locais, sem publicação):
+
+| ID | Estado | Onde |
+| --- | --- | --- |
+| A1–A3 | Resolvido e validado offline e com Lean real | `6c26c26`, ADR-049 |
+| B1–B2 | Resolvido e validado com Lean real | `719e6b0`, ADR-050 |
+| C1–C3 | Resolvido e validado offline com HTTP simulado | `7a1d44a`, ADR-051 |
+| C4 | Parcial: catálogo pronto; o comando local continua só com Ollama em loopback | ADR-051 |
+| D1 | Corpus de 13 problemas certificado; as limitações do verificador continuam abertas | `88eb6c9` |
+| E1, F1 | Resolvido e validado offline; integração com auditoria M13 real | `44851fa`, ADR-052 |
+
+Pendências para depois da autorização: escolher modelos e provedor, ligar o
+catálogo remoto ao comando local se o provedor escolhido não for o Ollama,
+ampliar o fragmento aceito pelo verificador (ambiente do núcleo para
+`omega`, `←`, `∃`) e confirmar com uma run piloto o número real de chamadas
+por ciclo. Relatório: `docs/relatorio-prontidao-experimental-amkl.md`.
+
+## Integridade matemática AMKL — fase 1
+
+- P1-05: autenticar recibos externos de programa com uma chave pública
+  pré-registrada, bytes de entrada e saída e conclusão positiva. O gate
+  verifica localmente e nunca despacha o programa.
+- P2-01: validar as quatro formas pela AST e conferir no kernel apenas os
+  teoremas auxiliares elaborados que a prova usa. Recertificar as 17 rotas
+  com a identidade resultante do harness.
+- P2-03: conferir âncoras literais e os bytes do contexto efetivo nas duas
+  versões. Mover ou alterar a afirmação requer correspondência explícita.
+  Bloquear a continuidade ambígua e preservar o registro histórico.
+
+## Agência matemática cumulativa AMKL — fase 2
+
+- P1-01: registrar reduções públicas derivadas dos enunciados, processar
+  premissas certificadas ou instanciadas pelo Lean e atribuir uma obrigação
+  executável no contexto M6, inclusive para um produtor que já está ativo.
+- P1-02: manter dois ciclos nas três condições do protocolo novo e auditar
+  recursivamente as transferências por célula, publicação e disposição final.
+- P2-02: registrar investigações locais fora da vista certificada e limitar
+  exploração e checagem de instanciações pelo saldo.
+- P2-04: persistir o resultado por submissão antes da montagem da publicação,
+  preservar o ponteiro atômico e distinguir as causas de bloqueio do grafo.
+
 ## Auditoria de segurança e privacidade — 2026-11-18
 
 Retirar o contato pessoal e caminhos de estação de trabalho da documentação
@@ -613,6 +853,30 @@ classificando-as como runtime sem ler, resumir ou publicar seus conteúdos. O
 `.gitignore` deve cobrir a raiz inteira para impedir inclusão acidental por
 `git add -A`; nenhuma correção dessa fronteira move, apaga ou reescreve a
 evidência existente.
+
+## Contratos de interação harness–modelo — 2026-12-08 (IMPLEMENTADO OFFLINE)
+
+Origem: piloto P02 bloqueado e diagnósticos local e remoto. Em 2026-12-08 o
+usuário autorizou implementar os ADRs 056 a 061, na ordem 058, 056, 057, 059,
+060, 061, com um commit por ADR, somente validação offline, sem inferência, push,
+merge ou novo congelamento. O estado de cada um está em `docs/decisions.md`; o
+relatório final fica em `docs/amkl-pos-piloto.md`. A versão `amkl-pilot-v1` e as
+evidências em `runtime/amkl-pilot-p02/` ficam intactas.
+
+| Ordem | ADR | Entrega | Depende de | Aceitação resumida |
+| --- | --- | --- | --- | --- |
+| 1 | 058 | regras do verificador nas vistas | — | lista coerente com `Verify.lean`, sem solução |
+| 2 | 056 | schema de transporte por provedor | 061 (declaração) | oficial segue rejeitando o inválido |
+| 3 | 059 | despacho condicionado e `NO_OP` | 056 | sem extract, sem revisão e sem aprovação |
+| 4 | 060 | limites, evidência rejeitada, consumo | 056 | uso desconhecido debita o teto |
+| 5 | 057 | campo dedicado da prova | 056, 058, 059 | mesmo hash de extract; ganho demonstrado |
+| 6 | 061 | rota remota completa | 056, 060 | preço zero real, sem caminhos locais |
+
+A dependência 056–061 é só da declaração do dialeto no alvo: a função de
+projeção pode ser feita antes. Um novo piloto exige, além disso, ensaio avulso
+autorizado com prova certificada pelo contrato de papel, nova versão de
+protocolo e novo plano. Nenhum modelo remoto está aprovado: o testado é um
+preview com expiração anunciada em 2026-12-08.
 
 ## Estado atual
 
@@ -1430,3 +1694,127 @@ live exigem uma fase posterior e autorização específica.
   em 566.531s. O verificador M9 recompõe a classificação a partir do histórico
   comprometido e rejeita diagnósticos semanticamente forjados mesmo quando
   artefato, manifesto e evento são re-hashados. M10 permanece não iniciado.
+
+## Orçamento de geração por chamada — ADR-063
+
+- Auditar a cadeia de limites de configuração, transporte, M12 e M13. Preservar perfis, tentativas e recibos anteriores.
+- Vincular os novos planos ao contrato Markdown e aos tetos explícitos da run, do papel e do alvo. Reservar a entrada estimada e a saída efetiva, com preflight cumulativo para todos os ciclos.
+- Verificar o transporte e o término antes de publicar evidência científica. Validar offline a configuração, os recibos e as rejeições. Preservar o NO-GO do ADR-062 para ChatGPT Luna.
+
+## Seleção OmniRoute Luna na porta 20128
+
+- Compilar uma seleção fechada para os dois IDs Luna, mantendo a autoridade e a
+  privacidade dos papéis do ADR-055 e a leitura dos planos v2.
+- Conferir o catálogo autenticado por GET explícito no loopback autorizado.
+  Manter o despacho fechado enquanto o teto upstream e a política do destino
+  não puderem ser demonstrados.
+- Projetar as 66 chamadas e congelar orçamentos explícitos de tempo e tokens
+  para a nova seleção. Validar offline e publicar o checkpoint.
+
+## Perfil experimental OmniRoute Luna — ADR-065
+
+- Acrescentar seleção explícita v4 para a dupla Luna exata na porta 20128. Fixar o Markdown experimental e distinguir orientação, recebimento HTTP, validação local e ausência de teto upstream.
+- Manter isolamento, autorização por papel, STOP e despacho único. Exigir política efetiva assinada no canal de despacho para limite financeiro verificável na assinatura, destino fixo e sem substituição, fallback ou retry.
+- Conservar a projeção v3 para três ciclos da Condição C. Verificar identidade, uso e custo nos recibos M12/M13, inclusive saída acima do limite e uso desconhecido. Bloquear a tentativa científica enquanto faltar evidência operacional.
+- Aplicar teto global de USD 10 à revisão financeira v4. Exigir teto efetivo por chamada coberto pela reserva M12 e conferir a soma do plano antes do congelamento.
+
+### Perfil exploratório Luna — ADR-066
+
+- Acrescentar a seleção `version: 5` (`luna_exploratory_unattested`) sem alterar o perfil v4. Reusar o transporte, os tetos, o isolamento, STOP e a agenda de 66 chamadas.
+- Substituir a política e os recibos assinados por identidade somente reportada, custo `null` e a declaração financeira do operador no plano. Separar `identity_attestation` e `cost_attestation` nos recibos.
+- Bloquear o preflight sem a declaração. Não apresentar a reserva M12 nem os USD 10 como limite imposto pelo provedor.
+
+### Transporte canônico de OmniRoute Luna v4
+
+- Fazer o construtor HTTP existente serializar os mesmos quatro campos para
+  produtores, jurados e meta-revisão. Preservar a fiscalização de política
+  assinada, identidade do modelo, uso reportado e orçamento M12/M13.
+- Carregar a credencial no ambiente do runner autorizado a partir do caminho
+  absoluto do checkout operacional. Verificar o fluxo e a herança com fixture
+  fictícia, inclusive a partir de outro checkout.
+- Registrar o protocolo e os quatro diagnósticos manuais em
+  `docs/contracts/omniroute-luna-transport.md` e validar offline a igualdade
+  dos corpos HTTP e as rejeições do perfil v4.
+
+### Triagem de propostas — ADR-067
+
+- Rejeitar por proposta, com motivo, alvos que não sejam caminho existente e
+  compatível com a operação no champion; preservar recibo e hash; excluir da
+  ordem de aplicação; propagar a dependentes.
+- `build` repete a triagem; integridade real continua terminal; montagem atômica.
+- Validar com `control/test_adr067_proposal_screening.py` (fixture W41
+  sanitizada), regressão completa e `bin/check.sh`. Prompts e papéis não mudam.
+
+### Alinhamento científico e contratos de produção — ADR-068
+
+- Propagar objetivo, responsabilidade, estado e contrato de `target` ao prompt
+  roteado por função pura (`scientific_brief.py`); ativar W31–W33/W21/W22 desde
+  o ciclo 0 em tentativa AMKL real; `annotate` sem destruição.
+- Validar com `control/test_adr068_scientific_alignment.py`, regressão completa
+  e `bin/check.sh`. Nova tentativa, preflight e hash para autorização humana.
+
+### Conformidade estrutural e falhas individuais — ADR-069
+
+- Derivar o contrato de saída do schema do validador; conter `schema_invalid`
+  por papel (receipt reconciliado, bytes preservados, sem retry); liquidar
+  papéis `FAILED` na consolidação e na revisão AMKL; explicitar que a
+  certificação decorre da produção formal.
+- Validar com `control/test_adr069_failure_containment.py`, regressão completa
+  e `bin/check.sh`. Nova tentativa, preflight e hash para autorização humana.
+
+### Admissibilidade formal e validação da entrada — ADR-070
+
+- Entrada normalizada (`paper.tex`) validada pelos mecanismos efetivos dos gates;
+  restrições relacionais de `lean_proofs` derivadas de `LINKED_FIELDS`;
+  vinculação da certificação à árvore revisada comunicada ao brief; ensaio
+  operacional integral offline com problema fictício; nova tentativa e hash
+  somente após regressão (com Lean) e verificador.
+
+## ADR-071 — Orçamento de entrada
+Compactação sem perda do bloco de schema duplicado no prompt de geração
+gerenciada; teste em `control/test_adr071_input_budget.py`. `max_input_tokens` 49.152 autorizado; reservas recalculadas; plano passa a vincular
+`implementation_sha256` (código executado).
+
+## ADR-072 — Disponibilidade do gateway
+Preflight autenticado do catálogo `/v1/models` e verificação antes de cada
+reserva (`gateway_unavailable`, sem reserva, sem despacho, sem retry).
+
+## ADR-073 — Papéis editoriais respondem somente `no_op`
+
+Causa: bloqueio determinístico do M6 (proposta técnica sem revisão do S20) em
+S20/S30 na tentativa 9efcad9c. Correção mínima: projeção do schema do modelo
+para `no_op` nos papéis W11, W21, W22, W33, W41 e W51 sob política matemática
+congelada, e brief correspondente. W31/W32 e `lean_proofs` inalterados. Nova
+tentativa exige novo hash e autorização humana; nenhuma inferência foi feita.
+
+## ADR-074 — Separação entre produção formal e edição de arquivos
+
+Causa: W32 propôs operação de arquivo técnica e bloqueou S30 (M6) na
+tentativa 28c72eb5. Correção mínima: `_NO_OP_ONLY_ROLES` cobre todos os
+trabalhadores, incluindo W31/W32/W33, mantendo `lean_proofs`; brief
+correspondente. Nova tentativa exige novo hash e autorização humana.
+
+## ADR-075 — Dependências e contrato de revisão estruturais
+
+Causas: `dependencies=["S20"]` (d3a6e3fe) e W21 sem decisão de escopo em três
+tentativas. Campos relacionais passam ao protocolo; revisores respondem em
+`scope_reviews`. M6, síntese, certificação e concordância inalterados. Nova
+tentativa exige novo hash e autorização humana.
+
+## ADR-076 — Leitura segura dos journals M2 e M6
+
+- Recuperar do PR 55 a validação de arquivo regular, de caminhos sem symlinks
+  e de registros corrompidos. Preservar os hashes, o formato JSONL e as
+  validações de replay atuais. Recuperar a leitura em fluxo no M12 e nos
+  logs estruturados. Validar com unidades locais de M2, M6 e M12.
+
+## ADR-077 — Prazo e orçamento efetivos no runner configurado
+
+- Vincular o prazo do plano de geração ao orçamento efetivo e conferir os
+  limites declarados antes de verificar o backend.
+- Aceitar uma redução explícita de prazo onde já há orçamento de geração.
+  Conferir a soma de timeouts para essa redução. Preservar os tetos padrão
+  e a autorização explícita dos perfis Luna.
+- Aplicar a menor janela entre prazo humano e prazo efetivo da tentativa.
+  Manter admissão material, recuperação e auditoria de entrega sob seus
+  contratos atuais.

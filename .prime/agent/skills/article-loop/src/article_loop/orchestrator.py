@@ -13,10 +13,12 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 from typing import Any, Mapping
 import jsonschema
 
+from .journal_io import journal_lines
 from .schema_validation import validator
 from .activation import ActivationMode, ActivationPlan, PlanningLimits, CHILDREN, DEPARTMENTS, specialist_view, submanager_view
 from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
@@ -42,8 +44,11 @@ def _name(run: str, cycle: int, role: str) -> str: return f"article-loop-{run}-c
 
 class Orchestrator:
     def __init__(self, root: str | Path, adapter: Any | None = None):
-        self.root = Path(root).resolve()
-        if self.root.is_symlink() or not self.root.is_dir():
+        raw_root = Path(root)
+        if raw_root.is_symlink():
+            raise OrchestrationError("root must not be a symlink")
+        self.root = raw_root.resolve()
+        if not self.root.is_dir():
             raise OrchestrationError("root must be a regular existing directory")
         self.adapter = adapter
 
@@ -111,13 +116,15 @@ class Orchestrator:
     def _events(self, run: str) -> list[dict[str, Any]]:
         # Status projection must never create an orchestration directory merely
         # because an observer asks about an M2-only or absent run.
-        path = self._file(run, "journal.jsonl", create=False)
-        if not path.exists(): return []
         result = []
-        for line in path.read_bytes().splitlines(keepends=True):
-            if not line.endswith(b"\n"): raise OrchestrationError("partial orchestration journal")
-            try: item = json.loads(line)
-            except json.JSONDecodeError as error: raise OrchestrationError("invalid orchestration journal") from error
+        for line in journal_lines(self.root, "state", "orchestration", self._run(run),
+                                  "journal.jsonl", unsafe=OrchestrationError):
+            if not line.endswith(b"\n"):
+                raise OrchestrationError("partial orchestration journal")
+            try:
+                item = json.loads(line.decode("utf-8"))
+            except (ValueError, RecursionError) as error:
+                raise OrchestrationError("invalid orchestration journal") from error
             if not isinstance(item, dict) or set(item) != {"schema_version","sequence","previous_hash","event_hash","idempotency_key","event_type","payload","at"}:
                 raise OrchestrationError("invalid orchestration journal event")
             previous = result[-1]["event_hash"] if result else None
@@ -125,7 +132,13 @@ class Orchestrator:
             if (item["schema_version"] != SCHEMA_VERSION or type(item["sequence"]) is not int or item["sequence"] != len(result)
                     or item["previous_hash"] != previous or not isinstance(item["idempotency_key"], str) or not item["idempotency_key"]
                     or not isinstance(item["event_type"], str) or not isinstance(item["payload"], dict)
-                    or not _SHA.fullmatch(item["event_hash"]) or item["event_hash"] != _hash(_bytes(body))):
+                    or not isinstance(item["event_hash"], str) or not _SHA.fullmatch(item["event_hash"])):
+                raise OrchestrationError("invalid orchestration journal chain")
+            try:
+                expected_hash = _hash(_bytes(body))
+            except (ValueError, RecursionError) as error:
+                raise OrchestrationError("orchestration journal cannot be hashed") from error
+            if item["event_hash"] != expected_hash:
                 raise OrchestrationError("invalid orchestration journal chain")
             self._validate_event(item["event_type"], item["payload"])
             if any(x["idempotency_key"] == item["idempotency_key"] for x in result): raise OrchestrationError("duplicate journal idempotency key")
@@ -153,6 +166,15 @@ class Orchestrator:
         if kind == "CANCELLED":
             if not keys.issubset({"role_id", "pending_owner"}) or "role_id" not in keys:
                 raise OrchestrationError("invalid CANCELLED payload")
+        elif kind == "PLAN" and keys in (
+                required[kind] | {"amkl_plan_sha256", "base_hash"},
+                required[kind] | {"champion", "base_hash"}):
+            if not _SHA.fullmatch(str(payload["base_hash"])):
+                raise OrchestrationError("invalid PLAN base hash")
+            if "amkl_plan_sha256" in payload and not _SHA.fullmatch(str(payload["amkl_plan_sha256"])):
+                raise OrchestrationError("invalid AMKL PLAN commitment")
+            if "champion" in payload and not re.fullmatch(r"v[0-9]{4,}", str(payload["champion"])):
+                raise OrchestrationError("invalid PLAN champion")
         elif keys != required[kind]:
             raise OrchestrationError("invalid orchestration event payload")
         if kind in {"PLAN", "ADMISSION_PREPARED", "SPAWN_INTENT", "HANDLE", "RECEIPT"} and type(payload.get("cycle_id")) is not int:
@@ -196,6 +218,10 @@ class Orchestrator:
                 state["activation_hash_by_cycle"][cycle] = p["activation_hash"]
                 state.update({"cycle_id": p["cycle_id"], "activation": p["activation"], "activation_hash": p["activation_hash"], "state": "CYCLE_PLANNED",
                               "children": state["children_by_cycle"].setdefault(cycle, {}), "receipts": state["receipts_by_cycle"].setdefault(cycle, {})})
+                if "amkl_plan_sha256" in p:
+                    state.update(amkl_plan_sha256=p["amkl_plan_sha256"], base_hash=p["base_hash"])
+                elif "champion" in p:
+                    state.update(champion=p["champion"], base_hash=p["base_hash"])
             elif k == "DEPARTMENTS_RUNNING": state["state"] = "DEPARTMENTS_RUNNING"
             elif k == "HANDLE":
                 state["children_by_cycle"].setdefault(str(p["cycle_id"]), {})[p["role_id"]] = p
@@ -246,8 +272,17 @@ class Orchestrator:
 
     async def bootstrap(self, pdf_path: str | Path) -> dict[str, Any]:
         source = Path(pdf_path)
-        if source.is_symlink() or not source.is_file(): raise OrchestrationError("pdf must be a regular file")
-        digest = _hash(source.read_bytes()); run = self._run("ingest-" + digest)
+        if source.is_symlink() or not source.is_file():
+            raise OrchestrationError("pdf must be a regular file")
+        try:
+            source = source.resolve(strict=True)
+            with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as pdf:
+                if not stat.S_ISREG(os.fstat(pdf.fileno()).st_mode):
+                    raise OrchestrationError("pdf must be a regular file")
+                digest = hashlib.file_digest(pdf, "sha256").hexdigest()
+        except OSError as error:
+            raise OrchestrationError("pdf could not be opened safely") from error
+        run = self._run("ingest-" + digest)
         try:
             binding = validate_source_ready(self.root, run)
         except Exception as error:
@@ -255,7 +290,7 @@ class Orchestrator:
             raise OrchestrationError("PDF, M3 artifacts, champion or manifest diverges") from error
         with self._lock(run):
             if self._events(run): return self._snapshot(run)
-            self._append(run, "BOOTSTRAPPED", f"{run}:bootstrap", {"run_id":run, "pdf_path":str(source.resolve()), "pdf_sha256":digest, "base_hash":binding["base_hash"]})
+            self._append(run, "BOOTSTRAPPED", f"{run}:bootstrap", {"run_id":run, "pdf_path":str(source), "pdf_sha256":digest, "base_hash":binding["base_hash"]})
             return self._save_snapshot(run)
 
     async def preflight(self) -> Mapping[str, Any]:
@@ -464,6 +499,11 @@ class Orchestrator:
         digest = _hash(_bytes(raw))
         if _hash(_bytes(persisted)) != digest:
             raise OrchestrationError("ActivationPlan hash differs from persisted M5 artifact")
+        from .amkl.operational import _champion, cycle_binding
+
+        amkl = cycle_binding(self.root, run, cycle, activation_sha256=digest)
+        amkl_context = ({"amkl_plan_sha256": _hash(_bytes(amkl)), "base_hash": amkl["base_hash"]}
+                        if amkl is not None else {})
         with self._lock(run):
             state = self._state(run); self._guard(state)
             old_hash=state["activation_hash_by_cycle"].get(str(cycle))
@@ -472,16 +512,34 @@ class Orchestrator:
             preview = self._file(run, f"preview-c{cycle:04d}.json")
             if dry_run:
                 self._atomic(preview, {"dry_run":True,"activation_hash":digest,"activation_map":raw}); return self._snapshot(run)
+            store = DurableStore(self.root)
+            key = f"{run}:m6:c{cycle}:planned"
+            committed = next((event for event in store.read_events(run) if event["event_id"] == key), None)
+            context = amkl_context
+            if committed is not None:
+                recorded = committed["payload"]
+                context = {name: value for name, value in recorded.items() if name != "activation_hash"}
+                if (committed["cycle_id"] != cycle or recorded.get("activation_hash") != digest
+                        or (amkl is not None and context != amkl_context)
+                        or (amkl is None and set(context) not in (set(), {"champion", "base_hash"}))):
+                    raise OrchestrationError("canonical cycle plan conflicts with the requested plan")
+            elif amkl is None and cycle:
+                champion, base_hash = _champion(self.root, run=run)
+                context = {"champion": champion, "base_hash": base_hash}
             if not old_hash:
-                if cycle != state["cycle_id"] and DurableStore(self.root).snapshot(run)["state"] != State.CYCLE_COMPLETE.value: raise OrchestrationError("prior cycle is not complete")
+                if (committed is None and cycle != state["cycle_id"]
+                        and store.snapshot(run)["state"] != State.CYCLE_COMPLETE.value):
+                    raise OrchestrationError("prior cycle is not complete")
                 plan_file=self._file(run, f"activation-c{cycle:04d}.json")
                 if plan_file.exists() and plan_file.read_bytes() != _bytes(raw) + b"\n": raise OrchestrationError("immutable PLAN artifact conflicts")
                 if not plan_file.exists(): self._atomic(plan_file, raw)
             # Reconcile either side of an interrupted mirror before treating
             # the cycle as ready.  The DurableStore idempotency key makes this
             # safe for normal reentry and for a crash after its commit.
-            self._canonical(run, State.CYCLE_PLANNED, event_id=f"{run}:m6:c{cycle}:planned", event_type="M6_CYCLE_PLANNED", payload={"activation_hash":digest})
-            self._append(run,"PLAN",f"{run}:c{cycle}:plan",{"cycle_id":cycle,"activation":mapping,"activation_hash":digest,"raw":raw})
+            mirror = {"cycle_id":cycle,"activation":mapping,"activation_hash":digest,"raw":raw, **context}
+            self._validate_event("PLAN", mirror)
+            self._canonical(run, State.CYCLE_PLANNED, event_id=key, event_type="M6_CYCLE_PLANNED", payload={"activation_hash":digest, **context})
+            self._append(run,"PLAN",f"{run}:c{cycle}:plan",mirror)
         if paused:
             # A paused M5 plan is recorded as CYCLE_PLANNED, then paused with
             # the same concrete transition rules as an operator request.
@@ -571,8 +629,14 @@ class Orchestrator:
 
     def _context(self, task: Mapping[str, Any]) -> dict[str, Any]: return {k:task[k] for k in ("run_id","cycle_id","base_hash","activation_mode","scope","input_locators")}
     def _task(self, state: Mapping[str, Any], role: str, workspace: Path) -> dict[str, Any]:
+        from .amkl.operational import cycle_binding, task_history, task_view
+
         schema="department-packet.schema.json" if role.startswith("S") else "agent-proposal.schema.json"
-        champion=self.root / "versions" / "champion" / "v0000"
+        amkl = cycle_binding(self.root, state["run_id"], state["cycle_id"],
+                             activation_sha256=state["activation_hash"])
+        if amkl is not None and _hash(_bytes(amkl)) != state.get("amkl_plan_sha256"):
+            raise OrchestrationError("AMKL plan differs from the admitted task context")
+        champion=self.root / "versions" / "champion" / (amkl["champion"] if amkl else state.get("champion", "v0000"))
         extracted=self.root / "artifacts" / "extracted" / str(state["pdf_sha256"])
         rendered=self.root / "artifacts" / "rendered" / str(state["pdf_sha256"])
         rubric=self.root / "config" / "rubrics" / "evaluation.yaml"
@@ -584,7 +648,14 @@ class Orchestrator:
             # A specialist sees only the immutable source context and its own
             # local blackboard slice; its output workspace is deliberately not
             # advertised as an input locator.
-            inputs.append(f"readonly:history:{self._dir(state['run_id']) / 'snapshot.json'}")
+            if amkl is not None and amkl["version"] >= 3:
+                inputs.append(task_history(self, state, role))
+            else:
+                inputs.append(f"readonly:history:{self._dir(state['run_id']) / 'snapshot.json'}")
+            if amkl is not None:
+                locator = task_view(self, state, role, amkl)
+                if locator:
+                    inputs.append(locator)
         else:
             inputs.extend(f"child-task:{state['children'][child]['task_hash']}" for child in CHILDREN[role] if child in state["children"])
         return {"schema_version":SCHEMA_VERSION,"task_id":f"{state['run_id']}-{role}-c{state['cycle_id']:04d}","run_id":state["run_id"],"cycle_id":state["cycle_id"],"role_id":role,"activation_mode":state["activation"][role],"created_at":_now(),"base_hash":state["base_hash"],"scope":scope,"input_locators":inputs,"requested_output_schema":schema,"prompt_version":expected_prompt_version(self.root,role,schema),"constraints":["workspace_isolated_output_only","receipt_only","no_champion_write","inputs_read_only"]}
@@ -598,6 +669,47 @@ class Orchestrator:
         for role in CHILDREN[department]:
             if state["activation"].get(role) != "FREEZE": await self._admit(run,state["cycle_id"],role,adapter)
         return self._save_snapshot(run)
+
+    async def publish_frozen_department(self, run_id: str, department: str) -> dict[str, Any]:
+        """M00 records no change for a department excluded by the canonical AMKL plan."""
+        run = self._run(run_id)
+        if department not in DEPARTMENTS or getattr(self.adapter, "actor_role", None) != "M00":
+            raise OrchestrationError("only M00 can record a frozen department")
+        from .amkl.operational import cycle_binding
+
+        with self._lock(run):
+            state = self._state(run)
+            self._guard(state)
+            cycle = state["cycle_id"]
+            amkl = cycle_binding(self.root, run, cycle, activation_sha256=state["activation_hash"])
+            if (amkl is None or _hash(_bytes(amkl)) != state.get("amkl_plan_sha256")
+                    or state["activation"].get(department) != "FREEZE"
+                    or any(role in state["children"] for role in (department, *CHILDREN[department]))):
+                raise OrchestrationError("department does not have a frozen AMKL admission")
+            plan = next(event for event in self._events(run)
+                        if event["event_type"] == "PLAN" and event["payload"]["cycle_id"] == cycle)
+            packet = {
+                "schema_version": SCHEMA_VERSION, "packet_id": f"{run}-{department}-c{cycle:04d}",
+                "run_id": run, "cycle_id": cycle, "department_id": department,
+                "base_hash": state["base_hash"], "proposal_ids": [], "specialist_task_ids": [],
+                "dependency_reviews": [], "status": "no_change",
+                "no_change_justification": "The canonical activation plan froze this department.",
+                "evidence_locators": [f"amkl:plan:{state['amkl_plan_sha256']}"], "created_at": plan["at"],
+            }
+            validate_output(self.root, "department-packet.schema.json", packet)
+            encoded = _bytes(packet)
+            digest = _hash(encoded)
+            path = self._managed("state", "orchestration", run, "receipts", digest, create=True) / "artifact.json"
+            if not path.exists():
+                self._atomic_bytes(path, encoded)
+            payload = {
+                "sender_role": department, "parent_role": "M00", "path": str(path),
+                "immutable_path": str(path), "sha256": digest, "schema_version": SCHEMA_VERSION,
+                "cycle_id": cycle,
+            }
+            self._frozen_receipt(run, payload)
+            self._append(run, "RECEIPT", f"{run}:c{cycle}:{department}:receipt", payload)
+            return self._save_snapshot(run)
 
     async def receipt(self, run_id: str, *, sender_role: str, parent_role: str, path: str | Path, sha256: str, schema_version: str=SCHEMA_VERSION) -> dict[str, Any]:
         run=self._run(run_id)
@@ -681,7 +793,11 @@ class Orchestrator:
             result=await self.receipt(run,sender_role=department,parent_role="M00",path=accepted["path"],sha256=accepted["sha256"],schema_version=accepted["schema_version"])
             await adapter.send_parent(_bytes({"path":accepted["path"],"sha256":accepted["sha256"],"schema_version":accepted["schema_version"]}).decode())
             return result
-        workers=[r for r in CHILDREN[department] if state["activation"].get(r)!="FREEZE"]
+        active=[r for r in CHILDREN[department] if state["activation"].get(r)!="FREEZE"]
+        # ADR-069: a worker whose answer was rejected (FAILED) contributes nothing and is
+        # recorded in the packet; the independent workers still consolidate.
+        failed=[r for r in active if state["children"].get(r,{}).get("status")=="FAILED" and r not in state["receipts"]]
+        workers=[r for r in active if r not in failed]
         if any(r not in state["receipts"] for r in workers): raise OrchestrationError("department has pending receipts")
         proposals=[]
         for r in workers:
@@ -690,7 +806,7 @@ class Orchestrator:
             except (json.JSONDecodeError, PromptContractError) as error: raise OrchestrationError("immutable receipt schema invalid") from error
             if proposal.get("role_id")!=r or proposal.get("cycle_id")!=state["cycle_id"] or proposal.get("base_hash")!=state["base_hash"]: raise OrchestrationError("immutable receipt identity differs")
             proposals.append(proposal)
-        technical=[x for x in proposals if x.get("risk",{}).get("technical_effect_possible")]
+        technical=[x for x in proposals if x.get("risk",{}).get("technical_effect_possible") and x["patch_or_operations"]["kind"]!="no_op"]
         if target.exists():
             self._regular(target, self._workspace(run,state["cycle_id"],department))
             # Publication is write-once.  A retry only reuses these exact bytes
@@ -717,7 +833,16 @@ class Orchestrator:
                 if valid: reviews.append(review)
                 else: missing_review=True
             status="no_change" if not workers else ("blocked" if missing_review else "complete")
-            packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":"no active worker exists for this department" if not workers else None,"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers] or [str(self.root / "versions" / "champion" / "v0000" / "manifest.json")],"created_at":_now()}
+            packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":(None if workers else ("every active worker of this department failed individually: "+", ".join(failed) if failed else "no active worker exists for this department")),"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers]+[f"failed-role:{r}" for r in failed] or [str(self.root / "versions" / "champion" / state.get("champion", "v0000") / "manifest.json")],"created_at":_now()}
+            if department == "S20" and state.get("amkl_plan_sha256"):
+                from .amkl.operational import cycle_binding, cycle_reviews
+
+                amkl = cycle_binding(self.root, run, state["cycle_id"],
+                                     activation_sha256=state["activation_hash"])
+                if amkl is None or _hash(_bytes(amkl)) != state["amkl_plan_sha256"]:
+                    raise OrchestrationError("AMKL plan changed before scope consolidation")
+                packet["evidence_locators"].extend(
+                    "amkl:review:" + _hash(_bytes(review)) for _, review in cycle_reviews(self, state, amkl))
             try: validate_output(self.root,"department-packet.schema.json",packet)
             except PromptContractError as error: raise OrchestrationError("generated DepartmentPacket is invalid") from error
             encoded=_bytes(packet)+b"\n"

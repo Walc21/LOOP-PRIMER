@@ -1,0 +1,706 @@
+diff --git a/open-sse/executors/antigravity.ts b/open-sse/executors/antigravity.ts
+index 32228564..0451d925 100644
+--- a/open-sse/executors/antigravity.ts
++++ b/open-sse/executors/antigravity.ts
+@@ -1,3 +1,4 @@
++import { amklDestinationPinned } from "../services/amklPinnedDestination.ts";
+ import { selectHttpResponse } from "../utils/providerHttpAttempts.ts";
+ import crypto, { randomUUID } from "crypto";
+ import { isAntigravityPreResponseTimeout } from "../services/antigravityTimeout.ts";
+@@ -1439,7 +1440,7 @@ export class AntigravityExecutor extends BaseExecutor {
+       this.provider,
+       input.credentials.connectionId
+     );
+-    const chain = resolveAntigravityFallbackChain(input, resolvedUpstreamId);
++    const chain = amklDestinationPinned() ? [] : resolveAntigravityFallbackChain(input, resolvedUpstreamId);
+ 
+     if (chain.length <= 1) {
+       // No fallback chain (flash, claude, plain pro, unknown) → single attempt, unchanged.
+@@ -1520,7 +1521,7 @@ export class AntigravityExecutor extends BaseExecutor {
+     physicalSendCounter: AntigravityPhysicalSendCounter = { value: 0 }
+   ) {
+     await resolveAntigravityClientVersion(getAntigravityClientProfile(credentials));
+-    const fallbackCount = quotaAutoPing ? 1 : this.getFallbackCount();
++    const fallbackCount = quotaAutoPing || amklDestinationPinned() ? 1 : this.getFallbackCount();
+     const l = toSafeAntigravityLog(log);
+     let lastError = null;
+     let lastStatus = 0;
+@@ -1701,7 +1702,9 @@ export class AntigravityExecutor extends BaseExecutor {
+       quotaAutoPing
+     );
+ 
+-    if (quotaAutoPing) return this.finishAntigravityAttempt(ctx, response, finalHeaders);
++    if (quotaAutoPing || amklDestinationPinned()) {
++      return this.finishAntigravityAttempt(ctx, response, finalHeaders);
++    }
+ 
+     let retryMs: number | null = null;
+     let budget429Spent = false;
+diff --git a/open-sse/executors/antigravity/executeAttempt.ts b/open-sse/executors/antigravity/executeAttempt.ts
+index 7df1ddbe..17aa0a03 100644
+--- a/open-sse/executors/antigravity/executeAttempt.ts
++++ b/open-sse/executors/antigravity/executeAttempt.ts
+@@ -1,7 +1,7 @@
+ import {
+   admitAmklWireSend,
+   amklDestinationPinned,
+-  amklDestinationRefusal,
++  verifyAmklUpstream,
+ } from "../../services/amklPinnedDestination.ts";
+ import {
+   retainHttpResponse,
+@@ -209,8 +209,9 @@ export async function fetchAntigravityWithReadinessTimeout(
+   metadata?: HttpAttemptMetadata,
+   timing?: PhysicalSendTiming
+ ): Promise<Response> {
+-  if (!admitAmklWireSend(metadata?.provider, init.body)) return amklDestinationRefusal();
+-  if (amklDestinationPinned()) init = { ...init, [PROXY_FETCH_NO_REPLAY]: true };
++  const refusal = await admitAmklWireSend(metadata?.provider, init.body);
++  if (refusal) return refusal;
++  if (amklDestinationPinned()) init = { ...init, redirect: "manual", [PROXY_FETCH_NO_REPLAY]: true };
+   const boundedTimeoutMs = Math.max(0, Math.floor(timeoutMs));
+   if (boundedTimeoutMs <= 0) {
+     return observeTimedAntigravitySend(
+@@ -460,6 +461,10 @@ export async function sendAntigravityRequest(
+     { correlationId, ordinal: physicalSendOrdinal }
+   );
+ 
++  if (amklDestinationPinned()) {
++    response = await verifyAmklUpstream(response, signal);
++    return { response, finalHeaders, upstreamHttpSelection: selectHttpResponse(response) };
++  }
+   if (quotaAutoPing) {
+     return { response, finalHeaders, upstreamHttpSelection: selectHttpResponse(response) };
+   }
+diff --git a/open-sse/services/amklIdentityEvidence.ts b/open-sse/services/amklIdentityEvidence.ts
+new file mode 100644
+index 00000000..27dceee4
+--- /dev/null
++++ b/open-sse/services/amklIdentityEvidence.ts
+@@ -0,0 +1,203 @@
++import { createHash, randomUUID } from "node:crypto";
++import { constants } from "node:fs";
++import { open, mkdir, realpath, rename, stat, unlink } from "node:fs/promises";
++import { dirname, isAbsolute, join, resolve } from "node:path";
++
++const MAX_BODY_BYTES = 16 * 1024 * 1024;
++export const AMKL_RECEIPT_HEADER = "x-omniroute-amkl-identity-receipt";
++
++export function sha256(data: string | Uint8Array): string {
++  return createHash("sha256").update(data).digest("hex");
++}
++
++export async function readAmklBody(response: Response, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
++  if (!response.body) return new Uint8Array();
++  const reader = response.body.getReader();
++  const cancel = () => void reader.cancel().catch(() => {});
++  signal.addEventListener("abort", cancel, { once: true });
++  const chunks: Uint8Array[] = [];
++  let length = 0;
++  try {
++    signal.throwIfAborted();
++    for (;;) {
++      const { done, value } = await reader.read();
++      signal.throwIfAborted();
++      if (done) break;
++      length += value.byteLength;
++      if (length > MAX_BODY_BYTES) throw new Error("AMKL response exceeded body limit");
++      chunks.push(value);
++    }
++  } catch (error) {
++    cancel();
++    throw error;
++  } finally {
++    signal.removeEventListener("abort", cancel);
++    reader.releaseLock();
++  }
++  const body = new Uint8Array(length);
++  let offset = 0;
++  for (const chunk of chunks) {
++    body.set(chunk, offset);
++    offset += chunk.byteLength;
++  }
++  return body;
++}
++
++export type IdentityReason =
++  | "amkl_upstream_identity_mismatch"
++  | "amkl_upstream_identity_missing"
++  | "amkl_upstream_identity_invalid";
++
++export type IdentityObservation = { declared: string[]; reason: IdentityReason | null };
++
++export function observeAmklIdentity(
++  bytes: Uint8Array,
++  contentType: string | null,
++  requested: string,
++  permittedDeclarations: ReadonlySet<string>
++): IdentityObservation {
++  const declared = new Set<string>();
++  let invalid = false;
++  let ended = false;
++  if (contentType?.split(";")[0].trim().toLowerCase() !== "text/event-stream") {
++    return { declared: [], reason: "amkl_upstream_identity_invalid" };
++  }
++  try {
++    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
++    for (const raw of text.split(/\r\n|\n|\r/)) {
++      const line = raw.trimStart();
++      if (!line.startsWith("data:")) continue;
++      const data = line.slice(5).trim();
++      if (ended) {
++        invalid = true;
++        break;
++      }
++      if (data === "[DONE]") {
++        ended = true;
++        continue;
++      }
++      const frame: unknown = JSON.parse(data);
++      if (!frame || typeof frame !== "object" || !("response" in frame)) continue;
++      const envelope = frame.response;
++      if (!envelope || typeof envelope !== "object" || !("modelVersion" in envelope)) continue;
++      const value = envelope.modelVersion;
++      if (typeof value !== "string" || !permittedDeclarations.has(value)) {
++        invalid = true;
++        continue;
++      }
++      declared.add(value);
++    }
++  } catch {
++    invalid = true;
++  }
++  const values = [...declared];
++  if (values.some((value) => value !== requested && value !== requested.slice(4))) {
++    return { declared: values, reason: "amkl_upstream_identity_mismatch" };
++  }
++  if (invalid) return { declared: values, reason: "amkl_upstream_identity_invalid" };
++  if (values.length === 0) return { declared: values, reason: "amkl_upstream_identity_missing" };
++  return { declared: values, reason: null };
++}
++
++export function copyAmklResponse(response: Response, bytes: Uint8Array<ArrayBuffer>): Response {
++  const headers = new Headers(response.headers);
++  // Fetch exposes decoded entity bytes. Headers derived from transfer bytes no
++  // longer apply to the replacement response.
++  headers.delete("content-encoding");
++  headers.delete("content-length");
++  headers.delete("transfer-encoding");
++  return new Response(response.body ? bytes : null, {
++    status: response.status,
++    statusText: response.statusText,
++    headers,
++  });
++}
++
++async function syncDirectory(path: string): Promise<void> {
++  const directory = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
++  try {
++    await directory.sync();
++  } finally {
++    await directory.close();
++  }
++}
++
++async function evidenceDirectory(): Promise<string> {
++  const configured = process.env.DATA_DIR;
++  if (!configured || !isAbsolute(configured)) throw new Error("AMKL requires an absolute DATA_DIR");
++  const data = resolve(configured);
++  if (await realpath(data) !== data) throw new Error("AMKL DATA_DIR cannot use symlinks");
++  const directory = join(data, "amkl-identity-v1");
++  await mkdir(directory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
++    if (error.code !== "EEXIST") throw error;
++  });
++  if (await realpath(directory) !== directory) throw new Error("AMKL evidence directory cannot use symlinks");
++  await syncDirectory(data);
++  return directory;
++}
++
++export interface DispatchReservation {
++  keySha256: string;
++  directory: string;
++}
++
++export async function wasAmklDispatched(key: string): Promise<boolean> {
++  const directory = await evidenceDirectory();
++  try {
++    await stat(join(directory, sha256(key) + ".dispatch"));
++    return true;
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
++    throw error;
++  }
++}
++
++export async function reserveAmklDispatch(
++  key: string,
++  requested: string
++): Promise<DispatchReservation | null> {
++  const directory = await evidenceDirectory();
++  const keySha256 = sha256(key);
++  const path = join(directory, keySha256 + ".dispatch");
++  let file;
++  try {
++    file = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException).code === "EEXIST") return null;
++    throw error;
++  }
++  try {
++    await file.writeFile(JSON.stringify({ version: 1, requested_model: requested }));
++    await file.sync();
++  } finally {
++    await file.close();
++  }
++  // A partial or ambiguous reservation deliberately remains a reservation.
++  await syncDirectory(directory);
++  return { directory, keySha256 };
++}
++
++export async function publishAmklReceipt(
++  reservation: DispatchReservation,
++  json: string
++): Promise<string> {
++  const { directory, keySha256 } = reservation;
++  const final = join(directory, keySha256 + ".receipt.json");
++  const staging = join(directory, "." + randomUUID() + ".tmp");
++  const file = await open(staging, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
++  try {
++    try {
++      await file.writeFile(json);
++      await file.sync();
++    } finally {
++      await file.close();
++    }
++    await rename(staging, final);
++    await syncDirectory(dirname(final));
++  } finally {
++    await unlink(staging).catch((error: NodeJS.ErrnoException) => {
++      if (error.code !== "ENOENT") throw error;
++    });
++  }
++  return Buffer.from(json).toString("base64url");
++}
+diff --git a/open-sse/services/amklPinnedDestination.ts b/open-sse/services/amklPinnedDestination.ts
+index ae852aa4..56e78d2e 100644
+--- a/open-sse/services/amklPinnedDestination.ts
++++ b/open-sse/services/amklPinnedDestination.ts
+@@ -1,4 +1,15 @@
+ import { AsyncLocalStorage } from "node:async_hooks";
++import {
++  AMKL_RECEIPT_HEADER,
++  copyAmklResponse,
++  observeAmklIdentity,
++  publishAmklReceipt,
++  readAmklBody,
++  reserveAmklDispatch,
++  sha256,
++  wasAmklDispatched,
++  type DispatchReservation,
++} from "./amklIdentityEvidence.ts";
+ 
+ // Opt in only on the dedicated AMKL instance. The regular gateway stays generic.
+ const configured = process.env.AMKL_OMNIROUTE_PINNED_MODELS;
+@@ -6,21 +17,103 @@ const allowedModels = configured === undefined ? null : new Set(configured.split
+ if (allowedModels && [...allowedModels].some((id) => !/^agy\/[a-z0-9][a-z0-9._-]*$/.test(id))) {
+   throw new Error("AMKL_OMNIROUTE_PINNED_MODELS must contain explicit agy model IDs");
+ }
++const permittedDeclarations = new Set(
++  [...(allowedModels ?? [])].flatMap((id) => [id, id.slice(4)])
++);
+ 
+ interface Admission {
+   requested?: string;
+   denied: boolean;
+-  submitted: boolean;
++  key?: string;
++  reservation?: DispatchReservation;
++  upstreamModel?: string[];
++  upstreamStatus?: number;
++  upstreamSha256?: string;
++  terminal?: { status: number; code: string; type: string };
+ }
+ 
+ const admission = new AsyncLocalStorage<Admission>();
++const statusTypes = new Map([
++  [401, "authentication_error"],
++  [402, "billing_error"],
++  [403, "permission_error"],
++  [404, "invalid_request_error"],
++  [429, "rate_limit_error"],
++]);
++
++function amklError(status: number, code: string, type: string): Response {
++  return Response.json({ error: { message: code, type, code } }, { status });
++}
++
++function stopAmkl(state: Admission, status: number, code: string, type: string): Response {
++  state.terminal ??= { status, code, type };
++  return amklError(status, code, type);
++}
+ 
+ export function amklDestinationPinned(): boolean {
+   return allowedModels !== null;
+ }
+ 
+-export function withAmklDestination<T>(action: () => T): T {
+-  return amklDestinationPinned() ? admission.run({ denied: false, submitted: false }, action) : action();
++export async function withAmklDestination(
++  action: () => Promise<Response>
++): Promise<Response> {
++  if (!amklDestinationPinned()) return action();
++  const state: Admission = { denied: false };
++  return admission.run(state, async () => {
++    let response: Response;
++    try {
++      response = await action();
++    } catch (error) {
++      if (!state.reservation) throw error;
++      response = amklError(502, "amkl_upstream_unavailable", "server_error");
++    }
++    if (state.terminal) {
++      await response.body?.cancel().catch(() => {});
++      response = amklError(state.terminal.status, state.terminal.code, state.terminal.type);
++    }
++    const servedModel = response.ok && state.upstreamModel?.length && !state.terminal
++      ? state.requested?.slice(4) ?? null
++      : null;
++    if (response.ok && !servedModel) {
++      await response.body?.cancel().catch(() => {});
++      response = stopAmkl(state, 502, "amkl_upstream_identity_missing", "identity_error");
++    }
++    if (!state.reservation) return response;
++
++    try {
++      const body = await readAmklBody(response, AbortSignal.timeout(30_000));
++      const result = copyAmklResponse(response, body);
++      const receipt = JSON.stringify({
++        version: 1,
++        request_key_sha256: state.reservation.keySha256,
++        requested_model: state.requested,
++        transport_model: state.requested?.slice(4),
++        upstream_model: state.upstreamModel?.find(
++          (value) => value !== state.requested && value !== state.requested?.slice(4)
++        ) ?? state.upstreamModel?.[0] ?? null,
++        upstream_model_declarations: state.upstreamModel ?? [],
++        served_model: servedModel,
++        provider: "antigravity",
++        upstream_http_status: state.upstreamStatus ?? null,
++        gateway_http_status: result.status,
++        upstream_body_sha256: state.upstreamSha256 ?? null,
++        normalized_body_sha256: sha256(body),
++        verification: servedModel ? "accepted" : "rejected",
++        reason: state.terminal?.code ?? (servedModel ? null : "amkl_gateway_failure"),
++      });
++      result.headers.set(AMKL_RECEIPT_HEADER, await publishAmklReceipt(state.reservation, receipt));
++      if (servedModel) {
++        result.headers.set("x-omniroute-model", servedModel);
++        result.headers.set("x-omniroute-provider", "antigravity");
++      } else {
++        result.headers.delete("x-omniroute-model");
++        result.headers.delete("x-omniroute-provider");
++      }
++      return result;
++    } catch {
++      return amklError(503, "amkl_evidence_unavailable", "server_error");
++    }
++  });
+ }
+ 
+ export function admitAmklDestination(requested: unknown): boolean {
+@@ -32,6 +125,24 @@ export function admitAmklDestination(requested: unknown): boolean {
+   return true;
+ }
+ 
++export async function admitAmklRequest(request: Request, stream: unknown): Promise<Response | null> {
++  if (!amklDestinationPinned()) return null;
++  const state = admission.getStore();
++  if (!state?.requested) return amklDestinationRefusal();
++  const key = request.headers.get("idempotency-key");
++  if (!key || !/^[A-Za-z0-9_-]{16,128}$/.test(key)) {
++    return amklError(400, "amkl_idempotency_key_required", "invalid_request_error");
++  }
++  if (stream === true) return amklError(400, "amkl_streaming_not_supported", "invalid_request_error");
++  try {
++    if (await wasAmklDispatched(key)) return amklError(409, "amkl_duplicate_dispatch", "conflict_error");
++  } catch {
++    return amklError(503, "amkl_evidence_unavailable", "server_error");
++  }
++  state.key = key;
++  return null;
++}
++
+ export function allowsAmklRoute(model: string): boolean {
+   if (!amklDestinationPinned()) return true;
+   const state = admission.getStore();
+@@ -48,20 +159,56 @@ export function allowsAmklResolvedModel(provider: string, model: string): boolea
+   return model === bare || model === state.requested || model === "antigravity/" + bare;
+ }
+ 
+-export function admitAmklWireSend(provider: string | undefined, body: unknown): boolean {
+-  if (!amklDestinationPinned()) return true;
++export async function admitAmklWireSend(
++  provider: string | undefined, body: unknown
++): Promise<Response | null> {
++  if (!amklDestinationPinned()) return null;
+   const state = admission.getStore();
+-  if (!state?.requested || state.denied || state.submitted ||
+-      provider !== "antigravity" || typeof body !== "string") {
+-    return false;
++  if (!state?.requested || !state.key || state.denied ||
++      provider !== "antigravity" || typeof body !== "string") return amklDestinationRefusal();
++  if (state.reservation) return amklError(409, "amkl_duplicate_dispatch", "conflict_error");
++  try {
++    if (JSON.parse(body)?.model !== state.requested.slice(4)) return amklDestinationRefusal();
++  } catch {
++    return amklDestinationRefusal();
+   }
+   try {
+-    if (JSON.parse(body)?.model !== state.requested.slice(4)) return false;
+-    state.submitted = true;
+-    return true;
++    const reservation = await reserveAmklDispatch(state.key, state.requested);
++    if (!reservation) return stopAmkl(state, 409, "amkl_duplicate_dispatch", "conflict_error");
++    state.reservation = reservation;
++    return null;
+   } catch {
+-    return false;
++    return stopAmkl(state, 503, "amkl_evidence_unavailable", "server_error");
++  }
++}
++
++export async function verifyAmklUpstream(
++  response: Response, signal: AbortSignal | null | undefined
++): Promise<Response> {
++  if (!amklDestinationPinned()) return response;
++  const state = admission.getStore();
++  if (!state?.reservation || !state.requested) return amklDestinationRefusal();
++  state.upstreamStatus = response.status;
++  let bytes: Uint8Array<ArrayBuffer> | null = null;
++  const timeout = AbortSignal.timeout(600_000);
++  try {
++    bytes = await readAmklBody(response, signal ? AbortSignal.any([signal, timeout]) : timeout);
++    state.upstreamSha256 = sha256(bytes);
++  } catch {
++    if (response.ok) return stopAmkl(state, 502, "amkl_upstream_body_unavailable", "server_error");
++  }
++  if (response.status >= 300 && response.status < 400) {
++    return stopAmkl(state, 502, "amkl_upstream_redirect", "server_error");
++  }
++  if (!response.ok) {
++    const type = statusTypes.get(response.status) ?? (response.status >= 500 ? "server_error" : "invalid_request_error");
++    return stopAmkl(state, response.status, "amkl_upstream_http_error", type);
+   }
++  if (!bytes) return stopAmkl(state, 502, "amkl_upstream_body_unavailable", "server_error");
++  const observation = observeAmklIdentity(bytes, response.headers.get("content-type"), state.requested, permittedDeclarations);
++  state.upstreamModel = observation.declared;
++  if (observation.reason) return stopAmkl(state, 502, observation.reason, "identity_error");
++  return copyAmklResponse(response, bytes);
+ }
+ 
+ export function denyAmklDestination(): void {
+@@ -75,11 +222,5 @@ export function amklDestinationDenied(): boolean {
+ 
+ export function amklDestinationRefusal(): Response {
+   denyAmklDestination();
+-  return Response.json({
+-    error: {
+-      message: "AMKL destination denied",
+-      type: "permission_error",
+-      code: "amkl_destination_denied",
+-    },
+-  }, { status: 403 });
++  return amklError(403, "amkl_destination_denied", "permission_error");
+ }
+diff --git a/src/sse/handlers/chat.ts b/src/sse/handlers/chat.ts
+index dfdbda83..7b845081 100644
+--- a/src/sse/handlers/chat.ts
++++ b/src/sse/handlers/chat.ts
+@@ -197,6 +197,7 @@ import {
+ import { dispatchWithProviderFailover } from "./chat/providerFailover.ts";
+ import {
+   admitAmklDestination,
++  admitAmklRequest,
+   allowsAmklResolvedModel,
+   allowsAmklRoute,
+   amklDestinationDenied,
+@@ -459,6 +460,10 @@ async function handleAdmittedChat(
+ 
+   if ((body = rejectPayload(body, request, reqId)) instanceof Response) return body;
+   if (!admitAmklDestination(body?.model)) return amklDestinationRefusal();
++  if (amklDestinationPinned()) {
++    const amklRefusal = await admitAmklRequest(request, body?.stream);
++    if (amklRefusal) return amklRefusal;
++  }
+   // Only the server's policy resolver may attach execution directives or route traces.
+   // Discard lookalike JSON fields supplied by callers before evaluating any rule.
+   body = discardServerOnlyBodyFields(body);
+diff --git a/tests/integration/amkl-pinned-destination.test.ts b/tests/integration/amkl-pinned-destination.test.ts
+index 4e25e070..94d09737 100644
+--- a/tests/integration/amkl-pinned-destination.test.ts
++++ b/tests/integration/amkl-pinned-destination.test.ts
+@@ -1,3 +1,4 @@
++import { createHash, randomUUID } from "node:crypto";
+ import assert from "node:assert/strict";
+ import test from "node:test";
+ 
+@@ -13,6 +14,7 @@ const forwarded: string[] = [];
+ const unexpected: string[] = [];
+ const simulatedMetadata: string[] = [];
+ let nextStatus = 200;
++let declared: string | null | undefined;
+ const originalFetch = globalThis.fetch;
+ const fixtureFetch: typeof globalThis.fetch = async (input, init) => {
+   const url = String(input instanceof Request ? input.url : input);
+@@ -35,7 +37,7 @@ const fixtureFetch: typeof globalThis.fetch = async (input, init) => {
+   if (nextStatus !== 200) {
+     return Response.json({error:{code:nextStatus, message:"fixture quota exceeded"}}, {status:nextStatus});
+   }
+-  const data = {response:{candidates:[{content:{parts:[{text:"fixture ok"}]},finishReason:"STOP"}],
++  const data = {response:{modelVersion: declared === undefined ? body.model : declared ?? undefined, candidates:[{content:{parts:[{text:"fixture ok"}]},finishReason:"STOP"}],
+     usageMetadata:{promptTokenCount:8,candidatesTokenCount:2,totalTokenCount:10}}};
+   return new Response("data: " + JSON.stringify(data) + "\n\n", {
+     headers: {"Content-Type": "text/event-stream"}
+@@ -55,8 +57,8 @@ test.after(() => {
+   core.resetDbInstance();
+ });
+ 
+-function post(model: string, override?: string) {
+-  const headers = new Headers({"Content-Type":"application/json"});
++function post(model: string, override?: string, key: string = randomUUID()) {
++  const headers = new Headers({"Content-Type":"application/json", "Idempotency-Key": key});
+   if (override) headers.set("x-route-model", override);
+   return route.POST(new Request("http://localhost/v1/chat/completions", {
+     method:"POST", headers,
+@@ -101,11 +103,47 @@ test("chat route keeps the exact AMKL model through Antigravity serialized trans
+   assert.deepEqual(forwarded, []);
+   await models.setMitmAliasAll("antigravity", {});
+ 
++  const key = randomUUID();
++  const accepted = await post("agy/" + hydrogen, undefined, key);
++  assert.equal(accepted.status, 200);
++  const receipt = JSON.parse(Buffer.from(accepted.headers.get("x-omniroute-amkl-identity-receipt")!, "base64url").toString());
++  assert.equal(receipt.upstream_model, hydrogen);
++  assert.equal(receipt.normalized_body_sha256, createHash("sha256").update(await accepted.text()).digest("hex"));
++  assert.deepEqual(forwarded.splice(0), [hydrogen]);
++  assert.equal((await post("agy/" + hydrogen, undefined, key)).status, 409);
++  assert.deepEqual(forwarded, []);
++
++  for (const [requested, reported, error] of [
++    [hydrogen, sonnet, "amkl_upstream_identity_mismatch"],
++    [sonnet, hydrogen, "amkl_upstream_identity_mismatch"],
++    [hydrogen, null, "amkl_upstream_identity_missing"],
++    [sonnet, null, "amkl_upstream_identity_missing"],
++    [hydrogen, "", "amkl_upstream_identity_invalid"],
++  ] as const) {
++    declared = reported;
++    const response = await post("agy/" + requested);
++    assert.equal(response.status, 502);
++    assert.equal(response.headers.get("x-omniroute-model"), null);
++    assert.equal((await response.json()).error.code, error);
++    const rejected = JSON.parse(Buffer.from(response.headers.get("x-omniroute-amkl-identity-receipt")!, "base64url").toString());
++    assert.equal(rejected.requested_model, "agy/" + requested);
++    assert.equal(rejected.upstream_model, reported || null);
++    assert.equal(rejected.served_model, null);
++    assert.equal(rejected.verification, "rejected");
++    assert.deepEqual(forwarded.splice(0), [requested]);
++  }
++  declared = undefined;
++
+   nextStatus = 402;
+   const denied = await post("agy/" + hydrogen);
+-  assert.equal(denied.ok, false);
++  assert.equal(denied.status, 402);
+   await denied.text();
+-  assert.deepEqual(forwarded, [hydrogen]);
++  assert.deepEqual(forwarded.splice(0), [hydrogen]);
++  nextStatus = 503;
++  const unavailable = await post("agy/" + sonnet);
++  assert.equal(unavailable.status, 503);
++  assert.equal((await unavailable.json()).error.code, "amkl_upstream_http_error");
++  assert.deepEqual(forwarded.splice(0), [sonnet]);
+   assert.deepEqual(unexpected, []);
+   console.log("fixture metadata requests", simulatedMetadata.length);
+ });
+diff --git a/tests/unit/services/amkl-identity-evidence.test.ts b/tests/unit/services/amkl-identity-evidence.test.ts
+new file mode 100644
+index 00000000..f3717c4b
+--- /dev/null
++++ b/tests/unit/services/amkl-identity-evidence.test.ts
+@@ -0,0 +1,76 @@
++import assert from "node:assert/strict";
++import { mkdtemp, readFile, rm } from "node:fs/promises";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import test from "node:test";
++import {
++  observeAmklIdentity,
++  publishAmklReceipt,
++  reserveAmklDispatch,
++  sha256,
++  wasAmklDispatched,
++} from "../../../open-sse/services/amklIdentityEvidence.ts";
++
++const hydrogen = "gemini-4-hydrogen-low";
++const sonnet = "claude-sonnet-5-5-low";
++const requested = "agy/" + hydrogen;
++const permitted = new Set([hydrogen, sonnet, requested, "agy/" + sonnet]);
++
++function sse(...frames: unknown[]): Uint8Array {
++  return new TextEncoder().encode(frames.map((frame) => "data: " + JSON.stringify(frame) + "\r\n\r\n").join(""));
++}
++
++test("identity evidence recognizes exact wire and requested IDs and retains original values", () => {
++  for (const declared of [hydrogen, requested]) {
++    const body = sse({ response: {} }, { response: { modelVersion: declared } });
++    assert.deepEqual(
++      observeAmklIdentity(body, "text/event-stream; charset=utf-8", requested, permitted),
++      { declared: [declared], reason: null }
++    );
++  }
++});
++
++test("a later contradictory declaration remains observable and rejects the response", () => {
++  const body = sse({ response: { modelVersion: hydrogen } }, { response: { modelVersion: sonnet } });
++  assert.deepEqual(observeAmklIdentity(body, "text/event-stream", requested, permitted), {
++    declared: [hydrogen, sonnet],
++    reason: "amkl_upstream_identity_mismatch",
++  });
++});
++
++test("missing, invalid, and unrecognized identities cannot authorize a response", () => {
++  const missing = observeAmklIdentity(sse({ response: {} }), "text/event-stream", requested, permitted);
++  assert.equal(missing.reason, "amkl_upstream_identity_missing");
++  for (const invalid of ["", null, { id: hydrogen }, "antigravity/" + hydrogen]) {
++    const body = sse({ response: { modelVersion: invalid } });
++    assert.deepEqual(observeAmklIdentity(body, "text/event-stream", requested, permitted), {
++      declared: [],
++      reason: "amkl_upstream_identity_invalid",
++    });
++  }
++});
++
++test("dispatch reservation is exclusive and the receipt bytes match the transport header", async (t) => {
++  const directory = await mkdtemp(join(tmpdir(), "amkl-receipt-test-"));
++  process.env.DATA_DIR = directory;
++  t.after(async () => {
++    delete process.env.DATA_DIR;
++    await rm(directory, { recursive: true });
++  });
++
++  const key = "fixture-request-01";
++  const outcomes = await Promise.all([
++    reserveAmklDispatch(key, requested),
++    reserveAmklDispatch(key, requested),
++  ]);
++  assert.equal(outcomes.filter(Boolean).length, 1);
++  assert.equal(await wasAmklDispatched(key), true);
++  const reservation = outcomes.find(Boolean);
++  assert.ok(reservation);
++  assert.equal(reservation.keySha256, sha256(key));
++  const receipt = JSON.stringify({ requested_model: requested, upstream_model: hydrogen });
++  const header = await publishAmklReceipt(reservation, receipt);
++  assert.equal(Buffer.from(header, "base64url").toString(), receipt);
++  assert.equal(await readFile(join(reservation.directory, sha256(key) + ".receipt.json"), "utf8"), receipt);
++  assert.equal(await reserveAmklDispatch(key, requested), null);
++});

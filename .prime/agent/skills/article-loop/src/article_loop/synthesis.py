@@ -1,6 +1,6 @@
 """M7 synthesis from immutable M6 receipts and write-once challengers."""
 from __future__ import annotations
-import hashlib, json, os, shutil, stat, tempfile, unicodedata
+import hashlib, json, os, re, shutil, stat, tempfile, unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
 from .activation import DEPARTMENTS
@@ -85,7 +85,10 @@ def _copy(source: Path,dest: Path,exclude: set[str]|None=None):
         target=dest/rel
         if stat.S_ISDIR(s.st_mode): target.mkdir()
         else:
-            target.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(path,target); os.chmod(target,stat.S_IMODE(s.st_mode)); _fsync(target)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+            os.chmod(target, stat.S_IMODE(s.st_mode) | stat.S_IWUSR)
+            _fsync(target)
     _fsync_tree_dirs(dest)
 def _readonly(root: Path):
     for _,path,s in _walk(root): os.chmod(path,stat.S_IMODE(s.st_mode)&~0o222)
@@ -96,15 +99,42 @@ def _discard_stage(root: Path):
         for name in dirs: os.chmod(Path(base)/name,0o700)
     os.chmod(root,0o700); shutil.rmtree(root)
 
-def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,sender: str|None=None) -> tuple[dict[str,Any],bytes]:
-    """Read exact M6 frozen bytes once; parsing happens only after SHA verification."""
+def _receipt_artifact(base: Path,run_id: str,digest: str) -> Path:
+    return base/"state"/"orchestration"/run_id/"receipts"/digest/"artifact.json"
+def recorded_root(run_id: str,receipts) -> Path:
+    """Absolute root that published a frozen M6 receipt set.
+
+    Each receipt must advertise exactly the canonical artifact path of its own
+    hash beneath one shared absolute root.  The path is part of hash-bound frozen
+    bytes, so a restored tree keeps naming the root that recorded it.
+    """
+    roots=set()
+    for receipt in receipts:
+        digest=receipt.get("sha256") if isinstance(receipt,Mapping) else None
+        advertised=receipt.get("immutable_path") if isinstance(receipt,Mapping) else None
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest) or not isinstance(advertised,str): raise SynthesisError("M6 receipt path is not canonical")
+        path=Path(advertised); base=Path(*path.parts[:-6]) if len(path.parts)>6 else Path()
+        if (not path.is_absolute() or not base.is_absolute() or ".." in path.parts or not isinstance(run_id,str)
+                or path.parts[-6:]!=("state","orchestration",run_id,"receipts",digest,"artifact.json")
+                or _receipt_artifact(base,run_id,digest)!=path): raise SynthesisError("M6 receipt path is not canonical")
+        roots.add(base)
+    if len(roots)!=1: raise SynthesisError("M6 receipts do not name one recording root")
+    return roots.pop()
+def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,sender: str|None=None,origin: Path|None=None) -> tuple[dict[str,Any],bytes]:
+    """Read exact M6 frozen bytes once; parsing happens only after SHA verification.
+
+    Bytes are always read from this root's canonical store.  ``origin`` is only
+    for rereading published evidence after a restore: the advertised path must
+    then be canonical beneath the root that recorded it (see ``recorded_root``).
+    """
     digest=receipt.get("sha256") if isinstance(receipt,Mapping) else None
     if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest): raise SynthesisError("invalid M6 receipt hash")
     managed=(Path(root).resolve()/"state"/"orchestration"/run_id/"receipts"/digest).resolve()
     try: managed.relative_to(Path(root).resolve())
     except ValueError as e: raise SynthesisError("M6 receipt escapes managed root") from e
     expected=managed/"artifact.json"; advertised=receipt.get("immutable_path")
-    if not isinstance(advertised,str) or not Path(advertised).is_absolute() or Path(advertised)!=expected: raise SynthesisError("M6 receipt path is not canonical")
+    published=expected if origin is None else _receipt_artifact(Path(origin),run_id,digest)
+    if not isinstance(advertised,str) or not Path(advertised).is_absolute() or Path(advertised)!=published: raise SynthesisError("M6 receipt path is not canonical")
     try: info=expected.lstat()
     except OSError as e: raise SynthesisError("M6 receipt is missing") from e
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode): raise SynthesisError("M6 receipt is not a regular file")
@@ -115,10 +145,30 @@ def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,s
     if sender is not None and receipt.get("sender_role")!=sender: raise SynthesisError("M6 receipt sender differs")
     return dict(value),raw
 
+EDIT_ROOTS=("latex-source","evidence")
+ANNOTATION_ROOT="evidence/annotations"
+_PATH=re.compile(r"[\w.\-]+(?:/[\w.\-]+)*")
+_MAX_EDITABLE_BYTES=1<<20
+def annotation_path(target: str) -> str:
+    """ADR-068: the append-only record that carries annotations of ``target``."""
+    return f"{ANNOTATION_ROOT}/{target}.md"
+def candidate_edit_scope(champion: str|Path) -> dict[str,Any]:
+    """Paths a proposal may name, derived only from the champion tree (ADR-068).
+
+    ``existing``: regular UTF-8 text files that replace/remove/annotate may
+    target.  ``create_roots``: directories where ``add`` may create a file."""
+    champion=Path(champion); existing=[]
+    for rel,path,info in _walk(champion):
+        if not stat.S_ISREG(info.st_mode) or rel.split("/",1)[0] not in EDIT_ROOTS or not _PATH.fullmatch(rel): continue
+        if rel==ANNOTATION_ROOT or rel.startswith(ANNOTATION_ROOT+"/") or info.st_size>_MAX_EDITABLE_BYTES: continue
+        try: path.read_bytes().decode("utf-8")
+        except UnicodeDecodeError: continue
+        existing.append(rel)
+    return {"existing":sorted(existing),"create_roots":list(EDIT_ROOTS),"annotation_root":ANNOTATION_ROOT}
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
-    def __init__(self,root: str|Path,*,fault=None):
-        self.root=Path(root).resolve(); self.fault=fault
+    def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
+        self.root=Path(root).resolve(); self.fault=fault; self.origin=origin
         for item in ("state/synthesis","versions/challengers","workspaces"): (self.root/item).mkdir(parents=True,exist_ok=True)
     def _hit(self,name):
         if self.fault: self.fault(name)
@@ -135,17 +185,24 @@ class M7Pipeline:
                 role=receipt["sender_role"]
                 if role in receipts: raise SynthesisError("duplicate receipt sender")
                 receipts[role]=receipt
-            rebuilt=self.synthesize(receipts,run_id=body["run_id"])
+            rejections={item["proposal_id"]:item["reason"] for item in decision["rejected"]}
+            rebuilt=self.synthesize(receipts,run_id=body["run_id"],rejections=rejections)
         except (KeyError,TypeError,json.JSONDecodeError) as exc:
             raise SynthesisError("frozen synthesis is malformed") from exc
         if rebuilt["frozen_bytes"]!=raw or rebuilt["synthesis_hash"]!=synthesis["synthesis_hash"]:
             raise SynthesisError("frozen synthesis does not match canonical M6 receipts")
         return rebuilt
-    def synthesize(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str):
-        """Derive packets and proposals solely from the M6 receipt registry."""
+    def synthesize(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str,rejections: Mapping[str,str]|None=None):
+        """Derive packets and proposals solely from the M6 receipt registry.
+
+        ADR-067: ``rejections`` maps proposal ids to the reason the proposal was
+        refused by :meth:`screen_proposals`.  A rejected proposal stays in the
+        frozen evidence (receipt and hash) but is excluded from the order of
+        application; it is never corrected or reinterpreted."""
+        rejections=dict(rejections or {})
         packets=[]; packet_hashes={}; packet_receipts={}
         for department in DEPARTMENTS:
-            packet,raw=_m6_receipt(self.root,run_id,receipts.get(department,{}),"department-packet.schema.json",sender=department)
+            packet,raw=_m6_receipt(self.root,run_id,receipts.get(department,{}),"department-packet.schema.json",sender=department,origin=self.origin)
             if packet.get("run_id")!=run_id or packet.get("department_id")!=department: raise SynthesisError("packet run or department differs")
             packets.append(packet); packet_hashes[department]=_sha(raw); packet_receipts[department]=dict(receipts[department])
         identity={(p["cycle_id"],p["base_hash"],p["schema_version"]) for p in packets}
@@ -159,21 +216,68 @@ class M7Pipeline:
         proposals={}; hashes={}; proposal_receipts={}
         for role,receipt in receipts.items():
             if not isinstance(role,str) or not role.startswith("W"): continue
-            proposal,raw=_m6_receipt(self.root,run_id,receipt,"agent-proposal.schema.json",sender=role); proposal_id=proposal.get("proposal_id")
+            proposal,raw=_m6_receipt(self.root,run_id,receipt,"agent-proposal.schema.json",sender=role,origin=self.origin); proposal_id=proposal.get("proposal_id")
             if proposal_id in proposals: raise SynthesisError("duplicate M6 proposal id")
             proposals[proposal_id]=proposal; hashes[proposal_id]=_sha(raw); proposal_receipts[proposal_id]=dict(receipt)
         if set(proposals)!=set(accepted): raise SynthesisError("accepted proposals are not exactly M6 receipts")
         for proposal in proposals.values():
             if proposal["cycle_id"]!=cycle_id or proposal["base_hash"]!=base_hash or proposal["schema_version"]!=schema_version: raise SynthesisError("proposal identity differs")
             if any(dep not in proposals for dep in proposal["dependencies"]): raise SynthesisError("proposal dependency is absent")
-        todo=set(proposals); order=[]
+        if set(rejections)-set(proposals) or any(not isinstance(r,str) or not r for r in rejections.values()): raise SynthesisError("rejection names an unknown proposal or lacks a reason")
+        if any(dep in rejections for item,p in proposals.items() if item not in rejections for dep in p["dependencies"]): raise SynthesisError("accepted proposal depends on a rejected proposal")
+        todo=set(proposals)-set(rejections); order=[]
         while todo:
             ready=sorted(item for item in todo if not(set(proposals[item]["dependencies"])&todo))
             if not ready: raise SynthesisError("cyclic proposal dependencies")
             order.extend(ready); todo.difference_update(ready)
-        decision={"accepted":order,"rejected":[],"deferred":[],"conflicts":[],"justifications":{x:"accepted departmental proposal" for x in order},"packet_hashes":packet_hashes,"packet_receipts":packet_receipts,"proposal_hashes":hashes,"proposal_receipts":proposal_receipts,"application_order":order,"dependencies":{x:proposals[x]["dependencies"] for x in order},"validations":{x:proposals[x]["requested_validations"] for x in order},"obsolete_claims":[]}
+        decision={"accepted":order,"rejected":[{"proposal_id":x,"reason":rejections[x]} for x in sorted(rejections)],"deferred":[],"conflicts":[],"justifications":{**{x:"accepted departmental proposal" for x in order},**{x:"rejected before admission: "+rejections[x] for x in sorted(rejections)}},"packet_hashes":packet_hashes,"packet_receipts":packet_receipts,"proposal_hashes":hashes,"proposal_receipts":proposal_receipts,"application_order":order,"dependencies":{x:proposals[x]["dependencies"] for x in order},"validations":{x:proposals[x]["requested_validations"] for x in order},"obsolete_claims":[],"effective_operation_count":sum(len(proposals[x]["patch_or_operations"].get("operations",[])) for x in order if proposals[x]["patch_or_operations"].get("kind")=="operations")}
         body={"schema_version":"1.1.0","run_id":run_id,"cycle_id":cycle_id,"base_hash":base_hash,"packets":packets,"packet_hashes":packet_hashes,"decision":decision}; raw=_json(body)
         return {**body,"synthesis_hash":_sha(raw),"frozen_bytes":raw}
+    def screen_proposals(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str,champion: str|Path) -> dict[str,str]:
+        """ADR-067: reject individual proposals whose operations cannot be applied.
+
+        Read-only against the champion tree.  Returns ``{proposal_id: reason}``;
+        the caller passes it to :meth:`synthesize`.  Nothing is repaired."""
+        draft=self.synthesize(receipts,run_id=run_id)
+        return self._screen(self._frozen_proposals(draft),Path(champion))
+    def _screen(self,proposals,champion: Path) -> dict[str,str]:
+        rejected={}; touched={}; scope=candidate_edit_scope(champion)
+        scope["_existing"]=set(scope["existing"])
+        for proposal in proposals:
+            proposal_id=proposal["proposal_id"]; reason=self._screen_one(proposal,champion,scope,touched)
+            if reason is None:
+                blocked=sorted(dep for dep in proposal["dependencies"] if dep in rejected)
+                if blocked: reason="depends on rejected proposal "+blocked[0]
+            if reason is not None: rejected[proposal_id]=reason
+        return rejected
+    @staticmethod
+    def _screen_one(proposal,champion: Path,scope,touched: dict[str,str]) -> str|None:
+        change=proposal["patch_or_operations"]
+        if change.get("kind")=="no_op": return None
+        if change.get("kind")!="operations": return "text patch needs audited adapter"
+        local={}
+        for operation in change["operations"]:
+            if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: return "operation not allowlisted"
+            op=operation["op"]; target=operation.get("target")
+            if not isinstance(target,str) or not _PATH.fullmatch(target): return "target is not a relative candidate path (natural-language, claim or blackboard reference)"
+            try: _rel(target)
+            except SynthesisError as exc: return f"target is not an admissible path: {exc}"
+            if target=="manifest.json": return "target is reserved"
+            if target==ANNOTATION_ROOT or target.startswith(ANNOTATION_ROOT+"/"): return "target is in the reserved annotation namespace"
+            try: path=_contained(champion,target,op!="add")
+            except SynthesisError as exc: return f"target is not admissible in the champion tree: {exc}"
+            if op=="add":
+                if target.split("/",1)[0] not in scope["create_roots"] or "/" not in target: return "add target is outside the creation roots "+",".join(scope["create_roots"])
+                if path.exists() or path.is_symlink(): return "add target already exists; the operation is incompatible with the target"
+            else:
+                if target not in scope["_existing"]: return "target is not an existing editable file in the champion tree"
+            if op!="remove" and not isinstance(operation.get("value"),str): return "operation value must be text"
+            if op=="annotate": continue  # ADR-068: appends to a separate record, never mutates the target
+            key=_rel(target).as_posix().casefold()
+            if key in local or key in touched: return "overlapping operation on "+target
+            local[key]=proposal["proposal_id"]
+        touched.update(local)
+        return None
     def freeze_synthesis(self,synthesis: Mapping[str,Any]) -> Path:
         synthesis=self._validated_synthesis(synthesis); raw=synthesis["frozen_bytes"]
         path=self.root/"state/synthesis"/synthesis["synthesis_hash"] / "synthesis.json"; path.parent.mkdir(parents=True,exist_ok=True)
@@ -193,10 +297,20 @@ class M7Pipeline:
         touched=set()
         for proposal in proposals:
             change=proposal["patch_or_operations"]
+            if change.get("kind")=="no_op": continue
             if change.get("kind")!="operations": raise SynthesisError("text patch needs audited adapter")
             for operation in change["operations"]:
                 if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: raise SynthesisError("operation not allowlisted")
                 target=_contained(stage,operation["target"],operation["op"] in {"replace","remove","annotate"}); key=_rel(operation["target"]).as_posix().casefold()
+                if operation["op"]=="annotate":
+                    # ADR-068: an annotation never rewrites its target; it is appended,
+                    # with provenance, to a separate record inside the candidate.
+                    if not isinstance(operation.get("value"),str): raise SynthesisError("operation value must be text")
+                    _regular(target); record=_contained(stage,annotation_path(_rel(operation["target"]).as_posix()))
+                    entry=f"<!-- annotation proposal={proposal['proposal_id']} role={proposal['role_id']} -->\n{operation['value']}\n"
+                    record.parent.mkdir(parents=True,exist_ok=True)
+                    with record.open("a",encoding="utf-8",newline="") as file: file.write(entry); file.flush(); os.fsync(file.fileno())
+                    continue
                 if key in touched: raise SynthesisError("overlapping operation")
                 touched.add(key)
                 if operation["op"]=="remove": target.unlink(); continue
@@ -219,14 +333,20 @@ class M7Pipeline:
             if stat.S_IMODE(s.st_mode)&0o222: raise IntegrityError("published challenger became writable")
         return manifest
     def build(self,synthesis: Mapping[str,Any],champion: str|Path):
+        from .evaluation import _candidate_content_hash
+
         synthesis=self._validated_synthesis(synthesis); raw=synthesis["frozen_bytes"]
         frozen=self.freeze_synthesis(synthesis)
         if frozen.read_bytes()!=raw: raise IntegrityError("frozen synthesis diverges")
         source=Path(champion); tree_hash(source,exclude={"manifest.json"})
         try: source_manifest=json.loads((source/"manifest.json").read_text(encoding="utf-8")); base_hash=str(source_manifest["content_hash"])
         except (KeyError,OSError,json.JSONDecodeError) as exc: raise SynthesisError("base manifest is invalid") from exc
+        if _candidate_content_hash(source, source_manifest) != base_hash:
+            raise IntegrityError("champion content differs from its published manifest")
         if base_hash!=synthesis["base_hash"]: raise SynthesisError("wrong base")
-        proposals=self._frozen_proposals(synthesis); hashes=synthesis["decision"]["proposal_hashes"]; order=synthesis["decision"]["application_order"]
+        proposals=self._frozen_proposals(synthesis)
+        if self._screen(proposals,source): raise IntegrityError("frozen synthesis admits a proposal that screening rejects")
+        hashes=synthesis["decision"]["proposal_hashes"]; order=synthesis["decision"]["application_order"]
         candidate_id="c-"+_sha(_json({"run":synthesis["run_id"],"cycle":synthesis["cycle_id"],"base":base_hash,"synthesis":synthesis["synthesis_hash"],"hashes":hashes,"order":order}))[:32]; published=self.root/"versions/challengers"/candidate_id
         if published.exists(): return self._existing(published,candidate_id,synthesis,hashes)
         # Keep staging and publication under the same parent: POSIX may require
@@ -248,13 +368,36 @@ class M7Pipeline:
             return self._existing(published,candidate_id,synthesis,hashes)
         finally:
             if stage.exists(): _discard_stage(stage)
-    def _record(self,store: DurableStore,run_id: str,target: State,artifact_hash: str,payload: Mapping[str,Any]):
-        key=f"m7:{run_id}:{target.value}:{artifact_hash}"; return store.record(run_id,target,event_id=key,idempotency_key=key,actor_id="M7",event_type="M7_ARTIFACT",payload=dict(payload),artifact_hashes=[artifact_hash])
+    def _record(self, store: DurableStore, run_id: str, cycle: int, target: State,
+                artifact_hash: str, payload: Mapping[str, Any]):
+        key = f"m7:{run_id}:{target.value}:{artifact_hash}"
+        if cycle:
+            key += f":c{cycle:04d}"
+        event = store.record(run_id, target, event_id=key, idempotency_key=key, actor_id="M7",
+                             event_type="M7_ARTIFACT", payload=dict(payload),
+                             artifact_hashes=[artifact_hash])
+        if (event["cycle_id"] != cycle or event["payload"] != dict(payload)
+                or event["artifact_hashes"] != [artifact_hash]):
+            raise IntegrityError("M7 idempotent event differs from this cycle")
+        return event
     def record_synthesis(self,store: DurableStore,synthesis: Mapping[str,Any]):
+        from .amkl.operational import read_publication
+
         verified=self._validated_synthesis(synthesis)
+        run, cycle = verified["run_id"], verified["cycle_id"]
+        planned = [event for event in store.read_events(run)
+                   if event["event_type"] == "M6_CYCLE_PLANNED" and event["cycle_id"] == cycle]
+        amkl = read_publication(self.root, run, cycle)
+        payload = {"synthesis_hash": verified["synthesis_hash"]}
+        if amkl is not None or any(event["payload"].get("amkl_plan_sha256") for event in planned):
+            if (amkl is None or len(planned) != 1
+                    or amkl["plan"] != planned[0]["payload"].get("amkl_plan_sha256")
+                    or planned[0]["payload"].get("base_hash") != verified["base_hash"]):
+                raise IntegrityError("AMKL publication is required for this cycle")
+            payload["amkl_publication_sha256"] = _sha(_json(amkl))
         path=self.freeze_synthesis(verified)
         if path.read_bytes()!=verified["frozen_bytes"]: raise IntegrityError("synthesis was not frozen")
-        return self._record(store,verified["run_id"],State.SYNTHESIS_READY,verified["synthesis_hash"],{"synthesis_hash":verified["synthesis_hash"]})
+        return self._record(store,run,cycle,State.SYNTHESIS_READY,verified["synthesis_hash"],payload)
     def record_candidate(self,store: DurableStore,manifest: Mapping[str,Any]):
         candidate_id=manifest.get("candidate_id")
         if not isinstance(candidate_id,str) or not candidate_id or "/" in candidate_id or "\\" in candidate_id: raise SynthesisError("candidate identifier is invalid")
@@ -267,7 +410,7 @@ class M7Pipeline:
         verified=self._existing(path,candidate_id,synthesis,dict(manifest.get("proposal_hashes",{})))
         if verified != dict(manifest) or manifest.get("candidate_kind")!="challenger" or manifest.get("immutable") is not True or not isinstance(manifest.get("content_hash"),str): raise SynthesisError("unpublished challenger")
         self._hit("before_candidate_built_event")
-        event=self._record(store,manifest["run_id"],State.CANDIDATE_BUILT,manifest["content_hash"],{"candidate_id":manifest["candidate_id"],"candidate_hash":manifest["content_hash"]})
+        event=self._record(store,manifest["run_id"],manifest["cycle_id"],State.CANDIDATE_BUILT,manifest["content_hash"],{"candidate_id":manifest["candidate_id"],"candidate_hash":manifest["content_hash"]})
         self._hit("after_candidate_built_event")
         return event
     def record_gates(self,store: DurableStore,report_locator: str|Path):
@@ -277,7 +420,7 @@ class M7Pipeline:
         report=verify_gate_report(self.root,report_locator,store=store,require_candidate_built=True)
         if report["overall_pass"] is not True or report["correctness_math_pass"] is not True:
             raise SynthesisError("failed or inconclusive gates cannot advance")
-        return self._record(store,report["run_id"],State.GATES_PASSED,report["report_hash"],{"candidate_id":report["candidate_id"],"candidate_hash":report["candidate_hash"],"report_locator":report["report_locator"]})
+        return self._record(store,report["run_id"],report["cycle_id"],State.GATES_PASSED,report["report_hash"],{"candidate_id":report["candidate_id"],"candidate_hash":report["candidate_hash"],"report_locator":report["report_locator"]})
     def execute_and_record_gates(self,store: DurableStore,candidate: str|Path):
         from .gates import run_gates
         report=run_gates(candidate)

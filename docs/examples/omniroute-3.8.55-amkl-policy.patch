@@ -1,0 +1,240 @@
+diff --git a/open-sse/services/amklPinnedDestination.ts b/open-sse/services/amklPinnedDestination.ts
+--- a/open-sse/services/amklPinnedDestination.ts
++++ b/open-sse/services/amklPinnedDestination.ts
+@@ -1,4 +1,6 @@
+ import { AsyncLocalStorage } from "node:async_hooks";
++import { createPrivateKey, sign } from "node:crypto";
++import { readFileSync } from "node:fs";
+ import {
+   AMKL_RECEIPT_HEADER,
+   copyAmklResponse,
+@@ -21,10 +23,57 @@
+   [...(allowedModels ?? [])].flatMap((id) => [id, id.slice(4)])
+ );
+ 
++const expectedModels = ["agy/claude-sonnet-5-5-low", "agy/gemini-4-hydrogen-low"];
++const destination = "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse";
++const endpoint = "http://127.0.0.1:20128/v1/chat/completions";
++const signingPath = process.env.AMKL_OMNIROUTE_SIGNING_KEY_FILE;
++const signingKey = signingPath ? createPrivateKey(readFileSync(signingPath)) : null;
++const instance = process.env.AMKL_OMNIROUTE_INSTANCE ?? "";
++const buildSha = process.env.AMKL_OMNIROUTE_BUILD_SHA256 ?? "";
++if (signingKey && (signingKey.asymmetricKeyType !== "ed25519" ||
++    !/^[A-Za-z0-9_-]{16,64}$/.test(instance) || !/^[0-9a-f]{64}$/.test(buildSha) ||
++    JSON.stringify([...(allowedModels ?? [])].sort()) !== JSON.stringify(expectedModels))) {
++  throw new Error("Invalid signed AMKL deployment");
++}
++const manifest = signingKey ? Buffer.from(JSON.stringify({
++  version: 1, instance, endpoint, models: [...(allowedModels ?? [])].sort(),
++  upstream: destination, provider: "antigravity", fallback: false, substitution: false,
++  retries: 0, upstream_proxy: false, upstream_identity: "response.modelVersion", idempotency: "required",
++  build_sha256: buildSha,
++})) : null;
++const policySha = manifest ? sha256(manifest) : null;
++const requestHashes = new WeakMap<Request, string>();
++
++function signed(payload: Record<string, unknown>) {
++  if (!signingKey) throw new Error("AMKL signing key unavailable");
++  const bytes = Buffer.from(JSON.stringify(payload));
++  return { payload: bytes.toString("base64url"), signature: sign(null, bytes, signingKey).toString("base64url") };
++}
++
++export function amklUsesSignedPolicy(): boolean {
++  return manifest !== null;
++}
++
++export function amklPolicyProof(request: Request): Response | null {
++  const challenge = request.headers.get("x-omniroute-amkl-challenge");
++  if (!manifest || !challenge || !/^[0-9a-f]{64}$/.test(challenge)) return null;
++  return Response.json(signed({ kind: "amkl-policy", challenge, policy: manifest.toString("base64url"), issued_at_ms: Date.now() }),
++    { headers: { "cache-control": "no-store" } });
++}
++
++export async function parseSignedAmklBody(request: Request): Promise<unknown> {
++  if (!manifest) return request.json();
++  // The route calls this only after the normal bounded body-ingest admission.
++  const bytes = new Uint8Array(await request.arrayBuffer());
++  requestHashes.set(request, sha256(bytes));
++  return JSON.parse(new TextDecoder().decode(bytes));
++}
++
+ interface Admission {
+   requested?: string;
+   denied: boolean;
+   key?: string;
++  requestBodySha?: string;
+   reservation?: DispatchReservation;
+   upstreamModel?: string[];
+   upstreamStatus?: number;
+@@ -83,7 +132,7 @@
+     try {
+       const body = await readAmklBody(response, AbortSignal.timeout(30_000));
+       const result = copyAmklResponse(response, body);
+-      const receipt = JSON.stringify({
++      const record = {
+         version: 1,
+         request_key_sha256: state.reservation.keySha256,
+         requested_model: state.requested,
+@@ -100,8 +149,14 @@
+         normalized_body_sha256: sha256(body),
+         verification: servedModel ? "accepted" : "rejected",
+         reason: state.terminal?.code ?? (servedModel ? null : "amkl_gateway_failure"),
++      };
++      const proof = manifest && signed({
++        ...record, version: 2, kind: "amkl-receipt", instance, policy_sha256: policySha,
++        upstream_destination: destination, request_body_sha256: state.requestBodySha,
+       });
+-      result.headers.set(AMKL_RECEIPT_HEADER, await publishAmklReceipt(state.reservation, receipt));
++      const receipt = JSON.stringify(proof ?? record);
++      const published = await publishAmklReceipt(state.reservation, receipt);
++      result.headers.set(proof ? "x-omniroute-amkl-signed-receipt" : AMKL_RECEIPT_HEADER, published);
+       if (servedModel) {
+         result.headers.set("x-omniroute-model", servedModel);
+         result.headers.set("x-omniroute-provider", "antigravity");
+@@ -129,6 +184,12 @@
+   if (!amklDestinationPinned()) return null;
+   const state = admission.getStore();
+   if (!state?.requested) return amklDestinationRefusal();
++  if (manifest) {
++    state.requestBodySha = requestHashes.get(request);
++    if (!state.requestBodySha || request.headers.get("x-omniroute-amkl-policy") !== policySha) {
++      return amklError(403, "amkl_policy_binding_required", "permission_error");
++    }
++  }
+   const key = request.headers.get("idempotency-key");
+   if (!key || !/^[A-Za-z0-9_-]{16,128}$/.test(key)) {
+     return amklError(400, "amkl_idempotency_key_required", "invalid_request_error");
+@@ -160,12 +221,13 @@
+ }
+ 
+ export async function admitAmklWireSend(
+-  provider: string | undefined, body: unknown
++  provider: string | undefined, body: unknown, url: string
+ ): Promise<Response | null> {
+   if (!amklDestinationPinned()) return null;
+   const state = admission.getStore();
+   if (!state?.requested || !state.key || state.denied ||
+-      provider !== "antigravity" || typeof body !== "string") return amklDestinationRefusal();
++      provider !== "antigravity" || typeof body !== "string" ||
++      (manifest !== null && url !== destination)) return amklDestinationRefusal();
+   if (state.reservation) return amklError(409, "amkl_duplicate_dispatch", "conflict_error");
+   try {
+     if (JSON.parse(body)?.model !== state.requested.slice(4)) return amklDestinationRefusal();
+diff --git a/open-sse/executors/antigravity/executeAttempt.ts b/open-sse/executors/antigravity/executeAttempt.ts
+--- a/open-sse/executors/antigravity/executeAttempt.ts
++++ b/open-sse/executors/antigravity/executeAttempt.ts
+@@ -1,6 +1,9 @@
++import { Agent } from "undici";
++import { sanitizeHeaderValues } from "../../utils/headerSanitize.ts";
+ import {
+   admitAmklWireSend,
+   amklDestinationPinned,
++  amklUsesSignedPolicy,
+   verifyAmklUpstream,
+ } from "../../services/amklPinnedDestination.ts";
+ import {
+@@ -19,6 +22,7 @@
+ import { mergeAbortSignals, type ExecutorLog } from "../base.ts";
+ import {
+   PROXY_FETCH_NO_REPLAY,
++  getUndiciFetch,
+   type FetchWithDispatcherOptions,
+ } from "../../utils/proxyFetchTransportSupport.ts";
+ import { applyFingerprint, isCliCompatEnabled } from "../../config/cliFingerprints.ts";
+@@ -196,6 +200,9 @@
+   });
+ }
+ 
++const signedAmklDispatcher = new Agent({ connect: { rejectUnauthorized: true } });
++const signedAmklFetch = getUndiciFetch();
++
+ /**
+  * `fetch()` wrapper that aborts if the upstream never returns response headers
+  * within `timeoutMs` (default FETCH_TIMEOUT_MS, the global startup budget).
+@@ -209,9 +216,16 @@
+   metadata?: HttpAttemptMetadata,
+   timing?: PhysicalSendTiming
+ ): Promise<Response> {
+-  const refusal = await admitAmklWireSend(metadata?.provider, init.body);
++  const refusal = await admitAmklWireSend(metadata?.provider, init.body, url);
+   if (refusal) return refusal;
+   if (amklDestinationPinned()) init = { ...init, redirect: "manual", [PROXY_FETCH_NO_REPLAY]: true };
++  const send = (options: FetchWithDispatcherOptions) => amklUsesSignedPolicy()
++    ? signedAmklFetch(url, {
++        ...options,
++        headers: sanitizeHeaderValues(options.headers),
++        dispatcher: signedAmklDispatcher,
++      })
++    : fetch(url, options);
+   const boundedTimeoutMs = Math.max(0, Math.floor(timeoutMs));
+   if (boundedTimeoutMs <= 0) {
+     return observeTimedAntigravitySend(
+@@ -221,7 +235,7 @@
+         connectionId: null,
+         endpoint: "antigravity_generate",
+       },
+-      () => fetch(url, init),
++      () => send(init),
+       init.signal,
+       timing
+     );
+@@ -245,7 +259,7 @@
+         connectionId: null,
+         endpoint: "antigravity_generate",
+       },
+-      () => fetch(url, { ...init, signal: combinedSignal }),
++      () => send({ ...init, signal: combinedSignal }),
+       combinedSignal,
+       timing
+     );
+diff --git a/src/app/api/v1/chat/completions/route.ts b/src/app/api/v1/chat/completions/route.ts
+--- a/src/app/api/v1/chat/completions/route.ts
++++ b/src/app/api/v1/chat/completions/route.ts
+@@ -1,7 +1,7 @@
+ import { z } from "zod";
+ import { CORS_HEADERS, handleCorsOptions } from "@/shared/utils/cors";
+ import { handleChat } from "@/sse/handlers/chat";
+-import { amklDestinationPinned } from "@omniroute/open-sse/services/amklPinnedDestination.ts";
++import { amklDestinationPinned, amklPolicyProof, parseSignedAmklBody } from "@omniroute/open-sse/services/amklPinnedDestination.ts";
+ import { logAdmissionRejection } from "@/sse/handlers/admissionRejectionLog";
+ import { generateRequestId } from "@/shared/utils/requestId";
+ import { resolveIncomingCorrelationId } from "@/shared/utils/correlationPreserve.ts";
+@@ -121,8 +121,8 @@
+ /**
+  * Handle CORS preflight
+  */
+-export async function OPTIONS() {
+-  return handleCorsOptions();
++export async function OPTIONS(request: Request) {
++  return amklPolicyProof(request) ?? handleCorsOptions();
+ }
+ 
+ export async function POST(request) {
+@@ -201,7 +201,7 @@
+     // admitChatRequest(), so json() parses them directly — no clone(), no second stream read.
+     let parsedBody = null;
+     try {
+-      parsedBody = await request.json().catch(() => null);
++      parsedBody = await parseSignedAmklBody(request).catch(() => null);
+       if (parsedBody) {
+         // Route-level shape gate (T06) — validates the object already parsed above; it
+         // never reads the request body a second time. See chatCompletionsRouteShapeSchema
+diff --git a/src/server/authz/pipeline.ts b/src/server/authz/pipeline.ts
+--- a/src/server/authz/pipeline.ts
++++ b/src/server/authz/pipeline.ts
+@@ -405,7 +405,14 @@
+   requestHeaders.delete(CLI_TOKEN_HEADER);
+ 
+   if (method === "OPTIONS") {
+-    const preflight = new NextResponse(null, { status: 204 });
++    // The dedicated AMKL server answers this bodyless challenge in the chat
++    // route. Ordinary CORS preflights still terminate here.
++    const amklChallenge = pathname === "/v1/chat/completions" &&
++      Boolean(process.env.AMKL_OMNIROUTE_SIGNING_KEY_FILE) &&
++      /^[0-9a-f]{64}$/.test(request.headers.get("x-omniroute-amkl-challenge") ?? "");
++    const preflight = amklChallenge
++      ? NextResponse.next({ request: { headers: requestHeaders } })
++      : new NextResponse(null, { status: 204 });
+     preflight.headers.set(AUTHZ_HEADER_REQUEST_ID, requestId);
+     preflight.headers.set(AUTHZ_HEADER_ROUTE_CLASS, classification.routeClass);
+     applyCorsHeaders(preflight, request, corsRelaxOrigin);

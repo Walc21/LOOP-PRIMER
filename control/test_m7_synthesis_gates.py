@@ -377,6 +377,17 @@ class M7ReceiptIntegrationTests(unittest.TestCase):
             pipe.record_gates(store, report["report_locator"])
         self.assertEqual(store.snapshot(self.run_id)["state"], "CANDIDATE_BUILT")
 
+    def test_changed_champion_cannot_be_used_as_merge_base(self):
+        state = self._m6_state()
+        pipe = M7Pipeline(self.root)
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id)
+        champion = self.root / "versions/champion/v0000"
+        source = champion / "latex-source/paper.tex"
+        source.chmod(0o600)
+        source.write_text("Changed source bytes", encoding="utf-8")
+        with self.assertRaises(IntegrityError):
+            pipe.build(synthesis, champion)
+
     def test_m7_never_mutates_champion_pareto_or_rejected_records(self):
         pareto = self.root / "state" / "pareto.json"
         rejected = self.root / "versions" / "rejected" / "r0001.json"

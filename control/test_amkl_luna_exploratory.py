@@ -1,0 +1,317 @@
+"""Offline coverage of the ADR-066 exploratory Luna profile (no signed policy or receipt)."""
+
+from copy import deepcopy
+from dataclasses import replace
+import json
+import os
+import shutil
+import socket
+from unittest import TestCase, mock
+from urllib.request import Request
+
+import yaml
+
+from control.test_m125_inference_routing import M125Base, scientific_payload
+from article_loop.budget import BudgetLedger, BudgetLimits
+from article_loop.gateway_evidence import (
+    LUNA_20128_MODELS, LUNA_EXPLORATORY_CONTROL, LUNA_MAX_RUN_COST_MICROUNITS,
+)
+from article_loop.inference import (
+    InferenceResult, InferenceRuntime as _Runtime, provider_failure,
+    InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
+    InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry, load_generation_contract,
+    validate_provider_receipt,
+)
+from article_loop.inference_providers import amkl_inference_policy
+from control.test_amkl_gateway_policy import json_bytes
+from control.test_inference_providers import SECRET, _Response
+from scripts import local_loopback_full_cycle as runner
+
+
+EXPLORATORY = runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-exploratory.yaml"
+V4 = runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-local.yaml"
+CALL_RESERVE = 151_515
+# Synthetic fixture for offline tests only. It is not a statement about any real account.
+DECLARED = {"credit_balance_zero": True, "additional_credits_enabled": False,
+            "usage_billing_enabled": False, "declared_at": "2026-12-09"}
+
+
+def document(declaration=None):
+    value = yaml.safe_load(EXPLORATORY.read_bytes())
+    if declaration is not None:
+        value["operator_financial_declaration"] = declaration
+    return value
+
+
+class ProfileTests(TestCase):
+    def test_an_unfilled_declaration_is_the_only_blocker(self):
+        blank = {key: None for key in DECLARED}
+        with (mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),
+              mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=True),
+              mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": SECRET})):
+            report = runner.inspect_luna(self.path_for(document(blank)))
+        self.assertEqual(report["generation_schedule"]["calls"], 66)
+        self.assertEqual(report["generation_schedule"]["max_reserved_cost_microunits"], 9_999_990)
+        for target in report["targets"].values():
+            self.assertEqual(target["blockers"], ["operator_financial_declaration_missing"])
+            self.assertFalse(target["model_policy_verified"])
+            self.assertEqual(target["identity_attestation"], "none")
+            self.assertEqual(target["cost_attestation"], "operator_declaration")
+            self.assertEqual(target["cost_ceiling"], "internal_reservation_not_enforced")
+
+    def test_complete_declaration_makes_targets_ready_without_attesting_anything(self):
+        candidate = document(DECLARED)
+        path = self.path_for(candidate)
+        with (mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),
+              mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=True),
+              mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": SECRET})):
+            report = runner.inspect_luna(path)
+        self.assertEqual(report["status"], "ready")
+        for target in report["targets"].values():
+            self.assertFalse(target["model_policy_verified"])
+            self.assertNotIn("effective_policy", target)
+
+    def path_for(self, candidate):
+        import tempfile
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        path = runner.Path(directory) / "profile.yaml"
+        path.write_text(yaml.safe_dump(candidate), encoding="utf-8")
+        return path
+
+    def test_every_incomplete_or_contradictory_declaration_blocks(self):
+        cases = (
+            {**DECLARED, "credit_balance_zero": False}, {**DECLARED, "credit_balance_zero": None},
+            {**DECLARED, "additional_credits_enabled": True}, {**DECLARED, "additional_credits_enabled": None},
+            {**DECLARED, "usage_billing_enabled": True}, {**DECLARED, "usage_billing_enabled": None},
+            {**DECLARED, "declared_at": None},
+        )
+        for declaration in cases:
+            with self.subTest(declaration=declaration), \
+                    mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=True), \
+                    mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": SECRET}):
+                report = runner.inspect_luna(self.path_for(document(declaration)))
+                self.assertEqual(report["status"], "blocked")
+                self.assertIn("operator_financial_declaration_missing", report["targets"]["producer"]["blockers"])
+
+    def test_config_rejects_trust_anchors_bad_declarations_and_v4_leakage(self):
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        cases = []
+        pinned = document(DECLARED)
+        pinned["gateway_policy"] = {"instance": "a" * 8, "sha256": "a" * 64, "public_key": "A" * 43}
+        cases.append(pinned)
+        for key, value in (("credit_balance_zero", "yes"), ("declared_at", "09/12/2026"), ("extra", 1)):
+            cases.append(document({**DECLARED, key: value}))
+        missing = document(DECLARED)
+        del missing["operator_financial_declaration"]
+        cases.append(missing)
+        leaked = yaml.safe_load(V4.read_bytes())
+        leaked["operator_financial_declaration"] = DECLARED
+        cases.append(leaked)
+        for candidate in cases:
+            with self.subTest(keys=sorted(candidate)), self.assertRaises(InferenceConfigError):
+                amkl_inference_policy(candidate, contract_sha256=contract)
+
+    def test_unquoted_yaml_date_in_the_declaration_is_frozen_as_iso_text(self):
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        loaded = yaml.safe_load(yaml.safe_dump(document(DECLARED)).replace("'2026-12-09'", "2026-12-09"))
+        self.assertNotIsInstance(loaded["operator_financial_declaration"]["declared_at"], str)
+        routing, _ = amkl_inference_policy(loaded, contract_sha256=contract)
+        expected, _ = amkl_inference_policy(document(DECLARED), contract_sha256=contract)
+        self.assertEqual(ModelRegistry(routing).policy_hash, ModelRegistry(expected).policy_hash)
+
+    def test_v4_profile_and_its_signed_requirements_are_unchanged(self):
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        routing, scope = amkl_inference_policy(yaml.safe_load(V4.read_bytes()), contract_sha256=contract)
+        registry = ModelRegistry(routing)
+        self.assertTrue(all(not t.luna_exploratory and t.luna_local_generation for t in registry.targets.values()))
+        self.assertEqual(scope["generation_control"], "luna_local_acceptance")
+        routing5, scope5 = amkl_inference_policy(document(DECLARED), contract_sha256=contract)
+        registry5 = ModelRegistry(routing5)
+        self.assertTrue(all(t.luna_exploratory for t in registry5.targets.values()))
+        self.assertEqual(scope5["generation_control"], LUNA_EXPLORATORY_CONTROL)
+        # The declaration is frozen with the routing policy and therefore with the plan hash.
+        changed = document({**DECLARED, "declared_at": "2026-12-10"})
+        routing6, _ = amkl_inference_policy(changed, contract_sha256=contract)
+        self.assertNotEqual(ModelRegistry(routing5).policy_hash, ModelRegistry(routing6).policy_hash)
+
+
+class ExploratoryTransportTests(M125Base):
+    def setUp(self):
+        super().setUp()
+        for patch in (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": SECRET}),
+                      mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=True),
+                      # ADR-072: the catalog check has its own tests; here the gateway is available.
+                      mock.patch("article_loop.inference_backends.inspect_luna_catalog",
+                                 return_value={"catalog_status": "listed"}),
+                      mock.patch.object(socket.socket, "connect", side_effect=AssertionError("network forbidden"))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        path = self.root / LUNA_GENERATION_CONTRACT
+        path.parent.mkdir(parents=True)
+        shutil.copyfile(runner.ROOT / LUNA_GENERATION_CONTRACT, path)
+        _, self.contract = load_generation_contract(self.root, luna_local=True)
+        self.usage = {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18,
+                      "completion_tokens_details": {"reasoning_tokens": 3}, "cost": 999}
+        self.body_model = "gpt-6-luna"
+        self.headers = {"x-omniroute-provider": "chatgpt", "x-omniroute-model": "gpt-6-luna"}
+        self.status = 200
+        self.finish_reason = "stop"
+        self.methods = []
+        self.sent_headers = []
+        self.posts = []
+
+    def configure(self):
+        candidate = document(DECLARED)
+        routing, scope = amkl_inference_policy(candidate, contract_sha256=self.contract)
+        registry = ModelRegistry(routing, privacy_mode="scoped_remote")
+        self.backend = runner._backends(self.root, registry)["remote_openai_compatible"]
+        self.backend._opener = mock.Mock(side_effect=AssertionError("the gateway channel must be used"))
+        ledger = BudgetLedger(
+            self.root, "run-1", clock=self.clock, inference_policy=routing, profile=runner.PROFILE,
+            config_hash="b" * 64, live_enabled=True, deadline_at="2026-01-01T00:10:00Z",
+            currency="USD", max_run_cost_microunits=LUNA_MAX_RUN_COST_MICROUNITS,
+            limits=BudgetLimits(**runner._configured_limits(scope, 66, 3)),
+        )
+        runner._authorize(ledger, "synthetic-luna", token_limit=5_453_376)
+        self.runtime = InferenceRuntime(self.root, ledger, registry,
+                                        {"remote_openai_compatible": self.backend}, clock=self.clock)
+        self.connection = mock.Mock()
+        self.connection.request.side_effect = self.send
+        replacement = mock.patch("article_loop.inference_backends.http.client.HTTPConnection",
+                                 return_value=self.connection)
+        replacement.start()
+        self.addCleanup(replacement.stop)
+        self.request_value = replace(self.request(context_hash="c" * 64, privacy_mode="scoped_remote"),
+                                     max_output_tokens=50_000)
+
+    def send(self, method, path, body=None, headers=None):
+        self.methods.append(method)
+        self.sent_headers.append({key.lower(): value for key, value in (headers or {}).items()})
+        request = Request("http://127.0.0.1:20128" + path, data=body, headers=headers or {}, method=method)
+        self.posts.append(json.loads(request.data))
+        envelope = {
+            "object": "chat.completion", "model": self.body_model, "usage": self.usage,
+            "choices": [{"index": 0, "finish_reason": self.finish_reason,
+                         "message": {"role": "assistant", "content": json.dumps(scientific_payload())}}],
+        }
+        response = _Response(json_bytes(envelope))
+        response.status = self.status
+        response.headers = self.headers
+        self.connection.getresponse.return_value = response
+
+    def reservation(self):
+        items = self.runtime.ledger._state_locked()["reservations"]
+        return next(iter(items.values()))
+
+    def test_accepted_call_has_no_challenge_no_signature_and_null_cost(self):
+        self.configure()
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        validate_provider_receipt(receipt, self.runtime.store.routes()[0], self.reservation(),
+                                  self.runtime.registry)
+        self.assertEqual(self.methods, ["POST"])  # no signed OPTIONS challenge
+        headers = self.sent_headers[0]
+        self.assertNotIn("x-omniroute-amkl-policy", headers)
+        self.assertEqual(headers["authorization"], "Bearer " + SECRET)
+        self.assertEqual(set(self.posts[0]), {"model", "messages", "response_format", "stream"})
+        self.assertEqual(self.posts[0]["model"], LUNA_20128_MODELS[0])
+        evidence = receipt["provider_evidence"]
+        self.assertEqual(receipt["schema_version"], "1.7.0")
+        self.assertEqual(receipt["generation"]["control"], LUNA_EXPLORATORY_CONTROL)
+        self.assertNotIn("gateway_receipt", evidence)
+        self.assertEqual(evidence["identity_attestation"], "none")
+        self.assertEqual(evidence["cost_attestation"], "operator_declaration")
+        self.assertEqual(evidence["served_model"], "gpt-6-luna")  # reported, not attested
+        self.assertIsNone(evidence["provider_cost"])  # the gateway figure is never adopted
+        self.assertEqual(evidence["cost_status"], "unknown")
+        # The ledger debits the internal reservation; this is not an observed cost.
+        self.assertEqual(receipt["cost_microunits"], CALL_RESERVE)
+        self.assertEqual(evidence["reserved_cost_microunits"], CALL_RESERVE)
+        self.assertEqual(receipt["input_tokens"], 11)
+        self.assertEqual(receipt["output_tokens"], 7)
+
+    def test_missing_gateway_headers_are_recorded_as_unknown_not_invented(self):
+        self.configure()
+        self.headers = {}
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        self.assertEqual(receipt["provider_evidence"]["served_model"], "gpt-6-luna")
+        self.assertIsNone(receipt["provider_evidence"]["served_upstream"])
+
+    def refused(self, body_model, headers):
+        self.body_model, self.headers = body_model, headers
+        self.configure()
+        with self.assertRaises((InferenceOutputError, InferenceBackendError)):
+            self.runtime.execute(self.request_value, live=True)
+
+    def test_reported_identity_of_another_model_is_refused(self):
+        self.refused("gpt-5.6-luna", {})
+
+    def test_reported_identity_of_another_provider_is_refused(self):
+        self.refused("gpt-6-luna", {"x-omniroute-provider": "other"})
+
+    def test_reported_identity_signals_that_disagree_are_refused(self):
+        self.refused("gpt-6-luna", {"x-omniroute-model": "gpt-5.6-luna"})
+
+    def test_http_failure_and_incomplete_finish_do_not_become_accepted_output(self):
+        self.configure()
+        self.status = 503
+        with self.assertRaises(InferenceBackendError):
+            self.runtime.execute(self.request_value, live=True)
+
+    def test_fallback_signals_still_fail_closed(self):
+        self.configure()
+        self.headers = {**self.headers, "x-omniroute-fallback-attempts": "1"}
+        with self.assertRaises(InferenceBackendError):
+            self.runtime.execute(self.request_value, live=True)
+
+    def test_forged_attestation_labels_are_rejected_by_the_m13_recomputation(self):
+        self.configure()
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        forged = deepcopy(receipt)
+        forged["provider_evidence"]["identity_attestation"] = "attested"
+        with self.assertRaises(InferenceIntegrityError):
+            validate_provider_receipt(forged, self.runtime.store.routes()[0], self.reservation(),
+                                      self.runtime.registry)
+        forged = deepcopy(receipt)
+        forged["provider_evidence"]["gateway_receipt"] = {"payload": "A", "signature": "A" * 86}
+        with self.assertRaises(InferenceIntegrityError):
+            validate_provider_receipt(forged, self.runtime.store.routes()[0], self.reservation(),
+                                      self.runtime.registry)
+
+
+class ReportedIdentityMatrixTests(TestCase):
+    """Only the two correspondences observed in the real diagnostics are accepted."""
+
+    ACCEPTED = {"chatgpt/gpt-6-luna": "gpt-6-luna", "chatgpt/gpt-5.6-luna": "gpt-5.6-luna"}
+
+    def failure(self, target, served, upstream):
+        try:
+            return self.classify(target, served, upstream)
+        except InferenceBackendError:  # malformed identities never reach classification
+            return "PROVIDER_IDENTITY_MISMATCH"
+
+    def classify(self, target, served, upstream):
+        result = InferenceResult("", 11, 7, 0, True, wall_time_seconds=1, finish_reason="stop",
+                                 served_model=served, served_upstream=upstream)
+        evidence = _Runtime.provider_evidence(result, target, CALL_RESERVE, 12_000)
+        return provider_failure(result, target, 12_000, evidence)
+
+    def test_exactly_the_observed_correspondences_are_accepted_and_nothing_else(self):
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        routing, _ = amkl_inference_policy(document(DECLARED), contract_sha256=contract)
+        registry = ModelRegistry(routing)
+        self.assertEqual({t.model for t in registry.targets.values()}, set(self.ACCEPTED))
+        for target in registry.targets.values():
+            native = self.ACCEPTED[target.model]
+            other = next(value for value in self.ACCEPTED.values() if value != native)
+            for upstream in (None, "chatgpt", "ChatGPT"):
+                with self.subTest(target=target.model, upstream=upstream):
+                    self.assertIsNone(self.failure(target, native, upstream))
+            rejected = (target.model, other, native + "-low", native.upper(), native + " ", "x/" + native,
+                        native.replace("luna", "lunar"), None, "")
+            for served in rejected:
+                with self.subTest(target=target.model, served=served):
+                    self.assertEqual(self.failure(target, served, "chatgpt"), "PROVIDER_IDENTITY_MISMATCH")
+            for upstream in ("openai", "antigravity", "chatgpt2"):
+                with self.subTest(target=target.model, upstream=upstream):
+                    self.assertEqual(self.failure(target, native, upstream), "PROVIDER_IDENTITY_MISMATCH")

@@ -15,7 +15,7 @@
     "created_at", "receipt_hash"
   ],
   "properties": {
-    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0"]},
+    "schema_version": {"enum": ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]},
     "receipt_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "run_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"},
     "cycle_id": {"type": "integer", "minimum": 0},
@@ -55,15 +55,121 @@
       "enum": [null, "BACKEND_FAILURE", "TIMEOUT", "OUTPUT_SCHEMA_INVALID", "MANDATORY_EVIDENCE_MISSING", "DETERMINISTIC_GATE_FAILED", "CROSS_REVIEW_DISAGREEMENT", "INDEPENDENT_JUDGMENT_REQUIRED", "ROUTE_CAPABILITY_INSUFFICIENT"]
     },
     "created_at": {"type": "string", "format": "date-time"},
+    "provider_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["served_model", "served_upstream", "local_model_sha256", "provider_cost",
+                   "provider_currency", "cost_status", "quoted_cost_microunits", "reserved_cost_microunits", "output_token_limit",
+                   "backend_finish_reason", "failure"],
+      "properties": {
+        "transport_schema_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "identity_attestation": {"const": "none"},
+        "cost_attestation": {"const": "operator_declaration"},
+        "gateway_receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["payload", "signature"],
+          "properties": {
+            "payload": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "maxLength": 8192},
+            "signature": {"type": "string", "pattern": "^[A-Za-z0-9_-]{86}$"}
+          }
+        },
+        "served_model": {"type": ["string", "null"], "maxLength": 129},
+        "served_upstream": {"type": ["string", "null"], "maxLength": 128},
+        "local_model_sha256": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "provider_cost": {"type": ["string", "null"], "pattern": "^(0|[1-9][0-9]{0,17})([.][0-9]{1,18})?$"},
+        "provider_currency": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"},
+        "cost_status": {"enum": ["confirmed", "estimated", "unknown", "local_zero"]},
+        "quoted_cost_microunits": {"type": ["integer", "null"], "minimum": 0},
+        "reserved_cost_microunits": {"type": "integer", "minimum": 0},
+        "output_token_limit": {"type": "integer", "minimum": 1},
+        "backend_finish_reason": {"enum": ["stop", "length", "tool_call", "error", "unknown", "schema_invalid"]},
+        "failure": {"enum": [null, "PROVIDER_IDENTITY_MISMATCH", "PROVIDER_COST_OVERRUN",
+                            "PROVIDER_USAGE_UNAVAILABLE", "PROVIDER_TOKEN_OVERRUN",
+                            "PROVIDER_COMPLETION_INCOMPLETE", "PROVIDER_USAGE_CONTRADICTORY", "PROVIDER_TIMEOUT_OVERRUN", "PROVIDER_CURRENCY_UNVERIFIED"]}
+      }
+    },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested_output_tokens", "effective_output_tokens", "estimated_input_tokens",
+                   "contract_sha256", "wire_output_parameter", "wire_output_tokens", "reasoning_tokens",
+                   "usage_inconsistent", "model_context_tokens"],
+      "properties": {
+        "requested_output_tokens": {"type": "integer", "minimum": 1},
+        "effective_output_tokens": {"type": "integer", "minimum": 1},
+        "estimated_input_tokens": {"type": "integer", "minimum": 1},
+        "contract_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "wire_output_parameter": {"enum": ["max_tokens", "num_predict", null]},
+        "wire_output_tokens": {"type": ["integer", "null"], "minimum": 1},
+        "reasoning_tokens": {"type": ["integer", "null"], "minimum": 0},
+        "usage_inconsistent": {"type": "boolean"},
+        "model_context_tokens": {"type": ["integer", "null"], "minimum": 1},
+        "control": {"enum": ["luna_local_acceptance", "luna_exploratory_unattested"]},
+        "upstream_output_ceiling": {"const": "unsupported_operator_accepted"},
+        "context_capacity": {"const": "declared_unverified"},
+        "declared_context_tokens": {"type": "integer", "minimum": 1},
+        "quota_independence": {"const": "unverified_operator_accepted"},
+        "output_acceptance": {"const": "observed_usage"}
+      },
+      "if": {"required": ["control"]},
+      "then": {
+        "required": ["upstream_output_ceiling", "context_capacity", "declared_context_tokens",
+                     "quota_independence", "output_acceptance"],
+        "properties": {
+          "wire_output_parameter": {"const": null},
+          "wire_output_tokens": {"const": null},
+          "model_context_tokens": {"const": null}
+        }
+      },
+      "else": {
+        "properties": {
+          "wire_output_parameter": {"enum": ["max_tokens", "num_predict"]},
+          "wire_output_tokens": {"type": "integer"},
+          "model_context_tokens": {"type": "integer"},
+          "upstream_output_ceiling": false,
+          "context_capacity": false,
+          "declared_context_tokens": false,
+          "quota_independence": false,
+          "output_acceptance": false
+        }
+      }
+    },
     "receipt_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
   },
   "allOf": [
     {
-      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0"]}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.7.0", "1.8.0"]}}},
+      "then": {
+        "properties": {"generation": {"required": ["control"]}},
+        "if": {"properties": {"generation": {"properties": {"control": {"const": "luna_exploratory_unattested"}}}}},
+        "then": {"properties": {"provider_evidence": {
+          "required": ["identity_attestation", "cost_attestation"],
+          "properties": {"gateway_receipt": false}
+        }}},
+        "else": {"properties": {"provider_evidence": {
+          "required": ["gateway_receipt"],
+          "properties": {"identity_attestation": false, "cost_attestation": false}
+        }}}
+      },
+      "else": {"properties": {"generation": {"not": {"required": ["control"]}}}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}},
+      "then": {"required": ["generation"]},
+      "else": {"not": {"required": ["generation"]}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}},
+      "then": {"required": ["provider_evidence"], "properties": {"currency": {"const": "USD"}}},
+      "else": {"not": {"required": ["provider_evidence"]}}
+    },
+    {
+      "if": {"properties": {"schema_version": {"enum": ["1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}, "required": ["schema_version"]},
       "then": {"required": ["output_sha256", "output_locator", "context_hash", "privacy_mode"]}
     },
     {
-      "if": {"properties": {"schema_version": {"const": "1.2.0"}}, "required": ["schema_version"]},
+      "if": {"properties": {"schema_version": {"enum": ["1.2.0", "1.4.0", "1.6.0", "1.8.0"]}}, "required": ["schema_version"]},
       "then": {
         "required": ["routing_role_id", "actor_kind", "actor_id"],
         "properties": {

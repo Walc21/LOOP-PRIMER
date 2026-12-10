@@ -18,16 +18,17 @@ from pathlib import Path
 import re
 import stat
 import tempfile
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import jsonschema
 
 from .schema_validation import validator
+from .scientific_brief import compile_brief
 from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
 from .inference import (
-    InferenceRequest, InferenceRuntime, ModelRegistry, PRIVACY_MODES,
-    canonical_bytes, sha256,
+    InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
+    canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
 
@@ -300,11 +301,23 @@ class ContextMaterializer:
         items: list[ContextItem] = []
         omitted: list[str] = []
         for locator in sorted(view_locators):
-            if locator.startswith("readonly:history:"):
+            if locator.startswith("readonly:history:sha256:"):
+                _, _, _, digest, path = locator.split(":", 4)
+                resolved, binary = self._path_items(locator, path, maximum_bytes=remaining_source_bytes)
+                if binary or len(resolved) != 1 or resolved[0].sha256 != digest:
+                    raise ExecutionError("historical task view differs from its admitted hash")
+            elif locator.startswith("readonly:history:"):
                 resolved, binary = self._path_items(
                     locator, locator[len("readonly:history:"):],
                     maximum_bytes=remaining_source_bytes,
                 )
+            elif locator.startswith("readonly:amkl:"):
+                _, _, digest, path = locator.split(":", 3)
+                resolved, binary = self._path_items(
+                    locator, path, maximum_bytes=remaining_source_bytes,
+                )
+                if binary or len(resolved) != 1 or resolved[0].sha256 != digest:
+                    raise ExecutionError("AMKL task view differs from its admitted hash")
             elif locator.startswith("readonly:"):
                 resolved, binary = self._path_items(
                     locator, locator[len("readonly:"):],
@@ -625,22 +638,64 @@ class DualExecutionController:
             raise ExecutionError("M6 task workspace documents must be objects")
         return task, view, compiled_prompt
 
+    _SCHEMA_MARKER = "\n# Schema de saída\n"
+    _SCHEMA_NOTE = ("O schema do payload é aplicado pelo transporte (response_format estrito); "
+                    "os campos de protocolo são derivados pelo LOOP.\n")
+
+    def _without_embedded_schema(self, prompt: str) -> str:
+        """ADR-071: managed generation sends the strict schema as `response_format`.
+
+        The compiled prompt also embeds the full AgentProposal envelope schema as its last
+        block. When that block is exactly the canonical envelope it is replaced by a note;
+        nothing the model can emit or is checked against changes. Any other tail is kept.
+        """
+        head, marker, tail = prompt.rpartition(self._SCHEMA_MARKER)
+        if not marker:
+            return prompt
+        canonical = json.dumps(load_requested_output_schema(self.root, "agent-proposal.schema.json"),
+                               ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if tail != canonical + "\n":
+            return prompt
+        return head + marker + self._SCHEMA_NOTE
+
+    def _without_local_paths(self, prompt: str) -> str:
+        """Alias the operator's project path; item and context hashes stay those of the local bytes."""
+        for path in (str(self.root), json.dumps(str(self.root))[1:-1]):
+            prompt = prompt.replace(path, "project:")
+        return prompt
+
     async def execute_routed_department(
         self, orchestrator: Orchestrator, run_id: str, department: str,
         adapter: RoutedControlAdapter, runtime: InferenceRuntime, *,
-        allow_test_doubles: bool = False, live: bool = False,
+        allow_test_doubles: bool = False, live: bool = False, consolidate: bool = True,
+        local_output: Callable[[str, Mapping[str, Any]], Mapping[str, Any] | None] | None = None,
     ) -> dict[str, Any]:
-        if type(allow_test_doubles) is not bool or type(live) is not bool:
+        if any(type(flag) is not bool for flag in (allow_test_doubles, live, consolidate)):
             raise ExecutionError("execution flags must be strictly boolean")
         if self.policy.layer(department) != "routed":
             raise ExecutionError("department is not configured for routed execution")
         state = await orchestrator.advance_department(run_id, department, adapter=adapter)
         for role in (f"W{department[1]}1", f"W{department[1]}2", f"W{department[1]}3"):
-            if state["activation"].get(role) == "FREEZE" or role in state["receipts"]:
+            if (state["activation"].get(role) == "FREEZE" or role in state["receipts"]
+                    or state["children"][role]["status"] == "FAILED"):
                 continue
             child = state["children"][role]
             workspace = Path(child["workspace"])
             task, view, compiled_prompt = self._workspace_inputs(run_id, role, child)
+            if (self.registry.generation is not None
+                    and task["requested_output_schema"] == "agent-proposal.schema.json"):
+                compiled_prompt = self._without_embedded_schema(compiled_prompt)
+            document = local_output(role, task) if local_output is not None else None
+            if document is not None:
+                # A deterministic harness outcome: no route, reservation or inference.
+                data = canonical_bytes(document) + b"\n"
+                path = workspace / "local-output.json"
+                orchestrator._atomic_bytes(path, data)
+                state = await orchestrator.receipt(
+                    run_id, sender_role=role, parent_role=department, path=path,
+                    sha256=sha256(data), schema_version=M6_SCHEMA_VERSION,
+                )
+                continue
             route = self.registry.role_routes.get(role)
             if route is None:
                 raise ExecutionError("routed worker has no model route")
@@ -649,9 +704,10 @@ class DualExecutionController:
                 raise ExecutionError("routed worker has no enabled target")
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
+            managed_generation = self.registry.generation is not None
             context = self.materializer.materialize(
                 task, view, privacy_mode=self.policy.remote_content_mode,
-                context_limit=context_limit, max_output_tokens=max_output,
+                context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
             )
             prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
             if task["requested_output_schema"] == "agent-proposal.schema.json":
@@ -660,10 +716,15 @@ class DualExecutionController:
                     "Emit only the scientific proposal payload. Do not emit protocol "
                     "metadata: schema_version, proposal_id, role_id, cycle_id, "
                     "base_hash, or prompt_version. LOOP derives those fields from "
-                    "the validated AgentTask after payload validation.\n"
+                    "the validated AgentTask after payload validation. When you have "
+                    "no change to the article, set patch_or_operations to kind no_op "
+                    "with a justification; never invent an edit.\n"
                 )
+                prompt += compile_brief(self.root, task)
+            if any(not target.local for target in targets):
+                prompt = self._without_local_paths(prompt)
             estimate_tokens = (len(prompt.encode("utf-8")) + 3) // 4
-            if estimate_tokens + max_output > context_limit:
+            if not managed_generation and estimate_tokens + max_output > context_limit:
                 raise ExecutionError("compiled prompt and context exceed target context limit")
             request = InferenceRequest.from_agent_task(
                 self.root, task, prompt=prompt,
@@ -673,12 +734,25 @@ class DualExecutionController:
                 privacy_mode=self.policy.remote_content_mode,
             )
             runtime.ledger.assert_new_inference_permitted()
-            decision = runtime.router.route(request, runtime.ledger.status(current_cycle=request.cycle_id))
-            target = self.registry.target(str(decision.target_id))
+            if managed_generation:
+                target = targets[0]  # Generation policies require a fixed, single target.
+            else:
+                decision = runtime.router.route(request, runtime.ledger.status(current_cycle=request.cycle_id))
+                target = self.registry.target(str(decision.target_id))
             self.materializer.enforce_remote_policy(context, target_local=target.local)
-            outcome = runtime.execute(
-                request, live=live, allow_test_doubles=allow_test_doubles,
-            )
+            try:
+                outcome = runtime.execute(
+                    request, live=live, allow_test_doubles=allow_test_doubles,
+                )
+            except InferenceSchemaRejected as rejected:
+                # ADR-069: an individually invalid answer is a failure of this role only.
+                # Its receipt is reconciled (consumption counted) and its bytes are kept;
+                # nothing is repaired, retried or promoted to a proposal.
+                state = await orchestrator.mark_failed(
+                    run_id, role,
+                    f"schema_invalid receipt={rejected.receipt_id} call={rejected.call_id} "
+                    f"response_sha256={rejected.response_hash}")
+                continue
             receipt = outcome["receipt"]
             if receipt is None or receipt.get("finish_reason") == "schema_invalid":
                 raise ExecutionError("routed worker did not produce a valid scientific output")
@@ -688,7 +762,9 @@ class DualExecutionController:
                 path=published["path"], sha256=published["sha256"],
                 schema_version=M6_SCHEMA_VERSION,
             )
-        return await orchestrator.consolidate_department(run_id, department, adapter=adapter)
+        if consolidate:
+            return await orchestrator.consolidate_department(run_id, department, adapter=adapter)
+        return state
 
 
 def execution_readiness(root: str | Path) -> dict[str, Any]:

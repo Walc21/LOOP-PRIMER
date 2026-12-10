@@ -12,6 +12,9 @@ dependencies = [
     "jsonschema==4.26.0",
 ]
 
+[tool.setuptools.package-data]
+"article_loop.amkl" = ["Verify.lean"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

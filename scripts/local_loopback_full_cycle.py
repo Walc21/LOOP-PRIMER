@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""One auditable, local-only article-loop attempt.
+"""Run an isolated article-loop attempt with local Lean.
 
-This command is intentionally narrow.  It never accepts an endpoint, provider,
-credential, arbitrary input path, or shell command from its caller.  An attempt
-is created below ``runtime/local-full-cycle`` and contains its own project-local
-configuration and durable canonical state.  The repository defaults stay
-fail-closed.
+AMKL accepts a frozen catalog selection for local, remote or hybrid inference.
+The legacy loopback entry and its explicit local recovery retain their contract.
+Each attempt has its own configuration and durable state under
+``runtime/local-full-cycle``.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
+import fcntl
 import http.client
 import json
 import os
@@ -40,28 +41,40 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from article_loop.activation import ActivationPlanner, PlanningLimits
+from article_loop.amkl.operational import OperationalAMKL, RunSettings, cycle_binding
+from article_loop.amkl.timing import PhaseClock, plan_digest
+from article_loop.amkl.verification import identity
 from article_loop.blackboard import Blackboard, Impact
-from article_loop.budget import BudgetLedger, MAX_EXPLICIT_WALL_EXTENSIONS, RunAuthorization
+from article_loop.claim_revalidation import require_claims, revalidate_claims
+from article_loop.budget import BudgetError, BudgetLedger, MAX_EXPLICIT_WALL_EXTENSIONS, RunAuthorization
 from article_loop.control_center import run_detail
 from article_loop.delivery import verify_delivery
 from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.finalization import TransactionalFinalizer
-from article_loop.inference import InferenceRuntime, ModelRegistry, model_output_schema
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT
+from article_loop.inference import (
+    GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
+    backend_readiness, generation_reserve, load_generation_contract, model_output_schema,
+)
+from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
 from article_loop.inference_backends import (
-    OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, LocalOpenAICompatibleBackend,
-    build_openai_structured_request,
+    OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, LocalOpenAICompatibleBackend, RemoteOpenAICompatibleBackend,
+    build_openai_structured_request, inspect_luna_catalog,
 )
 from article_loop.m6_smoke import CONTEXT_OVERHEAD_TOKENS, REQUEST_BYTES_PER_TOKEN, REQUEST_TOKEN_SAFETY_MULTIPLIER
 from article_loop.ingestion import ingest
 from article_loop.orchestrator import Orchestrator
 from article_loop.policy import decide
 from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewerAdapter
-from article_loop.store import DurableStore
+from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError
 from article_loop.gates import run_gates
-from scripts.synthetic_article import APPROVED_REVISIONS, BASE_SOURCE, CLAIM, REVISED_SOURCE, verify_synthetic_candidate
+from article_loop.math_attestation import POLICY_PATH as MATH_POLICY_PATH, attest_formal_claims, load_policy, validate_policy, write_policy
+from scripts.synthetic_article import (
+    APPROVED_REVISIONS, BASE_SOURCE, CLAIM, CLAIM_ANCHOR, REVISED_SOURCE, verify_synthetic_candidate,
+)
 
 
 ENDPOINT = "http://127.0.0.1:11434/v1/chat/completions"
@@ -97,16 +110,19 @@ class _SyntheticOrchestrator(Orchestrator):
     def _task(self, state: Mapping[str, Any], role: str, workspace: Path) -> dict[str, Any]:
         task = super()._task(state, role, workspace)
         if role.startswith("W"):
-            source = self.root / "versions/champion/v0000/latex-source/paper.tex"
+            plan = cycle_binding(self.root, state["run_id"], state["cycle_id"])
+            version = plan["champion"] if plan else "v0000"
+            source = self.root / "versions/champion" / version / "latex-source/paper.tex"
             rubric = self.root / "config/rubrics/evaluation.yaml"
             task["input_locators"] = [
                 f"readonly:{source}", f"readonly:{rubric}",
-                *(locator for locator in task["input_locators"] if locator.startswith("blackboard:clm-")),
+                *(locator for locator in task["input_locators"]
+                  if locator.startswith(("blackboard:clm-", "readonly:amkl:"))),
             ]
         return task
 
 
-def _synthetic_worker_prompt(request: Any, claim_id: str) -> Any:
+def _synthetic_worker_prompt(request: Any, claim_id: str, *, formal: bool = False) -> Any:
     role = request.role_id
     if role == "W11":
         operation = ('Use one replace operation targeting latex-source/paper.tex. '
@@ -118,10 +134,17 @@ def _synthetic_worker_prompt(request: Any, claim_id: str) -> Any:
     math_fields = ('Set requested_validations to ["correctness_math"] and affected_claims to '
                    + json.dumps([claim_id]) if role == "W22"
                    else "Set requested_validations and affected_claims to empty arrays.")
+    evidence = 'evidence_locators to ["page:1"]'
+    if formal and role in {"W21", "W22", "W31", "W32", "W33"}:
+        evidence = ('include "page:1" in evidence_locators and follow the AMKL view for '
+                    'its proofs or scope decisions')
+        math_fields = ('Set affected_claims to ' + json.dumps([claim_id])
+                       + (' and requested_validations to ["correctness_math"].' if role == "W22"
+                          else " and requested_validations to []."))
     prompt = request.prompt + (
         f"\n# Synthetic article scope for {role}\n"
         f"Return only a proposal in the supplied JSON Schema. Set scope to [\"role:{role}\"], "
-        'evidence_locators to ["page:1"], dependencies to [], and risk.technical_effect_possible '
+        f'{evidence}, dependencies to [], and risk.technical_effect_possible '
         f"to false. Set patch_or_operations.kind to operations. {operation} {math_fields}\n"
     )
     return replace(request, prompt=prompt, prompt_hash=_hash_bytes(prompt.encode("utf-8")))
@@ -131,6 +154,8 @@ def _check_synthetic_operations(proposals: list[dict[str, Any]]) -> None:
     for proposal in proposals:
         role = proposal["role_id"]
         change = proposal["patch_or_operations"]
+        if change["kind"] == "no_op" and role in {"W21", "W22"}:
+            continue
         operations = change.get("operations", [])
         if len(operations) != 1 or change["kind"] != "operations":
             raise LocalCycleError(f"{role} must submit one synthetic article operation")
@@ -155,11 +180,13 @@ def _admit_structured_request(root: Path, request: Any, target: Any,
     for candidate in candidates:
         if request.max_output_tokens > candidate.max_output_tokens:
             raise LocalCycleError("context variant output ceiling is below the frozen request")
+        serving = getattr(candidate, "serving", None)
         body = build_openai_structured_request(
             dialect=OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, endpoint=candidate.endpoint,
             model=candidate.model, prompt=request.prompt, max_output_tokens=request.max_output_tokens,
             target_max_output_tokens=candidate.max_output_tokens, schema_name=schema_name,
             schema=model_output_schema(root, request),
+            openrouter_upstream=serving.upstream if serving else None,
         )
         estimates.append(max(1, (len(body.body_bytes) * REQUEST_TOKEN_SAFETY_MULTIPLIER
                                  + REQUEST_BYTES_PER_TOKEN - 1) // REQUEST_BYTES_PER_TOKEN))
@@ -230,8 +257,8 @@ def _contained(root: Path, relative: Path) -> Path:
     return path
 
 
-def _source_pdf() -> tuple[Path, int, str]:
-    path = _contained(ROOT, PDF_RELATIVE)
+def _source_pdf(source_dir: Path | None = None) -> tuple[Path, int, str]:
+    path = _contained(ROOT, PDF_RELATIVE) if source_dir is None else source_dir / PDF_RELATIVE.name
     info = _regular(path, label="input PDF")
     return path, info.st_size, _hash_bytes(path.read_bytes())
 
@@ -264,8 +291,8 @@ def _read_plan(attempt: Path) -> dict[str, Any]:
     return value
 
 
-def _loopback_models() -> list[str]:
-    parsed = urlsplit(MODELS_ENDPOINT)
+def _ollama_catalog(endpoint: str) -> dict[str, Any]:
+    parsed = urlsplit(endpoint)
     if parsed.scheme != "http" or parsed.hostname != "127.0.0.1" or parsed.port != 11434:
         raise LocalCycleError("local models endpoint is not literal loopback")
     connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=10)
@@ -281,14 +308,49 @@ def _loopback_models() -> list[str]:
         raise LocalCycleError("local models endpoint did not return a bounded success")
     try:
         body = json.loads(raw.decode("utf-8"))
-        data = body["data"]
-        names = [item["id"] for item in data]
+        if not isinstance(body, dict):
+            raise TypeError("catalog must be an object")
     except (UnicodeError, TypeError, KeyError, json.JSONDecodeError) as error:
         raise LocalCycleError("local models endpoint returned an invalid catalog") from error
+    return body
+
+
+def _loopback_models() -> list[str]:
+    try:
+        names = [item["id"] for item in _ollama_catalog(MODELS_ENDPOINT)["data"]]
+    except (TypeError, KeyError) as error:
+        raise LocalCycleError("local OpenAI-compatible service returned an invalid model list") from error
     accepted = sorted({name for name in names if isinstance(name, str) and SAFE_MODEL.fullmatch(name)})
     if not accepted:
         raise LocalCycleError("local models endpoint returned no usable model identifiers")
     return accepted
+
+
+def _check_ollama_digests(*targets) -> dict[str, str]:
+    local = [target for target in targets if target.local]
+    if not local:
+        return {}
+    models = _ollama_catalog("http://127.0.0.1:11434/api/tags").get("models")
+    if not isinstance(models, list) or any(not isinstance(model, dict) for model in models):
+        raise LocalCycleError("Ollama returned an invalid local digest catalog")
+    observed = {}
+    for target in local:
+        selected = [row for row in models if row.get("model", row.get("name")) == target.model]
+        if (len(selected) != 1 or selected[0].get("digest") != target.serving.local_digest
+                or selected[0].get("remote_host") or selected[0].get("remote_model")):
+            raise LocalCycleError("Ollama target lacks the pinned local digest")
+        observed[target.target_id] = selected[0]["digest"]
+    return observed
+
+
+def _backends(root: Path, registry: ModelRegistry) -> dict[str, Any]:
+    options = {"project_root": root, "structured_output_dialect": OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA}
+    return {
+        kind: cls(**options) for kind, cls in (
+            ("local_openai_compatible", LocalOpenAICompatibleBackend),
+            ("remote_openai_compatible", RemoteOpenAICompatibleBackend),
+        ) if any(target.backend_type == kind for target in registry.targets.values())
+    }
 
 
 def _target(target_id: str, model: str, group: str, *, context_limit: int = CONTEXT_LIMIT) -> dict[str, Any]:
@@ -315,9 +377,35 @@ def _target(target_id: str, model: str, group: str, *, context_limit: int = CONT
     }
 
 
-def _configure(attempt: Path, producer_model: str, juror_model: str, approval_reference: str,
+def _configured_limits(scope, max_calls: int, max_cycles: int) -> dict[str, int]:
+    operational = scope.get("operational_limits", {})
+    limits = {
+        "total_tokens": operational.get("max_tokens", MAX_TOKENS),
+        "per_cycle_tokens": operational.get("max_tokens", MAX_TOKENS),
+        "per_department_tokens": 300_000,
+        "per_role_tokens": 120_000,
+        "per_model_tokens": MAX_TOKENS,
+        "max_calls": min(max_calls, operational.get("max_calls", max_calls)),
+        "max_concurrent_children": MAX_CONCURRENCY,
+        "max_retries": 0,
+        "max_wall_time_seconds": operational.get("max_wall_seconds", MAX_WALL_SECONDS),
+        "max_cycles": max_cycles,
+        "max_cycles_without_improvement": 0,
+        "max_extra_judgments": 0,
+    }
+    overrides = scope.get("generation_budget", {})
+    wall_limit = limits["max_wall_time_seconds"]
+    if overrides.get("max_wall_time_seconds", wall_limit) > wall_limit:
+        raise LocalCycleError("generation budget cannot increase the configured wall time")
+    limits.update(overrides)
+    return limits
+
+
+def _configure(attempt: Path, producer_model: str | None, juror_model: str | None, approval_reference: str,
                producer_context_32k: str | None = None,
-               juror_context_32k: str | None = None) -> tuple[str, str]:
+               juror_context_32k: str | None = None, *,
+               max_calls: int = MAX_CALLS, max_cycles: int = 1,
+               selection: tuple[dict[str, Any], dict[str, Any]] | None = None) -> tuple[str, str]:
     config_path = _contained(attempt, Path("config/budgets.yaml"))
     try:
         config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -325,25 +413,12 @@ def _configure(attempt: Path, producer_model: str, juror_model: str, approval_re
         raise LocalCycleError("base budget configuration is unreadable") from error
     if not isinstance(config, dict):
         raise LocalCycleError("base budget configuration is invalid")
-    limits = {
-        "total_tokens": MAX_TOKENS,
-        "per_cycle_tokens": MAX_TOKENS,
-        "per_department_tokens": 300_000,
-        "per_role_tokens": 120_000,
-        "per_model_tokens": MAX_TOKENS,
-        "max_calls": MAX_CALLS,
-        "max_concurrent_children": MAX_CONCURRENCY,
-        "max_retries": 0,
-        "max_wall_time_seconds": MAX_WALL_SECONDS,
-        "max_cycles": 1,
-        "max_cycles_without_improvement": 0,
-        "max_extra_judgments": 0,
-    }
+    limits = _configured_limits(selection[1] if selection is not None else {}, max_calls, max_cycles)
     config["model_execution"] = {
         "enabled": True, "paid_apis_enabled": False,
         "provider": "local_openai_compatible", "currency": "USD",
         "total_cost_limit": 0, "per_cycle_cost_limit": 0,
-        "max_model_calls": MAX_CALLS, "max_concurrent_children": MAX_CONCURRENCY,
+        "max_model_calls": limits["max_calls"], "max_concurrent_children": MAX_CONCURRENCY,
     }
     config["execution"] = {
         "schema_version": "1.0.0", "enabled": True, "mode": "dual",
@@ -361,6 +436,27 @@ def _configure(attempt: Path, producer_model: str, juror_model: str, approval_re
         "profiles": {PROFILE: {"enabled": True, "limits": limits}},
         "default_profile": PROFILE,
     }
+    if selection is not None:
+        routing, scope = selection
+        if scope["max_run_cost_microunits"] is None:
+            raise LocalCycleError("operator monetary ceiling is missing for the gateway")
+        config["inference"] = routing
+        config["privacy"]["remote_content_mode"] = scope["privacy"]
+        config["budget"]["max_run_cost_microunits"] = scope["max_run_cost_microunits"]
+        config["model_execution"].update(
+            provider=scope["modality"], paid_apis_enabled=routing["allow_paid"],
+            total_cost_limit=scope["max_run_cost_microunits"] / 1_000_000,
+            per_cycle_cost_limit=scope["max_run_cost_microunits"] / 1_000_000,
+        )
+    else:
+        config["inference"] = _legacy_routing(producer_model, juror_model, producer_context_32k, juror_context_32k)
+    encoded = yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode("utf-8")
+    _atomic_config(config_path, encoded)
+    return _hash_bytes(encoded), _hash_bytes(_canonical(config["inference"]))
+
+
+def _legacy_routing(producer_model: str, juror_model: str,
+                    producer_context_32k: str | None, juror_context_32k: str | None) -> dict[str, Any]:
     targets = {
         "producer": _target("producer", producer_model, "local-producer"),
         "juror": _target("juror", juror_model, "local-juror"),
@@ -377,7 +473,7 @@ def _configure(attempt: Path, producer_model: str, juror_model: str, approval_re
             "juror-32k", juror_context_32k, "local-juror", context_limit=32_768,
         )
         juror_route.append("juror-32k")
-    config["inference"] = {
+    return {
         "schema_version": "1.0.0", "enabled": True,
         "allow_local": True, "allow_remote": False, "allow_paid": False,
         "routing_mode": "deterministic",
@@ -390,7 +486,9 @@ def _configure(attempt: Path, producer_model: str, juror_model: str, approval_re
         "escalation": {"enabled": True, "max_route_attempts": 2},
         "independence": {"jury_must_differ_from_producer_group": True, "mode": "model"},
     }
-    encoded = yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode("utf-8")
+
+
+def _atomic_config(config_path: Path, encoded: bytes) -> None:
     descriptor, temporary_name = tempfile.mkstemp(prefix=".tmp-budget-", dir=config_path.parent)
     temporary = Path(temporary_name)
     try:
@@ -403,21 +501,110 @@ def _configure(attempt: Path, producer_model: str, juror_model: str, approval_re
     finally:
         if temporary.exists():
             temporary.unlink()
-    return _hash_bytes(encoded), _hash_bytes(_canonical(config["inference"]))
 
 
-def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = None,
+def _load_inference_selection(path: Path):
+    try:
+        if _regular(path, label="inference selection").st_size > 65_536:
+            raise LocalCycleError("inference selection exceeds its file limit")
+        document = yaml.safe_load(path.read_bytes())
+        contract_hash = None
+        if isinstance(document, dict) and "generation" in document:
+            contract_hash = load_generation_contract(ROOT, luna_local=document.get("version") in (4, 5))[1]
+        return amkl_inference_policy(document, contract_sha256=contract_hash)
+    except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
+        raise LocalCycleError("AMKL inference selection is invalid") from error
+
+
+def prepare(*, producer_model: str | None = None, juror_model: str | None = None, attempt_id: str | None = None,
             producer_context_32k: str | None = None,
-            juror_context_32k: str | None = None) -> dict[str, Any]:
+            juror_context_32k: str | None = None,
+            amkl_config: Path | None = None, amkl_cycles: int = 1,
+            math_policy: Path | None = None,
+            source_dir: Path | None = None, inference_config: Path | None = None,
+            experiment_registration: str | None = None, capture_raw_responses: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
-    if (producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
+    selection = None
+    if inference_config is not None:
+        if amkl_config is None or math_policy is None or any(model is not None for model in models):
+            raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
+        selection = _load_inference_selection(inference_config)
+        routing, scope = selection
+        if scope.get("generation_control"):
+            _require_no_stop(ROOT)
+            registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+            backends = _backends(ROOT, registry)
+            blockers = sorted({
+                blocker for target in registry.targets.values()
+                for blocker in backend_readiness(backends[target.backend_type], target, True)["blockers"]
+            })
+            if blockers:
+                raise LocalCycleError(f"Luna preparation blocked ({', '.join(blockers)})")
+    elif (producer_model is None or juror_model is None or producer_model == juror_model or (producer_context_32k is None) != (juror_context_32k is None)
             or len([model for model in models if model is not None]) != len(set(model for model in models if model is not None))):
         raise LocalCycleError("producer and juror must be distinct local models")
+    if type(capture_raw_responses) is not bool or (capture_raw_responses and (
+        selection is None or selection[1]["modality"] != "local" or experiment_registration is not None
+    )):
+        raise LocalCycleError("raw response capture requires a configured local pilot")
     if any(SAFE_MODEL.fullmatch(model) is None for model in models if model is not None):
         raise LocalCycleError("model identifier is invalid")
     _require_no_stop(ROOT)
-    source, size, digest = _source_pdf()
-    source_zip = _contained(ROOT, ZIP_RELATIVE)
+    if source_dir is not None:
+        # An experiment stages one manuscript per attempt from an explicit
+        # directory; the shared input/inbox is left untouched.
+        if source_dir.is_symlink() or not source_dir.is_dir():
+            raise LocalCycleError("manuscript source directory is unsafe")
+        source_dir = source_dir.resolve()
+    source, size, digest = _source_pdf(source_dir)
+    if type(amkl_cycles) is not int or not 1 <= amkl_cycles <= 10 or (amkl_config is None and amkl_cycles != 1):
+        raise LocalCycleError("invalid configured AMKL cycle ceiling")
+    if selection is not None and selection[1].get("gateway_endpoint") == LUNA_20128_ENDPOINT and amkl_cycles > 3:
+        raise LocalCycleError("OmniRoute 20128 supports up to three cycles per attempt")
+    if selection is not None and selection[1].get("generation_control"):
+        planned_calls = (len(WORKER_ROLES) + 7) * amkl_cycles
+        _generation_schedule(registry, scope, {"max_cycles": amkl_cycles},
+                             _configured_limits(scope, planned_calls, amkl_cycles))
+    settings_doc = None
+    settings = None
+    if amkl_config is not None:
+        try:
+            info = _regular(amkl_config, label="AMKL policy")
+            if info.st_size > 524288:
+                raise LocalCycleError("AMKL policy exceeds its file limit")
+            settings_doc = json.loads(amkl_config.read_bytes())
+            settings = RunSettings.from_document(settings_doc)
+            settings.verifier()
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            raise LocalCycleError("AMKL policy or pinned Lean environment is invalid") from error
+        if settings.experiment is not None:
+            if (amkl_cycles != settings.experiment.cycles
+                    or attempt_id != settings.experiment.attempt_id(settings.experiment.problem)):
+                raise LocalCycleError("AMKL attempt or cycle ceiling differs from its experiment cell")
+        if settings.transfer is not None and settings.experiment is None and amkl_cycles != 1:
+            raise LocalCycleError("AMKL transfer uses exactly one cycle per new attempt")
+    policy_doc = None
+    if math_policy is not None:
+        if settings is None:
+            raise LocalCycleError("an attested mathematical policy requires AMKL settings")
+        try:
+            info = _regular(math_policy, label="mathematical evidence policy")
+            if info.st_size > 524288:
+                raise LocalCycleError("mathematical evidence policy exceeds its file limit")
+            policy_doc = validate_policy(json.loads(math_policy.read_bytes()))
+        except (OSError, ValueError, TypeError, KeyError, IntegrityError) as error:
+            raise LocalCycleError("mathematical evidence policy is invalid") from error
+        if (policy_doc["mode"] != "attested" or not policy_doc["formalizations"]
+                or policy_doc["environment_sha256"] != settings.environment):
+            raise LocalCycleError("mathematical evidence policy must be attested for the AMKL environment")
+    if experiment_registration is not None and (
+        selection is None or settings is None or settings.experiment is None
+        or selection[1]["modality"] != "local" or source_dir is None
+        or re.fullmatch(r"[a-f0-9]{64}", experiment_registration) is None
+    ):
+        raise LocalCycleError("invalid material experiment registration")
+    max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
+    source_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
     zip_identity = None
     if source_zip.exists() or source_zip.is_symlink():
         zip_info = _regular(source_zip, label="source ZIP")
@@ -430,7 +617,26 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
     staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=attempt.parent))
     try:
         shutil.copytree(ROOT / "config", staging / "config")
+        frozen_amkl = staging / "config/amkl.json"
+        if frozen_amkl.exists() or frozen_amkl.is_symlink():
+            raise LocalCycleError("pass AMKL settings explicitly for an isolated attempt")
+        if settings is not None:
+            _atomic_json(frozen_amkl, settings_doc)
+        frozen_policy = staging / MATH_POLICY_PATH
+        if frozen_policy.exists() or frozen_policy.is_symlink():
+            raise LocalCycleError("pass the mathematical evidence policy explicitly for an isolated attempt")
+        policy_sha256 = write_policy(staging, policy_doc) if policy_doc is not None else None
         shutil.copytree(ROOT / "prompts", staging / "prompts")
+        if selection is not None and "generation" in selection[0]:
+            routing, scope = selection
+            registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+            luna_local = registry.luna_local_generation
+            frozen_contract = staging / (LUNA_GENERATION_CONTRACT if luna_local else GENERATION_CONTRACT)
+            frozen_contract.parent.mkdir(parents=True)
+            content, _ = load_generation_contract(ROOT, routing["generation"]["contract_sha256"],
+                                                  luna_local=luna_local)
+            _atomic_config(frozen_contract, content.encode("utf-8"))
+            _fsync_directory(frozen_contract.parent.parent)
         (staging / "input/inbox").mkdir(parents=True)
         shutil.copy2(source, staging / PDF_RELATIVE)
         if zip_identity is not None:
@@ -445,6 +651,7 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
         config_hash, routing_hash = _configure(
             staging, producer_model, juror_model, approval_reference,
             producer_context_32k, juror_context_32k,
+            max_calls=max_calls, max_cycles=amkl_cycles, selection=selection,
         )
         planned_models = {"producer": producer_model, "juror_meta": juror_model}
         if producer_context_32k is not None:
@@ -461,9 +668,40 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
             "models": planned_models,
             "config_sha256": config_hash,
             "routing_policy_sha256": routing_hash,
-            "limits": {"max_wall_seconds": MAX_WALL_SECONDS, "max_tokens": MAX_TOKENS, "max_calls": MAX_CALLS, "max_concurrency": MAX_CONCURRENCY, "max_retries": 0, "max_cycles": 1, "external_cost_microunits": 0},
+            "limits": {"max_wall_seconds": MAX_WALL_SECONDS, "max_tokens": MAX_TOKENS, "max_calls": max_calls, "max_concurrency": MAX_CONCURRENCY, "max_retries": 0, "max_cycles": amkl_cycles, "external_cost_microunits": 0},
             "execution": {"departments": {department: "routed" for department in DEPARTMENTS}, "backend": "local_openai_compatible", "remote_allowed": False, "paid_allowed": False, "fallback": None},
         }
+        if selection is not None:
+            scope = selection[1]
+            plan["inference_selection"] = scope
+            plan["models"] = {key: value["model"] for key, value in selection[0]["targets"].items()}
+            plan.pop("endpoint")
+            plan["execution"].update(backend="catalog", remote_allowed=scope["modality"] != "local",
+                                     paid_allowed=selection[0]["allow_paid"])
+            plan["limits"]["external_cost_microunits"] = scope["max_run_cost_microunits"]
+            if operational := scope.get("operational_limits"):
+                for key, limit in operational.items():
+                    # v3 time and token budgets are explicit; v2 retains the previous bounds.
+                    explicit = scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT and key != "max_calls"
+                    plan["limits"][key] = limit if explicit else min(plan["limits"][key], limit)
+            if "generation" in selection[0]:
+                limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
+                plan["limits"]["max_tokens"] = limits["total_tokens"]
+                plan["limits"]["max_wall_seconds"] = limits["max_wall_time_seconds"]
+        if selection is not None:
+            plan["implementation_sha256"] = _implementation_sha256()
+        if settings is not None:
+            plan["amkl_policy_sha256"] = settings.fingerprint
+        if policy_sha256 is not None:
+            plan["math_evidence_policy_sha256"] = policy_sha256
+        if experiment_registration is not None:
+            from amkl_study_inputs import attempt_inputs, implementation
+
+            plan["experiment"] = {"registration": experiment_registration,
+                                  "inputs": attempt_inputs(staging),
+                                  "implementation": _hash_bytes(_canonical(implementation(ROOT)))}
+        if capture_raw_responses:
+            plan["capture_raw_responses"] = True
         _atomic_json(staging / "run-plan.json", plan)
         _fsync_directory(staging)
         os.replace(staging, attempt)
@@ -472,7 +710,117 @@ def prepare(*, producer_model: str, juror_model: str, attempt_id: str | None = N
         if staging.exists():
             shutil.rmtree(staging)
         raise
-    return plan
+    return plan if selection is None else {**plan, "plan_sha256": plan_digest(attempt)}
+
+
+def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_limits):
+    """Upper bound on M12 reservations assuming each planned role runs each cycle."""
+    cycles = plan_limits["max_cycles"]
+    inputs = registry.generation["max_input_tokens"]
+    per_cycle = 0
+    calls_per_cycle = 0
+    cost = 0
+    timeout_per_cycle = 0
+    luna = scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
+    per_department: dict[str, int] = {}
+    per_model: dict[str, int] = {}
+
+    def require_fit(name, needed):
+        if needed > budget_limits[name]:
+            raise LocalCycleError(f"generation preflight: {name} needs {needed}, configured {budget_limits[name]}")
+
+    if inputs <= GENERATION_INPUT_OVERHEAD:
+        raise LocalCycleError("generation preflight: input allowance cannot fit the transport overhead")
+    for actor, target_id in scope["roles"].items():
+        role = AMKL_REVIEW_ROLES.get(actor, actor)
+        target = registry.target(target_id)
+        # M8 sends each juror both blind orders, then calls the meta-reviewer once.
+        calls = 2 if actor in AMKL_REVIEW_ROLES and actor != "meta-reviewer" else 1
+        calls_per_cycle += calls
+        timeout_per_cycle += calls * target.timeout_seconds
+        output = min(registry.output_limit(role, target), target.context_limit - 1)
+        input_limit = min(inputs, target.context_limit - 1)
+        if luna and inputs + registry.output_limit(role, target) > target.context_limit:
+            raise LocalCycleError(f"generation preflight: {actor} input plus output exceeds its declared context")
+        total = min(target.context_limit, input_limit + output)
+        reserved = calls * generation_reserve(input_limit, total - input_limit, target)
+        if role == actor:
+            require_fit("per_role_tokens", reserved * cycles)
+        department = f"S{role[1]}0" if role.startswith("W") else role
+        per_department[department] = per_department.get(department, 0) + reserved
+        per_model[target.model] = per_model.get(target.model, 0) + reserved
+        per_cycle += reserved
+        if target.paid and (target.billing is None or target.charge_cap is not None):
+            cost += calls * target.reservation_cost(output)
+    for reserved in per_department.values():
+        require_fit("per_department_tokens", reserved * cycles)
+    for reserved in per_model.values():
+        require_fit("per_model_tokens", reserved * cycles)
+    require_fit("per_cycle_tokens", per_cycle)
+    require_fit("total_tokens", per_cycle * cycles)
+    require_fit("max_calls", calls_per_cycle * cycles)
+    if (scope["max_run_cost_microunits"] is not None
+            and cost * cycles > scope["max_run_cost_microunits"]):
+        raise LocalCycleError("generation preflight: planned calls exceed the frozen monetary limit")
+    summary = {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
+    if luna or "max_wall_time_seconds" in scope.get("generation_budget", {}):
+        require_fit("max_wall_time_seconds", timeout_per_cycle * cycles)
+        summary["inference_timeout_seconds"] = timeout_per_cycle * cycles
+    if registry.luna_local_generation:
+        summary["max_reserved_cost_microunits"] = cost * cycles
+    return summary
+
+
+def inspect_luna(path: Path, *, catalog: bool = False) -> dict[str, Any]:
+    """Validate a three-cycle Luna selection without preparing a scientific attempt."""
+    routing, scope = _load_inference_selection(path)
+    if scope.get("gateway_endpoint") != LUNA_20128_ENDPOINT:
+        raise LocalCycleError("inspection requires the OmniRoute 20128 selection")
+    registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+    limits = _configured_limits(scope, (len(WORKER_ROLES) + 7) * 3, 3)
+    backends = _backends(ROOT, registry)
+    targets = {key: backend_readiness(backends[target.backend_type], target, True)
+               for key, target in registry.targets.items()}
+    return {
+        "status": "ready" if all(target["ready"] for target in targets.values()) else "blocked",
+        "endpoint": LUNA_20128_ENDPOINT,
+        "targets": targets,
+        "generation_schedule": _generation_schedule(registry, scope, {"max_cycles": 3}, limits),
+        "operator_cost_ceiling_microunits": scope["max_run_cost_microunits"],
+        "catalog": inspect_luna_catalog() if catalog else {"catalog_status": "not_requested"},
+    }
+
+
+def _implementation_sha256() -> str:
+    """ADR-071: identity of the code that executes a configured plan (not only its inputs)."""
+    try:
+        from amkl_study_inputs import digest, implementation
+    except ModuleNotFoundError:  # imported as a package member rather than run as a script
+        from scripts.amkl_study_inputs import digest, implementation
+
+    files = implementation(ROOT)
+    for extra in ("scripts/amkl_gateway_isolation.py", "bin/run-omniroute-luna.sh"):
+        files[extra] = digest(ROOT / extra)
+    return _hash_bytes(_canonical(files))
+
+
+def _validate_frozen_generation_budget(plan_limits, budget, overrides) -> None:
+    limits = budget["limits"]
+    profiles = budget.get("profiles")
+    profile = profiles.get(PROFILE) if isinstance(profiles, Mapping) else None
+    fields = {
+        "max_tokens": "total_tokens",
+        "max_wall_seconds": "max_wall_time_seconds",
+        "max_calls": "max_calls",
+        "max_cycles": "max_cycles",
+    }
+    if (not isinstance(profile, Mapping) or profile.get("enabled") is not True
+            or profile.get("limits") != limits
+            or any(type(limits.get(name)) is not int or type(plan_limits.get(key)) is not int
+                   or plan_limits[key] != limits[name]
+                   for key, name in fields.items())
+            or any(limits.get(name) != value for name, value in overrides.items())):
+        raise LocalCycleError("generation budget differs from the frozen plan")
 
 
 def preflight(attempt_id: str) -> dict[str, Any]:
@@ -482,6 +830,9 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         raise LocalCycleError("attempt uses an outdated authorization reference")
     _require_no_stop(ROOT)
     _require_no_stop(attempt)
+    _amkl_settings(attempt, plan)
+    if "implementation_sha256" in plan and plan["implementation_sha256"] != _implementation_sha256():
+        raise LocalCycleError("executed code differs from the code bound to the plan")
     config = _contained(attempt, Path("config/budgets.yaml"))
     _regular(config, label="attempt configuration")
     if _hash_bytes(config.read_bytes()) != plan.get("config_sha256"):
@@ -497,11 +848,64 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         info = _regular(path, label="attempt input")
         if info.st_size != identity.get("size_bytes") or _hash_bytes(path.read_bytes()) != identity.get("sha256"):
             raise LocalCycleError("attempt input differs from plan")
+    registry = ModelRegistry.from_project(attempt)
+    policy = ExecutionPolicy.from_project(attempt)
+    if (registry.policy_hash != plan.get("routing_policy_sha256") or not registry.enabled
+            or any(policy.layer(department) != "routed" for department in DEPARTMENTS)):
+        raise LocalCycleError("attempt routing differs from plan")
+    scope = plan.get("inference_selection")
+    if "capture_raw_responses" in plan and (
+        plan["capture_raw_responses"] is not True or not isinstance(scope, dict)
+        or scope.get("modality") != "local" or "experiment" in plan
+    ):
+        raise LocalCycleError("invalid local raw response capture policy")
+    if scope is not None:
+        validate_amkl_scope(registry, scope)
+        budget = yaml.safe_load(config.read_bytes())["budget"]
+        limits = budget["limits"]
+        if registry.luna_local_generation and (
+            type(plan["limits"]["external_cost_microunits"]) is not int
+            or plan["limits"]["external_cost_microunits"] != scope["max_run_cost_microunits"]
+            or type(budget.get("max_run_cost_microunits")) is not int
+            or budget["max_run_cost_microunits"] != scope["max_run_cost_microunits"]
+            or budget.get("currency") != "USD"
+        ):
+            raise LocalCycleError("Luna budget and plan must bind the same authorized USD ceiling")
+        if operational := scope.get("operational_limits"):
+            effective = plan["limits"]
+            keys = {"max_calls": "max_calls", "max_tokens": "total_tokens",
+                    "max_wall_seconds": "max_wall_time_seconds",
+                    "max_concurrency": "max_concurrent_children", "max_retries": "max_retries"}
+            if any(type(effective.get(key)) is not int or effective[key] > cap
+                   or limits.get(keys[key]) != effective[key] for key, cap in operational.items()):
+                raise LocalCycleError("gateway operational budget differs from the operating plan")
+        schedule = None
+        if registry.generation is not None:
+            load_generation_contract(attempt, registry.generation["contract_sha256"],
+                                     luna_local=registry.luna_local_generation)
+            _validate_frozen_generation_budget(plan["limits"], budget, scope.get("generation_budget", {}))
+            schedule = _generation_schedule(registry, scope, plan["limits"], limits)
+        backends = _backends(attempt, registry)
+        targets = {target_id: backend_readiness(backends[target.backend_type], target, registry.generation is not None)
+                   for target_id, target in registry.targets.items()}
+        checked_local = [targets[target_id].get("model_context_tokens") is not None
+                         for target_id, target in registry.targets.items() if target.local]
+        # ADR-072: an authenticated catalog check; it never sends an inference.
+        gateway = (inspect_luna_catalog() if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
+                   else None)
+        return {
+            **({"generation_schedule": schedule} if schedule is not None else {}),
+            **({"gateway_catalog": gateway} if gateway is not None else {}),
+            "attempt_id": attempt_id, "plan_sha256": plan_digest(attempt),
+            "inference_selection": scope, "targets": targets,
+            "configuration_ready": (all(value["ready"] for value in targets.values())
+                                    and (gateway is None or gateway["catalog_status"] == "listed")),
+            "local_digests_checked": bool(checked_local) and all(checked_local),
+        }
     names = _loopback_models()
     selected = plan.get("models", {})
     if not isinstance(selected, dict) or any(model not in names for model in selected.values()):
         raise LocalCycleError("selected local models are not available from loopback service")
-    registry = ModelRegistry.from_project(attempt)
     expected_targets = {"producer": "producer", "juror": "juror_meta",
                         "producer-32k": "producer_context_32k", "juror-32k": "juror_context_32k"}
     if (registry.policy_hash != plan.get("routing_policy_sha256")
@@ -509,10 +913,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                    for target_id, model_key in expected_targets.items() if model_key in selected)
             or any(target_id in registry.targets for target_id, model_key in expected_targets.items() if model_key not in selected)):
         raise LocalCycleError("attempt routing differs from plan")
-    policy = ExecutionPolicy.from_project(attempt)
-    if (not registry.enabled or registry.allow_remote or registry.allow_paid
-            or any(not target.local or target.paid or target.backend_type != "local_openai_compatible" for target in registry.targets.values())
-            or any(policy.layer(department) != "routed" for department in DEPARTMENTS)):
+    if (registry.allow_remote or registry.allow_paid
+            or any(not target.local or target.paid or target.backend_type != "local_openai_compatible" for target in registry.targets.values())):
         raise LocalCycleError("attempt configuration does not satisfy local-only policy")
     backend = LocalOpenAICompatibleBackend(
         project_root=attempt,
@@ -523,26 +925,70 @@ def preflight(attempt_id: str) -> dict[str, Any]:
     return {"attempt_id": attempt_id, "models_detected": names, "selected_models": selected, "endpoint": ENDPOINT, "config_sha256": plan["config_sha256"], "routing_policy_sha256": plan["routing_policy_sha256"], "backend": backend_status, "local_only": True}
 
 
-def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_article: bool = False) -> dict[str, Any]:
+def _amkl_settings(attempt: Path, plan: Mapping[str, Any]) -> RunSettings | None:
+    settings = RunSettings.from_project(attempt)
+    if (settings.fingerprint if settings else None) != plan.get("amkl_policy_sha256"):
+        raise LocalCycleError("AMKL policy identity differs from the isolated attempt plan")
+    if settings is not None and settings.experiment is not None:
+        cell = settings.experiment
+        if attempt.name != cell.attempt_id(cell.problem) or plan["limits"]["max_cycles"] != cell.cycles:
+            raise LocalCycleError("AMKL execution plan differs from the experiment cell")
+    path = _contained(attempt, Path(MATH_POLICY_PATH))
+    recorded = plan.get("math_evidence_policy_sha256")
+    present = path.exists() or path.is_symlink()
+    if present != (recorded is not None):
+        raise LocalCycleError("mathematical evidence policy presence differs from the attempt plan")
+    if present:
+        _regular(path, label="mathematical evidence policy")
+        if _hash_bytes(path.read_bytes()) != recorded or load_policy(attempt) is None:
+            raise LocalCycleError("mathematical evidence policy differs from the attempt plan")
+    return settings
+
+
+def _impact_roles(*, synthetic_article: bool, amkl: bool) -> tuple[str, ...]:
+    """ADR-068: a real AMKL attempt activates the formal production roles from cycle 0.
+
+    The synthetic article keeps its fixed fixture.  Other departments keep the
+    planner's single focal worker, so specialisation is preserved."""
+    if synthetic_article:
+        return ("W22",)
+    if amkl:
+        from article_loop.amkl.operational import _PRODUCERS
+        return ("W22", *_PRODUCERS)
+    return WORKER_ROLES
+
+
+def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_article: bool,
+                       amkl: bool = False, source_claim: Mapping[str, Any] | None = None):
     if not isinstance(base_hash, str) or len(base_hash) != 64:
         raise LocalCycleError("M3 source state has no canonical base hash")
     board = Blackboard(root)
-    claim = board.append(run_id, "claims", {
+    claim_fields = (dict(source_claim) if source_claim else {
         "text": CLAIM if synthetic_article else "Local-only full-cycle authorization bound to the frozen input; this is provenance, not a mathematical assertion.",
-        "type": "theorem" if synthetic_article else "provenance", "location": {"page": 1, "section": "source"},
-        "dependencies": [], "evidence": ["page:1"], "status": "active",
+        "type": "theorem" if synthetic_article else "provenance",
+        "location": {"page": 1, "section": "source", **({"source_anchor": CLAIM_ANCHOR} if synthetic_article else {})},
+        "evidence": ["page:1"],
+    })
+    claim = board.append(run_id, "claims", {
+        **claim_fields, "dependencies": [], "status": "active",
         "severity": 1, "source_hash": base_hash, "last_validated_cycle": 0,
     })
     impact = Impact(
         claims=(claim["claim_id"],), sections=("source",), equations=(), references=(),
-        roles=("W22",) if synthetic_article else WORKER_ROLES, severity=1,
+        roles=_impact_roles(synthetic_article=synthetic_article, amkl=amkl), severity=1,
     )
-    plan = ActivationPlanner(PlanningLimits(
+    planner = ActivationPlanner(PlanningLimits(
         max_active_per_cycle=21, max_active_per_department=4,
         max_children_per_manager=3, max_active_per_role=1,
         max_wall_time_seconds=MAX_WALL_SECONDS, max_estimated_tokens=20_000,
         freeze_dependency_cycles=2,
-    )).plan(cycle_id=0, impact=impact)
+    ))
+    return claim, impact, planner
+
+
+def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_article: bool = False) -> dict[str, Any]:
+    _, impact, planner = _activation_inputs(root, run_id, base_hash, synthetic_article=synthetic_article)
+    plan = planner.plan(cycle_id=0, impact=impact)
     if plan.paused:
         raise LocalCycleError("M5 activation plan is paused")
     directory = root / "state" / "blackboard" / run_id
@@ -551,11 +997,16 @@ def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_ar
     return plan.activation_map()
 
 
-def _authorize(ledger: BudgetLedger, approval_reference: str) -> None:
+def _authorize(ledger: BudgetLedger, approval_reference: str, *, amkl_policy_sha256: str | None = None,
+               token_limit: int | None = None) -> None:
+    if token_limit is None:
+        total = ledger.limits.total_tokens
+        token_limit = MAX_TOKENS if total is None else min(MAX_TOKENS, total)
     authorization = RunAuthorization(
-        ledger.run_id, PROFILE, ledger.config_hash, None, None, MAX_TOKENS,
+        ledger.run_id, PROFILE, ledger.config_hash, None, None, token_limit,
         ledger.clock.now_utc(),
-        approval_reference, ledger.routing_policy_hash, 0, "USD",
+        approval_reference, ledger.routing_policy_hash, ledger.max_run_cost_microunits, ledger.currency,
+        formal_policy_sha256=amkl_policy_sha256,
     )
     ledger.authorize(authorization)
 
@@ -594,28 +1045,31 @@ class _GuardedMetaReviewer:
 
 
 def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locator: str,
-                    jurors: Mapping[str, Any], meta: Any, model_family: str,
-                    guard: Any, *, allow_test_doubles: bool = False) -> dict[str, Any]:
+                    jurors: Mapping[str, Any], meta: Any, model_family: str | Mapping[str, str],
+                    guard: Any, *, allow_test_doubles: bool = False,
+                    cycle_id: int = 0, phase=nullcontext) -> dict[str, Any]:
     guard()
     evaluate_candidate(
-        attempt, run_id, cycle_id=0, candidate_id=candidate_id,
+        attempt, run_id, cycle_id=cycle_id, candidate_id=candidate_id,
         gate_report_locator=report_locator,
         juror_adapters={name: _GuardedJuror(adapter, guard) for name, adapter in jurors.items()},
         meta_adapter=_GuardedMetaReviewer(meta, guard),
-        model_families={name: model_family for name in jurors},
+        model_families={name: model_family for name in jurors} if isinstance(model_family, str) else model_family,
         allow_test_doubles=allow_test_doubles,
     )
     guard()
-    diagnose_cycle(attempt, run_id, cycle_id=0, candidate_id=candidate_id, window_size=1)
+    diagnose_cycle(attempt, run_id, cycle_id=cycle_id, candidate_id=candidate_id, window_size=1)
     guard()
-    decision = decide(attempt, run_id, cycle_id=0)
+    decision = decide(attempt, run_id, cycle_id=cycle_id)
     guard()
-    receipt = TransactionalFinalizer(attempt).finalize(run_id, cycle_id=0)
+    receipt = TransactionalFinalizer(attempt).finalize(run_id, cycle_id=cycle_id)
     if receipt["action"] not in {"PROMOTE", "ARCHIVE_PARETO", "REJECT"}:
         return {"status": "stopped", "run_id": run_id, "action": receipt["action"],
                 "state": receipt["state_after"]}
     guard()
-    audit = verify_delivery(attempt, run_id, cycle_id=0)
+    with phase("verification"):
+        audit = verify_delivery(attempt, run_id, cycle_id=cycle_id)
+    guard()
     return {"status": "complete", "run_id": run_id, "candidate_id": candidate_id,
             "action": decision["action"], "state": audit["state"], "audit": audit}
 
@@ -674,6 +1128,8 @@ def recover(attempt_id: str, *, human_authorized: bool = False) -> dict[str, Any
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
     plan_path = _contained(attempt, Path("run-plan.json"))
+    if _amkl_settings(attempt, plan) is not None:
+        raise LocalCycleError("model recovery extension is unavailable for AMKL attempts")
     original_plan_hash = _hash_bytes(plan_path.read_bytes())
     original_outcome_path = _contained(attempt, Path("outcome.json"))
     _regular(original_outcome_path, label="original terminal outcome")
@@ -894,8 +1350,23 @@ def recover(attempt_id: str, *, human_authorized: bool = False) -> dict[str, Any
         return outcome
 
 
+@contextmanager
+def _execution_lock(attempt: Path):
+    path = _contained(attempt, Path("execution.lock"))
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(descriptor, "r+b") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise LocalCycleError("attempt execution lock is unsafe")
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise LocalCycleError("attempt execution is already active") from error
+        yield
+
+
 def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None = None,
-        synthetic_article: bool = False) -> dict[str, Any]:
+        synthetic_article: bool = False, approved_plan_sha256: str | None = None,
+        experiment_directory: Path | None = None, registration_sha256: str | None = None) -> dict[str, Any]:
     if human_authorized is not True or not deadline:
         raise LocalCycleError("run requires explicit human authorization and UTC deadline")
     try:
@@ -906,10 +1377,92 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
         raise LocalCycleError("deadline must be a future UTC timestamp") from error
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
+    if "experiment" in plan or experiment_directory is not None or registration_sha256 is not None:
+        from amkl_study import Study
+        from amkl_study_inputs import StudyError, safe
+
+        if experiment_directory is None or registration_sha256 is None or synthetic_article:
+            raise LocalCycleError("material AMKL run needs the externally sealed registration")
+        try:
+            with _execution_lock(safe(experiment_directory)):
+                study = Study(experiment_directory, registration_sha256, attempt.parent)
+                study.check(attempt, study.cells[attempt_id])
+                order = study.doc["execution_order"]
+                if any(_contained(attempt.parent, Path(item) / "execution-started.json").exists()
+                       for item in order[order.index(attempt_id) + 1:]):
+                    raise LocalCycleError("material AMKL run violates the registered order")
+                journal = _contained(study.admissions, Path(attempt_id + ".json"))
+                if journal.exists():
+                    raise LocalCycleError("a material admission already exists")
+                return _admitted_run(attempt, plan, parsed_deadline, deadline, False, approved_plan_sha256, journal)
+        except (StudyError, KeyError, OSError) as error:
+            raise LocalCycleError(f"material AMKL admission failed: {error}") from error
+    return _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256)
+
+
+def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256,
+                  journal=None):
+    attempt_id = attempt.name
+    settings = _amkl_settings(attempt, plan)
     if (attempt / "outcome.json").exists():
         raise LocalCycleError("attempt already has a terminal outcome record; inspect status")
-    preflight(attempt_id)
+    if "inference_selection" not in plan:
+        if approved_plan_sha256 is not None:
+            raise LocalCycleError("plan hash approval applies to configured AMKL inference")
+        preflight(attempt_id)
+        return _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article)
+    with _execution_lock(attempt):
+        started_path = _contained(attempt, Path("execution-started.json"))
+        if started_path.exists() or (attempt / "outcome.json").exists():
+            raise LocalCycleError("configured attempt already started; inspect or reconcile its ledger")
+        frozen = plan_digest(attempt)
+        if approved_plan_sha256 != frozen:
+            raise LocalCycleError("configured AMKL inference requires approval of the exact plan SHA-256")
+        if "experiment" in plan:
+            from amkl_study_inputs import attempt_inputs, implementation, pristine
+
+            if (synthetic_article or plan["experiment"]["inputs"] != attempt_inputs(attempt)
+                    or plan["experiment"]["implementation"] != _hash_bytes(_canonical(implementation(ROOT)))):
+                raise LocalCycleError("material AMKL inputs or implementation changed before execution")
+            pristine(attempt)
+        if plan.get("capture_raw_responses") is True and synthetic_article:
+            raise LocalCycleError("pilot raw response capture requires the registered source")
+        readiness = preflight(attempt_id)
+        if not readiness["configuration_ready"]:
+            blockers = sorted({blocker for target in readiness["targets"].values()
+                               for blocker in target.get("blockers", ())})
+            if blockers:
+                raise LocalCycleError(f"configured inference preflight blocked ({', '.join(blockers)})")
+            raise LocalCycleError("a configured inference credential is unavailable")
+        if readiness["plan_sha256"] != frozen or _read_plan(attempt) != plan:
+            raise LocalCycleError("configured attempt plan changed before start")
+        _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
+        stamp = datetime.now(timezone.utc)
+        if parsed_deadline <= stamp:
+            raise LocalCycleError("authorization deadline reached before attempt start")
+        registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
+        if "experiment" in plan and registered_deadline > parsed_deadline:
+            raise LocalCycleError("authorization window is shorter than the registered attempt budget")
+        if registered_deadline < parsed_deadline:
+            parsed_deadline = registered_deadline
+            deadline = parsed_deadline.isoformat()
+        admission = {"plan_sha256": frozen, "deadline": deadline}
+        if "experiment" in plan:
+            admission["started_at"] = stamp.isoformat()
+        _atomic_json(started_path, admission)
+        if journal is not None:
+            _atomic_json(journal, admission)
+        return _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article)
+
+
+def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
+    attempt_id = attempt.name
+    configured = "inference_selection" in plan
     started = time.monotonic()
+    material = "experiment" in plan
+    timing = PhaseClock(reactivation=material) if settings is not None else None
+    phase = timing.phase if timing is not None else nullcontext
+    frozen_plan = plan_digest(attempt) if timing is not None else None
     interrupted = {"value": False}
 
     def on_sigint(_signum: int, _frame: Any) -> None:
@@ -918,7 +1471,8 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
     def guard() -> None:
         _require_no_stop(ROOT)
         _require_no_stop(attempt)
-        if interrupted["value"] or time.monotonic() - started >= MAX_WALL_SECONDS or datetime.now(timezone.utc) >= parsed_deadline:
+        if (interrupted["value"] or time.monotonic() - started >= plan["limits"]["max_wall_seconds"]
+                or datetime.now(timezone.utc) >= parsed_deadline):
             raise LocalCycleError("execution interrupted or deadline reached")
 
     source = plan.get("source")
@@ -930,6 +1484,35 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
     # known even when SOURCE_READY cannot form.
     run_id: str | None = "ingest-" + source_hash
     orchestrator: Orchestrator | None = None
+    cycle = 0
+    timings: list[dict[str, Any]] = []
+    publication_timing = None
+
+    def record_timing(result):
+        if timing is None or len(timings) != cycle:
+            return
+        phases = timing.finish_cycle()
+        tip = result.get("audit", {}).get("event_tip_sha256")
+        if tip is None:
+            try:
+                events = DurableStore(attempt, read_only=True).read_events(run_id)
+                tip = events[-1]["event_hash"] if events else None
+            except (OSError, StoreError):
+                # A failed integrity read must not replace the original failure.
+                tip = None
+        timings.append({"cycle_id": cycle, "status": result["status"],
+                        "event_tip_sha256": tip, "phase_ns": phases,
+                        "formal_publication": publication_timing})
+
+    def publish_outcome(result):
+        record_timing(result)
+        if timing is not None:
+            measured = {"version": 3 if material else 2, "run_id": run_id, "plan_sha256": frozen_plan,
+                        "policy_sha256": settings.fingerprint, "cycles": timings}
+            result["amkl_timing"] = {**measured, "sha256": identity(measured)}
+        _atomic_json(attempt / "outcome.json", result)
+        return result
+
     try:
         _require_no_stop(ROOT)
         _require_no_stop(attempt)
@@ -947,96 +1530,233 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
         orchestrator = orchestrator_type(attempt, adapter=adapter)
         asyncio.run(orchestrator.bootstrap(attempt / PDF_RELATIVE))
         state = asyncio.run(orchestrator.status(run_id))
-        _persist_activation(attempt, run_id, state.get("base_hash"), synthetic_article=synthetic_article)
+        if settings is None:
+            _persist_activation(attempt, run_id, state.get("base_hash"), synthetic_article=synthetic_article)
+        else:
+            if (not synthetic_article and (settings.targets or settings.reductions)
+                    and settings.source_claim is None):
+                raise LocalCycleError("AMKL targets require a declared scientific source claim")
+            amkl_claim, amkl_impact, amkl_planner = _activation_inputs(
+                attempt, run_id, state.get("base_hash"), synthetic_article=synthetic_article,
+                amkl=True, source_claim=settings.source_claim)
         claim_id = None
         if synthetic_article:
             (claim_id,) = Blackboard(attempt).claims(run_id)
         ledger = BudgetLedger.from_project(
             attempt, run_id, profile=PROFILE, deadline_at=deadline, clock=_RunClock(),
         )
-        _authorize(ledger, f"human-authorized:{attempt_id}")
+        approval = f"human-authorized:{attempt_id}" + (f":{frozen_plan}" if configured else "")
+        scope = plan.get("inference_selection", {})
+        token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT else None
+        _authorize(ledger, approval, token_limit=token_limit,
+                   amkl_policy_sha256=settings.fingerprint if settings else None)
         registry = ModelRegistry.from_project(attempt)
-        backend = LocalOpenAICompatibleBackend(
-            project_root=attempt,
-            structured_output_dialect=OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA,
+        runtime = InferenceRuntime(
+            attempt, ledger, registry, _backends(attempt, registry),
+            raw_response_plan_sha256=frozen_plan if plan.get("capture_raw_responses") is True else None,
         )
-        runtime = InferenceRuntime(attempt, ledger, registry, {"local_openai_compatible": backend})
         execute = runtime.execute
 
         def guarded_execute(request: Any, **kwargs: Any) -> dict[str, Any]:
             guard()
+            if configured:
+                target_id, = registry.role_routes[request.effective_routing_role_id]["targets"]
+                target = registry.target(target_id)
+                before = _check_ollama_digests(target)
             if request.actor_kind != "evaluator":
                 if claim_id is not None:
-                    request = _synthetic_worker_prompt(request, claim_id)
-                variants = ((registry.target("producer-32k"),)
-                            if "producer-32k" in registry.targets else ())
-                request = _admit_structured_request(attempt, request, registry.target("producer"), variants)
-            return execute(request, **kwargs)
+                    request = _synthetic_worker_prompt(request, claim_id, formal=settings is not None)
+                if configured and registry.generation is None:
+                    request = _admit_structured_request(attempt, request, registry.target(target_id))
+                elif not configured:
+                    variants = ((registry.target("producer-32k"),)
+                                if "producer-32k" in registry.targets else ())
+                    request = _admit_structured_request(attempt, request, registry.target("producer"), variants)
+            result = execute(request, **kwargs)
+            if material and result["receipt"] is not None:
+                after = _check_ollama_digests(target)
+                receipt = result["receipt"]
+                observations = _contained(attempt, Path("state/model-observations"))
+                if not observations.exists():
+                    observations.mkdir()
+                    _fsync_directory(observations.parent)
+                _atomic_json(observations / (receipt["call_id"] + ".json"), {
+                    "plan_sha256": frozen_plan, "receipt_sha256": receipt["receipt_hash"],
+                    "before": before, "after": after,
+                })
+            return result
 
         runtime.execute = guarded_execute
         runtime_preflight = runtime.preflight()
+        if configured and not all(item["ready"] for item in runtime_preflight["targets"].values()):
+            raise LocalCycleError("configured inference targets are unavailable")
         _atomic_json(attempt / "runtime-preflight.json", runtime_preflight)
-        asyncio.run(orchestrator.run_cycle(run_id=run_id, cycle_id=0, allow_test_doubles=False))
         controller = DualExecutionController(attempt, policy, registry)
-        for department in DEPARTMENTS:
-            if interrupted["value"] or time.monotonic() - started >= MAX_WALL_SECONDS:
-                _checkpoint(orchestrator, run_id, reason="SIGINT" if interrupted["value"] else "wall_time_limit", attempt=attempt)
-                return _read_plan(attempt) | {"run_id": run_id, "status": "paused"}
-            _require_no_stop(ROOT)
-            _require_no_stop(attempt)
-            state = asyncio.run(orchestrator.status(run_id))
-            manager = adapter.department_adapter(state["children"][department])
-            asyncio.run(controller.execute_routed_department(orchestrator, run_id, department, manager, runtime, live=True, allow_test_doubles=False))
-        state = asyncio.run(orchestrator.status(run_id))
-        guard()
-        pipe = M7Pipeline(attempt)
-        synthesis = pipe.synthesize(state["receipts"], run_id=run_id)
-        if synthetic_article:
-            _check_synthetic_operations(pipe._frozen_proposals(synthesis))
-        store = DurableStore(attempt)
-        pipe.record_synthesis(store, synthesis)
-        candidate = pipe.build(synthesis, attempt / "versions/champion/v0000")
-        pipe.record_candidate(store, candidate)
-        if synthetic_article:
+        for cycle in range(plan["limits"]["max_cycles"] if settings else 1):
+            publication_timing = None
+            champion = "v0000"
+            if settings is None:
+                asyncio.run(orchestrator.run_cycle(run_id=run_id, cycle_id=0, allow_test_doubles=False))
+                for department in DEPARTMENTS:
+                    if interrupted["value"] or time.monotonic() - started >= MAX_WALL_SECONDS:
+                        _checkpoint(orchestrator, run_id, reason="SIGINT" if interrupted["value"] else "wall_time_limit", attempt=attempt)
+                        return _read_plan(attempt) | {"run_id": run_id, "status": "paused"}
+                    _require_no_stop(ROOT)
+                    _require_no_stop(attempt)
+                    state = asyncio.run(orchestrator.status(run_id))
+                    manager = adapter.department_adapter(state["children"][department])
+                    asyncio.run(controller.execute_routed_department(orchestrator, run_id, department, manager, runtime, live=True, allow_test_doubles=False))
+                state = asyncio.run(orchestrator.status(run_id))
+            else:
+                if cycle:
+                    # A PROMOTE rebinds claims to the new champion from M10/M7
+                    # evidence; a blocked source claim stops the attempt.
+                    revalidation = revalidate_claims(attempt, run_id, cycle)
+                    try:
+                        (source_claim_id,) = require_claims(revalidation, [amkl_claim["claim_id"]]).values()
+                    except IntegrityError as error:
+                        raise LocalCycleError("source claim cannot be reused after the promotion") from error
+                    amkl_claim = Blackboard(attempt).claims(run_id)[source_claim_id]
+                    amkl_impact = replace(amkl_impact, claims=(source_claim_id,))
+                formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase, material_timing=material)
+                bound = formal.prepare(orchestrator, impact=amkl_impact, planner=amkl_planner)
+                champion = bound["champion"]
+                if cycle:
+                    board = Blackboard(attempt)
+                    claim = board.claims(run_id)[amkl_claim["claim_id"]]
+                    if bound["base_hash"] != claim["source_hash"]:
+                        raise LocalCycleError("source claim is not bound to the planned champion")
+                    board.append(run_id, "claims", {**claim, "last_validated_cycle": cycle})
+                timing.switch("generation")
+                state, _ = asyncio.run(formal.dispatch(orchestrator, controller, runtime, live=True))
             guard()
-            verify_synthetic_candidate(attempt / "versions/challengers" / candidate["candidate_id"])
-        report = run_gates(attempt / "versions/challengers" / candidate["candidate_id"])
-        try:
-            pipe.record_gates(store, report["report_locator"])
-        except SynthesisError as error:
-            # A failed hard scientific gate is canonical evidence.  It cannot
-            # advance to jury/decision without fabricated math verification.
-            outcome = {"status": "gates_failed", "run_id": run_id, "candidate_id": candidate["candidate_id"], "gate_report_locator": report["report_locator"], "gate_report_hash": report["report_hash"], "cause": str(error), "state": DurableStore(attempt).snapshot(run_id)["state"], "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
-            _atomic_json(attempt / "outcome.json", outcome)
-            return outcome
-        judge = registry.target("juror")
-        jury_context_variants = ((registry.target("juror-32k"),)
-                                 if "juror-32k" in registry.targets else ())
-        options = {
-            "run_id": run_id, "cycle_id": 0, "producer_target": "producer", "live": True,
-            "max_output_tokens": judge.max_output_tokens,
-            "prepare_request": lambda request: _admit_structured_request(
-                attempt, request, judge, jury_context_variants,
-            ),
-        }
-        jurors = {name: RoutedJurorAdapter(attempt, runtime, juror_id=name, **options)
-                  for name in ("juror-math", "juror-contrib", "juror-clarity")}
-        meta = RoutedMetaReviewerAdapter(attempt, runtime, routing_role_id="S10", **options)
-        outcome = _complete_cycle(attempt, run_id, candidate["candidate_id"], report["report_locator"],
-                                  jurors, meta, judge.model, guard)
-        _atomic_json(attempt / "outcome.json", outcome)
-        return outcome
+            pipe = M7Pipeline(attempt)
+            # ADR-067: a proposal whose target is not an admissible champion path
+            # is rejected and kept as evidence; it does not end the attempt.
+            screened = pipe.screen_proposals(state["receipts"], run_id=run_id, champion=attempt / "versions/champion" / champion)
+            synthesis = pipe.synthesize(state["receipts"], run_id=run_id, rejections=screened)
+            if synthetic_article:
+                _check_synthetic_operations(pipe._frozen_proposals(synthesis))
+            store = DurableStore(attempt)
+            synthesis_event = pipe.record_synthesis(store, synthesis)
+            if timing is not None:
+                publication_timing = {
+                    "event_sha256": synthesis_event["event_hash"],
+                    "publication_sha256": synthesis_event["payload"]["amkl_publication_sha256"],
+                    "phase_ns": timing.sample(),
+                }
+            candidate = pipe.build(synthesis, attempt / "versions/champion" / champion)
+            pipe.record_candidate(store, candidate)
+            if timing is not None:
+                timing.switch("verification")
+            if synthetic_article:
+                guard()
+                verify_synthetic_candidate(attempt / "versions/challengers" / candidate["candidate_id"])
+            if settings is not None and plan.get("math_evidence_policy_sha256") is not None:
+                # ADR-049: certified registered targets become Lean-kernel
+                # evidence; uncertified claims keep the hard gate closed.
+                attest_formal_claims(attempt / "versions/challengers" / candidate["candidate_id"])
+            report = run_gates(attempt / "versions/challengers" / candidate["candidate_id"])
+            try:
+                pipe.record_gates(store, report["report_locator"])
+            except SynthesisError as error:
+                # A failed hard scientific gate is canonical evidence.  It cannot
+                # advance to jury/decision without fabricated math verification.
+                outcome = {"status": "gates_failed", "run_id": run_id, "candidate_id": candidate["candidate_id"], "gate_report_locator": report["report_locator"], "gate_report_hash": report["report_hash"], "cause": str(error), "state": DurableStore(attempt).snapshot(run_id)["state"], "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
+                break
+            if timing is not None:
+                timing.switch("review")
+            if configured:
+                jurors, meta, families = _configured_review(attempt, runtime, cycle, plan["inference_selection"])
+                outcome = _complete_cycle(attempt, run_id, candidate["candidate_id"], report["report_locator"],
+                                          jurors, meta, families, guard, cycle_id=cycle, phase=phase)
+            else:
+                outcome = _legacy_review(attempt, runtime, cycle, candidate, report, guard, phase)
+            record_timing(outcome)
+            if outcome["status"] != "complete":
+                break
     except Exception as error:
-        outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": True, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
+        outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": not configured, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
         if orchestrator is not None and run_id is not None:
             try:
                 outcome["orchestration"] = asyncio.run(orchestrator.status(run_id))
             except Exception as status_error:
                 outcome["status_error"] = f"{type(status_error).__name__}: {status_error}"
-        _atomic_json(attempt / "outcome.json", outcome)
-        return outcome
     finally:
         signal.signal(signal.SIGINT, previous)
+    return publish_outcome(outcome)
+
+
+def _configured_review(attempt, runtime, cycle, scope):
+    registry = runtime.registry
+    producer = scope["roles"]["W11"]
+    adapters, families = {}, {}
+    for actor, role in AMKL_REVIEW_ROLES.items():
+        target = registry.target(scope["roles"][actor])
+        options = {
+            "run_id": runtime.ledger.run_id, "cycle_id": cycle, "producer_target": producer,
+            "routing_role_id": role, "privacy_mode": scope["privacy"], "live": True,
+            "max_output_tokens": target.max_output_tokens,
+            "prepare_request": (lambda request, selected=target: _admit_structured_request(
+                attempt, request, selected,
+            )) if registry.generation is None else None,
+        }
+        if actor == "meta-reviewer":
+            meta = RoutedMetaReviewerAdapter(attempt, runtime, **options)
+        else:
+            adapters[actor] = RoutedJurorAdapter(attempt, runtime, juror_id=actor, **options)
+            families[actor] = target.independence_group
+    return adapters, meta, families
+
+
+def _legacy_review(attempt, runtime, cycle, candidate, report, guard, phase):
+    registry, run_id = runtime.registry, runtime.ledger.run_id
+    judge = registry.target("juror")
+    jury_context_variants = ((registry.target("juror-32k"),)
+                             if "juror-32k" in registry.targets else ())
+    options = {
+        "run_id": run_id, "cycle_id": cycle, "producer_target": "producer", "live": True,
+        "max_output_tokens": judge.max_output_tokens,
+        "prepare_request": lambda request: _admit_structured_request(
+            attempt, request, judge, jury_context_variants,
+        ),
+    }
+    jurors = {name: RoutedJurorAdapter(attempt, runtime, juror_id=name, **options)
+              for name in ("juror-math", "juror-contrib", "juror-clarity")}
+    meta = RoutedMetaReviewerAdapter(attempt, runtime, routing_role_id="S10", **options)
+    return _complete_cycle(attempt, run_id, candidate["candidate_id"], report["report_locator"],
+                              jurors, meta, judge.model, guard, cycle_id=cycle, phase=phase)
+
+
+def reconcile(attempt_id: str) -> dict[str, Any]:
+    """Account for already dispatched calls without reopening the run."""
+    attempt = _attempt_dir(attempt_id)
+    plan = _read_plan(attempt)
+    if "inference_selection" not in plan:
+        raise LocalCycleError("offline reconciliation applies to configured AMKL inference")
+    with _execution_lock(attempt):
+        started = _contained(attempt, Path("execution-started.json"))
+        _regular(started, label="configured attempt start")
+        admission = json.loads(started.read_bytes())
+        frozen = plan_digest(attempt)
+        config = _contained(attempt, Path("config/budgets.yaml"))
+        _regular(config, label="attempt configuration")
+        if admission["plan_sha256"] != frozen or _hash_bytes(config.read_bytes()) != plan["config_sha256"]:
+            raise LocalCycleError("interrupted attempt differs from its authorized configuration")
+        run_id = "ingest-" + plan["source"]["sha256"]
+        if not _contained(attempt, Path("state/budgets") / f"{run_id}.jsonl").exists():
+            return {"run_id": run_id, "reconciled": [], "unresolved": []}
+        ledger = BudgetLedger.from_project(attempt, run_id, profile=PROFILE, deadline_at=admission["deadline"])
+        registry = ModelRegistry.from_project(attempt)
+        validate_amkl_scope(registry, plan["inference_selection"])
+        authority = ledger._state_locked()["authorization"] or {}
+        if authority.get("approval_reference") != f"human-authorized:{attempt_id}:{frozen}":
+            raise LocalCycleError("interrupted attempt lacks matching M12 authorization")
+        runtime = InferenceRuntime(
+            attempt, ledger, registry, {},
+            raw_response_plan_sha256=frozen if plan.get("capture_raw_responses") is True else None,
+        )
+        return {"run_id": run_id, **runtime.reconcile_interrupted()}
 
 
 def status(attempt_id: str) -> dict[str, Any]:
@@ -1044,6 +1764,10 @@ def status(attempt_id: str) -> dict[str, Any]:
     plan = _read_plan(attempt)
     result: dict[str, Any] = {"attempt_id": attempt_id, "plan": plan}
     outcome = attempt / "outcome.json"
+    if "inference_selection" in plan:
+        result["plan_sha256"] = plan_digest(attempt)
+        started_path = _contained(attempt, Path("execution-started.json"))
+        result["execution_started"] = started_path.exists()
     if outcome.exists():
         _regular(outcome, label="outcome")
         result["outcome"] = json.loads(outcome.read_text(encoding="utf-8"))
@@ -1080,45 +1804,70 @@ def status(attempt_id: str) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    inspect = commands.add_parser("inspect-luna", help="Inspect the three-cycle candidate without inference.")
+    inspect.add_argument("--inference-config", type=Path, required=True)
+    inspect.add_argument("--catalog", action="store_true", help="Send only an authenticated GET to the fixed local catalog.")
     prepared = commands.add_parser("prepare")
-    prepared.add_argument("--producer-model", required=True)
-    prepared.add_argument("--juror-model", required=True)
+    prepared.add_argument("--producer-model")
+    prepared.add_argument("--juror-model")
+    prepared.add_argument("--inference-config", type=Path)
     prepared.add_argument("--producer-context-32k-model")
     prepared.add_argument("--juror-context-32k-model")
     prepared.add_argument("--attempt-id")
-    for name in ("preflight", "run", "recover", "status"):
+    prepared.add_argument("--amkl-config", type=Path)
+    prepared.add_argument("--amkl-cycles", type=int, default=1)
+    prepared.add_argument("--math-policy", type=Path)
+    prepared.add_argument("--source-dir", type=Path)
+    prepared.add_argument("--capture-raw-responses", action="store_true")
+    for name in ("preflight", "run", "recover", "reconcile", "status"):
         command = commands.add_parser(name)
         command.add_argument("--attempt-id", required=True)
         if name == "run":
             command.add_argument("--human-authorized", action="store_true")
             command.add_argument("--deadline-utc", required=True)
+            command.add_argument("--plan-sha256")
+            command.add_argument("--experiment-directory", type=Path)
+            command.add_argument("--registration-sha256")
             command.add_argument("--synthetic-article", action="store_true")
         elif name == "recover":
             command.add_argument("--human-authorized", action="store_true")
     args = parser.parse_args(argv)
     try:
-        if args.command == "prepare":
+        if args.command == "inspect-luna":
+            value = inspect_luna(args.inference_config, catalog=args.catalog)
+        elif args.command == "prepare":
             value = prepare(
                 producer_model=args.producer_model, juror_model=args.juror_model,
                 producer_context_32k=args.producer_context_32k_model,
                 juror_context_32k=args.juror_context_32k_model,
-                attempt_id=args.attempt_id,
+                attempt_id=args.attempt_id, amkl_config=args.amkl_config,
+                amkl_cycles=args.amkl_cycles, math_policy=args.math_policy,
+                source_dir=args.source_dir, inference_config=args.inference_config,
+                capture_raw_responses=args.capture_raw_responses,
             )
         elif args.command == "preflight":
             value = preflight(args.attempt_id)
         elif args.command == "run":
             value = run(args.attempt_id, human_authorized=args.human_authorized,
-                        deadline=args.deadline_utc, synthetic_article=args.synthetic_article)
+                        deadline=args.deadline_utc, synthetic_article=args.synthetic_article,
+                        approved_plan_sha256=args.plan_sha256, experiment_directory=args.experiment_directory,
+                        registration_sha256=args.registration_sha256)
         elif args.command == "recover":
             value = recover(args.attempt_id, human_authorized=args.human_authorized)
+        elif args.command == "reconcile":
+            value = reconcile(args.attempt_id)
         else:
             value = status(args.attempt_id)
-    except LocalCycleError as error:
+    except (LocalCycleError, InferenceError, BudgetError) as error:
         value = {"status": "blocked", "cause": str(error)}
         print(json.dumps(value, ensure_ascii=False, sort_keys=True))
         return 2
     print(json.dumps(value, ensure_ascii=False, sort_keys=True))
-    return 2 if args.command in {"run", "recover"} and value.get("status") != "complete" else 0
+    incomplete = (
+        (args.command in {"run", "recover"} and value.get("status") != "complete")
+        or (args.command == "reconcile" and bool(value["unresolved"]))
+    )
+    return 2 if incomplete else 0
 
 
 if __name__ == "__main__":

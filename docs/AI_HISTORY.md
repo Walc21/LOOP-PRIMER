@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `ae4e6ac143f888ab2d7a55e38f71c6b34b8c8a88b229871649298b53f222a47e`
-- Registrado em: `2026-11-18T03:40:20Z`
-- Git: branch `codex/security-privacy-hardening`, HEAD `87a358b93f32`
-- Arquivos relevantes: 255
+- Fingerprint das fontes: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
+- Registrado em: `2026-12-10T04:57:20Z`
+- Git: branch `codex/adr075-targeted-fixes`, HEAD `c7fb59d8699f`
+- Arquivos relevantes: 373
 
 ## Evolução reconstruída do versionamento
 
@@ -18,11 +18,11 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-11-17 | 87 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_template.md, .github… |
-| M4 | 2026-08-13 | 3 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
+| sem marco explícito | 2026-08-13..2026-12-10 | 184 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
-| M6 | 2026-08-14..2026-09-08 | 20 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
-| M7 | 2026-08-14..2026-09-01 | 6 | Síntese, merge isolado, challenger write-once e 13 gates locais. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/gates.py, .prime/agent/skills/article-loop/src/article_loop/synthe… |
+| M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
+| M7 | 2026-08-14..2026-12-08 | 9 | Síntese, merge isolado, challenger write-once e 13 gates locais. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/claim_source.py, .prime/agent/skills/article-loop/src/article_loop… |
 | M8 | 2026-08-27..2026-09-01 | 3 | Júri externo cego, inversão consistente e meta-revisão. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/evaluation.py, .prime/handoffs/08_para_09.md, PLANS.md, control/te… |
 | M9 | 2026-08-28..2026-09-01 | 5 | Diagnóstico determinístico de progresso e refoco reversível. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/diagnosis.py, .prime/agent/skills/article-loop/src/article_loop/ev… |
 | M8/M9 | 2026-09-01 | 1 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | bin/bootstrap-deps.sh, bin/check.sh, bin/preflight.sh, bin/start-prime.sh, scripts/01_external_evaluator.py, scripts/02_stagnation_detector.py, scripts/03_refocus_generator.py |
@@ -32,7 +32,7 @@
 | M10 | 2026-09-02..2026-09-03 | 2 | Política de compensação, decisão canônica e finalizador transacional. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/diagnosis.py, .prime/ag… |
 | M10.1 | 2026-09-03 | 1 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | M11 | 2026-09-03 | 2 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/article-bootstrap.md, .prime/agent/prompts/article-checkpoint.md, .prime/agent/prompts/article-finalize.md, .prime/agent/prompt… |
-| M12 | 2026-09-03..2026-09-07 | 3 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent… |
+| M12 | 2026-09-03..2026-12-08 | 4 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.p… |
 | M12.5 | 2026-09-03..2026-09-04 | 9 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/workflows/ci.yml, .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/sr… |
 | M13 | 2026-09-04..2026-09-05 | 4 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .github/workflows/ci.yml, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_lo… |
 | M13.1 | 2026-09-05 | 3 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/evalu… |
@@ -220,6 +220,109 @@
 | `26c474982` | 2026-11-17 | sem marco explícito | Merge pull request #74 from Walc21/codex/local-qwen-mvp |  |
 | `85b252628` | 2026-11-17 | sem marco explícito | feat(mvp): publish the audited end-to-end Ollama cycle | .gitignore, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/art… |
 | `87a358b93` | 2026-11-17 | sem marco explícito | Merge pull request #75 from Walc21/codex/audited-local-mvp-evidence |  |
+| `7eddb4ff9` | 2026-11-18 | sem marco explícito | fix(security): harden local execution and protect sensitive data | .github/workflows/scorecard.yml, .gitignore, .prime/agent/skills/article-loop/src/article_loop/control_center.py, .prime/agent/skills/article-loop/src/article_loop/gates.py, .prim… |
+| `e05f197fd` | 2026-11-18 | sem marco explícito | Merge pull request #76 from Walc21/codex/security-privacy-hardening |  |
+| `5e35ef966` | 2026-11-18 | sem marco explícito | Update README.md | README.md |
+| `48a902a4e` | 2026-12-07 | sem marco explícito | feat(amkl): verify closed Lean proofs in an isolated environment | .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/__init_… |
+| `ced8a67e4` | 2026-12-07 | sem marco explícito | feat(amkl): publish certified lemmas with immutable roots and receipts | .prime/agent/skills/article-loop/src/article_loop/amkl/library.py, control/amkl_lean_integration.py |
+| `888ee911b` | 2026-12-07 | sem marco explícito | feat(amkl): validate evidence, proof reuse and adaptive planning offline | .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/articl… |
+| `dd5902d55` | 2026-12-07 | sem marco explícito | docs(amkl): record offline validation and operational blocker | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/relatorio-amkl.md |
+| `fe8b7fde5` | 2026-12-08 | M12 | feat(amkl): share M12 wall budget and reconcile typed Lean receipts | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py, .prime/agent/skills/article-… |
+| `e173a968b` | 2026-12-08 | sem marco explícito | fix(amkl): guard formal verification against unauthorized test doubles | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/verification.py, control/test_amkl_formal_budget… |
+| `08a8471ce` | 2026-12-08 | sem marco explícito | test(amkl): include formal receipt in the exact schema catalog | control/test_contracts.py |
+| `30f74dccb` | 2026-12-08 | sem marco explícito | feat(amkl): integrate audited formal cycles with routed execution | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/art… |
+| `251115745` | 2026-12-08 | sem marco explícito | docs(amkl): record operational validation and regression blocker | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/relatorio-amkl.md |
+| `f6ead3053` | 2026-12-08 | M6 | fix(m6): bind subsequent cycles to the published champion | .prime/agent/skills/article-loop/src/article_loop/orchestrator.py, PLANS.md, control/test_m8_evaluation.py, docs/decisions.md |
+| `6b5286aa1` | 2026-12-08 | sem marco explícito | feat(amkl): audit target certifications and operation costs by cycle | .prime/agent/skills/article-loop/src/article_loop/amkl/metrics.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/arti… |
+| `a61b226f9` | 2026-12-08 | sem marco explícito | feat(amkl): seed transfer attempts from audited construction runs | .prime/agent/skills/article-loop/src/article_loop/amkl/library.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/arti… |
+| `e1b2ac2a8` | 2026-12-08 | sem marco explícito | test(amkl): certify the finite sum example with Mathlib | control/amkl_mathlib_example.py |
+| `44bc06e6e` | 2026-12-08 | sem marco explícito | docs(amkl): consolidate offline readiness and experimental gaps | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/relatorio-amkl.md |
+| `f77ec58ec` | 2026-12-08 | sem marco explícito | fix(amkl): bind worker context to a bounded receipt history | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article… |
+| `ee49374ec` | 2026-12-08 | sem marco explícito | feat(amkl): record exclusive experimental time by phase | .prime/agent/skills/article-loop/src/article_loop/amkl/metrics.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/arti… |
+| `f5e0d4f35` | 2026-12-08 | M7 | docs(amkl): record phase measurements and the M7 acceptance boundary | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/relatorio-amkl.md |
+| `1544fd047` | 2026-12-08 | sem marco explícito | feat(amkl): audit formal evidence at terminal manuscript gates | .prime/agent/skills/article-loop/src/article_loop/amkl/timing.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, PLANS.md, control/amkl_operational_integration.py,… |
+| `ed78e4f47` | 2026-12-08 | sem marco explícito | feat(amkl): anchor phase costs at formal publication | .prime/agent/skills/article-loop/src/article_loop/amkl/timing.py, PLANS.md, control/amkl_operational_integration.py, control/test_amkl.py, docs/decisions.md, scripts/local_loopbac… |
+| `afadd9d65` | 2026-12-08 | sem marco explícito | docs(amkl): record checkpoint audit and formal timing evidence | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/relatorio-amkl.md |
+| `183f23be9` | 2026-12-08 | sem marco explícito | docs(amkl): inventory experimental readiness gaps and incremental plan | PLANS.md |
+| `6c26c261e` | 2026-12-08 | M7 | feat(m7): attest independent mathematical evidence | .prime/agent/skills/article-loop/src/article_loop/gates.py, .prime/agent/skills/article-loop/src/article_loop/math_attestation.py, config/schemas/math-evidence-attested.schema.jso… |
+| `719e6b0da` | 2026-12-08 | sem marco explícito | feat(amkl): revalidate claims after champion promotion | .prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py, control/amkl_continuity_integration.py, control/test_claim_revalidation.py, docs/decisions.md, scripts/loc… |
+| `7a1d44a6a` | 2026-12-08 | sem marco explícito | feat(inference): closed provider catalog with offline-verified remote contract | .env.example, .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/art… |
+| `88eb6c969` | 2026-12-08 | sem marco explícito | feat(amkl): frozen mathematical corpus certified by the Lean verifier | control/amkl_corpus_integration.py, control/test_amkl_corpus.py, experiments/amkl-corpus-v1/MANIFEST.json, experiments/amkl-corpus-v1/README.md, experiments/amkl-corpus-v1/public/… |
+| `44851fa22` | 2026-12-08 | sem marco explícito | feat(amkl): isolated condition planning and paired experiment metrics | control/amkl_attestation_integration.py, control/test_amkl_experiment.py, control/test_local_loopback_full_cycle.py, docs/decisions.md, experiments/amkl-protocol-v1/protocol.json,… |
+| `15d16488b` | 2026-12-08 | sem marco explícito | test(amkl): inject disk-full faults and require formalized attested policies | PLANS.md, control/test_claim_revalidation.py, control/test_inference_providers.py, scripts/local_loopback_full_cycle.py |
+| `6b3414b9e` | 2026-12-08 | sem marco explícito | docs(amkl): experimental readiness report | docs/relatorio-prontidao-experimental-amkl.md |
+| `0fb21d471` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint experimental readiness session | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `8f77a66ee` | 2026-12-08 | sem marco explícito | docs(amkl): define phase-one mathematical integrity contracts | PLANS.md, docs/decisions.md |
+| `c7bbb2079` | 2026-12-08 | sem marco explícito | fix(amkl): verify omega helpers and recertify Lean 4.28 corpus | .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, control/amkl_lean_integration.py, experiments/amkl-corpus-v1/MANIFEST.json, experiments/amkl-corpus-v1/README.m… |
+| `1852c8b58` | 2026-12-08 | M7 | fix(amkl): authenticate M7 execution evidence and bind Lean to reviewed sources | .prime/agent/skills/article-loop/src/article_loop/claim_source.py, .prime/agent/skills/article-loop/src/article_loop/gates.py, .prime/agent/skills/article-loop/src/article_loop/ma… |
+| `0ffc8ab35` | 2026-12-08 | sem marco explícito | fix(amkl): require grounded claim lineage after promotion | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py, control/amkl_attestation_integratio… |
+| `e99d09b75` | 2026-12-08 | sem marco explícito | docs(amkl): report phase-one findings and validation | docs/amkl-fase-01.md |
+| `19884dec8` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint AMKL mathematical integrity phase | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `a5a8d309d` | 2026-12-08 | sem marco explícito | docs(amkl): fix contracts for cumulative agency | PLANS.md, docs/decisions.md |
+| `73e1f97a4` | 2026-12-08 | sem marco explícito | docs(amkl): bound verifier inventory reuse to file identity | docs/decisions.md |
+| `9cff638cb` | 2026-12-08 | sem marco explícito | fix(amkl): persist admission stages and diagnose blocked graphs | .prime/agent/skills/article-loop/src/article_loop/amkl/library.py, control/amkl_lean_integration.py, control/test_amkl_formal_budget.py |
+| `04083f763` | 2026-12-08 | sem marco explícito | perf(amkl): reuse verified Lean inventory digests in-process | .prime/agent/skills/article-loop/src/article_loop/amkl/verification.py, control/test_amkl.py |
+| `970b64d53` | 2026-12-08 | sem marco explícito | fix(amkl): reopen staged results by content digest | .prime/agent/skills/article-loop/src/article_loop/amkl/library.py, control/amkl_lean_integration.py |
+| `34afd9582` | 2026-12-08 | sem marco explícito | feat(amkl): schedule certified reductions and audit cumulative chains | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/amkl/search.py, .prime/agent/skills/article-loop/src/artic… |
+| `82978c253` | 2026-12-08 | sem marco explícito | docs(amkl): scope inventory reuse to one read-only audit | docs/decisions.md |
+| `9e8c6e337` | 2026-12-08 | sem marco explícito | perf(amkl): reuse a pinned verifier within each chain audit | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/amkl/transfer.py, .prime/agent/skills/article-loop/src/art… |
+| `e3629fd11` | 2026-12-08 | sem marco explícito | test(amkl): pair cumulative transfer chains across conditions | control/amkl_cumulative_integration.py |
+| `bfbbf9c25` | 2026-12-08 | sem marco explícito | docs(amkl): report validated cumulative phase two | docs/amkl-fase-02.md |
+| `7880bc3aa` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint validated AMKL phase two | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `e1501bd41` | 2026-12-08 | sem marco explícito | docs(amkl): specify phase three inference contracts | PLANS.md, docs/decisions.md |
+| `65775bf37` | 2026-12-08 | sem marco explícito | feat(amkl): route inference by role across the closed provider catalog | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/infer… |
+| `9634f7a00` | 2026-12-08 | sem marco explícito | fix(amkl): round provider charges exactly at ledger limits | .prime/agent/skills/article-loop/src/article_loop/inference.py, control/test_amkl_inference_configured.py |
+| `35353ab3a` | 2026-12-08 | sem marco explícito | docs(amkl): report validated phase three inference | docs/amkl-fase-03.md |
+| `8e8f2d3ec` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint validated AMKL phase three | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `559a3f28a` | 2026-12-08 | sem marco explícito | docs(amkl): specify material A/B/C study contracts | PLANS.md, docs/decisions.md |
+| `426eb2baf` | 2026-12-08 | sem marco explícito | feat(amkl): bind the material A/B/C census to delivery evidence | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/amkl/timing.py, control/test_amkl_study.py, docs/decisions… |
+| `f7805638d` | 2026-12-08 | sem marco explícito | docs(amkl): record phase four validation and holdout custody | docs/amkl-fase-04.md, scripts/amkl_holdout_boundary.py |
+| `4bc488ae0` | 2026-12-08 | sem marco explícito | docs(ai): checkpoint validated AMKL phase four | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `29172b8c9` | 2026-12-08 | sem marco explícito | fix(amkl): reverify approved gate reports after restore under another root | .prime/agent/skills/article-loop/src/article_loop/gates.py, .prime/agent/skills/article-loop/src/article_loop/synthesis.py, control/test_m7_math_attestation.py |
+| `5be7ea28e` | 2026-12-08 | sem marco explícito | docs(amkl): record approved-report reread after restore under another root | docs/decisions.md |
+| `3ee3636d9` | 2026-12-08 | sem marco explícito | docs(amkl): record final pilot release validation | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-fase-05.md, docs/auditoria-independente-amkl.md |
+| `b60f5245f` | 2026-12-08 | sem marco explícito | docs(amkl): record post-pilot diagnostics and proposed ADRs 056-061 | AI_CONTEXT.md, PLANS.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/decisions.md |
+| `971d84b8f` | 2026-12-08 | sem marco explícito | feat(amkl): declare verifier capabilities in proof views (ADR-058) | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/amkl/verification.py, PLANS.md, control/test_amkl_verifier… |
+| `50167ff2e` | 2026-12-08 | sem marco explícito | feat(inference): project provider transport schemas by declared dialect (ADR-056) | .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, .prime/agent/skills/article-loop/src/artic… |
+| `ee87ef31e` | 2026-12-08 | sem marco explícito | feat(amkl): carry Lean proofs in a dedicated proposal field (ADR-057) | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/art… |
+| `6e3026139` | 2026-12-08 | sem marco explícito | feat(amkl): dispatch scope review only with eligible extracts and add NO_OP (ADR-059) | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/art… |
+| `9dfaa7f09` | 2026-12-08 | sem marco explícito | feat(inference): bound generation, keep rejected output and debit unknown usage (ADR-060) | .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, .prime/agent/skills/article-loop/src/artic… |
+| `09aff43fe` | 2026-12-08 | sem marco explícito | feat(inference): complete explicit remote routes with free pricing and data policy (ADR-061) | .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article_loop/i… |
+| `996a538aa` | 2026-12-08 | M4 | test(m4): rebind prompt snapshots to the updated proposal schema | control/fixtures/m4/agent_task.json, control/fixtures/m4/prompt-snapshots.json |
+| `4eb022940` | 2026-12-08 | sem marco explícito | docs(amkl): report post-pilot contract corrections and checkpoint | AI_CONTEXT.md, PLANS.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-pos-piloto.md |
+| `ea2623d00` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve validated implementation before P02 execution | .env.example, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loo… |
+| `b667ef3ae` | 2026-12-08 | sem marco explícito | checkpoint(amkl): preserve P02 execution results and audit evidence | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-p02-execution/terminal-audit.json |
+| `1d56daae2` | 2026-12-08 | sem marco explícito | docs(amkl): diagnose P02 prefill and benchmark local CUDA | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-local-inference/diagnostic-summary.j… |
+| `1b35ad1eb` | 2026-12-08 | sem marco explícito | docs(amkl): verify local thinking control and jury accuracy | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-operational-validation-plan.md, docs/evidence/amkl-local-evaluator/validation-summary.j… |
+| `7e837d5fc` | 2026-12-08 | sem marco explícito | docs(amkl): update architecture, mathematical foundations and operational documentation | AI_CONTEXT.md, README.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `c194f5e16` | 2026-12-08 | sem marco explícito | feat(amkl): enforce per-call generation budgets | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/in… |
+| `cc0bd2ae3` | 2026-12-08 | sem marco explícito | docs(amkl): inventory generation limits and operating controls | README.md, docs/amkl-generation-budget-audit.md |
+| `bbfd109fc` | 2026-12-08 | sem marco explícito | docs(amkl): record generation budget checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `c9c65ccec` | 2026-12-08 | sem marco explícito | docs(amkl): validate remote generation admission | docs/amkl-validacao-transporte-remoto.md, docs/examples/openrouter-generation-preflight-proposta.patch |
+| `c4f643d97` | 2026-12-08 | sem marco explícito | docs(amkl): record remote backend validation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `c1319e6b0` | 2026-12-09 | sem marco explícito | feat(amkl): scope OmniRoute Luna selection to localhost 2128 | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
+| `52fe8611a` | 2026-12-09 | sem marco explícito | docs(amkl): record Luna 2128 operating limits | README.md, docs/amkl-omniroute-luna-2128.md |
+| `c159497dc` | 2026-12-09 | sem marco explícito | docs(amkl): publish Luna 2128 validation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `020c48b60` | 2026-12-09 | sem marco explícito | fix(amkl): use OmniRoute Luna on port 20128 | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
+| `df902a346` | 2026-12-09 | sem marco explícito | docs(amkl): checkpoint corrected OmniRoute port | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `93c66d2de` | 2026-12-09 | sem marco explícito | docs(amkl): record operator Luna connectivity test | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-omniroute-luna-20128.md |
+| `6e86368a5` | 2026-12-09 | sem marco explícito | docs(amkl): verify Luna catalog and offline suite | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-omniroute-luna-20128.md |
+| `36227c0a3` | 2026-12-09 | sem marco explícito | Pronto para execução final adaptado ao OmniRoute | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, scripts/ai_context.py |
+| `7c380295c` | 2026-12-09 | sem marco explícito | feat(amkl): add Luna local generation acceptance profile | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_… |
+| `e5e3172f2` | 2026-12-09 | sem marco explícito | docs(amkl): record Luna local generation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `94fdb1bb6` | 2026-12-09 | sem marco explícito | feat(amkl): bind Luna v4 to a verified USD 10 run budget | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
+| `c5f0bd350` | 2026-12-09 | sem marco explícito | docs(amkl): checkpoint Luna financial preflight | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `7ef55a42c` | 2026-12-09 | sem marco explícito | fix(amkl): standardize OmniRoute Luna v4 transport | .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, AI_CONTEXT.md, PLANS.md, bin/run-omniroute-luna.sh, control/fixtures/omniroute-luna-diagnostics.json, cont… |
+| `d40cde05c` | 2026-12-09 | sem marco explícito | docs(amkl): add OmniRoute Luna terminal tutorial | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/amkl-omniroute-luna-local.md, docs/contracts/omniroute-luna-transport.md |
+| `9d4d63e47` | 2026-12-09 | sem marco explícito | feat(amkl): Luna exploratory profile and structural contracts (ADR-066..075) | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/art… |
+| `ea451a9a4` | 2026-12-09 | sem marco explícito | docs(amkl): record ADR-066..075, plans and checkpoint | AI_CONTEXT.md, PLANS.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/decisions.md |
+| `5b4cf19d1` | 2026-12-09 | sem marco explícito | docs: add empty OmniRoute inference guide | docs/OMNIROUTE_INFERENCE_GUIDE.md |
+| `06263a45f` | 2026-12-09 | sem marco explícito | docs: define local consolidation decisions | PLANS.md, README.md, docs/decisions.md |
+| `9c781a461` | 2026-12-09 | sem marco explícito | fix: recover safe local journal readers from PR 55 | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/journal_io.py, .prime/agent/skills/article-loop/src/article_loop/obs… |
+| `95eb43eb5` | 2026-12-09 | sem marco explícito | fix: bind generation budgets and effective deadlines | .prime/agent/skills/article-loop/src/article_loop/inference_providers.py, control/test_amkl_luna_20128.py, scripts/local_loopback_full_cycle.py |
+| `82ad6286d` | 2026-12-09 | sem marco explícito | docs: publish local consolidation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `0816e57b7` | 2026-12-10 | sem marco explícito | fix(adr-075): validate protocol-owned affected claims | .prime/agent/skills/article-loop/src/article_loop/inference.py, control/test_adr069_failure_containment.py, control/test_adr075_review_contract.py |
+| `c7fb59d86` | 2026-12-10 | sem marco explícito | fix(adr-075): honor structured scope review precedence | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, control/test_adr075_review_contract.py, … |
 
 ## Decisões arquiteturais
 
@@ -271,6 +374,35 @@
 - ADR-033 — M12.5.1 Phase A: execução dual ligada ao contrato M6
 - ADR-034 — Ciclo de contexto de IA: início read-only e checkpoint explícito
 - ADR-040 — Recuperação limitada de saída estruturada local
+- ADR-047 — Camada de conhecimento matemático adaptativo
+- ADR-048 — Contabilização e auditoria de operações formais AMKL
+- ADR-049 — Atestação independente da correção matemática no M7
+- ADR-050 — Revalidação de afirmações após a promoção
+- ADR-053 — Fragmento Lean 4.28.0 da fase 1
+- ADR-051 — Catálogo fechado de provedores de inferência
+- ADR-052 — Condições experimentais isoladas e métricas pareadas da AMKL
+- ADR-054 — Agência cumulativa, transferência e estágio formal
+- ADR-055 — Inferência por papel no runner AMKL
+- ADR-056 — Projeção de schema compatível com cada provedor
+- ADR-057 — Campo dedicado às demonstrações Lean
+- ADR-058 — Capacidades do verificador declaradas no prompt
+- ADR-059 — Pré-condições de despacho e operação NO_OP
+- ADR-060 — Limites de geração, evidência rejeitada e consumo desconhecido
+- ADR-061 — Rotas remotas explícitas sobre a infraestrutura existente
+- ADR-062 — Gateway OmniRoute em loopback como rota remota
+- ADR-065 — Controle local de geração para OmniRoute Luna
+- ADR-066 — Perfil exploratório Luna sem atestação criptográfica
+- ADR-067 — Triagem de propostas antes da admissão na síntese
+- ADR-068 — Alinhamento do objetivo científico e dos contratos de produção
+- ADR-069 — Conformidade estrutural e tolerância a falhas individuais
+- ADR-070 — Admissibilidade formal e validação integral da entrada
+- ADR-071 — Orçamento de entrada: bloco de schema duplicado
+- ADR-072 — Verificação de disponibilidade do OmniRoute
+- ADR-073 — Papéis editoriais respondem somente `no_op`
+- ADR-074 — Separação entre produção formal e edição de arquivos
+- ADR-075 — Integridade das dependências e conformidade dos revisores
+- ADR-076 — Leitura segura dos journals M2 e M6
+- ADR-077 — Prazo e orçamento efetivos no runner configurado
 
 ## Atualizações de sessão
 
@@ -4850,3 +4982,2766 @@
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `223a581f4553` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `cb946f2c6569` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `cb946f2c6569` | `-` |
+
+### 2026-12-08T02:53:46Z — Núcleo AMKL validado offline na branch feature/amkl
+
+- Session ID: `session-f60f13039a42e8d8e857`
+- Fingerprint final: `10da1da01f17027b285100abba4ed0d6abdaa0d68469faa787896536392ea3d3`
+- Git final: `888ee911bf28`; status relevante: 1 item(ns)
+- Delta factual: 96 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- Verificação Lean isolada, biblioteca transacional, recuperação, vínculo de recibos M6, planejamento por impacto e métricas.
+
+**Decisões**
+
+- Manter a integração operacional suspensa no contrato entre reservas M12 e recibos de inferência M13.
+
+**Validações**
+
+- Regressão: 594 aprovados, 1 skip histórico M6, 0 falhas. Integração Lean: 11 aprovados. Fixture REJECT preservou champion, eventos e auditoria M13.
+
+**Riscos/limites**
+
+- Despacho, orçamento compartilhado e coleta de ablação real pendentes.
+
+**Próximos passos**
+
+- Acordar o contrato de orçamento e auditoria para trabalho local antes da conexão com o ciclo operacional.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean` | `-` | `75bed0f2a004` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/__init__.py` | `-` | `4cd8f97145fd` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `-` | `efae691b4764` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/library.py` | `-` | `841afa9a59bf` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/metrics.py` | `-` | `28d657e39d2e` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/search.py` | `-` | `f9d3d509431d` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `-` | `a93ffb99c3fa` |
+| added | `control/amkl_lean_integration.py` | `-` | `14adfaaefd0b` |
+| added | `control/test_amkl.py` | `-` | `f1a9077666d5` |
+| added | `docs/relatorio-amkl.md` | `-` | `02cea4853e81` |
+| added | `input/inbox/artigo.pdf` | `-` | `4d07d27bcd2e` |
+| added | `input/inbox/source.zip` | `-` | `bd7940fcadec` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/coordinates.html` | `-` | `a44cde846345` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `-` | `f5797f233321` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/normalized.json` | `-` | `9306a4ee1407` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `-` | `671f568e8204` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/reconstructed.tex` | `-` | `db8da49b31d2` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/source_ready.json` | `-` | `223a581f4553` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text-page-1.txt` | `-` | `cb946f2c6569` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text.txt` | `-` | `cb946f2c6569` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/document.pdf` | `-` | `4d07d27bcd2e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `-` | `164af122f0a3` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `-` | `26c4895a9558` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `-` | `671f568e8204` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/budgets.yaml` | `-` | `dc93a24029f2` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/decision-policy.yaml` | `-` | `461def203733` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/gates.yaml` | `-` | `2ee0a93dee8e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/M00.yaml` | `-` | `ea31c2793102` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S10.yaml` | `-` | `8c36e3ea25e5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S20.yaml` | `-` | `c678a7e34e9e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S30.yaml` | `-` | `66f5d6d2a6ab` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S40.yaml` | `-` | `854934a64ae0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S50.yaml` | `-` | `3c48da76c4a1` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W11.yaml` | `-` | `0588bfa650a1` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W12.yaml` | `-` | `cf8dce421cb8` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W13.yaml` | `-` | `9b8c02d0dfa5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W21.yaml` | `-` | `4d3d7071c99f` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W22.yaml` | `-` | `4d355a126e38` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W23.yaml` | `-` | `162ed11152ba` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W31.yaml` | `-` | `49379aa93856` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W32.yaml` | `-` | `efff22dd1810` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W33.yaml` | `-` | `f9228cea7abf` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W41.yaml` | `-` | `850af2b8d765` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W42.yaml` | `-` | `87166f6e2a6a` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W43.yaml` | `-` | `e64d84746070` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W51.yaml` | `-` | `6d1a822daad4` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W52.yaml` | `-` | `ec5a1ebcd7ca` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W53.yaml` | `-` | `d4ac4aa981de` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/rubrics/evaluation.yaml` | `-` | `be7af3ac8ff1` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-proposal.schema.json` | `-` | `972929226bb8` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-task.schema.json` | `-` | `902377791bc4` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/budget-event.schema.json` | `-` | `50a2c40ab3ad` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/candidate-manifest.schema.json` | `-` | `a96174c2d8fe` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-audit.schema.json` | `-` | `235dd80de607` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-draft.schema.json` | `-` | `61190b3c62b5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/decision.schema.json` | `-` | `285c0e47f450` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/department-packet.schema.json` | `-` | `636d3ce4d7a3` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis-manifest.schema.json` | `-` | `9a58a0e027f0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis.schema.json` | `-` | `6a2d9ccb1f2c` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-manifest.schema.json` | `-` | `cd70b4553114` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-report.schema.json` | `-` | `033e24d66a53` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/event.schema.json` | `-` | `379ed1074542` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-gate-report.schema.json` | `-` | `ede3c466919b` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-report.schema.json` | `-` | `dd19b7227a10` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/finalization-receipt.schema.json` | `-` | `deee358a793d` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/gate-report.schema.json` | `-` | `c71be17e4ef0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/inference-receipt.schema.json` | `-` | `04326435eee4` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/jury-verdict.schema.json` | `-` | `6eec116240c5` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/m6-context-selection.schema.json` | `-` | `4c36824267da` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-evidence.schema.json` | `-` | `6a0701a384f0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-issue.schema.json` | `-` | `a49f1362bbf6` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-verification.schema.json` | `-` | `e7ed4dd8ef86` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/meta-verdict.schema.json` | `-` | `8f5f4388e9ef` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/observability-event.schema.json` | `-` | `e4d1ac474059` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/refocus-plan.schema.json` | `-` | `9ec2d4eedc73` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/run-manifest.schema.json` | `-` | `9e12eaa7a653` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/snapshot.schema.json` | `-` | `b4b31330300e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/system.yaml` | `-` | `4a2decdb7ff3` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/artigo.pdf` | `-` | `4d07d27bcd2e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/source.zip` | `-` | `bd7940fcadec` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/events/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.jsonl` | `-` | `57a0b96e15b7` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/locks/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.lock` | `-` | `e3b0c44298fc` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/snapshots/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.json` | `-` | `95c70e79a10b` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/baseline.pdf` | `-` | `4d07d27bcd2e` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/ingestion-manifest.json` | `-` | `4c6526c99553` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/latex-source/paper.tex` | `-` | `7e34784969c0` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/manifest.json` | `-` | `c6a2db8a48bc` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/coordinates.html` | `-` | `a44cde846345` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/manifest.json` | `-` | `f5797f233321` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/normalized.json` | `-` | `9306a4ee1407` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/pages/page-1.png` | `-` | `671f568e8204` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/reconstructed.tex` | `-` | `db8da49b31d2` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `-` | `223a581f4553` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `-` | `cb946f2c6569` |
+| added | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `-` | `cb946f2c6569` |
+| added | `scripts/amkl.py` | `-` | `d5bf35d91e05` |
+| modified | `.prime/agent/skills/article-loop/pyproject.toml` | `c9f0c8af81ec` | `a822176d6c80` |
+| modified | `PLANS.md` | `a91c647570a1` | `96ca225451c0` |
+| modified | `README.md` | `60ee98549a0a` | `21de0ee00cc2` |
+| modified | `docs/decisions.md` | `aa6107701cf9` | `11bc9df833f9` |
+
+### 2026-12-08T04:19:36Z — Integração operacional AMKL local com auditoria M12–M13; regressão com uma fixture M8 incompatível.
+
+- Session ID: `session-33f55ee0aabfe9cc0f57`
+- Fingerprint final: `913545f7cd9afae4f7b7138784245bf77490d22d2770281117b5c7e970abd2c3`
+- Git final: `30f74dccbbcb`; status relevante: 1 item(ns)
+- Delta factual: 6 adicionados, 20 modificados, 0 removidos
+
+**Mudanças**
+
+- Orçamento formal compartilhado, recibos Lean e ciclos roteados com modos configuráveis.
+
+**Decisões**
+
+- Manter verificação de hash de árvore de champions promovidos e preservar os testes existentes.
+
+**Validações**
+
+- 11 testes Lean e 5 testes operacionais aprovados; regressão com 602 aprovações, 1 erro e 1 exceção M6.
+
+**Riscos/limites**
+
+- Fixture M8 simula promoção por cópia de v0000 sem hash M10 válido; transferência entre execuções e métricas completas de ablação pendentes.
+
+**Próximos passos**
+
+- Reconstruir a fixture M8 com promoção real e novo ciclo, repetir a regressão e tratar as pendências experimentais antes da publicação ou execução.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py` | `-` | `28ae6fb3f94d` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py` | `-` | `37a662f2243b` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `-` | `fda473870c12` |
+| added | `config/schemas/formal-receipt.schema.json` | `-` | `e712f391ba57` |
+| added | `control/amkl_operational_integration.py` | `-` | `a65222fc740e` |
+| added | `control/test_amkl_formal_budget.py` | `-` | `d959853f94d2` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `efae691b4764` | `4953ea583e74` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `a93ffb99c3fa` | `edef2148b901` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `164d426e9c12` | `ac27270e1f2a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `d69fce9d4124` | `89fce6098590` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/evaluation.py` | `084f48f0117d` | `3b3ee1455edb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `42beddda0185` | `b0eb64a6e93c` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `368c8cdd6d1c` | `f4f96c9cba6d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `4ca630cb1ec4` | `1d37bdbb32dc` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `f2e403089cbf` | `25c40c561aa6` |
+| modified | `PLANS.md` | `96ca225451c0` | `eac2fa79e0c7` |
+| modified | `config/schemas/budget-event.schema.json` | `64cbfaa9b29d` | `fbb6fa70af37` |
+| modified | `control/m13_fixture.py` | `b4b79f440e59` | `703582cdb7f3` |
+| modified | `control/test_amkl.py` | `f1a9077666d5` | `8a9b19eeb68e` |
+| modified | `control/test_contracts.py` | `9fdba0f111b2` | `15038e71f783` |
+| modified | `control/test_m131_routed_evaluation.py` | `01f034c4e4b3` | `5397a6395a7a` |
+| modified | `control/test_m13_system_delivery.py` | `c6804e9bd2ce` | `b7f0893ae5b3` |
+| modified | `control/test_m7_synthesis_gates.py` | `3a18bde4b801` | `d96ec9482999` |
+| modified | `docs/decisions.md` | `11bc9df833f9` | `05e39754943d` |
+| modified | `docs/relatorio-amkl.md` | `02cea4853e81` | `fa64e936d536` |
+| modified | `scripts/local_loopback_full_cycle.py` | `0396b7185965` | `fc2b3f6e13c0` |
+
+### 2026-12-08T04:40:50Z — Corrigida a regressão M8 e ampliada a validação offline da integração AMKL.
+
+- Session ID: `session-7e3118c32edbccf8fdac`
+- Fingerprint final: `7e1953d9af9b0fe8e91dbec7701e8eb05b54036912d35c7b64850523d9880ad7`
+- Git final: `e1b2ac2a8ea8`; status relevante: 1 item(ns)
+- Delta factual: 2 adicionados, 14 modificados, 0 removidos
+
+**Mudanças**
+
+- M6 fixa o champion de ciclos posteriores e recupera o espelho após interrupção.
+- M13 audita certificação por alvo, custos reconciliados e transferência entre tentativas irmãs.
+
+**Decisões**
+
+- A vista de transferência fixa a origem M13 e preserva os recibos no caminho original.
+
+**Validações**
+
+- Regressão 603 aprovados, uma exceção M6 e zero falhas; 17 testes Lean e operacionais aprovados; exemplo Mathlib adicional aprovado.
+
+**Riscos/limites**
+
+- O fluxo genérico ainda precisa de verificação matemática independente do challenger e o protocolo ainda não mede integralmente o tempo local por fase.
+
+**Próximos passos**
+
+- Definir os casos reais e o caminho de verificação M7, completar a instrumentação experimental e obter autorização própria para publicação ou execução.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/transfer.py` | `-` | `3e13ece299c4` |
+| added | `control/amkl_mathlib_example.py` | `-` | `a0be84cf49b5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/library.py` | `841afa9a59bf` | `a412683a57d7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/metrics.py` | `28d657e39d2e` | `4d680096dabf` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `fda473870c12` | `2cd80cd6bcb6` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `89fce6098590` | `65f74221bc1b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `1d37bdbb32dc` | `a97fb1de0060` |
+| modified | `PLANS.md` | `eac2fa79e0c7` | `abd20f4b37f4` |
+| modified | `control/amkl_operational_integration.py` | `a65222fc740e` | `0a5bea84ff21` |
+| modified | `control/m13_fixture.py` | `703582cdb7f3` | `4856fa92132e` |
+| modified | `control/test_m13_system_delivery.py` | `b7f0893ae5b3` | `cfc5ba659c5f` |
+| modified | `control/test_m8_evaluation.py` | `7217301cb474` | `7af2e9b4f682` |
+| modified | `docs/decisions.md` | `05e39754943d` | `5467fe1ad2f3` |
+| modified | `docs/relatorio-amkl.md` | `fa64e936d536` | `2f220b8c5419` |
+| modified | `scripts/amkl.py` | `d5bf35d91e05` | `a863fb1d286e` |
+| modified | `scripts/local_loopback_full_cycle.py` | `fc2b3f6e13c0` | `c56636a09190` |
+
+### 2026-12-08T05:02:45Z — Medição AMKL por fase validada e fronteira M7 do manuscrito genérico confirmada offline.
+
+- Session ID: `session-eee83cc4b3dd0b5d2a9d`
+- Fingerprint final: `5e58e57abbef803078864b5b44898c28f2387d73a381345b8880415419bc5603`
+- Git final: `ee49374ecb98`; status relevante: 1 item(ns)
+- Delta factual: 1 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- O comando local mede cinco fases exclusivas e preserva duração de ciclos encerrados por gate.
+- As vistas AMKL versão 3 vinculam o histórico aos recibos anteriores do próprio trabalhador.
+
+**Decisões**
+
+- Preservar os limites de contexto e a aprovação matemática independente do challenger.
+
+**Validações**
+
+- 606 testes de regressão, 605 aprovados e uma exceção M6; 18 testes explícitos de Lean e integração e um teste Mathlib aprovados.
+
+**Riscos/limites**
+
+- A fonte disponível na caixa de entrada é sintética e o método de aprovação independente para o corpus real não está definido.
+
+**Próximos passos**
+
+- Selecionar manuscritos e alvos reais e definir o fluxo de aprovação M7 antes de preparar o experimento científico.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/timing.py` | `-` | `2521827e971e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/metrics.py` | `4d680096dabf` | `f6350ee7d7b3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `2cd80cd6bcb6` | `b55fb8d3f685` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `b0eb64a6e93c` | `c33d5ba4de40` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `a97fb1de0060` | `c09a3658a7a0` |
+| modified | `PLANS.md` | `abd20f4b37f4` | `c3230c9d14e1` |
+| modified | `control/amkl_operational_integration.py` | `0a5bea84ff21` | `af7f00c3cf00` |
+| modified | `control/test_amkl.py` | `8a9b19eeb68e` | `15a8cbf82463` |
+| modified | `control/test_m1251_dual_execution.py` | `d6115fd9ff41` | `192cb9928c89` |
+| modified | `docs/decisions.md` | `5467fe1ad2f3` | `1a9dce805142` |
+| modified | `docs/relatorio-amkl.md` | `2f220b8c5419` | `104457976b49` |
+| modified | `scripts/amkl.py` | `a863fb1d286e` | `9264e780afae` |
+| modified | `scripts/local_loopback_full_cycle.py` | `c56636a09190` | `fd6f9a8ebd83` |
+
+### 2026-12-08T05:23:25Z — Auditada a publicação formal AMKL mesmo no encerramento por gate M7.
+
+- Session ID: `session-3f6d784d12c3c544f5de`
+- Fingerprint final: `1ee6c5710f305380e1299b2555cbe6df1714e4beaa492bee320598ae672e968c`
+- Git final: `ed78e4f473f0`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 9 modificados, 0 removidos
+
+**Mudanças**
+
+- A CLI revalida evidência nesse checkpoint e as novas medições trazem subtotal até SYNTHESIS_READY.
+
+**Decisões**
+
+- Manter separadas certificação por alvo, tempo observado e disposição científica, com os mesmos verificadores M12–M13.
+
+**Validações**
+
+- 606 casos de regressão, 605 aprovados e uma exceção M6; 18 testes de integração e um teste Mathlib aprovados.
+
+**Riscos/limites**
+
+- Corpus real e aprovação matemática independente M7 permanecem sem definição. O backend local não vincula uma semente de amostragem.
+
+**Próximos passos**
+
+- Obter seleção do corpus e decisão sobre a verificação independente. Pré-registrar a regra de comparação antes de autorizar execução científica.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/timing.py` | `2521827e971e` | `1eb8d37d653d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `65f74221bc1b` | `4ecd839237b7` |
+| modified | `PLANS.md` | `c3230c9d14e1` | `8a5938bb3e44` |
+| modified | `control/amkl_operational_integration.py` | `af7f00c3cf00` | `60c9d6999f02` |
+| modified | `control/test_amkl.py` | `15a8cbf82463` | `8804aeb3be55` |
+| modified | `docs/decisions.md` | `1a9dce805142` | `3b143af09c8c` |
+| modified | `docs/relatorio-amkl.md` | `104457976b49` | `fa6d18c5740e` |
+| modified | `scripts/amkl.py` | `9264e780afae` | `6ee5d33f5b14` |
+| modified | `scripts/local_loopback_full_cycle.py` | `fd6f9a8ebd83` | `6f01bbc1eb58` |
+
+### 2026-12-08T07:11:59Z — Prontidão experimental da AMKL preparada e validada offline e com Lean real: atestação M7 independente, revalidação de afirmações após promoção, catálogo fechado de provedores, corpus certificado de 13 problemas e planejamento isolado das condições A/B/C com métricas pareadas. Nenhuma chamada real a provedores, nenhuma run científica e nenhuma publicação.
+
+- Session ID: `session-107dcbae9653216620cc`
+- Fingerprint final: `68b3b492c970acd0db265928a0bb987b6b2a78089de90994d3667b7cae10d4a3`
+- Git final: `6b3414b9e736`; status relevante: 0 item(ns)
+- Delta factual: 24 adicionados, 10 modificados, 0 removidos
+
+**Mudanças**
+
+- M7: evidência atestada 1.1.0, política matemática por tentativa e recusa de modelos e papéis como verificadores (ADR-049).
+- Revalidação de afirmações após PROMOTE com registro imutável e bloqueio de afirmações não aprovadas; o comando local revalida antes de cada ciclo AMKL (ADR-050).
+- Catálogo fechado OpenRouter/Command Code/Ollama, credencial verificada antes da reserva, classificação HTTP e registro de modelo servido e custo informado (ADR-051).
+- Corpus experiments/amkl-corpus-v1 com área pública, área reservada, manifesto e validação Lean; scripts/amkl_corpus.py.
+- Protocolo experiments/amkl-protocol-v1, scripts/amkl_experiment.py e opções --math-policy e --source-dir no comando local (ADR-052).
+- Relatório docs/relatorio-prontidao-experimental-amkl.md.
+
+**Decisões**
+
+- Verify.lean não foi alterado; as limitações do fragmento (omega, ←, ∃) ficam como pendência.
+- Falhas após admissão continuam deixando a chamada incerta, inclusive 429 e 401.
+- O comando local permanece restrito ao Ollama em loopback até a escolha do provedor.
+
+**Validações**
+
+- unittest discover -s control -p 'test_*.py': 652 testes, OK, 1 skip autorizado, 323,8 s.
+- Integrações Lean: lean 11, operational 7, attestation 3, continuity 1, corpus 1, Mathlib 1; todas OK.
+- amkl_corpus.py validate: 17 rotas certificadas; git diff --check e compileall sem ocorrências.
+
+**Riscos/limites**
+
+- Disponibilidade real dos provedores não verificada; nenhuma inferência real executada.
+- O número real de chamadas por ciclo ainda não foi medido; as estimativas usam tetos.
+- Os clientes não enviam seed e a ordem do júri é fixa; as sementes identificam réplicas.
+
+**Próximos passos**
+
+- Aguardar autorização explícita para publicação e para a run piloto.
+- Escolher modelos, provedor e revisor humano de fidelidade; medir o custo por ciclo na run piloto.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.env.example` | `-` | `b2b434c0fc34` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py` | `-` | `d0d259137c2b` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `-` | `a9cc5b7dd1a0` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/math_attestation.py` | `-` | `f2bdcdd02101` |
+| added | `config/schemas/math-evidence-attested.schema.json` | `-` | `83d22ad2ff22` |
+| added | `control/amkl_attestation_integration.py` | `-` | `f1464be35dea` |
+| added | `control/amkl_continuity_integration.py` | `-` | `c71513a6f661` |
+| added | `control/amkl_corpus_integration.py` | `-` | `6d6d644680d8` |
+| added | `control/test_amkl_corpus.py` | `-` | `5bfcd8d8e1f4` |
+| added | `control/test_amkl_experiment.py` | `-` | `9b2242953816` |
+| added | `control/test_claim_revalidation.py` | `-` | `1fc40582863e` |
+| added | `control/test_inference_providers.py` | `-` | `9aaa172ade78` |
+| added | `control/test_m7_math_attestation.py` | `-` | `0bc433189566` |
+| added | `docs/relatorio-prontidao-experimental-amkl.md` | `-` | `18ac5b1f85f8` |
+| added | `experiments/amkl-corpus-v1/MANIFEST.json` | `-` | `288ead95fee0` |
+| added | `experiments/amkl-corpus-v1/README.md` | `-` | `ef17c633c20c` |
+| added | `experiments/amkl-corpus-v1/public/problems.json` | `-` | `6e19006dd258` |
+| added | `experiments/amkl-corpus-v1/reserved/reference-solutions.json` | `-` | `525095311df3` |
+| added | `experiments/amkl-corpus-v1/schemas/problems.schema.json` | `-` | `7a5c677a1625` |
+| added | `experiments/amkl-corpus-v1/schemas/reference-solutions.schema.json` | `-` | `684e0969ff47` |
+| added | `experiments/amkl-corpus-v1/validation/lean-core-v4.28.0.json` | `-` | `91f86442f54a` |
+| added | `experiments/amkl-protocol-v1/protocol.json` | `-` | `493ec8e0b417` |
+| added | `scripts/amkl_corpus.py` | `-` | `4aa4c51b5efe` |
+| added | `scripts/amkl_experiment.py` | `-` | `022bb6caa6ae` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `ac27270e1f2a` | `229c64e4e3b9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `f4f96c9cba6d` | `10b99e11087b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `ea251085a2e3` | `325c06ca4fd3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `23cf6b534c26` | `3317dcf61f24` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `ac76c249a7c2` | `55ea849dc013` |
+| modified | `PLANS.md` | `8a5938bb3e44` | `5d1b3041457d` |
+| modified | `control/test_contracts.py` | `15038e71f783` | `e0df4ab91352` |
+| modified | `control/test_local_loopback_full_cycle.py` | `576789e5bbea` | `abfef609c0e4` |
+| modified | `docs/decisions.md` | `3b143af09c8c` | `12bda9a2dc89` |
+| modified | `scripts/local_loopback_full_cycle.py` | `6f01bbc1eb58` | `a7080b7891d0` |
+
+### 2026-12-08T08:18:30Z — Fase 1 da AMKL concluída: atestação de programas, expressividade Lean e continuidade semântica verificadas localmente.
+
+- Session ID: `session-d67dcd2521c71f1a8c23`
+- Fingerprint final: `539eca0213da33828fbf0252a3bfb89162d568239e16dfac8d1dd7ebcea75067`
+- Git final: `e99d09b75e81`; status relevante: 1 item(ns)
+- Delta factual: 4 adicionados, 23 modificados, 0 removidos
+
+**Mudanças**
+
+- M7 autentica recibos Ed25519 de programas, verifica a publicação Lean por alvo e vincula afirmações às fontes revisadas.
+- O verificador Lean 4.28.0 passou nas sondas de omega, reescrita inversa, existenciais, módulo e divisibilidade. As 17 rotas foram recertificadas.
+- M10 e o planejamento AMKL exigem linhagem verificada para reutilizar afirmações de um champion promovido.
+
+**Decisões**
+
+- Preservar a política exclusivamente Lean, os recibos históricos e o relatório de auditoria independente.
+
+**Validações**
+
+- 108 testes locais e 26 integrações com Lean real passaram. Corpus: 17 de 17 rotas certificadas.
+
+**Riscos/limites**
+
+- A correspondência informal depende de conferência humana e o executor detém a chave usada para assinar recibos de programa.
+
+**Próximos passos**
+
+- Aguardar instrução explícita para a próxima fase ou publicação.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/claim_source.py` | `-` | `63ae29de8406` |
+| added | `docs/amkl-fase-01.md` | `-` | `d67753ca4e65` |
+| added | `docs/auditoria-independente-amkl.md` | `-` | `1f588bc9ee13` |
+| added | `experiments/amkl-corpus-v1/validation/lean-core-v4.28.0-phase-01.json` | `-` | `5f5f726be3e0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean` | `75bed0f2a004` | `9a4c04a10678` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `b55fb8d3f685` | `af52e5557c8b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py` | `d0d259137c2b` | `f9290edb7b67` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `10b99e11087b` | `d74e73770cb6` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/math_attestation.py` | `f2bdcdd02101` | `7a063ddc118b` |
+| modified | `PLANS.md` | `5d1b3041457d` | `3189d3a5b71a` |
+| modified | `config/schemas/math-evidence-attested.schema.json` | `83d22ad2ff22` | `d00a9e01db3f` |
+| modified | `control/amkl_attestation_integration.py` | `f1464be35dea` | `96bee00d283a` |
+| modified | `control/amkl_continuity_integration.py` | `c71513a6f661` | `a657cef67a49` |
+| modified | `control/amkl_lean_integration.py` | `14adfaaefd0b` | `87d0c4b2532a` |
+| modified | `control/amkl_operational_integration.py` | `60c9d6999f02` | `c561ce1f419f` |
+| modified | `control/m13_fixture.py` | `4856fa92132e` | `17c44619e227` |
+| modified | `control/test_claim_revalidation.py` | `1fc40582863e` | `511fc6dc4f55` |
+| modified | `control/test_m7_math_attestation.py` | `0bc433189566` | `56e2990609e5` |
+| modified | `docs/decisions.md` | `12bda9a2dc89` | `9d10d2d84733` |
+| modified | `experiments/amkl-corpus-v1/MANIFEST.json` | `288ead95fee0` | `c825c4d597a2` |
+| modified | `experiments/amkl-corpus-v1/README.md` | `ef17c633c20c` | `ef47ee0e9dba` |
+| modified | `experiments/amkl-corpus-v1/public/problems.json` | `6e19006dd258` | `b33b25466aa9` |
+| modified | `experiments/amkl-protocol-v1/protocol.json` | `493ec8e0b417` | `d5b2e2bdaf8d` |
+| modified | `scripts/amkl_corpus.py` | `4aa4c51b5efe` | `9f15a3ff3b72` |
+| modified | `scripts/amkl_experiment.py` | `022bb6caa6ae` | `86c464dae188` |
+| modified | `scripts/local_loopback_full_cycle.py` | `a7080b7891d0` | `6e754956f0b5` |
+| modified | `scripts/synthetic_article.py` | `c7104c2f1dad` | `a64ae58ea0c7` |
+
+### 2026-12-08T09:22:34Z — Fase 2 da AMKL concluída com validação pareada B e C e duas cadeias P01 → P02 → P03 com Lean real.
+
+- Session ID: `session-88544305db892f00617f`
+- Fingerprint final: `76f8b004a5fb5137e41a5536bc80ee2372f2e819b2a0127a85426aeaa0e1b32c`
+- Git final: `bfbbf9c2568b`; status relevante: 1 item(ns)
+- Delta factual: 3 adicionados, 13 modificados, 0 removidos
+
+**Mudanças**
+
+- O protocolo v2 implementa reativação adaptativa, transferência encadeada, memória auxiliar e recuperação por estágio.
+
+**Decisões**
+
+- As duas condições da integração usaram a semente 102 e dois ciclos por célula, com respostas de inferência determinísticas.
+
+**Validações**
+
+- Seis células e doze ciclos passaram no M13. P03 registrou 23 chamadas simuladas em cada condição e 4 operações Lean em B contra 8 em C.
+- Passaram quatro sondas direcionadas, incluindo dependência ausente ou rejeitada, alocação sem antecipação, isolamento e reconciliação com Lean real.
+- O teste de cadeia recusou condição ou semente distintas, raiz e evento adulterados e corrupção de recibo ancestral.
+
+**Riscos/limites**
+
+- Rotas adaptativas pré-registradas para P03 e P10. Eficácia com modelos permanece sem medição.
+
+**Próximos passos**
+
+- Aguardar instruções para a próxima fase.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/amkl_cumulative_integration.py` | `-` | `d98f2da9193b` |
+| added | `docs/amkl-fase-02.md` | `-` | `34a51baa605e` |
+| added | `experiments/amkl-protocol-v2/protocol.json` | `-` | `d81a4997f479` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/library.py` | `a412683a57d7` | `9bcc36cdf751` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `af52e5557c8b` | `59c09e551c33` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/search.py` | `f9d3d509431d` | `ff74af13f11e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/transfer.py` | `3e13ece299c4` | `d496af01584d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `edef2148b901` | `79253d95fbc1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `4ecd839237b7` | `f66e1aab03f1` |
+| modified | `PLANS.md` | `3189d3a5b71a` | `59c168bb7a1d` |
+| modified | `control/amkl_lean_integration.py` | `87d0c4b2532a` | `b90a42f80d65` |
+| modified | `control/test_amkl.py` | `8804aeb3be55` | `98e320dcaa74` |
+| modified | `control/test_amkl_formal_budget.py` | `d959853f94d2` | `48f638ad6a46` |
+| modified | `docs/decisions.md` | `9d10d2d84733` | `533fd0d782b1` |
+| modified | `scripts/amkl_experiment.py` | `86c464dae188` | `e114ebfa0dbe` |
+| modified | `scripts/local_loopback_full_cycle.py` | `6e754956f0b5` | `0a7dced45555` |
+
+### 2026-12-08T10:02:22Z — Fase 3 da AMKL concluída. P1-04 resolvido na validação de compatibilidade offline.
+
+- Session ID: `session-80e6f8a84df41473df75`
+- Fingerprint final: `3770835cec784fc59bd1d3e7ec46bc05c2ff25cd201887de323d30cd1f380992`
+- Git final: `35353ab3a085`; status relevante: 1 item(ns)
+- Delta factual: 5 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- O runner seleciona Ollama, OpenRouter e Command Code por papel nas modalidades local, remota e híbrida. M12 vincula a evidência do provedor ao ledger, e M13 a verifica.
+
+**Decisões**
+
+- A tentativa configurável tem um destino por papel e admissão de uso único. A reconciliação offline fecha chamadas comprovadas sem reabrir a execução científica.
+
+**Validações**
+
+- Seis células, 12 ciclos e 138 chamadas HTTP simuladas concluídas com Lean 4.28.0 real e M13. As cadeias B/C, a reativação e a reconciliação após interrupção passaram.
+- As suítes direcionadas de modelos, autorização, orçamento, avaliação e M13 passaram. A sonda legada por socket foi pulada pelo sandbox externo.
+
+**Riscos/limites**
+
+- A disponibilidade real das rotas, o custo em fatura, a identidade dos pesos e o contrato estruturado do Command Code exigem validação em serviço autorizado.
+
+**Próximos passos**
+
+- Aguardar o escopo da fase seguinte. A inferência real permaneceu fora da fase 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_inference_configured.py` | `-` | `09c45da5c476` |
+| added | `docs/amkl-fase-03.md` | `-` | `ab13edd37cc3` |
+| added | `docs/examples/amkl-inference-hybrid.yaml` | `-` | `9995d455d3a7` |
+| added | `docs/examples/amkl-inference-local.yaml` | `-` | `fe162fb6ebb0` |
+| added | `docs/examples/amkl-inference-remote.yaml` | `-` | `ef4d53e444a8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `229c64e4e3b9` | `1388e957a7df` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `f66e1aab03f1` | `1a6b93f5056e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `325c06ca4fd3` | `930c4e42b0f7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `3317dcf61f24` | `5a6b98787917` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `a9cc5b7dd1a0` | `384f24d58872` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/ingestion.py` | `e4ab281984e4` | `fccf4779068a` |
+| modified | `PLANS.md` | `59c168bb7a1d` | `4b1e772035e4` |
+| modified | `config/schemas/budget-event.schema.json` | `fbb6fa70af37` | `558e82462d36` |
+| modified | `config/schemas/inference-receipt.schema.json` | `04326435eee4` | `b99a7b3f8765` |
+| modified | `control/amkl_cumulative_integration.py` | `d98f2da9193b` | `62695d01251e` |
+| modified | `docs/decisions.md` | `533fd0d782b1` | `ae45d5087cc0` |
+| modified | `scripts/local_loopback_full_cycle.py` | `0a7dced45555` | `5d7bd05506cc` |
+
+### 2026-12-08T10:30:27Z — Fase 4 da AMKL validada offline para o protocolo material A/B/C.
+
+- Session ID: `session-a2b10e508ea4ba2179f2`
+- Fingerprint final: `e2c64f2d870a5889ebe19b7b17f0ee33afb92e19a8c0a0c9845406607835d3bd`
+- Git final: `f7805638dcf8`; status relevante: 1 item(ns)
+- Delta factual: 6 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro externo do censo, revalidação de fontes, configuração, toolchain, manifestos e blobs dos modelos e linhagem B/C.
+- Métricas M12/M13 por fluxo, proveniência formal, adoção de composições verificadas, fases exclusivas e distinção entre zero e consumo desconhecido.
+
+**Decisões**
+
+- O corpus v1 permanece público e intacto. Seis pares enunciado/prova certificados ficam em custódia fora do Git, com sonda Bubblewrap da vista pública.
+
+**Validações**
+
+- 18 testes direcionados passaram, mais CLI positiva e adversarial, seis certificações e uma rejeição Lean e quatro alvos de leitura negada ao produtor isolado.
+
+**Riscos/limites**
+
+- Identidade do daemon e montagem em produção, calibração do holdout, intervenção adaptativa no corpus novo e uso efetivo de dependências livres continuam com os limites documentados.
+
+**Próximos passos**
+
+- Fase posterior depende de solicitação explícita. Nesta fase não houve execução de inferência, experimento científico, push ou merge.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_study.py` | `-` | `7685baa94a5d` |
+| added | `docs/amkl-fase-04.md` | `-` | `d60674d45843` |
+| added | `scripts/amkl_holdout_boundary.py` | `-` | `91fe410b8a4c` |
+| added | `scripts/amkl_study.py` | `-` | `0434e503388e` |
+| added | `scripts/amkl_study_inputs.py` | `-` | `8182090bc155` |
+| added | `scripts/amkl_study_metrics.py` | `-` | `f00a6d8fee38` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `59c09e551c33` | `fa9130d12334` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/timing.py` | `1eb8d37d653d` | `37567e3b3203` |
+| modified | `PLANS.md` | `4b1e772035e4` | `3f43f84e4266` |
+| modified | `docs/decisions.md` | `ae45d5087cc0` | `7bdc134a4a65` |
+| modified | `scripts/amkl_experiment.py` | `e114ebfa0dbe` | `b391914a36c2` |
+| modified | `scripts/local_loopback_full_cycle.py` | `5d7bd05506cc` | `20160bf01622` |
+
+### 2026-12-08T11:12:25Z — Fase 5 da AMKL revalidada no candidato 4bc488a, com regressão M10 delimitada e manifesto do piloto P02.
+
+- Session ID: `session-ca478af0a99c8b8c42a0`
+- Fingerprint final: `5f250d91243605b8616bc1a01b443fa94c2d86fd06c6c48d99e25476b4224d2f`
+- Git final: `4bc488ae086a`; status relevante: 2 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório docs/amkl-fase-05.md registra a matriz dos onze achados, as sondas diferenciais, a reconciliação, os pareceres e o manifesto sem despacho.
+
+**Decisões**
+
+- Parecer CONDITIONAL GO para um piloto local em raiz fixa e NO-GO para uso remoto, híbrido e experimento científico A/B/C. O commit 4bc488ae086a67e96323ff41a56f6131f8814c85 é a proposta de congelamento.
+
+**Validações**
+
+- Regressão integral com 680 testes, 678 aprovados, o skip histórico M6 e um teste M10 com nove subcasos em falha após mudar a raiz da tentativa. A sonda em raiz fixa recuperou os nove pontos.
+- Integrações Lean 4.28.0, corpus, Mathlib, atestação, continuidade, cadeias M13 e modalidades simuladas revalidadas. Três testes de socket loopback passaram em namespace sem rede externa.
+
+**Riscos/limites**
+
+- A revalidação M7 introduzida em 1852c8b impede recuperar uma árvore relocada com recibos absolutos. O teste oficial M10 continua falhando nesse caso.
+- P1-06 e P2-05 seguem parciais. Viabilidade dinâmica dos modelos, confinamento do daemon, calibração e efeitos científicos permanecem sem medição.
+
+**Próximos passos**
+
+- Aguardar autorização explícita para publicação e eventual piloto local. Nenhum despacho real foi executado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/amkl-fase-05.md` | `-` | `1be5bc27ea4c` |
+
+### 2026-12-08T12:09:07Z — Fase 5 da AMKL validada no candidato 5be7ea2 para publicação da branch e tag anotada.
+
+- Session ID: `session-4fbcac898c65fac66590`
+- Fingerprint final: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Git final: `5be7ea28e922`; status relevante: 2 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório da Fase 5 inclui a correção M10, a regressão final, os limites residuais e o manifesto P02. Os dois relatórios foram preparados para versionamento com as referências locais retiradas.
+
+**Decisões**
+
+- A publicação autorizada usa fast-forward de feature/amkl e a tag amkl-pilot-v1. CONDITIONAL GO somente para o piloto local em raiz fixa, sujeito a autorização específica.
+
+**Validações**
+
+- CPython 3.14.8 e Lean 4.28.0: 682 testes, 681 aprovados, uma exceção histórica M6, zero falhas. Os nove pontos M10, as integrações formais e as duas cadeias cumulativas passaram.
+
+**Riscos/limites**
+
+- A entrega M13 exige a raiz de gravação. Validação real de provedores, modalidade remota e híbrida e experimento científico A/B/C seguem pendentes.
+
+**Próximos passos**
+
+- Confirmar no GitHub o commit de documentação, a tag anotada e a preservação de main e amkl-experimental-base. O piloto depende do manifesto próprio autorizado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `d74e73770cb6` | `06205737cc66` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `25c40c561aa6` | `5963d9123cf4` |
+| modified | `control/test_m7_math_attestation.py` | `56e2990609e5` | `bb6b5cd76246` |
+| modified | `docs/amkl-fase-05.md` | `1be5bc27ea4c` | `895a3b30a7b7` |
+| modified | `docs/auditoria-independente-amkl.md` | `1f588bc9ee13` | `9b9c6aecae9b` |
+| modified | `docs/decisions.md` | `7bdc134a4a65` | `8abfb15a43b9` |
+
+### 2026-12-08T12:45:41Z — Primeiro piloto operacional AMKL P02 executado uma única vez e bloqueado em W22 por saída incompleta; sem certificação.
+
+- Session ID: `session-4730458183336c43957e`
+- Fingerprint final: `817f9d083b7a7059d58366b503f7e45811b25c1d1a3b04d5f40aeaa1e0639c49`
+- Git final: `3ee3636d9afd`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Somente evidência local em runtime/amkl-pilot-p02 e na tentativa attempt-36a6ea34-6ac8-5aa4-9ee8-45e63dfe911f; código, modelos, prompts versionados e protocolo inalterados no commit 3ee3636.
+
+**Decisões**
+
+- Infraestrutura local: sucesso no trecho exercitado, com Ollama dedicado sem saída de rede, digests, recibos e ledger reconciliado.
+- Operação: bloqueada por PROVIDER_COMPLETION_INCOMPLETE em W22, 3 de 22 chamadas e 21768 tokens.
+- Matemática: nenhuma certificação; nenhuma prova chegou ao kernel Lean e nenhum lema foi admitido.
+- AMKL: não avaliável empiricamente nesta tentativa.
+
+**Validações**
+
+- Prompts de W31, W21 e W22 reconstruídos offline conferem com os prompt_hash dos recibos; índices EVIDENCE.sha256 e EVIDENCE-v2.sha256 verificados; M13 não passou por ciclo incompleto; suíte de testes não executada.
+
+**Riscos/limites**
+
+- Resposta rejeitada de W22 não foi persistida; causa do corte indeterminada. Prompts não são gravados pelo runner. Plano com 1 ciclo e 22 chamadas difere do protocolo v2. Evidências estão em runtime, fora do Git.
+- docs/amkl-fase-05.md cita hashes dos manifestos legados do Ollama; o daemon informa os digests v2.
+
+**Próximos passos**
+
+- Nenhuma segunda tentativa nem nova inferência sem autorização explícita.
+
+### 2026-12-08T13:39:33Z — ADRs 056 a 061 registrados como PROPOSTOS a partir do piloto P02 e dos diagnosticos local e remoto; nada implementado.
+
+- Session ID: `session-461c959bbc67320e1aa1`
+- Fingerprint final: `b1aac0edfcbe2d4007fd574bdcde48beb12ac4f844d4dbd8a35f93368a5c3359`
+- Git final: `3ee3636d9afd`; status relevante: 2 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- docs/decisions.md recebeu os ADRs 056-061 e o esclarecimento sobre a infraestrutura remota da fase 3; PLANS.md recebeu a secao correspondente.
+
+**Decisões**
+
+- Os seis ADRs ficam propostos; implementacao, novas inferencias e novo piloto dependem de autorizacao propria. Tag amkl-pilot-v1 preservada.
+
+**Validações**
+
+- control.test_ai_handoff executado; git diff --check limpo; indices de evidencia conferidos; nenhuma inferencia nesta etapa.
+
+**Riscos/limites**
+
+- Evidencias com uma amostra por celula, em runtime fora do Git. Limitacoes da rota remota do runner por leitura de codigo, sem execucao.
+- Notas locais afirmando que o runner so aceita loopback estao incorretas; a correcao consta nos ADRs.
+
+**Próximos passos**
+
+- Aguardar autorizacao para implementar o ADR-058 primeiro.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `PLANS.md` | `3f43f84e4266` | `0eb4011a9abd` |
+| modified | `docs/decisions.md` | `8abfb15a43b9` | `5616bd8ad278` |
+
+### 2026-12-08T15:23:22Z — ADRs 056-061 do AMKL implementados e validados somente offline; relatório em docs/amkl-pos-piloto.md
+
+- Session ID: `session-1d28a21aa545bdafd059`
+- Fingerprint final: `1ccf1b6213d31fff63f997029a2b19e2b5b625d3a8ac6a1b352d669a99c57489`
+- Git final: `996a538aa071`; status relevante: 2 item(ns)
+- Delta factual: 3 adicionados, 26 modificados, 0 removidos
+
+**Mudanças**
+
+- verifier_rules nas vistas, projeção de schema por dialeto, campo lean_proofs, revisão condicionada com no_op, limites e consumo conservador, rotas remotas gratuitas e privadas
+
+**Decisões**
+
+- O no_op local do W22 mantém o pedido de verificação matemática exigido pelo gate M9, sem aprovar nada
+
+**Validações**
+
+- Regressão integral: 704 testes, 2 falhas de fixtures M4 corrigidas e só o módulo reexecutado; integrações AMKL com Lean 4.28.0 real aprovadas; sem inferência, rede ou custo
+
+**Riscos/limites**
+
+- Nenhum efeito sobre modelos reais foi medido; schema novo não testado em provedor nem no Ollama
+
+**Próximos passos**
+
+- Ensaio avulso autorizado antes de qualquer segundo piloto, com novo protocolo e plano
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_contracts_postpilot.py` | `-` | `869daf3daf37` |
+| added | `control/test_amkl_verifier_rules.py` | `-` | `88015e695c73` |
+| added | `docs/amkl-pos-piloto.md` | `-` | `da979b7a2ba9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `4953ea583e74` | `eac5275020ac` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `fa9130d12334` | `f07f6484a515` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `79253d95fbc1` | `14c0ecd84539` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `1a6b93f5056e` | `7e238ea2c20b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `c33d5ba4de40` | `2565554300fd` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `06205737cc66` | `c9578b12c084` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `930c4e42b0f7` | `57af5af9109d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `5a6b98787917` | `18ef3cab2ff9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `384f24d58872` | `d62c39d41b98` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `55ea849dc013` | `27b369e3e423` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `c09a3658a7a0` | `84d7f8b8667b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `5963d9123cf4` | `e73a96cbee60` |
+| modified | `PLANS.md` | `0eb4011a9abd` | `13a1497fefc6` |
+| modified | `config/schemas/agent-proposal.schema.json` | `972929226bb8` | `6f7c1d326c0a` |
+| modified | `config/schemas/inference-receipt.schema.json` | `b99a7b3f8765` | `a42932d7ee37` |
+| modified | `control/amkl_cumulative_integration.py` | `62695d01251e` | `cc38d6351a29` |
+| modified | `control/amkl_operational_integration.py` | `c561ce1f419f` | `2d4940c8b99d` |
+| modified | `control/fixtures/m4/agent_task.json` | `d72f49e6373f` | `29b4e1a642d3` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `2920d4de74ba` | `a39f01b56788` |
+| modified | `control/test_amkl_inference_configured.py` | `09c45da5c476` | `2d0b8108630c` |
+| modified | `control/test_amkl_study.py` | `7685baa94a5d` | `bc1b8e9869e2` |
+| modified | `control/test_m125_inference_routing.py` | `c197715c8dae` | `2693c990c3be` |
+| modified | `docs/decisions.md` | `5616bd8ad278` | `4994b1a17104` |
+| modified | `docs/examples/amkl-inference-hybrid.yaml` | `9995d455d3a7` | `80589a224aa6` |
+| modified | `docs/examples/amkl-inference-remote.yaml` | `ef4d53e444a8` | `ecd845cdf5b6` |
+| modified | `scripts/local_loopback_full_cycle.py` | `20160bf01622` | `c8ff413bb6a9` |
+
+### 2026-12-08T16:34:12Z — Retomada da parte 11 e preflight offline do ADR-062 concluídos com bloqueio de separação
+
+- Session ID: `session-96cfe8d4d067c3c5c679`
+- Fingerprint final: `982c32780af2d5d94b9b5c298b5c9be2f81a804284222ee79d34e6cb6ef38b2e`
+- Git final: `4eb022940b74`; status relevante: 10 item(ns)
+- Delta factual: 3 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- Relatório docs/amkl-adr-062.md registra o patch parcial encontrado e preservado, o estado Git e a ausência de evidência de sondagem no destino padrão.
+
+**Decisões**
+
+- Os dois IDs AGY pertencem a family:gemini segundo o OmniRoute 3.8.55. W21 e W22 pertencem ao conjunto de produção do ADR-055, incompatível com reuso de Neon High no júri e no meta-revisor.
+
+**Validações**
+
+- 49 testes de configuração e gateway simulado, 88 testes de contratos e 24 integrações com Lean 4.28.0 passaram. Ponte testada com gateway sintético em namespaces aninhados.
+
+**Riscos/limites**
+
+- A integração parcial ainda exige imposição de isolamento no runner e confirmação pré-despacho de ausência de fallback. Identidade servida, schema real e limites de assinatura seguem pendentes.
+
+**Próximos passos**
+
+- Selecionar uma distribuição compatível com o ADR-055 e com separação demonstrada. Nenhuma tentativa nova ou inferência nesta sessão.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_gateway.py` | `-` | `38a8425eed47` |
+| added | `docs/amkl-adr-062.md` | `-` | `85523a2d5ac4` |
+| added | `scripts/amkl_gateway_isolation.py` | `-` | `7ee5f150f55d` |
+| modified | `.env.example` | `b2b434c0fc34` | `ff03d4767c50` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `57af5af9109d` | `578f9838da63` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `18ef3cab2ff9` | `f0f9f3f5fa76` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `d62c39d41b98` | `1d38aa9cd5a5` |
+| modified | `PLANS.md` | `13a1497fefc6` | `778cbf59b75b` |
+| modified | `control/test_inference_providers.py` | `9aaa172ade78` | `daa5100ec312` |
+| modified | `docs/decisions.md` | `4994b1a17104` | `bb323bb73ddb` |
+
+### 2026-12-08T16:44:03Z — ADR-062 restringe OmniRoute a AGY, exige isolamento Linux e bloqueia despacho sem política efetiva verificada
+
+- Session ID: `session-042964d3e9165db1d2bf`
+- Fingerprint final: `2a3c37308176ebead6c5ad28800f4dce67cff21b4c2dc553cc0c463b0298364a`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 2 adicionados, 9 modificados, 0 removidos
+
+**Mudanças**
+
+- Seleção candidata atribui Hydrogen aos 15 Wxy e Sonnet aos três jurados e ao meta-revisor. A ponte remove capacidades e a admissão verifica namespace e estado da rede antes da reserva e do POST.
+
+**Decisões**
+
+- AGY é obrigatório para alvos OmniRoute. O backend mantém o bloqueio enquanto a política de destino efetivo do gateway e a disponibilidade na conta não forem demonstradas.
+
+**Validações**
+
+- Os 12 testes afetados e o ensaio da ponte em namespaces aninhados passaram. O código instalado classificou Hydrogen e Sonnet em family:gemini e family:claude e mostrou que a allowlist simples não veda toda remarcação.
+
+**Riscos/limites**
+
+- Disponibilidade na assinatura, upstream observado, schema servido e teto monetário seguem sem evidência. Nenhum HTTP ao gateway, inferência ou tentativa nova nesta sessão.
+
+**Próximos passos**
+
+- Obter a visão de catálogo e quotas da conta e uma verificação da política de destino efetivo do gateway ativo, com dados sanitizados e dentro do escopo autorizado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/gateway_isolation.py` | `-` | `991e4d8faaf0` |
+| added | `docs/examples/amkl-inference-omniroute.yaml` | `-` | `c63f283c8327` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `578f9838da63` | `6b0482269900` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `f0f9f3f5fa76` | `6d2bde15b48f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `1d38aa9cd5a5` | `3bf7cb4a3fbf` |
+| modified | `PLANS.md` | `778cbf59b75b` | `555c2e51a041` |
+| modified | `control/test_amkl_gateway.py` | `38a8425eed47` | `2d2f21e4996d` |
+| modified | `docs/amkl-adr-062.md` | `85523a2d5ac4` | `47ff5c745ba7` |
+| modified | `docs/decisions.md` | `bb323bb73ddb` | `efa1b143e243` |
+| modified | `scripts/amkl_gateway_isolation.py` | `7ee5f150f55d` | `2a59f1e725ce` |
+| modified | `scripts/local_loopback_full_cycle.py` | `c8ff413bb6a9` | `41aff34da9dd` |
+
+### 2026-12-08T16:47:34Z — ADR-062 mantém AGY na seleção desta execução e comprova disponibilidade dos dois IDs no catálogo sincronizado
+
+- Session ID: `session-6d60cb599ee711ae0904`
+- Fingerprint final: `fc57baf29cac7c4bf88e0c472debda2e9a794ff3027cb421c4d1b0acddae481e`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 5 modificados, 0 removidos
+
+**Mudanças**
+
+- O registro volta a aceitar namespaces explícitos configuráveis do OmniRoute. O exemplo desta execução mantém Hydrogen e Sonnet sob AGY.
+
+**Decisões**
+
+- A conexão AGY ativa contém os dois IDs e quotas de Gemini e Claude registradas sem esgotamento no snapshot consultado.
+
+**Validações**
+
+- Seis testes diretamente afetados passaram. Consultas SQLite locais projetaram somente disponibilidade, quotas e contagens de política.
+
+**Riscos/limites**
+
+- Nenhuma associação ativa a grupo de acesso e nenhum override persistido de fallback de emergência. A identidade em resposta real, o teto monetário e a política efetiva de destino ainda não foram comprovados.
+
+**Próximos passos**
+
+- Preparar e verificar a política dedicada do runner no gateway com autorização de implantação, preservando as chaves de outros fluxos. Nenhuma chamada nova.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `6b0482269900` | `f833c190050f` |
+| modified | `PLANS.md` | `555c2e51a041` | `366fb551eb7d` |
+| modified | `control/test_amkl_gateway.py` | `2d2f21e4996d` | `c396ad081333` |
+| modified | `docs/amkl-adr-062.md` | `47ff5c745ba7` | `51f4d6043b2b` |
+| modified | `docs/decisions.md` | `efa1b143e243` | `f9437cc39be1` |
+
+### 2026-12-08T16:49:30Z — ADR-062 identifica transformação do modelo após a política de grupos do gateway
+
+- Session ID: `session-4f766ea024d87e664a0d`
+- Fingerprint final: `e7f06cb99088c36e72a0cd06e54182cce76ffd1e5d573cb7f3f1ecf1165ab93d`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra a posição da verificação de grupo e da resolução do ID de rede no executor Antigravity do OmniRoute 3.8.55.
+
+**Decisões**
+
+- Um grupo dedicado por si só não comprova a identidade do envelope final. O bloqueio pré-despacho permanece.
+
+**Validações**
+
+- A função instalada de tier foi executada sem rede e converteu ambos os IDs low em high quando habilitada com esforço alto. Sem flag ou sem esforço os IDs permaneceram. Sem repetição de suítes.
+
+**Riscos/limites**
+
+- Zero aliases exatos ou overrides persistidos observados, sem comprovação da política em memória nem de guarda sobre o envelope final.
+
+**Próximos passos**
+
+- Validar uma política que alcance o envelope final em uma instância isolada do gateway, mediante autorização para preparar a variante, sem chamadas reais.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `51f4d6043b2b` | `b30237ccb6cb` |
+
+### 2026-12-08T16:52:42Z — ADR-062 testa o destino final no transporte Antigravity e reproduz a troca de ID após 404
+
+- Session ID: `session-a1320d51a69f4153cf4d`
+- Fingerprint final: `82597df271ec398e4f4cdb9e5625b3990c057c5146d64d979ff93139678f2a8a`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra o ensaio de três funções do pacote instalado em processo sem rede e upstream simulado.
+
+**Decisões**
+
+- O retry após ressincronização refaz o envelope. A proteção deve cobrir o modelo serializado e tratar sua rejeição como terminal, incluindo mudanças de executor.
+
+**Validações**
+
+- A guarda experimental bloqueou trocas de ID e preservou os envios exatos nas fixtures de 404, 403 e créditos. Nenhuma suíte anterior repetida.
+
+**Riscos/limites**
+
+- A prova limita-se ao helper Antigravity instrumentado. O gateway ativo e o fallback interprovedor seguem sem verificação suficiente e o runner continua bloqueado.
+
+**Próximos passos**
+
+- Validar a proteção ponta a ponta em instância isolada do OmniRoute com upstream simulado e com rejeição propagada aos caminhos de fallback.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `b30237ccb6cb` | `d1fd5e96c3aa` |
+
+### 2026-12-08T16:55:11Z — ADR-062 separa failover de provedor e fallback de emergência e testa rejeição no contexto da requisição
+
+- Session ID: `session-4b961da521785f9a9d6d`
+- Fingerprint final: `4108558ef96c4c02d704688508b150017a0f40fdb7d5d62aa6372fac0dbeae78`
+- Git final: `4eb022940b74`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra ensaio isolado dos caminhos de failover e fallback do OmniRoute 3.8.55, com executores e catálogo em fixtures.
+
+**Decisões**
+
+- O prefixo AGY impede o failover ordinário no dispatcher testado, mas o caminho de emergência pode trocar o executor após 402 ou texto de quota. A recusa deve valer no contexto original antes de qualquer despacho alternativo.
+
+**Validações**
+
+- O guard experimental bloqueou o executor alternativo no escopo protegido e preservou o comportamento fora dele. As marcas de resposta foram avaliadas e se perderam ao clonar.
+
+**Riscos/limites**
+
+- O gateway ativo não foi alterado e ainda não tem prova de política ponta a ponta. Nenhum modelo foi chamado e as suítes anteriores não foram repetidas.
+
+**Próximos passos**
+
+- Validar a política de escopo e a verificação do JSON final na instância que servirá o runner, sem usar o gateway compartilhado como bancada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `d1fd5e96c3aa` | `6cdffe1cefbf` |
+
+### 2026-12-08T16:59:18Z — ADR-062 prepara e testa patch isolado que fixa o destino por requisição no OmniRoute
+
+- Session ID: `session-0de35d660bc3eadf3f99`
+- Fingerprint final: `7504c214161f4d38d4124bb54a4ff8c2d447a62c896b7af8ddb6321d771fc285`
+- Git final: `4eb022940b74`; status relevante: 14 item(ns)
+- Delta factual: 1 adicionados, 3 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciona patch revisável para OmniRoute 3.8.55 em docs/examples. O modo dedicado vincula o modelo original, recusa troca de executor, bloqueia fallback de emergência e verifica o JSON Antigravity antes do transporte.
+
+**Decisões**
+
+- A aplicação em cópia descartável e o ensaio com transporte simulado não habilitam o serviço real. O runner preserva o bloqueio de admissão.
+
+**Validações**
+
+- git apply --check e aplicação em cópia temporária passaram. Quatro módulos transpilados. Teste em namespace sem rede cobriu modo comum, modelos exatos em paralelo, troca de papel, tier e retry após 404.
+
+**Riscos/limites**
+
+- Faltam construção integral, validação ponta a ponta em instância isolada, prova da política instalada e evidência de identidade, schema e limites monetários.
+
+**Próximos passos**
+
+- Autorizar validação da instância isolada e ligar o preflight à política efetivamente aplicada. Nenhum despacho real, alteração do gateway ativo, commit ou publicação.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/omniroute-3.8.55-amkl-destination.patch` | `-` | `0c446512ba44` |
+| modified | `PLANS.md` | `366fb551eb7d` | `27c8632ab92e` |
+| modified | `docs/amkl-adr-062.md` | `6cdffe1cefbf` | `62a5ed87582c` |
+| modified | `docs/decisions.md` | `f9437cc39be1` | `df8bd4979768` |
+
+### 2026-12-08T17:01:19Z — ADR-062 identifica insumos de build ausentes na distribuição npm do OmniRoute 3.8.55
+
+- Session ID: `session-c2a80ed2f1346edcea45`
+- Fingerprint final: `a91c2f94eead907ab2a16f8c53906758c92bfae547942dd515c6e6ed72ba8247`
+- Git final: `4eb022940b74`; status relevante: 14 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- O relatório registra que o pacote instalado e o cache têm servidor Next pré-compilado, mas as fontes da aplicação necessárias ao build não estão presentes.
+
+**Decisões**
+
+- O patch TypeScript local não altera o bundle em execução. A validação ponta a ponta depende das fontes oficiais completas ou de um checkout local fornecido pelo operador.
+
+**Validações**
+
+- Conferência local da instalação, cache e caminho do checkout anterior. Nenhuma suíte repetida, servidor iniciado, transferência externa ou chamada a modelo.
+
+**Riscos/limites**
+
+- Sem uma variante construída e validada, a política efetiva do gateway continua sem comprovação e o runner mantém o bloqueio.
+
+**Próximos passos**
+
+- Receber o checkout oficial local ou autorização limitada para obter as fontes do OmniRoute 3.8.55. Comparar os arquivos-alvo e construir o patch em cópia isolada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `62a5ed87582c` | `a3cc37fd8dee` |
+
+### 2026-12-08T17:38:09Z — ADR-062 compila e valida em isolamento o backend standalone OmniRoute 3.8.55
+
+- Session ID: `session-624c42d0b22478fb2b41`
+- Fingerprint final: `836bf1e690906fc402cde23d3cea0ef75406084672792ac92257a0022a754844`
+- Git final: `4eb022940b74`; status relevante: 14 item(ns)
+- Delta factual: 0 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro a instalação exata do lockfile, os diagnósticos dos builds e a evidência do bundle e da rota no relatório do ADR-062.
+
+**Validações**
+
+- npm ci com --ignore-scripts instalou 2411 pacotes; o teste da rota passou com upstream simulado e SQLite descartável.
+- Build backend-only com Webpack e limite padrão de 8 GiB concluiu em sandbox sem rede; patch confirmado por git apply --reverse --check.
+- Servidor do bundle isolado iniciou e devolveu 403 amkl_destination_denied nas duas POSTs protegidas; serviço ativo permanece no PID 339557.
+
+**Riscos/limites**
+
+- Addon opcional TPROXY ausente no bundle; admissão live do runner depende da verificação da instância que o atenderá.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `PLANS.md` | `27c8632ab92e` | `551ac7a712e1` |
+| modified | `docs/amkl-adr-062.md` | `a3cc37fd8dee` | `cf2e68015683` |
+| modified | `docs/decisions.md` | `df8bd4979768` | `57cb77694b14` |
+| modified | `docs/examples/omniroute-3.8.55-amkl-destination.patch` | `0c446512ba44` | `c7f0871a0564` |
+
+### 2026-12-08T21:00:11Z — ADR-062 Fase 2.3 conclui validação sintética do standalone
+
+- Session ID: `session-25eddc9c517c73fe8f0a`
+- Fingerprint final: `f3c9be72098b4f8071137022b54b20f02a95aa479a24c2027751597b51c14c85`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 4 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- Encaminhamento OPTIONS dedicado, prova com validade assinada e cliente e dispatcher Undici da mesma versão com TLS.
+
+**Decisões**
+
+- Fase 2.3 aprovada em isolamento. Fase 3 segue NO-GO.
+
+**Validações**
+
+- 9 cenários HTTP, 22 despachos sintéticos, zero destinos alternativos, recibo reconciliado na mesma conexão TCP. Regressão 720 aprovados e um caso M6 omitido por falta de evidência. Integração Lean 4.28.0 6/6.
+
+**Riscos/limites**
+
+- Identidade no provedor real, compartilhamento de quota, limites monetários e deploy autorizado seguem pendentes.
+
+**Próximos passos**
+
+- Aguardar autorização explícita, sem alterar o gateway ativo nem usar a credencial real nesta fase.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `-` | `6c0e90351d99` |
+| added | `control/test_amkl_gateway_policy.py` | `-` | `43e984f4e9a8` |
+| added | `docs/examples/omniroute-3.8.55-amkl-identity.patch` | `-` | `f03ec0429fe0` |
+| added | `docs/examples/omniroute-3.8.55-amkl-policy.patch` | `-` | `caf4630cd2f9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `f833c190050f` | `9e1c9e7d67f4` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `6d2bde15b48f` | `0542019d73da` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `3bf7cb4a3fbf` | `3c9ce69936eb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `27b369e3e423` | `67081b135093` |
+| modified | `PLANS.md` | `551ac7a712e1` | `6df520a9e4cc` |
+| modified | `config/schemas/inference-receipt.schema.json` | `a42932d7ee37` | `53ea0c7ffaa1` |
+| modified | `control/test_amkl_gateway.py` | `c396ad081333` | `9b83d735b2fe` |
+| modified | `docs/amkl-adr-062.md` | `cf2e68015683` | `e597589bd023` |
+| modified | `docs/decisions.md` | `57cb77694b14` | `9401945865b8` |
+| modified | `docs/examples/amkl-inference-omniroute.yaml` | `c63f283c8327` | `18690ece2679` |
+| modified | `scripts/amkl_gateway_isolation.py` | `2a59f1e725ce` | `d4b1fb8669ae` |
+| modified | `scripts/local_loopback_full_cycle.py` | `41aff34da9dd` | `c0eb10b0c307` |
+
+### 2026-12-08T21:08:05Z — ADR-062 Fase 2.4 audita instância real e mantém o NO-GO
+
+- Session ID: `session-2d4a452463fccd238b41`
+- Fingerprint final: `49db83a8ff3320eb4df32dbdc0c7e5c9270fa92e50eed089c3b8dc12e535a4b8`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Documentada a projeção SQLite de identidades, quotas e custos do gateway e o preflight sem chat em namespace isolado.
+
+**Decisões**
+
+- Deploy definitivo não identificado. As condições oficiais do Google restringem OAuth Antigravity direto fora do runtime oficial e o uso como proxy bruto para runner externo.
+
+**Validações**
+
+- Integridade das evidências e dos 29.697 arquivos da Fase 2.3 conferida. Listener 20128 devolve 401 nas consultas sem chave e 204 ao desafio sem assinatura. Os dois alvos falham no preflight.
+
+**Riscos/limites**
+
+- Identidade de execução nível D, tetos e cobrança não comprovados. Nenhum despacho real ou alteração do listener ativo.
+
+**Próximos passos**
+
+- Aguardar autorização explícita para nova etapa em interface suportada e verificação de conta, antes de considerar uma sondagem.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `e597589bd023` | `954f3a024285` |
+
+### 2026-12-08T21:33:25Z — ADR-062 Fase 2.4 confirma catálogo e quotas do Antigravity após login
+
+- Session ID: `session-65a8a097fd16684d5126`
+- Fingerprint final: `b7d51b25687d88826006c0e7c9beac291bc80da5e95d367054aa8ea04123eed5`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Acrescento ao relatório da Fase 2.4 o catálogo autenticado, os saldos e as janelas de quota e a leitura local das preferências de créditos.
+
+**Decisões**
+
+- Mantenho o NO-GO da rota OmniRoute para a Fase 3. O FAQ do Google veda usar credenciais Antigravity fora do runtime oficial e usar o runtime como proxy de inferência bruta.
+
+**Validações**
+
+- CLI oficial 1.5.26 verificado pelo SHA-512 do fornecedor. A consulta /usage retornou os grupos Gemini e Claude/GPT com zero turnos de modelo. Os 29.697 hashes do standalone foram verificados.
+
+**Riscos/limites**
+
+- A identidade servida, os tetos absolutos e as condições de cobrança no gateway seguem sem evidência.
+
+**Próximos passos**
+
+- Aguardar autorização explícita e uma rota compatível com as condições do provedor antes da Fase 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `954f3a024285` | `362710c3c513` |
+
+### 2026-12-08T21:48:50Z — ADR-062 Fase 2.5 verifica catálogo Medium e encerra o reteste com NO-GO
+
+- Session ID: `session-c821b5e87ce2691cc757`
+- Fingerprint final: `38d5db6f0fa9cf903fb68c61795802f2096a370b5bf94dce2d8cf109017808cf`
+- Git final: `4eb022940b74`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro a configuração experimental isolada, a comparação com os diagnósticos Low e as projeções produzidas pelo runner.
+
+**Decisões**
+
+- Nenhum despacho real. A rota OAuth avaliada continua vedada pelas condições do provedor e o contrato atual fixa os IDs Low.
+
+**Validações**
+
+- Catálogos autenticado e sincronizado confirmam os dois IDs Medium. O compilador recusou o candidato antes do despacho. 21 testes locais passaram e 29.697 hashes do standalone foram conferidos.
+
+**Riscos/limites**
+
+- Identidade servida, schema aceito pelo provedor, consumo, latência e recibos reais dos Medium permanecem sem verificação.
+
+**Próximos passos**
+
+- Aguardar autorização e uma rota permitida que atenda ao contrato antes de qualquer preparação da Fase 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `362710c3c513` | `038b8d885eaa` |
+
+### 2026-12-08T22:24:53Z — ADR-062 reconhece a seleção candidata dos dois Luna pelo OmniRoute
+
+- Session ID: `session-2fa64ec8636b12aaf75d`
+- Fingerprint final: `8d3b608ad3e0b7a48136d71a06f35ba167f33ef1d52a55e0f19faedc60aba10b`
+- Git final: `4eb022940b74`; status relevante: 21 item(ns)
+- Delta factual: 1 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciono configuração v2 separada com GPT-6 Luna produtor e GPT-5.6 Luna Low revisor. O preflight identifica os bloqueios da dupla antes da rede.
+
+**Decisões**
+
+- A dupla Luna é configurável para inspeção. A política assinada e os recibos Antigravity continuam restritos ao contrato existente.
+
+**Validações**
+
+- 121 testes locais aprovados. O preflight offline recusou os alvos, inclusive com credencial, pinos e tetos declarados em fixture. Gateway e refs preservados.
+
+**Riscos/limites**
+
+- Sign in with ChatGPT não aplica teto de saída. Separação de quotas, política assinada e tetos monetários da dupla permanecem sem verificação.
+
+**Próximos passos**
+
+- Manter despacho bloqueado até existir transporte compatível com os limites e evidências exigidas.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/amkl-inference-omniroute-luna.yaml` | `-` | `bb7b8da6d8cb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `6c0e90351d99` | `9aa30eb619f0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `9e1c9e7d67f4` | `fce74a3f88d1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `0542019d73da` | `e7c4024704bd` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `3c9ce69936eb` | `dafd9457575d` |
+| modified | `PLANS.md` | `6df520a9e4cc` | `933898d5f47c` |
+| modified | `control/test_amkl_gateway.py` | `9b83d735b2fe` | `f280f2c4e50b` |
+| modified | `docs/amkl-adr-062.md` | `038b8d885eaa` | `21e273e50890` |
+| modified | `docs/decisions.md` | `9401945865b8` | `cae2f164d85e` |
+
+### 2026-12-08T22:32:27Z — ADR-062 conclui diagnóstico real dos dois Luna pelo OmniRoute
+
+- Session ID: `session-eba8a78f0ef09a9309cf`
+- Fingerprint final: `421d17f8f79d5baee846510315a91b81e24b7033f87e0d7abe1b2e9b2e905d54`
+- Git final: `4eb022940b74`; status relevante: 21 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro os dois HTTP 200 no endpoint local, respostas OK, tokens e latências, com hashes e correlação aos logs do gateway.
+
+**Decisões**
+
+- Diagnóstico simples aprovado. Mantido o NO-GO da Fase 3 porque a sondagem não faz parte do runner controlado.
+
+**Validações**
+
+- Dois POSTs sequenciais, sem retry do cliente. Ambos os resultados marcaram chatgpt e MISS e foram correlacionados a registros upstream do gateway.
+
+**Riscos/limites**
+
+- Nível low efetivo, grupos de quota independentes, teto de saída, schema real e política assinada não demonstrados.
+
+**Próximos passos**
+
+- Manter a execução científica bloqueada enquanto faltarem as evidências operacionais exigidas.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-adr-062.md` | `21e273e50890` | `6a40e44e6639` |
+
+### 2026-12-08T22:50:33Z — ADR-062 Fase 2.6 valida contratos locais da dupla Luna e encerra com NO-GO
+
+- Session ID: `session-87971287ec6090787aea`
+- Fingerprint final: `421d17f8f79d5baee846510315a91b81e24b7033f87e0d7abe1b2e9b2e905d54`
+- Git final: `4eb022940b74`; status relevante: 21 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro a configuração isolada, os sete casos bloqueados, a matriz W31 W21 W22 e a comparação com os diagnósticos anteriores em runtime/amkl-adr062-luna-phase26/RESULTS.md.
+
+**Decisões**
+
+- Preservo a admissão fail-closed do ADR-062. Zero despachos, reservas e recibos novos.
+
+**Validações**
+
+- Catálogo autenticado HTTP 200 e desafio HTTP 204 sem prova. Os 23 testes locais passaram. O Lean 4.28.0 aceitou AddZero sintético sem axiomas e rejeitou a fixture inválida. Foram verificados 29.697 hashes do standalone.
+
+**Riscos/limites**
+
+- Política sem assinatura para a dupla, identidade upstream e esforço Low sem comprovação, teto de saída sem aplicação e independência de quotas indeterminada.
+
+**Próximos passos**
+
+- Parar ao final da Fase 2.6 e aguardar autorização explícita.
+
+### 2026-12-08T23:14:27Z — ADR-062 Fase 2.7: admissão e teto validados com upstream sintético. Luna permanece em NO-GO.
+
+- Session ID: `session-a4d1c4fde5c54a73c1f1`
+- Fingerprint final: `aae48ba274296eedaaa30178f86a781c69b3c43952f44efec15d064e882a0b36`
+- Git final: `4eb022940b74`; status relevante: 22 item(ns)
+- Delta factual: 1 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- Política Ed25519 v2 na mesma conexão TCP e recibo v3 vinculando teto e SHA-256 do corpo upstream.
+- Patch incremental confere o teto após a tradução e recusa incompatibilidade antes da reserva.
+
+**Decisões**
+
+- Preservar bloqueio pré-despacho da dupla Luna, o gateway ativo e os artefatos históricos.
+
+**Validações**
+
+- 726 dos 727 testes da regressão passaram. Um caso histórico M6 bloqueado por falta de evidência local. Lean 4.28.0 e integração M5–M13 aprovados.
+- 77 testes direcionados e 4 de transporte passaram. O standalone anterior preservou os 29.697 hashes.
+
+**Riscos/limites**
+
+- A rota da assinatura ChatGPT remove os limites de saída. Política implantada, identidade upstream e quotas Luna seguem sem evidência.
+
+**Próximos passos**
+
+- Aguardar autorização explícita após a Fase 2.7.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/omniroute-3.8.55-amkl-output-limit.patch` | `-` | `8a3bd57b29bb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `9aa30eb619f0` | `d2f376d591af` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `fce74a3f88d1` | `e8270363aca8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `e7c4024704bd` | `79e1091755b6` |
+| modified | `PLANS.md` | `933898d5f47c` | `ea3da14c77da` |
+| modified | `control/test_amkl_gateway_policy.py` | `43e984f4e9a8` | `e509fb920c1d` |
+| modified | `docs/amkl-adr-062.md` | `6a40e44e6639` | `3144caaa251f` |
+| modified | `docs/decisions.md` | `cae2f164d85e` | `1eb9e232c22a` |
+
+### 2026-12-08T23:31:52Z — Plano de validação operacional AMKL para P02 com Ollama local.
+
+- Session ID: `session-a4cd407de9521077a612`
+- Fingerprint final: `38d4157df0c0979172e02bb8c294dd969f26e6db63ef1af84612d99dcf9a41f3`
+- Git final: `4eb022940b74`; status relevante: 23 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Documento classifica garantias, distingue P1/P2/P3 e compara rotas locais e oficiais sem alterar contratos.
+
+**Decisões**
+
+- Recomendar um ciclo partial com Qwen Coder 3B produtor e Spark 4B no júri. Manter NO-GO de despacho até custódia bruta, preflight e autorização do plano.
+
+**Validações**
+
+- Dois manifestos e dez blobs conferidos. Catálogo v1, orçamento e preflight estático compilados sem rede. Tipo P02 conferido por SHA-256.
+
+**Riscos/limites**
+
+- Conformidade estruturada e duração em CPU ainda pendentes. Runner não conserva todos os corpos brutos recebidos.
+
+**Próximos passos**
+
+- Solicitar autorização somente para a extensão local de evidência e seus testes offline. Execução depende de autorização específica posterior.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/amkl-operational-validation-plan.md` | `-` | `f7f260cb7311` |
+
+### 2026-12-08T23:44:16Z — Captura local de respostas do piloto P02 pronta para verificação offline.
+
+- Session ID: `session-52a7bc0ac91eabbf680c`
+- Fingerprint final: `85309e35b12819c487054125addd43cd4ef36ec68d97f49ad90efe358569ddcb`
+- Git final: `4eb022940b74`; status relevante: 28 item(ns)
+- Delta factual: 3 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciona custódia opt-in do envelope Ollama com SHA-256, limites, permissões 0600 e vínculo lateral ao recibo M12.
+- Congela a especificação P02, condição B partial, com dois modelos locais e custo externo zero.
+
+**Decisões**
+
+- Preservar contratos de inferência e matemática e manter execução P02 pendente de autorização específica.
+
+**Validações**
+
+- 56 testes direcionados e duas integrações M13 passaram. A integração com Lean 4.28.0 recusou a captura adulterada e verificou a fixture restaurada.
+
+**Riscos/limites**
+
+- Daemon e schemas reais não foram exercitados. O plano individual depende de fidelidade, fontes verificadas e identificação da tentativa.
+
+**Próximos passos**
+
+- Parar após os testes offline. A próxima autorização identifica a especificação congelada e o plano individual.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/raw_response.py` | `-` | `7429c821f992` |
+| added | `control/test_amkl_raw_response.py` | `-` | `cbe6830fa517` |
+| added | `docs/examples/amkl-p02-pilot-plan.json` | `-` | `1027bab5aead` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `7e238ea2c20b` | `4cfe3801480f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `e8270363aca8` | `dbb2ca941354` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `79e1091755b6` | `2cadb6cec7d9` |
+| modified | `PLANS.md` | `ea3da14c77da` | `677417b1ffcc` |
+| modified | `control/test_amkl_study.py` | `bc1b8e9869e2` | `e326e420fa09` |
+| modified | `docs/amkl-operational-validation-plan.md` | `f7f260cb7311` | `fb2d1ede2ad8` |
+| modified | `docs/decisions.md` | `1eb9e232c22a` | `076873ddc0dc` |
+| modified | `scripts/local_loopback_full_cycle.py` | `c0eb10b0c307` | `516c43533ae3` |
+
+### 2026-12-09T00:06:52Z — Ollama isolado validado e plano individual P02 preparado com preflight.
+
+- Session ID: `session-1489b83d561ef8041fbc`
+- Fingerprint final: `85309e35b12819c487054125addd43cd4ef36ec68d97f49ad90efe358569ddcb`
+- Git final: `4eb022940b74`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Registro quatro sondas reais sintéticas com os modelos locais fixados, captura e recibos, e uma tentativa P02 inédita com estado vazio.
+
+**Decisões**
+
+- Preservar enunciado e política matemática já revisados, com os mesmos bytes. Encerrar antes do despacho científico.
+
+**Validações**
+
+- Três formatos aceitos e teto de oito tokens comprovado. Quatro chamadas, zero reservas abertas. Preflight P02 pronto e SHA-256 do plano conferido.
+
+**Riscos/limites**
+
+- Daemon de sondagem encerrado. O caminho científico em P02 ainda não foi exercitado com o novo plano.
+
+**Próximos passos**
+
+- Aguardar autorização vinculada ao SHA-256 69cec4861c235338f8ffd6c2ed32e2408c15ff5b49ae0dad79eab626dad72ef8.
+
+### 2026-12-09T00:19:32Z — Checkpoint pré-execução do piloto operacional P02
+
+- Session ID: `session-b90a901a0d03c7c974f0`
+- Fingerprint final: `6e2089db1492c8ea5e966d49ba83882807d38fda1c4ce2ae2bf414b7ff7349b5`
+- Git final: `4eb022940b74`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Preserva as implementações, configurações, testes, patches e decisões revisados, além da especificação P02 e do índice de custódia local.
+
+**Decisões**
+
+- Publicar por fast-forward somente feature/amkl e manter os arquivos de execução nas raízes locais ignoradas.
+
+**Validações**
+
+- bin/check.sh aprovado. Dos 131 testes offline direcionados, 128 passaram e 3 foram pulados. Os patches preservam as linhas de contexto originais.
+
+**Riscos/limites**
+
+- O plano individual estava com estado vazio. A autorização do despacho científico e seu prazo UTC são independentes da autorização de commit e push.
+
+**Próximos passos**
+
+- Confirmar o HEAD remoto e revalidar os hashes da especificação, do plano e das entradas. Aguardar a autorização científica vinculada aos hashes e ao prazo UTC.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-operational-validation-plan.md` | `fb2d1ede2ad8` | `c074ae7e859c` |
+
+### 2026-12-09T00:32:46Z — Piloto P02 executado e auditado após bloqueio em W31
+
+- Session ID: `session-57186deb90b6f7a1eb18`
+- Fingerprint final: `c0e5bf7db12aef6569e03ef64b7b3ddef9fa58f110fc82fc4c01788a8f938658`
+- Git final: `ea2623d000fa`; status relevante: 2 item(ns)
+- Delta factual: 1 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registra o desfecho do runner oficial, o resumo de auditoria e a custódia local com 214 arquivos conferidos.
+
+**Decisões**
+
+- Fechar a execução com o desfecho blocked e preservar a reserva UNCERTAIN sem reenvio.
+
+**Validações**
+
+- Hashes dos planos, do executável e dos modelos Ollama, namespace loopback e ambiente Lean 4.28.0 conferidos. Ledger, recibo Lean de inspeção de tipo e cadeia de eventos auditados offline.
+
+**Riscos/limites**
+
+- A primeira inferência expirou em 150 s, sem corpo HTTP ou recibo. Consumo efetivo desconhecido, 13.818 tokens reservados, nenhuma prova P02 certificada.
+
+**Próximos passos**
+
+- Publicar o checkpoint pós-execução na branch feature/amkl e confirmar o SHA remoto.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/evidence/amkl-p02-execution/terminal-audit.json` | `-` | `074f4474ae9c` |
+| modified | `docs/amkl-operational-validation-plan.md` | `c074ae7e859c` | `f7cb4658f7d4` |
+
+### 2026-12-09T01:10:59Z — Diagnóstico de prefill e benchmark CPU/CUDA após o bloqueio P02
+
+- Session ID: `session-38f42447e7933296acf1`
+- Fingerprint final: `10c1d25736ab8b1540f53e55538803ec5cdfc9a56ca10d0d1cd01d4bb687bd80`
+- Git final: `b667ef3ae307`; status relevante: 2 item(ns)
+- Delta factual: 1 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Documenta causa histórica, reconstrução hash-bound de W31, medições de quatro chamadas sintéticas e projeções de duração por papel.
+
+**Decisões**
+
+- Considerar o perfil CUDA q8_0 candidato para os especialistas e manter NO-GO para P02 integral até validar as saídas do júri.
+
+**Validações**
+
+- Os 214 arquivos da tentativa original e os 56 diagnósticos passaram nos checksums. O Qwen emitiu três payloads válidos. O Spark atingiu 2.048 tokens sem veredito. Quatro chamadas, 32.745 tokens e USD 0.
+
+**Riscos/limites**
+
+- O benchmark nativo isolado não certifica a rota produtiva nem a validade de saídas em P02. Prefill após reinício e aderência sob carga exigem orçamento e validação próprios.
+
+**Próximos passos**
+
+- Qualquer nova tentativa P02 depende de uma identidade nova e de autorização vinculada ao hash do plano.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/evidence/amkl-local-inference/diagnostic-summary.json` | `-` | `c2d21945470a` |
+| modified | `docs/amkl-operational-validation-plan.md` | `f7cb4658f7d4` | `f1bdb1965ca7` |
+
+### 2026-12-09T01:33:17Z — Controle de raciocínio local confirmado e avaliadores reprovados no júri
+
+- Session ID: `session-91de092c1b7dd2bd40ad`
+- Fingerprint final: `d0e87f2da6249b41c2bc858940adddebf3b33af4b9de362cbe73eb293d1b99cf`
+- Git final: `1d56daae2d0d`; status relevante: 2 item(ns)
+- Delta factual: 1 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Publica quatro ensaios sintéticos pelo transporte compatível OpenAI com vereditos, métricas de reserva e auditoria de captura bruta.
+
+**Decisões**
+
+- Manter P02 em NO-GO. Spark e Qwen3.5 2B entregaram JSON sem raciocínio visível, mas nenhum discriminou e escolheu consistentemente o argumento matematicamente válido.
+
+**Validações**
+
+- Quatro respostas canônicas e capturas verificadas, 29.664 tokens debitados, zero retries e custo externo. Os três manifestos locais passaram na conferência.
+
+**Riscos/limites**
+
+- O metaveredito negativo do Qwen3.5 foi correto. Isso não qualifica seus vereditos matemáticos nem resolve a independência preferida entre famílias.
+
+**Próximos passos**
+
+- Somente um avaliador que passe na validade estrutural e no julgamento matemático permite preparar novo P02 com autorização própria.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/evidence/amkl-local-evaluator/validation-summary.json` | `-` | `3be0dc5a70b4` |
+| modified | `docs/amkl-operational-validation-plan.md` | `f1bdb1965ca7` | `c63bf5cd15e9` |
+
+### 2026-12-09T01:57:01Z — Consolidação documental da AMKL para revisão de integração
+
+- Session ID: `session-c136c9df208861c71e16`
+- Fingerprint final: `69affc4ffa1207da98f70afe287e4c13d7a909799871407010a1de47c5cca54c`
+- Git final: `1b35ad1eb5c8`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Atualiza o README com arquitetura cumulativa, estado, Lean, transferência, orçamento e limitações experimentais.
+
+**Validações**
+
+- bin/check.sh e 59 testes direcionados passaram; referências locais verificadas.
+
+**Riscos/limites**
+
+- Três ciclos remotos e superioridade científica ainda não foram validados; P02 local bloqueou e avaliadores falharam nos controles.
+
+**Próximos passos**
+
+- Publicar branch e abrir PR draft para revisão e CI.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `README.md` | `21de0ee00cc2` | `4c4409b55e0b` |
+
+### 2026-12-09T02:41:31Z — Auditoria e orçamento de geração de até 50.000 tokens por chamada
+
+- Session ID: `session-b272869d948d526b82d8`
+- Fingerprint final: `9cc0c373ecbcb17301cc4d88031b868b755c625d56dd1404f07e41500d685ac0`
+- Git final: `cc0bd2ae3e35`; status relevante: 0 item(ns)
+- Delta factual: 3 adicionados, 15 modificados, 0 removidos
+
+**Mudanças**
+
+- Congela o contrato Markdown, aplica os tetos por run, papel, alvo e contexto e vincula o despacho e o consumo aos recibos M12/M13.
+
+**Decisões**
+
+- Mantém a configuração de geração opt-in e os orçamentos financeiros independentes. Conserva o NO-GO de ChatGPT Luna pelo OmniRoute.
+
+**Validações**
+
+- bin/check.sh, sintaxe e regressão integral com Lean local: 756 aprovações em 757 casos e um skip histórico M6. 17 testes direcionados, uma integração da nova geração com M13 e oito integrações operacionais aprovados. O teste cumulativo suplementar foi encerrado após os três problemas C auditados, antes do contraste B × C.
+
+**Riscos/limites**
+
+- Capacidade e aplicação do teto na rota ChatGPT da assinatura continuam indisponíveis. Nenhuma inferência real nesta rodada.
+
+**Próximos passos**
+
+- Uma futura execução científica requer backend com capacidade verificável e autorização específica vinculada ao plano.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_generation_budget.py` | `-` | `738bf0154282` |
+| added | `docs/amkl-generation-budget-audit.md` | `-` | `27a36139569f` |
+| added | `docs/contracts/model-generation-budget.md` | `-` | `c83c45767629` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `4cfe3801480f` | `9fb6a4ba57c0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `2565554300fd` | `8a83e5eb3ad0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `dbb2ca941354` | `b70df3296668` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `2cadb6cec7d9` | `fd3bff44470a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `dafd9457575d` | `475d25d77bfb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py` | `e04c23b91d86` | `11f54185376b` |
+| modified | `PLANS.md` | `677417b1ffcc` | `2812ddca2f20` |
+| modified | `README.md` | `4c4409b55e0b` | `15df6957ec30` |
+| modified | `config/schemas/inference-receipt.schema.json` | `53ea0c7ffaa1` | `5382400b76eb` |
+| modified | `control/amkl_cumulative_integration.py` | `cc38d6351a29` | `20d2d4a723b8` |
+| modified | `control/test_amkl_study.py` | `e326e420fa09` | `58972c515a8c` |
+| modified | `docs/decisions.md` | `076873ddc0dc` | `f93790dd2528` |
+| modified | `scripts/amkl_study.py` | `0434e503388e` | `fd4b208cbe3d` |
+| modified | `scripts/amkl_study_inputs.py` | `8182090bc155` | `91bd218b6d06` |
+| modified | `scripts/local_loopback_full_cycle.py` | `516c43533ae3` | `9222ee15ffa8` |
+
+### 2026-12-09T02:52:31Z — Impedimento de geração remota pela assinatura e alternativa OpenRouter
+
+- Session ID: `session-90d02ec81f9b7682bb00`
+- Fingerprint final: `8cd0e8fe9c122cf3cc9d9692c78586f6dfb833debc4d5873b3d5feabfcdedd20`
+- Git final: `c9c65ccecfd0`; status relevante: 0 item(ns)
+- Delta factual: 2 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Documenta a validação estática, a matriz de admissibilidade e o orçamento de 66 chamadas; acrescenta proposta de patch sem aplicação.
+
+**Decisões**
+
+- NO-GO para preparar plano científico executável. Sign in with ChatGPT descarta o teto, e o preflight remoto de generation permanece fechado. OpenRouter direto é candidato para qualificação.
+
+**Validações**
+
+- bin/check.sh e 83 testes offline passaram; fixture isolada confirmou sanitização do executor; agenda sintética exigiu 5.453.376 tokens. Zero chamadas de inferência real.
+
+**Riscos/limites**
+
+- Identidade da implantação, autorização, teto efetivo, quotas e gasto precisam de evidência da rota candidata.
+
+**Próximos passos**
+
+- Qualificação remota depende de validação de capacidade e autorização específica do operador.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/amkl-validacao-transporte-remoto.md` | `-` | `2cf9f8042811` |
+| added | `docs/examples/openrouter-generation-preflight-proposta.patch` | `-` | `219502a3a81d` |
+
+### 2026-12-09T03:23:04Z — Seleção OmniRoute Luna na porta 2128 com admissão fechada
+
+- Session ID: `session-f18874bfa73e374d53a7`
+- Fingerprint final: `da0ba4121814e5be090de3c39b5e387677bbe6681bbfdbe646604cf71706d0c6`
+- Git final: `52fe8611a615`; status relevante: 0 item(ns)
+- Delta factual: 3 adicionados, 10 modificados, 85 removidos
+
+**Mudanças**
+
+- Adiciona a seleção v3 com IDs exatos, inspeção autenticada somente leitura e orçamento explícito de 66 chamadas; preserva o perfil v2.
+
+**Decisões**
+
+- NO-GO para plano científico executável enquanto Sign in with ChatGPT não oferecer teto upstream comprovável e a política, quota e custo não forem verificáveis.
+
+**Validações**
+
+- 162 testes direcionados, 10 testes do módulo Luna final, bin/check.sh e validação de sintaxe passaram. O endpoint 2128 recusou a conexão. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- A chave exportada está no ambiente do operador. O catálogo real segue sem confirmação no endereço solicitado, sem listener observado.
+
+**Próximos passos**
+
+- Uma futura qualificação depende da disponibilidade da porta, catálogo autenticado e modalidade autorizada com teto e evidência de upstream.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_luna_2128.py` | `-` | `7e829d3863b4` |
+| added | `docs/amkl-omniroute-luna-2128.md` | `-` | `b5ca31867909` |
+| added | `docs/examples/amkl-inference-omniroute-luna-v2.yaml` | `-` | `bb7b8da6d8cb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `d2f376d591af` | `be95ce5fc4a3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `b70df3296668` | `a6ba3cb01ee8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `fd3bff44470a` | `911fcba9b3b9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `475d25d77bfb` | `40b613364ca8` |
+| modified | `PLANS.md` | `2812ddca2f20` | `238e2597b5cd` |
+| modified | `README.md` | `15df6957ec30` | `d7c699917def` |
+| modified | `control/test_amkl_gateway.py` | `f280f2c4e50b` | `a42d6d068131` |
+| modified | `docs/decisions.md` | `f93790dd2528` | `41f3444acdc9` |
+| modified | `docs/examples/amkl-inference-omniroute-luna.yaml` | `bb7b8da6d8cb` | `6ab8e22d36ef` |
+| modified | `scripts/local_loopback_full_cycle.py` | `9222ee15ffa8` | `06c177ddff68` |
+| deleted | `input/inbox/artigo.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `input/inbox/source.zip` | `bd7940fcadec` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/coordinates.html` | `a44cde846345` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `f5797f233321` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/normalized.json` | `9306a4ee1407` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `671f568e8204` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/reconstructed.tex` | `db8da49b31d2` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/source_ready.json` | `223a581f4553` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text-page-1.txt` | `cb946f2c6569` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text.txt` | `cb946f2c6569` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/document.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `164af122f0a3` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `26c4895a9558` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `671f568e8204` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/budgets.yaml` | `dc93a24029f2` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/decision-policy.yaml` | `461def203733` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/gates.yaml` | `2ee0a93dee8e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/M00.yaml` | `ea31c2793102` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S10.yaml` | `8c36e3ea25e5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S20.yaml` | `c678a7e34e9e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S30.yaml` | `66f5d6d2a6ab` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S40.yaml` | `854934a64ae0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S50.yaml` | `3c48da76c4a1` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W11.yaml` | `0588bfa650a1` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W12.yaml` | `cf8dce421cb8` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W13.yaml` | `9b8c02d0dfa5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W21.yaml` | `4d3d7071c99f` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W22.yaml` | `4d355a126e38` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W23.yaml` | `162ed11152ba` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W31.yaml` | `49379aa93856` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W32.yaml` | `efff22dd1810` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W33.yaml` | `f9228cea7abf` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W41.yaml` | `850af2b8d765` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W42.yaml` | `87166f6e2a6a` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W43.yaml` | `e64d84746070` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W51.yaml` | `6d1a822daad4` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W52.yaml` | `ec5a1ebcd7ca` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W53.yaml` | `d4ac4aa981de` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/rubrics/evaluation.yaml` | `be7af3ac8ff1` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-proposal.schema.json` | `972929226bb8` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-task.schema.json` | `902377791bc4` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/budget-event.schema.json` | `50a2c40ab3ad` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/candidate-manifest.schema.json` | `a96174c2d8fe` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-audit.schema.json` | `235dd80de607` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-draft.schema.json` | `61190b3c62b5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/decision.schema.json` | `285c0e47f450` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/department-packet.schema.json` | `636d3ce4d7a3` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis-manifest.schema.json` | `9a58a0e027f0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis.schema.json` | `6a2d9ccb1f2c` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-manifest.schema.json` | `cd70b4553114` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-report.schema.json` | `033e24d66a53` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/event.schema.json` | `379ed1074542` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-gate-report.schema.json` | `ede3c466919b` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-report.schema.json` | `dd19b7227a10` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/finalization-receipt.schema.json` | `deee358a793d` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/gate-report.schema.json` | `c71be17e4ef0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/inference-receipt.schema.json` | `04326435eee4` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/jury-verdict.schema.json` | `6eec116240c5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/m6-context-selection.schema.json` | `4c36824267da` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-evidence.schema.json` | `6a0701a384f0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-issue.schema.json` | `a49f1362bbf6` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-verification.schema.json` | `e7ed4dd8ef86` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/meta-verdict.schema.json` | `8f5f4388e9ef` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/observability-event.schema.json` | `e4d1ac474059` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/refocus-plan.schema.json` | `9ec2d4eedc73` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/run-manifest.schema.json` | `9e12eaa7a653` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/snapshot.schema.json` | `b4b31330300e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/system.yaml` | `4a2decdb7ff3` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/artigo.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/source.zip` | `bd7940fcadec` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/events/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.jsonl` | `57a0b96e15b7` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/locks/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.lock` | `e3b0c44298fc` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/snapshots/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.json` | `95c70e79a10b` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/baseline.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/ingestion-manifest.json` | `4c6526c99553` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/latex-source/paper.tex` | `7e34784969c0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/manifest.json` | `c6a2db8a48bc` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/coordinates.html` | `a44cde846345` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/manifest.json` | `f5797f233321` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/normalized.json` | `9306a4ee1407` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/pages/page-1.png` | `671f568e8204` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/reconstructed.tex` | `db8da49b31d2` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `223a581f4553` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `cb946f2c6569` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `cb946f2c6569` | `-` |
+
+### 2026-12-09T03:25:24Z — Corrige porta OmniRoute Luna para 20128
+
+- Session ID: `session-0d4ae1d81a43f3344f3e`
+- Fingerprint final: `f76a40c87aadd93953d3ec2be0bf38bfde156a9a52308efa5b91e3a99329788c`
+- Git final: `020c48b60909`; status relevante: 0 item(ns)
+- Delta factual: 2 adicionados, 9 modificados, 2 removidos
+
+**Mudanças**
+
+- Corrige perfil fechado, preflight, catálogo, testes e documentação para localhost:20128.
+
+**Decisões**
+
+- Mantém NO-GO científico por falta de teto upstream na assinatura. Catálogo autenticado aguarda credencial no ambiente do processo.
+
+**Validações**
+
+- Gateway respondeu HTTP 401 em GET /v1/models sem chave e HTTP 204 em OPTIONS do chat. Passaram 33 testes e bin/check.sh.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_luna_20128.py` | `-` | `b1d9d5ed0aae` |
+| added | `docs/amkl-omniroute-luna-20128.md` | `-` | `9755fc16c271` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `be95ce5fc4a3` | `8513cd21c4dc` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `a6ba3cb01ee8` | `dc7be164aa32` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `911fcba9b3b9` | `f7ac2f336e3d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `40b613364ca8` | `73c5345733f9` |
+| modified | `PLANS.md` | `238e2597b5cd` | `5f074651983c` |
+| modified | `README.md` | `d7c699917def` | `18dfd05396c5` |
+| modified | `docs/decisions.md` | `41f3444acdc9` | `47b02b96e43e` |
+| modified | `docs/examples/amkl-inference-omniroute-luna.yaml` | `6ab8e22d36ef` | `514af1139ad1` |
+| modified | `scripts/local_loopback_full_cycle.py` | `06c177ddff68` | `1441aa308a43` |
+| deleted | `control/test_amkl_luna_2128.py` | `7e829d3863b4` | `-` |
+| deleted | `docs/amkl-omniroute-luna-2128.md` | `b5ca31867909` | `-` |
+
+### 2026-12-09T04:00:18Z — Registrar diagnóstico Luna informado pelo operador
+
+- Session ID: `session-1a1f32d86346264d3291`
+- Fingerprint final: `e52cfa669fbe90a09af7a1e421acf3931081534890a7af78c4ce10ca52632b97`
+- Git final: `df902a3461f2`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Documenta catálogo autenticado e respostas curtas informadas para os dois modelos na porta 20128.
+
+**Validações**
+
+- Operador informou HTTP 200 e resposta OK para ambos; não é captura independente.
+
+**Riscos/limites**
+
+- Teto upstream e capacidade continuam sem comprovação; execução científica permanece NO-GO.
+
+**Próximos passos**
+
+- Qualificar modalidade autorizada com teto upstream verificável antes de executar ciência.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-omniroute-luna-20128.md` | `9755fc16c271` | `b3aabdc61c1b` |
+
+### 2026-12-09T04:05:01Z — Confirmar catálogo autenticado Luna e revalidar testes offline
+
+- Session ID: `session-a32e391f299ed6db1f80`
+- Fingerprint final: `5032feb634b57814e0ade846aa7d4d7354fda63283aa7cdc5ead3be8775044a1`
+- Git final: `93c66d2deeac`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Registra confirmação independente dos dois IDs no catálogo OmniRoute da porta 20128.
+
+**Validações**
+
+- 170 testes unittest passaram nos módulos Luna, geração, M12, M13 e roteamento.
+
+**Riscos/limites**
+
+- O catálogo e respostas curtas não comprovam teto upstream nem capacidade de 50000 tokens.
+
+**Próximos passos**
+
+- Qualificar modalidade autorizada com teto upstream verificável antes da execução científica.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-omniroute-luna-20128.md` | `b3aabdc61c1b` | `67dead5c68dd` |
+
+### 2026-12-09T04:07:56Z — Registrar operação e diagnóstico real dos dois modelos Luna
+
+- Session ID: `session-b8f3a03db28ead200faa`
+- Fingerprint final: `7986463cd4f05cf5954ee4c6abde9ab8367f0c0fb01e14990fb967a93aa53ff8`
+- Git final: `6e86368a51be`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Documenta no contexto gerado o caminho local, a variável, o endpoint, os papéis e o fluxo de ciclo.
+
+**Validações**
+
+- Uma chamada curta por modelo retornou HTTP 200, OK, término normal e 12 tokens de entrada e 5 de saída.
+
+**Riscos/limites**
+
+- A rota de assinatura permanece sem teto upstream verificável para a execução científica.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `scripts/ai_context.py` | `59bd80d4a6d6` | `6e551d4559aa` |
+
+### 2026-12-09T04:39:04Z — Implementar perfil experimental Luna com aceitação local
+
+- Session ID: `session-29c9d2122eb53d54008e`
+- Fingerprint final: `6f5d31999c39f36e0f0c7149f4527cc193045981d5b25a9021309ace2c5b0f45`
+- Git final: `7c380295cc93`; status relevante: 0 item(ns)
+- Delta factual: 4 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciona seleção v4 para os dois modelos Luna na porta 20128, contrato Markdown e recibos M12/M13 para uso observado sem teto upstream.
+- Reaproveita as reservas v3 para três ciclos da Condição C e vincula o despacho ao teto incremental USD 0 e à política efetiva assinada do gateway.
+
+**Decisões**
+
+- Aceita ausência de teto upstream e registra janela e independência de quotas como não verificadas. Exige namespace, política assinada, identidade, autorização por papel e zero fallback ou retry.
+
+**Validações**
+
+- Passaram 114 testes de transporte, geração e orçamento, 27 testes M13, a bateria M13.1, bin/check.sh e git diff --check. Validado o Lean 4.28.0 no sandbox com uma proposição sintética.
+- A ponte isolada passou. O OPTIONS com desafio na porta 20128 respondeu HTTP 204 com zero bytes; PDF e LaTeX foram preservados e conferidos localmente.
+
+**Riscos/limites**
+
+- A implantação disponível não comprova a política de rota nem a cobrança incremental zero. Nenhuma inferência real ou congelamento de plano científico foi realizado.
+
+**Próximos passos**
+
+- Disponibilizar a política efetiva assinada da assinatura base sem créditos adicionais nem cobrança por uso e repetir o preflight para então submeter o hash do plano à autorização humana.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_luna_local.py` | `-` | `9f3ad00d760c` |
+| added | `docs/amkl-omniroute-luna-local.md` | `-` | `3afa0137bbf5` |
+| added | `docs/contracts/luna-local-generation.md` | `-` | `f8bcc3b486bb` |
+| added | `docs/examples/amkl-inference-omniroute-luna-local.yaml` | `-` | `ac5b06c2af65` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `9fb6a4ba57c0` | `5f25fcef63f5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `8513cd21c4dc` | `0533d045054b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `dc7be164aa32` | `ed4759e4e94f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `f7ac2f336e3d` | `3bcb83743c52` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `73c5345733f9` | `54e130767689` |
+| modified | `PLANS.md` | `5f074651983c` | `d8c93dc07578` |
+| modified | `README.md` | `18dfd05396c5` | `dcf8c5a7f854` |
+| modified | `config/schemas/inference-receipt.schema.json` | `5382400b76eb` | `1c07aaa133c0` |
+| modified | `docs/amkl-omniroute-luna-20128.md` | `67dead5c68dd` | `8101e5a76347` |
+| modified | `docs/decisions.md` | `47b02b96e43e` | `36c798cb820c` |
+| modified | `scripts/ai_context.py` | `6e551d4559aa` | `26b097d0c09d` |
+| modified | `scripts/local_loopback_full_cycle.py` | `1441aa308a43` | `231f4cef820f` |
+
+### 2026-12-09T04:50:27Z — Revisar o orçamento financeiro do perfil Luna v4
+
+- Session ID: `session-a9b551d75ed8124c21cb`
+- Fingerprint final: `93e013f3d32551d8b1478718033f50b89bedf22dadc31d896a5451e0210b80f2`
+- Git final: `94fdb1bb6cf6`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- Aumenta o limite autorizado para USD 10, vincula a reserva M12 ao teto efetivo assinado por chamada e valida o teto projetado antes de congelar o plano.
+
+**Validações**
+
+- Passaram 118 testes direcionados de Luna, M12, gateway e geração, incluindo verificação de recibo M13 com débito positivo, e bin/check.sh.
+- O namespace isolado passou. A projeção de 66 chamadas reserva 9.999.990 de 10.000.000 microunidades. O desafio OPTIONS retornou 204 e nenhum byte de prova.
+
+**Riscos/limites**
+
+- A implantação disponível não comprovou o destino nem um teto financeiro efetivo. A credencial não estava disponível no ambiente da inspeção. Nenhum despacho ou plano congelado.
+
+**Próximos passos**
+
+- Fornecer a política efetiva assinada e a credencial no ambiente autorizado para repetir o preflight.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `0533d045054b` | `72f9141ca970` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `ed4759e4e94f` | `4f103752d523` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `3bcb83743c52` | `43ccbd093a5d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `54e130767689` | `8c1848aedaf7` |
+| modified | `PLANS.md` | `d8c93dc07578` | `a66293515f37` |
+| modified | `README.md` | `dcf8c5a7f854` | `22f86c300c9c` |
+| modified | `control/test_amkl_luna_local.py` | `9f3ad00d760c` | `88184bfe5f9c` |
+| modified | `docs/amkl-omniroute-luna-local.md` | `3afa0137bbf5` | `70ca45466215` |
+| modified | `docs/decisions.md` | `36c798cb820c` | `173d95f9155e` |
+| modified | `docs/examples/amkl-inference-omniroute-luna-local.yaml` | `ac5b06c2af65` | `eaa8f4b0821d` |
+| modified | `scripts/ai_context.py` | `26b097d0c09d` | `b305f0e58195` |
+| modified | `scripts/local_loopback_full_cycle.py` | `231f4cef820f` | `d73a328cd314` |
+
+### 2026-12-09T05:50:20Z — Padronizar o transporte OmniRoute Luna v4
+
+- Session ID: `session-705b99b508f2a494b54e`
+- Fingerprint final: `7d5413c9927c4c59ed592f3c22128342f37dc7c4dc713389bc23b2cdad34c90e`
+- Git final: `c5f0bd350e43`; status relevante: 11 item(ns)
+- Delta factual: 4 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- Um corpo Chat Completions canônico para os 19 papéis roteados, com o JSON Schema do papel, sem temperature ou teto upstream no JSON.
+- Contrato e launcher para exportação protegida do .env operacional, com quatro diagnósticos manuais que somam 154 tokens reportados.
+
+**Decisões**
+
+- Preservados o ADR-065, o orçamento de USD 10, STOP e a verificação assinada M12/M13. Ausência de fallback e retries automáticos.
+
+**Validações**
+
+- 42 testes direcionados e bin/check.sh passaram. Na suíte de 796 casos, 784 passaram e sete foram pulados. Os cinco casos M11/M14 bloqueados pelo sandbox passaram na repetição local isolada.
+- O launcher confirmou presença da variável e isolamento para os dois alvos. A inspeção do perfil de referência não consultou o catálogo nem fez inferência.
+
+**Riscos/limites**
+
+- O preflight bloqueia a preparação científica enquanto a política assinada da rota e o teto financeiro por chamada não forem comprovados.
+
+**Próximos passos**
+
+- Fornecer atestação efetiva da implantação e revalidar o preflight antes de submeter um novo plano à autorização.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `bin/run-omniroute-luna.sh` | `-` | `14243f149a9c` |
+| added | `control/fixtures/omniroute-luna-diagnostics.json` | `-` | `318cf779a9da` |
+| added | `control/test_omniroute_luna_launcher.py` | `-` | `207514d8ef6c` |
+| added | `docs/contracts/omniroute-luna-transport.md` | `-` | `b9f4305b7ad0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `43ccbd093a5d` | `41380738fc6b` |
+| modified | `PLANS.md` | `a66293515f37` | `6d3eb38445ab` |
+| modified | `control/test_amkl_luna_20128.py` | `b1d9d5ed0aae` | `9fdb40091ff3` |
+| modified | `control/test_amkl_luna_local.py` | `88184bfe5f9c` | `aa03fc8e3de6` |
+| modified | `docs/amkl-omniroute-luna-local.md` | `70ca45466215` | `d719b3a071da` |
+| modified | `docs/decisions.md` | `173d95f9155e` | `c8d8c4f2ca37` |
+| modified | `scripts/ai_context.py` | `b305f0e58195` | `542e716e3aed` |
+
+### 2026-12-09T05:55:59Z — Documentar o diagnóstico Luna com o tutorial do operador
+
+- Session ID: `session-929cbf084e034afe8c8a`
+- Fingerprint final: `d83c08179e8bb25288ee62c4b9e2847c04404876e4d4d57f4c6b7568c6a041ed`
+- Git final: `7ef55a42c862`; status relevante: 2 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- Transforma o registro do operador em um tutorial para carregar a variável uma vez, diagnosticar texto e JSON Schema nos dois modelos e inspecionar o runner isolado.
+
+**Validações**
+
+- Quatro blocos Bash passaram na verificação de sintaxe. Quatro POSTs de exemplo passaram com curl contra servidor fictício em loopback privado, sem contato com OmniRoute e com credencial fictícia. bin/check.sh passou.
+
+**Riscos/limites**
+
+- Diagnósticos manuais verificam conectividade e formato curto. A execução científica segue condicionada à política assinada e ao teto financeiro efetivo.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/amkl-omniroute-luna-local.md` | `d719b3a071da` | `0e1ac4812dc3` |
+| modified | `docs/contracts/omniroute-luna-transport.md` | `b9f4305b7ad0` | `6aded976cb22` |
+
+### 2026-12-09T06:25:13Z — Implementa o perfil exploratório Luna (ADR-066), opt-in, sem política nem recibos assinados
+
+- Session ID: `session-53526d00fdb67aac819a`
+- Fingerprint final: `ce3451508981dfa1209fd20bcc053d00c4afd30283646906e26f4f3a7929332d`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 2 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Seleção version 5 com generation_control luna_exploratory_unattested; admissão sem OPTIONS assinado; identidade somente reportada; custo observado null; declaração financeira do operador vinculada ao hash do plano; schema de recibo e exemplo YAML.
+
+**Decisões**
+
+- ADR-065 e o perfil v4 permanecem intactos. A reserva M12 e os USD 10 são contabilidade e autorização do operador, não limite imposto pelo provedor.
+
+**Validações**
+
+- 812 testes de regressão OK (6 skipped, pré-existentes), 13 novos testes do perfil exploratório e bin/check.sh OK. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- Sem atestação, o gateway pode servir outro modelo sem prova; a declaração financeira do operador não é verificável pelo LOOP e ainda está nula no exemplo, o que bloqueia o preflight.
+
+**Próximos passos**
+
+- O operador preenche operator_financial_declaration conforme a conta; então prepare --amkl-cycles 3, preflight e autorização por hash.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_amkl_luna_exploratory.py` | `-` | `93eb56c45471` |
+| added | `docs/examples/amkl-inference-omniroute-luna-exploratory.yaml` | `-` | `9bdbabce985e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `72f9141ca970` | `f3660ac829f3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `4f103752d523` | `00fa098493eb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `41380738fc6b` | `0e542a641df5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `8c1848aedaf7` | `e4970ef2f789` |
+| modified | `PLANS.md` | `6d3eb38445ab` | `69436d128a5c` |
+| modified | `config/schemas/inference-receipt.schema.json` | `1c07aaa133c0` | `53088aa4c0fe` |
+| modified | `docs/decisions.md` | `c8d8c4f2ca37` | `2429c23524d1` |
+| modified | `scripts/local_loopback_full_cycle.py` | `d73a328cd314` | `f8163fb864e5` |
+
+### 2026-12-09T06:29:44Z — Restringe a identidade reportada do perfil exploratório às duas correspondências observadas
+
+- Session ID: `session-91885950982936dc0278`
+- Fingerprint final: `2d4edd9c01594bdc01cf9925f20508e28854f83b0f577f65dc716f2c9a412bde`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- O perfil v5 aceita apenas gpt-6-luna e gpt-5.6-luna nativos para os respectivos alvos, sem prefixo, caixa, sufixo ou troca entre alvos; matriz de testes.
+
+**Validações**
+
+- 117 testes dos módulos Luna, M12.5 e provedores OK; a regressão completa de 812 testes precede este ajuste, que só afeta o perfil exploratório.
+
+**Riscos/limites**
+
+- A declaração financeira do operador continua nula e bloqueia o preflight.
+
+**Próximos passos**
+
+- Aguardar a declaração e então preparar o plano de três ciclos.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `00fa098493eb` | `0bf78ba251c3` |
+| modified | `control/test_amkl_luna_exploratory.py` | `93eb56c45471` | `4013527243df` |
+
+### 2026-12-09T06:34:05Z — Registra a declaração financeira do operador e prepara a entrada dos triângulos; prepare bloqueado pela política matemática atestada
+
+- Session ID: `session-464bb0d61d5ac7848f0a`
+- Fingerprint final: `96c2ea694f01a8e0142692ed2e5b846bc055d795d49e3de9c841268aaa57a78e`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- operator_financial_declaration preenchida no YAML exploratório conforme autorização expressa do operador em 2026-12-09; PDF, TeX e source.zip preparados fora do repositório com hashes.
+
+**Validações**
+
+- Texto do PDF coincide com o do TeX recompilado; inspect-luna pelo launcher só exibia a declaração como bloqueio antes do preenchimento. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- prepare exige math-policy atestada com formalização Lean revisada por humano identificado e hashes de fonte; não há como registrá-la sem enunciar o resultado nem fabricar o revisor.
+
+**Próximos passos**
+
+- Decisão do operador sobre a política matemática antes de prepare --amkl-cycles 3.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `docs/examples/amkl-inference-omniroute-luna-exploratory.yaml` | `9bdbabce985e` | `669ee2ce022f` |
+
+### 2026-12-09T06:50:29Z — Prepara o plano de três ciclos da Condição C com a política matemática atestada e executa o preflight
+
+- Session ID: `session-9ca4d9a25f415d9ea5b1`
+- Fingerprint final: `6f41fea558a234810c1d47c413bb8271cbad94c1cd48fa46f29a521eff144d6a`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- math-policy.json com formalização de especificação aprovada pelo revisor human:victor-de-oliveira; amkl.json mode complete, Lean 4.28.0; tentativa attempt-9dcdf875-e673-4f1f-949c-89e68c4a6d1d com plano b66c62e300a596aec119724ceb64c996f20700041c5b9da12cf2962242e41fc3; declaração YAML aceita como data não citada.
+
+**Validações**
+
+- 814 testes OK (6 skipped), prepare e preflight pelo launcher com configuration_ready true e sem bloqueios. Nenhuma inferência real.
+
+**Riscos/limites**
+
+- Sem atestação criptográfica; custo observado desconhecido; a certificação da formalização existencial não prova a solução; execução depende da autorização do hash.
+
+**Próximos passos**
+
+- Autorização do hash e do prazo UTC, então run pelo launcher.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `e4970ef2f789` | `12108de0c698` |
+| modified | `control/test_amkl_luna_exploratory.py` | `4013527243df` | `bec945d8d6c6` |
+
+### 2026-12-09T06:57:47Z — Execução real autorizada do plano dos triângulos: bloqueada no ciclo 0 após 4 chamadas
+
+- Session ID: `session-fd32cbf55747986a2757`
+- Fingerprint final: `6f41fea558a234810c1d47c413bb8271cbad94c1cd48fa46f29a521eff144d6a`
+- Git final: `d40cde05c5d5`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Run pelo launcher canônico com o hash autorizado e prazo 14:53:35Z; 4 chamadas de produção, SynthesisError ao construir o candidato (alvo de replace em linguagem natural). Relatório parcial fora do repositório.
+
+**Validações**
+
+- Ledger com 4 reservas reconciliadas e nenhuma aberta; STOP não acionado; nenhuma credencial nos artefatos.
+
+**Riscos/limites**
+
+- Tentativa não recuperável e não retomável; os agentes trataram o manuscrito como edição editorial e não atacaram a classificação; sem atestação criptográfica.
+
+**Próximos passos**
+
+- Decisão do operador sobre nova tentativa com identidade nova, após tratar a validação de alvos de proposta.
+
+### 2026-12-09T07:26:07Z — ADR-067: triagem de propostas antes da admissão na síntese; nova tentativa preparada
+
+- Session ID: `session-479151ed28736a7fe2f9`
+- Fingerprint final: `46f4545c20296cd216ad996b119b7a683930d3d216b7e1523b85689b954cecce`
+- Git final: `d40cde05c5d5`; status relevante: 12 item(ns)
+- Delta factual: 1 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- screen_proposals/rejections em M7Pipeline, build repete a triagem, runner usa a triagem; fixture W41 sanitizada; ADR-067 e PLANS
+
+**Validações**
+
+- 821 testes OK (6 skipped), bin/check.sh success, preflight da nova tentativa sem bloqueios
+
+**Riscos/limites**
+
+- annotate ainda grava o valor no arquivo-alvo existente; prompts não informam o formato de target; nenhuma inferência executada
+
+**Próximos passos**
+
+- Autorização humana do novo hash antes de qualquer execução
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr067_proposal_screening.py` | `-` | `1d3d1f803305` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `e73a96cbee60` | `506090240d7a` |
+| modified | `PLANS.md` | `69436d128a5c` | `50426ef4ae81` |
+| modified | `docs/decisions.md` | `2429c23524d1` | `658592ddb382` |
+| modified | `scripts/local_loopback_full_cycle.py` | `f8163fb864e5` | `77c8e55829df` |
+
+### 2026-12-09T07:42:08Z — ADR-068: objetivo científico, contrato de target e annotate não destrutivo; nova tentativa preparada
+
+- Session ID: `session-ef90b143746f36a22931`
+- Fingerprint final: `21056730985fdacbd417d4936d1fbdd32ea9934d6619926d01eb4692cb70c578`
+- Git final: `d40cde05c5d5`; status relevante: 15 item(ns)
+- Delta factual: 2 adicionados, 5 modificados, 0 removidos
+
+**Mudanças**
+
+- scientific_brief.py no prompt roteado; ativação de W31-W33/W21/W22 desde o ciclo 0; candidate_edit_scope compartilhado com a triagem; annotate vai para evidence/annotations; ADR-068 e PLANS
+
+**Validações**
+
+- 832 testes OK (6 skipped), bin/check.sh success, preflight sem bloqueios; plano anterior bloqueado por control/STOP sem apagar registros
+
+**Riscos/limites**
+
+- gate correctness_math fail-closed: sem certificação Lean do claim o ciclo termina gates_failed; nenhuma inferência executada
+
+**Próximos passos**
+
+- Autorização humana do novo hash antes de qualquer execução
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `-` | `dcd23240a584` |
+| added | `control/test_adr068_scientific_alignment.py` | `-` | `81727a40bc8e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `8a83e5eb3ad0` | `fff3e48b1fdb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `506090240d7a` | `520649e33af6` |
+| modified | `PLANS.md` | `50426ef4ae81` | `adbafcd2db62` |
+| modified | `docs/decisions.md` | `658592ddb382` | `1618d30fd3e5` |
+| modified | `scripts/local_loopback_full_cycle.py` | `77c8e55829df` | `f131c0da408d` |
+
+### 2026-12-09T07:49:18Z — Execução real do plano a2606fba: bloqueada no ciclo 0 após 2 chamadas (W32 schema_invalid)
+
+- Session ID: `session-31bb7438090cb3f135e9`
+- Fingerprint final: `21056730985fdacbd417d4936d1fbdd32ea9934d6619926d01eb4692cb70c578`
+- Git final: `d40cde05c5d5`; status relevante: 15 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Run autorizada pelo launcher canônico; W31 válido sem lean_proofs; W32 emitiu requested_validations acima do limite do schema; InferenceOutputError não recuperável; registros preservados
+
+**Validações**
+
+- Ledger: 3 reservas reconciliadas (2 inferências + 1 inspeção Lean), nenhuma aberta; STOP não acionado
+
+**Riscos/limites**
+
+- Contrato de requested_validations (maxLength) não declarado no brief; tentativa não retomável; nenhuma certificação Lean
+
+**Próximos passos**
+
+- Decisão do operador sobre nova tentativa
+
+### 2026-12-09T08:12:14Z — ADR-069: contrato derivado do schema, contenção de falha individual e responsabilidade de produção formal; nova tentativa preparada
+
+- Session ID: `session-f389906e665d7ea1f2de`
+- Fingerprint final: `7156f276f0fb9a40a454608416ec11056854a7f520da985587138d26efd82d01`
+- Git final: `d40cde05c5d5`; status relevante: 19 item(ns)
+- Delta factual: 2 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- schema_contract.py; InferenceSchemaRejected; mark_failed no executor roteado; consolidação e revisão AMKL liquidam papéis FAILED; brief de produtores formais
+
+**Validações**
+
+- 843 testes OK (6 skipped), bin/check.sh success, preflight sem bloqueios
+
+**Riscos/limites**
+
+- gate correctness_math fail-closed inalterado; nenhuma inferência executada
+
+**Próximos passos**
+
+- Autorização humana do novo hash
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/schema_contract.py` | `-` | `92094735cecd` |
+| added | `control/test_adr069_failure_containment.py` | `-` | `9c030f4c6fba` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `f07f6484a515` | `7ef42396e98b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `fff3e48b1fdb` | `7e125dd78557` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `0bf78ba251c3` | `a10f8b1ea0d5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `84d7f8b8667b` | `489a9a2f8023` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `dcd23240a584` | `c5259258e17c` |
+| modified | `PLANS.md` | `adbafcd2db62` | `27b23a9408d4` |
+| modified | `docs/decisions.md` | `1618d30fd3e5` | `5f4c04d2bada` |
+
+### 2026-12-09T08:17:15Z — Execução real do plano 9d7a2809: gates_failed no ciclo 0 após 6 chamadas
+
+- Session ID: `session-4b5e0fb3270a3741457f`
+- Fingerprint final: `7156f276f0fb9a40a454608416ec11056854a7f520da985587138d26efd82d01`
+- Git final: `d40cde05c5d5`; status relevante: 19 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- W11 schema_invalid contido (ADR-069); W31-W33 propuseram 3 lean_proofs inelegíveis (locator fora de evidence_locators); gates técnicos reprovam por entrypoint LaTeX inexistente (latex-source/paper.tex); correctness_math reprovado
+
+**Validações**
+
+- Ledger sem reservas abertas; STOP não acionado; 6 recibos
+
+**Riscos/limites**
+
+- Entrada usa latex-source/triangulos_inteiros_artigo_base.tex, que nenhum entrypoint de gates aceita; acoplamento locator/claim não comunicado ao modelo; nenhuma certificação
+
+**Próximos passos**
+
+- Decisão do operador
+
+### 2026-12-09T10:53:17Z — ADR-070: entrada normalizada (paper.tex), restrições relacionais de lean_proofs, vinculação da certificação, orçamento de entrada do W31 e ensaio operacional integral offline; nova tentativa preparada sem inferência
+
+- Session ID: `session-a8fc3b6e37e50a90aad2`
+- Fingerprint final: `726dee4614b88a0ccb5cdff9658a74b1b158594117ada678e0f0ea12d41531b9`
+- Git final: `d40cde05c5d5`; status relevante: 27 item(ns)
+- Delta factual: 2 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- scientific_brief/schema_contract/claim_source/amkl.evidence; control/test_adr070_input.py e test_adr070_rehearsal.py; fixtures de integração Lean alinhadas a ADR-067/068
+
+**Validações**
+
+- regressão 850 OK com Lean; integrações Lean (6 módulos) OK; bin/check.sh success; preflight sem bloqueios
+
+**Riscos/limites**
+
+- edições de arquivo tornam o candidato incertificável (correctness_math fail-closed); estimativa de entrada do W31 com folga de ~500 bytes; matemática do alvo não demonstrada
+
+**Próximos passos**
+
+- Autorização humana do novo hash
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr070_input.py` | `-` | `8ef2b049da03` |
+| added | `control/test_adr070_rehearsal.py` | `-` | `48dd788d6239` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `eac5275020ac` | `e89b23c088f7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/claim_source.py` | `63ae29de8406` | `09ad64b1c3a4` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/schema_contract.py` | `92094735cecd` | `b56c55ee1932` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `c5259258e17c` | `8f31844bbe99` |
+| modified | `PLANS.md` | `27b23a9408d4` | `60b6015a7053` |
+| modified | `control/amkl_continuity_integration.py` | `a657cef67a49` | `d37caadf3122` |
+| modified | `control/amkl_cumulative_integration.py` | `20d2d4a723b8` | `13613cdbfd3a` |
+| modified | `control/amkl_operational_integration.py` | `2d4940c8b99d` | `f1d0fecd59c4` |
+| modified | `control/test_adr068_scientific_alignment.py` | `81727a40bc8e` | `44db3c6d35a2` |
+| modified | `control/test_adr069_failure_containment.py` | `9c030f4c6fba` | `56798297e8ed` |
+| modified | `control/test_amkl_study.py` | `58972c515a8c` | `898005e7078f` |
+| modified | `docs/decisions.md` | `5f4c04d2bada` | `839fb8d450b4` |
+
+### 2026-12-09T12:49:19Z — ADR-071: remove do prompt de geração gerenciada o schema-envelope duplicado (3.219 bytes/papel); auditoria do orçamento de entrada; 854 testes OK; plano 6b69e048 inalterado; elevar max_input_tokens pendente de decisão
+
+- Session ID: `session-955f9397d6ad06cc4811`
+- Fingerprint final: `56755fee566c3de8c17315cca555a2b8070780ea7f82f82d8a50f0be36c69e64`
+- Git final: `d40cde05c5d5`; status relevante: 28 item(ns)
+- Delta factual: 1 adicionados, 3 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr071_input_budget.py` | `-` | `9e43d69fe113` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `7e125dd78557` | `8d6e203862a9` |
+| modified | `PLANS.md` | `60b6015a7053` | `d382e7b47d3e` |
+| modified | `docs/decisions.md` | `839fb8d450b4` | `e9c2652bcd01` |
+
+### 2026-12-09T13:48:56Z — ADR-071: max_input_tokens 49152, reservas recalculadas, plano vincula implementation_sha256; nova tentativa 9ecf26db preparada, preflight sem bloqueios; regressao OK
+
+- Session ID: `session-7fdcd72549cefce30e82`
+- Fingerprint final: `24cfa7248c08f5404091e7c68904210807f85d1630960ac1b68f17cfc6eba320`
+- Git final: `d40cde05c5d5`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 5 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `PLANS.md` | `d382e7b47d3e` | `3d1a9a5178ac` |
+| modified | `control/test_adr071_input_budget.py` | `9e43d69fe113` | `5323894d4ad6` |
+| modified | `docs/decisions.md` | `e9c2652bcd01` | `ec123867c08c` |
+| modified | `docs/examples/amkl-inference-omniroute-luna-exploratory.yaml` | `669ee2ce022f` | `fd62e6778111` |
+| modified | `scripts/local_loopback_full_cycle.py` | `f131c0da408d` | `fbb171002dd2` |
+
+### 2026-12-09T14:35:25Z — Execucao real attempt-9ecf26db (plano c8c72f3a): bloqueada na 1a chamada (W31, ciclo 0) por InferenceBackendError 'local backend closed the connection' 57 ms apos ADMITTED; reserva r-e876cddf UNCERTAIN, sem recibo, sem resposta; sem listener em 20128 apos o bloqueio; nao retomada
+
+- Session ID: `session-bed33a88dae2a4f03c87`
+- Fingerprint final: `97000660b78b28ca1e0f0ae282193a07057af987540a1f443fed1f037a966912`
+- Git final: `d40cde05c5d5`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `control/test_amkl_study.py` | `898005e7078f` | `b528d3e4d0ac` |
+
+### 2026-12-09T15:21:25Z — ADR-072: verificacao autenticada do catalogo OmniRoute no preflight e antes de cada reserva (gateway_unavailable, sem reserva/despacho/retry); regressao OK; nova tentativa 9efcad9c hash 52c25357 preparada; preflight nao pronto: gateway indisponivel (timeout)
+
+- Session ID: `session-9fcb8376c04c78abf377`
+- Fingerprint final: `7892004fcdda4e64b53e5b489dddd5815775a31fccafb2433bc374ba9ad6e60a`
+- Git final: `d40cde05c5d5`; status relevante: 31 item(ns)
+- Delta factual: 1 adicionados, 8 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr072_gateway_availability.py` | `-` | `f10397cc98d8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `a10f8b1ea0d5` | `c6b090218751` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `0e542a641df5` | `4ad35bf03108` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `67081b135093` | `73a3f4a4da92` |
+| modified | `PLANS.md` | `3d1a9a5178ac` | `bc5bd5d8d56d` |
+| modified | `control/test_amkl_luna_exploratory.py` | `bec945d8d6c6` | `f60c0fac1260` |
+| modified | `control/test_amkl_luna_local.py` | `aa03fc8e3de6` | `5d20a7e82577` |
+| modified | `docs/decisions.md` | `ec123867c08c` | `e03d2b219947` |
+| modified | `scripts/local_loopback_full_cycle.py` | `fbb171002dd2` | `1dfbb9697df3` |
+
+### 2026-12-09T15:26:14Z — Execucao real attempt-9efcad9c (plano 52c25357): 8 chamadas Luna (W31,W32,W33,W21,W22,W11,W41,W51) todas stop, 0 rejeitadas, ledger sem reserva aberta; bloqueada em SynthesisError 'blocked department cannot synthesize': pacotes S20 (W22) e S30 (W33) blocked pela regra M6 de dependency_review para propostas tecnicas (annotate com technical_effect_possible=true); W31/W32 propuseram 1 lema limite cada, 0 admitidos, extratos nao revisados em duplicidade; alvo existencial nao tentado; nao retomada
+
+- Session ID: `session-3c8b3662b76a9081f517`
+- Fingerprint final: `7892004fcdda4e64b53e5b489dddd5815775a31fccafb2433bc374ba9ad6e60a`
+- Git final: `d40cde05c5d5`; status relevante: 31 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+### 2026-12-09T16:50:49Z — ADR-073: schema do modelo restrito a no_op para W11,W21,W22,W33,W41,W51 sob politica matematica congelada (causa do bloqueio M6 em 9efcad9c); brief no_op; fixtures de integracao ajustadas; regressao 885 OK, integracoes Lean OK; nova tentativa attempt-28c72eb5 plano 73474f79, preflight passou, sem inferencia
+
+- Session ID: `session-e0f80dd6b96a442de8b5`
+- Fingerprint final: `22a718679e49911157de7275fe5894e6b4b698735339fb2732f9aacaa863746d`
+- Git final: `d40cde05c5d5`; status relevante: 33 item(ns)
+- Delta factual: 1 adicionados, 9 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr073_editorial_no_op.py` | `-` | `97f0cb3c645d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `c6b090218751` | `f515862b0231` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `8f31844bbe99` | `9dd5a1631a63` |
+| modified | `PLANS.md` | `bc5bd5d8d56d` | `9f51a2371c61` |
+| modified | `control/amkl_attestation_integration.py` | `96bee00d283a` | `06e89082feaf` |
+| modified | `control/amkl_cumulative_integration.py` | `13613cdbfd3a` | `4e95b69a16ff` |
+| modified | `control/amkl_operational_integration.py` | `f1d0fecd59c4` | `305b4a13f109` |
+| modified | `control/test_adr070_rehearsal.py` | `48dd788d6239` | `79d7ef562dd2` |
+| modified | `control/test_amkl_study.py` | `b528d3e4d0ac` | `10453f0895b1` |
+| modified | `docs/decisions.md` | `e03d2b219947` | `11c2f1ab5218` |
+
+### 2026-12-09T16:57:03Z — Execucao real attempt-28c72eb5 (plano 73474f79): 8 chamadas, ledger reconciliado, bloqueada em SynthesisError: S30 blocked porque W32 propos operations (add) com technical_effect_possible=true sem dependency_review do S20; W31 produziu AMKL.FirstLegBound (a<=839, omega) mas extrato nao revisado (W21/W22 sem decisao de escopo); 0 lemas admitidos; editoriais no_op conforme ADR-073; nao retomada
+
+- Session ID: `session-bf674667e3815655c25b`
+- Fingerprint final: `22a718679e49911157de7275fe5894e6b4b698735339fb2732f9aacaa863746d`
+- Git final: `d40cde05c5d5`; status relevante: 33 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+### 2026-12-09T18:05:21Z — ADR-074: W31,W32,W33 restritos a no_op para arquivos (lean_proofs preservado); tentativa 28c72eb5 bloqueada por W32 operations em S30; regressao 890 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-d3a6e3fe-d48e-425b-85f5-d87f49efd009 preparada, preflight ok, sem inferencia
+
+- Session ID: `session-e4810ffb4ee7cc2e744a`
+- Fingerprint final: `4262156702a776e6f5926802c6de017a5f1815bd8bb57b584023e75db4318759`
+- Git final: `d40cde05c5d5`; status relevante: 34 item(ns)
+- Delta factual: 1 adicionados, 7 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr074_producer_no_op.py` | `-` | `2218cf14e034` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `f515862b0231` | `491a4ab5f547` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `9dd5a1631a63` | `b7f6e3921931` |
+| modified | `PLANS.md` | `9f51a2371c61` | `c550152884e1` |
+| modified | `control/amkl_attestation_integration.py` | `06e89082feaf` | `2513973f1738` |
+| modified | `control/amkl_operational_integration.py` | `305b4a13f109` | `75a0b97c1b0e` |
+| modified | `control/test_adr073_editorial_no_op.py` | `97f0cb3c645d` | `faabf0903333` |
+| modified | `docs/decisions.md` | `11c2f1ab5218` | `bf899bdc74cf` |
+
+### 2026-12-09T18:10:36Z — Execucao real attempt-d3a6e3fe (plano ba40d6e1): 8 chamadas, todos os departamentos complete, todos os trabalhadores no_op; bloqueada em SynthesisError 'proposal dependency is absent' porque W11 declarou dependencies=['S20'] (nome de departamento, nao id de proposta); W31/W32 produziram 1 prova cada; nao retomada
+
+- Session ID: `session-052adb88c191aab553e1`
+- Fingerprint final: `4262156702a776e6f5926802c6de017a5f1815bd8bb57b584023e75db4318759`
+- Git final: `d40cde05c5d5`; status relevante: 34 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+### 2026-12-09T20:02:04Z — ADR-075: dependencies/requested_validations/affected_claims de revisores pelo protocolo; W21/W22 respondem em scope_reviews (approve/reject/abstain); regressao 900 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-ac333fd6-ec8b-4cf4-b41f-7d002e87818b preparada, preflight ok, sem inferencia
+
+- Session ID: `session-709c4dd7f107f0319236`
+- Fingerprint final: `8c4293fb2fdfade880c2d940d547f7fa013755d1edead8e50278e09b3e7aa5d3`
+- Git final: `d40cde05c5d5`; status relevante: 38 item(ns)
+- Delta factual: 1 adicionados, 15 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr075_review_contract.py` | `-` | `a761604c5789` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `e89b23c088f7` | `4609da960c14` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `7ef42396e98b` | `7088e9462451` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `491a4ab5f547` | `b1ff39b07aa9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `b7f6e3921931` | `4b286e7329d4` |
+| modified | `PLANS.md` | `c550152884e1` | `eba0fae463da` |
+| modified | `config/schemas/agent-proposal.schema.json` | `6f7c1d326c0a` | `58e4da72ebbf` |
+| modified | `control/amkl_cumulative_integration.py` | `4e95b69a16ff` | `c187a515ac71` |
+| modified | `control/amkl_operational_integration.py` | `75a0b97c1b0e` | `6ada5b6d3562` |
+| modified | `control/fixtures/m4/agent_task.json` | `29b4e1a642d3` | `d8332b699469` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `a39f01b56788` | `1b5f79ab63f1` |
+| modified | `control/test_adr070_rehearsal.py` | `79d7ef562dd2` | `2bca2a133bfc` |
+| modified | `control/test_adr073_editorial_no_op.py` | `faabf0903333` | `d858a857ec42` |
+| modified | `control/test_adr074_producer_no_op.py` | `2218cf14e034` | `7de471b34f85` |
+| modified | `control/test_amkl_study.py` | `10453f0895b1` | `848453e51814` |
+| modified | `docs/decisions.md` | `bf899bdc74cf` | `14a4b28ee4b5` |
+
+### 2026-12-10T01:45:04Z — Consolidação local com leitores seguros de journals e orçamento de geração reconciliado
+
+- Session ID: `session-298643701ecaf19ca47b`
+- Fingerprint final: `2ae24d4c91228bb8924fb4f60f0fd7a34bce468753111d1ba2d9473bf0576baf`
+- Git final: `95eb43eb56c5`; status relevante: 0 item(ns)
+- Delta factual: 3 adicionados, 11 modificados, 0 removidos
+
+**Mudanças**
+
+- ADR-076 recupera validação de journals e leitura em fluxo do PR 55.
+- ADR-077 vincula limites efetivos e prazo sem ampliar autorização.
+
+**Decisões**
+
+- O checkout consolidado tem Git próprio. Evidência experimental permanece local e vinculada à origem.
+
+**Validações**
+
+- 66 testes locais direcionados passaram. Os bytes do guia reservado e os vínculos do plano preservado foram verificados.
+
+**Riscos/limites**
+
+- A identidade do código corrigido difere da identidade congelada no plano preservado. O preflight bloqueia esse plano antes do backend.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/journal_io.py` | `-` | `f0eb1ad3e673` |
+| added | `control/test_journal_readers.py` | `-` | `56a9c3555a4d` |
+| added | `docs/OMNIROUTE_INFERENCE_GUIDE.md` | `-` | `e3b0c44298fc` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `1388e957a7df` | `e9d30afb47b6` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `12108de0c698` | `61f2e52aa63d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `73a3f4a4da92` | `94a4080349da` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `489a9a2f8023` | `f571883d0f1e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/store.py` | `a23cf5cd9304` | `00e06f1174ef` |
+| modified | `PLANS.md` | `eba0fae463da` | `bf616e050c29` |
+| modified | `README.md` | `22f86c300c9c` | `079557ce89d1` |
+| modified | `SECURITY.md` | `59f7a15c5cd8` | `ed3d0468be15` |
+| modified | `control/test_amkl_luna_20128.py` | `9fdb40091ff3` | `410bb931fb39` |
+| modified | `docs/decisions.md` | `14a4b28ee4b5` | `24134aa452fd` |
+| modified | `scripts/local_loopback_full_cycle.py` | `1dfbb9697df3` | `a0362f4d218b` |
+
+### 2026-12-10T04:57:20Z — ADR-075: correções direcionadas na validação de claims e na precedência da revisão estruturada
+
+- Session ID: `session-6152aad9d6a4fd43a172`
+- Fingerprint final: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
+- Git final: `c7fb59d8699f`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Validação canônica de affected_claims antes da comparação com os claims autorizados pelo harness.
+- scope_reviews presente tem autoridade na coleta e no vínculo de evidência; leitura legada somente na ausência do campo.
+
+**Validações**
+
+- 34 testes locais direcionados em ADR-069, ADR-075 e contratos AMKL passaram. Os casos de rejeição confirmaram receipt reconciliado e isolamento entre papéis.
+
+**Riscos/limites**
+
+- A validação se restringe aos caminhos afetados e usa backend simulado. A execução científica depende de autorização própria.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `4609da960c14` | `1fb588fa3903` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `7088e9462451` | `501760ded1d0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `b1ff39b07aa9` | `7d6fd027d030` |
+| modified | `control/test_adr069_failure_containment.py` | `56798297e8ed` | `87c1e7bdac63` |
+| modified | `control/test_adr075_review_contract.py` | `a761604c5789` | `49b77987e5c0` |
+| modified | `control/test_amkl_contracts_postpilot.py` | `869daf3daf37` | `55a018fab115` |
