@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `2ae24d4c91228bb8924fb4f60f0fd7a34bce468753111d1ba2d9473bf0576baf`
-- Baseline da última sessão: `2ae24d4c91228bb8924fb4f60f0fd7a34bce468753111d1ba2d9473bf0576baf`
+- Fingerprint atual das fontes: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
+- Baseline da última sessão: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
 - Inventário: 373 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (678033 bytes; SHA-256 `953365ed291f7fa2`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (680449 bytes; SHA-256 `d1c35ae9061b37b7`).
 
 ## Estado e limites atuais
 
@@ -30,13 +30,15 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 150.
-- `session-052adb88c191aab553e1` — Execucao real attempt-d3a6e3fe (plano ba40d6e1): 8 chamadas, todos os departamentos complete, todos os trabalhadores no_op; bloqueada em SynthesisError 'proposal dependency is absent' porque W11 declarou dependencies=['S20'] (nome de departamento, nao id de p…
+- Sessões estruturadas registradas: 151.
 - `session-709c4dd7f107f0319236` — ADR-075: dependencies/requested_validations/affected_claims de revisores pelo protocolo; W21/W22 respondem em scope_reviews (approve/reject/abstain); regressao 900 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-ac333fd6-ec8b-4cf4-b41f-7d002e8781…
 - `session-298643701ecaf19ca47b` — Consolidação local com leitores seguros de journals e orçamento de geração reconciliado
   - mudança: ADR-076 recupera validação de journals e leitura em fluxo do PR 55.
   - decisão: O checkout consolidado tem Git próprio. Evidência experimental permanece local e vinculada à origem.
   - risco: A identidade do código corrigido difere da identidade congelada no plano preservado. O preflight bloqueia esse plano antes do backend.
+- `session-6152aad9d6a4fd43a172` — ADR-075: correções direcionadas na validação de claims e na precedência da revisão estruturada
+  - mudança: Validação canônica de affected_claims antes da comparação com os claims autorizados pelo harness.
+  - risco: A validação se restringe aos caminhos afetados e usa backend simulado. A execução científica depende de autorização própria.
 
 ## Roteamento obrigatório por escopo
 

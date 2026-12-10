@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `2ae24d4c91228bb8924fb4f60f0fd7a34bce468753111d1ba2d9473bf0576baf`
-- Registrado em: `2026-12-10T01:45:04Z`
-- Git: branch `codex/consolidacao-definitiva`, HEAD `95eb43eb56c5`
+- Fingerprint das fontes: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
+- Registrado em: `2026-12-10T04:57:20Z`
+- Git: branch `codex/adr075-targeted-fixes`, HEAD `c7fb59d8699f`
 - Arquivos relevantes: 373
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-09 | 181 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-10 | 184 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -320,6 +320,9 @@
 | `06263a45f` | 2026-12-09 | sem marco explícito | docs: define local consolidation decisions | PLANS.md, README.md, docs/decisions.md |
 | `9c781a461` | 2026-12-09 | sem marco explícito | fix: recover safe local journal readers from PR 55 | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/journal_io.py, .prime/agent/skills/article-loop/src/article_loop/obs… |
 | `95eb43eb5` | 2026-12-09 | sem marco explícito | fix: bind generation budgets and effective deadlines | .prime/agent/skills/article-loop/src/article_loop/inference_providers.py, control/test_amkl_luna_20128.py, scripts/local_loopback_full_cycle.py |
+| `82ad6286d` | 2026-12-09 | sem marco explícito | docs: publish local consolidation checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
+| `0816e57b7` | 2026-12-10 | sem marco explícito | fix(adr-075): validate protocol-owned affected claims | .prime/agent/skills/article-loop/src/article_loop/inference.py, control/test_adr069_failure_containment.py, control/test_adr075_review_contract.py |
+| `c7fb59d86` | 2026-12-10 | sem marco explícito | fix(adr-075): honor structured scope review precedence | .prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, control/test_adr075_review_contract.py, … |
 
 ## Decisões arquiteturais
 
@@ -7711,3 +7714,34 @@
 | modified | `control/test_amkl_luna_20128.py` | `9fdb40091ff3` | `410bb931fb39` |
 | modified | `docs/decisions.md` | `14a4b28ee4b5` | `24134aa452fd` |
 | modified | `scripts/local_loopback_full_cycle.py` | `1dfbb9697df3` | `a0362f4d218b` |
+
+### 2026-12-10T04:57:20Z — ADR-075: correções direcionadas na validação de claims e na precedência da revisão estruturada
+
+- Session ID: `session-6152aad9d6a4fd43a172`
+- Fingerprint final: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
+- Git final: `c7fb59d8699f`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Validação canônica de affected_claims antes da comparação com os claims autorizados pelo harness.
+- scope_reviews presente tem autoridade na coleta e no vínculo de evidência; leitura legada somente na ausência do campo.
+
+**Validações**
+
+- 34 testes locais direcionados em ADR-069, ADR-075 e contratos AMKL passaram. Os casos de rejeição confirmaram receipt reconciliado e isolamento entre papéis.
+
+**Riscos/limites**
+
+- A validação se restringe aos caminhos afetados e usa backend simulado. A execução científica depende de autorização própria.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/evidence.py` | `4609da960c14` | `1fb588fa3903` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `7088e9462451` | `501760ded1d0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `b1ff39b07aa9` | `7d6fd027d030` |
+| modified | `control/test_adr069_failure_containment.py` | `56798297e8ed` | `87c1e7bdac63` |
+| modified | `control/test_adr075_review_contract.py` | `a761604c5789` | `49b77987e5c0` |
+| modified | `control/test_amkl_contracts_postpilot.py` | `869daf3daf37` | `55a018fab115` |
