@@ -16,6 +16,11 @@
 3. **Anti-Traversal & Path Sanitization**: Archive ingestions (`source.zip`) are subject to strict anti-traversal, UTF-8 normalization, encryption checks, and symlink prohibition.
 4. **Append-Only Auditing**: Durable state logs (`state/events/`, `docs/ai_sessions.jsonl`) enforce append-only discipline with cryptographic integrity chaining.
 
+The M2, M6 and M12 journals and structured logs open files under a validated root
+without following symbolic links. Replay reports malformed records and
+continues to require the canonical hash chain and event invariants.
+[Journal validation decision](docs/decisions.md#adr-076--leitura-segura-dos-journals-m2-e-m6)
+
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability within LOOP-PRIMER:

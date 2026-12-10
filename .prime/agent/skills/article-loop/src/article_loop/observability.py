@@ -22,6 +22,8 @@ import tempfile
 from typing import Any, Mapping
 
 
+from .journal_io import journal_lines
+
 SCHEMA_VERSION = "1.0.0"
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _EVENT_TYPES = frozenset({
@@ -216,12 +218,12 @@ class StructuredLogger:
     def read_events(self) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
         for path in self._all_log_paths():
-            for line in path.read_bytes().splitlines(keepends=True):
+            for line in journal_lines(self.root, "logs", path.name, unsafe=ObservabilityError, missing_ok=False):
                 if not line.endswith(b"\n"):
                     raise ObservabilityError("partial structured log record")
                 try:
-                    item = json.loads(line)
-                except json.JSONDecodeError as error:
+                    item = json.loads(line.decode("utf-8"))
+                except (ValueError, RecursionError) as error:
                     raise ObservabilityError("invalid structured log JSON") from error
                 self._validate_event(item)
                 events.append(item)

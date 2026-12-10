@@ -57,6 +57,7 @@ if yaml is not None:
         _construct_unique_mapping,
     )
 
+from .journal_io import journal_lines
 from .observability import StructuredLogger
 
 
@@ -661,16 +662,14 @@ class BudgetLedger:
                 temporary.unlink()
 
     def read_events(self) -> list[dict[str, Any]]:
-        path = self.ledger_path
-        if not path.exists():
-            return []
+        parts = self.ledger_path.relative_to(self.root).parts
         events: list[dict[str, Any]] = []
-        for line in path.read_bytes().splitlines(keepends=True):
+        for line in journal_lines(self.root, *parts, unsafe=BudgetIntegrityError):
             if not line.endswith(b"\n"):
                 raise BudgetIntegrityError("partial budget event")
             try:
-                event = json.loads(line)
-            except json.JSONDecodeError as error:
+                event = json.loads(line.decode("utf-8"))
+            except (ValueError, RecursionError) as error:
                 raise BudgetIntegrityError("invalid budget event JSON") from error
             self._validate_event(event, len(events), events[-1]["event_hash"] if events else None)
             events.append(event)
