@@ -1296,12 +1296,19 @@ def compose_agent_proposal(
     owned = protocol_owned(root, request.role_id, request.run_id, request.cycle_id)
     payload = dict(payload)
     for name, value in owned.items():
+        if name not in payload:
+            continue
+        supplied = payload.pop(name)
         # An answer may restate a protocol-owned value, never choose another one.
-        if name in payload and payload[name] != value and name != "affected_claims":
+        if name == "affected_claims":
+            try:
+                validator(canonical["properties"][name]).validate(supplied)
+            except jsonschema.ValidationError as error:
+                raise InferenceOutputError("model payload has invalid affected_claims") from error
+            if not set(supplied) <= set(value):
+                raise InferenceOutputError("model payload names an unknown claim")
+        elif supplied != value:
             raise InferenceOutputError("model payload sets a protocol-owned field")
-        if name == "affected_claims" and not set(payload.get(name, ())) <= set(value):
-            raise InferenceOutputError("model payload names an unknown claim")
-        payload.pop(name, None)
     try:
         validator(model_output_schema(root, request)).validate(payload)
     except jsonschema.ValidationError as error:

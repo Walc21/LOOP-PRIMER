@@ -114,34 +114,38 @@ class _MixedBackend(dual.RoleAwareBackend):
 
 
 class ContainmentTests(dual.EndToEndDualExecutionTests):
-    def _routed_s10(self, backend_factory):
+    def _routed(self, backend_factory, *, department="S10"):
+        roles = [f"W{department[1]}{worker}" for worker in range(1, 4)]
         impact = Impact(("claim:fixture",), ("section:proof",), ("equation:1",), ("reference:1",),
-                        ("W11", "W12", "W13", "W21"), 10)
+                        (*roles, "W21" if department == "S10" else "W11"), 10)
         plan = ActivationPlanner().plan(cycle_id=0, impact=impact).activation_map()
         blackboard = self.root / "state/blackboard" / self.run
         blackboard.mkdir(parents=True)
         encoded = json.dumps(plan, sort_keys=True, separators=(",", ":"))
         (blackboard / "activation-c0000.json").write_text(encoded)
         (blackboard / "activation_map.json").write_text(encoded)
-        execution = ExecutionPolicy(True, "dual", {"S10": "routed", "S20": "prime", "S30": "prime", "S40": "prime", "S50": "prime"},
+        layers = dict.fromkeys(("S10", "S20", "S30", "S40", "S50"), "prime")
+        layers[department] = "routed"
+        execution = ExecutionPolicy(True, "dual", layers,
                                     "scoped_remote", "d" * 64)
         adapter = DualExecutionAdapter(self.root, self.run, execution, prime_adapter=FakeRLMAdapter())
         orchestrator = Orchestrator(self.root, adapter)
         asyncio.run(orchestrator.bootstrap(self.pdf))
         state = asyncio.run(orchestrator.run_cycle(run_id=self.run, plan=plan, allow_test_doubles=True))
-        targets = [dual.target("local-w11"), dual.target("local-w12"), dual.target("local-w13")]
-        policy = dual.routing_policy(targets, {"W11": ["local-w11"], "W12": ["local-w12"], "W13": ["local-w13"]})
+        targets = [dual.target(f"local-{role.lower()}") for role in roles]
+        routes = {role: [target["target_id"]] for role, target in zip(roles, targets, strict=True)}
+        policy = dual.routing_policy(targets, routes)
         registry = ModelRegistry(policy)
         ledger = BudgetLedger(self.root, self.run, limits=BudgetLimits(total_tokens=100_000, max_calls=10, max_wall_time_seconds=100),
                               inference_policy=policy, currency="USD", max_run_cost_microunits=10_000_000)
         backend = backend_factory(self.base_hash)
         runtime = InferenceRuntime(self.root, ledger, registry, {"fake": backend})
         controller = DualExecutionController(self.root, execution, registry)
-        manager = adapter.department_adapter(state["children"]["S10"])
+        manager = adapter.department_adapter(state["children"][department])
         return orchestrator, controller, manager, runtime, backend, ledger
 
     def test_one_invalid_answer_fails_only_its_role(self):
-        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed(
             lambda base_hash: _MixedBackend(base_hash, "W12"))
         final = asyncio.run(controller.execute_routed_department(
             orchestrator, self.run, "S10", manager, runtime, allow_test_doubles=True))
@@ -163,8 +167,66 @@ class ContainmentTests(dual.EndToEndDualExecutionTests):
         self.assertEqual(hashlib.sha256(kept.read_bytes()).hexdigest(), receipts["W12"]["response_hash"])
         self.assertEqual(ledger.status()["reservations"] if "reservations" in ledger.status() else [], ledger.status().get("reservations", []))
 
+    def test_invalid_protocol_claims_reconcile_without_blocking_other_roles(self):
+        from unittest.mock import patch
+        from article_loop.amkl import operational
+
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed(
+            dual.RoleAwareBackend, department="S20")
+        # Reuse the admitted test tasks and enable the scientific payload for this dispatch.
+        asyncio.run(orchestrator.advance_department(self.run, "S20", adapter=manager))
+        claim, extract = "clm-fixture", "a" * 64
+        (self.root / "config/amkl.json").write_text("{}", encoding="utf-8")
+        (self.root / "config/math-evidence-policy.json").write_text(json.dumps({
+            "version": 1, "mode": "attested", "environment_sha256": None,
+            "formalizations": [], "human_reviewers": [], "programs": [],
+        }), encoding="utf-8")
+        for reviewer in ("W21", "W22"):
+            path = operational._location(self.root, self.run, 0, reviewer + ".json")
+            operational._freeze(self.root, path, {"claims": [claim], "extracts": [{"id": extract}]})
+        make_payload = dual.scientific_payload
+
+        def answer(role, **context):
+            payload = make_payload(role, **context)
+            payload["patch_or_operations"] = {"kind": "no_op", "justification": "No source edits proposed."}
+            if role in ("W21", "W22"):
+                payload["scope_reviews"] = {extract: {"verdict": "approve", "reason": "fixture"}}
+                payload["affected_claims"] = [claim] if role == "W22" else [[claim]]
+                payload.pop("requested_validations")
+            return payload
+
+        with patch.object(dual, "scientific_payload", side_effect=answer):
+            final = asyncio.run(controller.execute_routed_department(
+                orchestrator, self.run, "S20", manager, runtime,
+                allow_test_doubles=True, consolidate=False))
+
+        self.assertEqual([call["role"] for call in backend.calls], ["W21", "W22", "W23"])
+        self.assertEqual(final["children"]["W21"]["status"], "FAILED")
+        self.assertNotIn("W21", final["receipts"])
+        for role in ("W22", "W23"):
+            self.assertEqual(final["children"][role]["status"], "RECEIVED")
+        valid = json.loads(Path(final["receipts"]["W22"]["path"]).read_bytes())
+        self.assertEqual(valid["affected_claims"], [claim])
+        self.assertEqual(valid["requested_validations"], ["correctness_math"])
+
+        receipts = {receipt["role_id"]: receipt for receipt in runtime.store.receipts()}
+        rejected = receipts["W21"]
+        self.assertEqual(rejected["finish_reason"], "schema_invalid")
+        self.assertIsNone(rejected["output_sha256"])
+        kept = runtime.store.inference_dir / "rejected" / f"{rejected['call_id']}.txt"
+        self.assertEqual(hashlib.sha256(kept.read_bytes()).hexdigest(), rejected["response_hash"])
+        status = ledger.status(read_only=True)
+        self.assertEqual(status["open_reservations"], 0)
+        self.assertEqual(status["usage"]["confirmed_tokens"], 45)
+        reservations = {item["role_id"]: item for item in status["reservations"]}
+        self.assertEqual(reservations.keys(), receipts.keys())
+        for role, receipt in receipts.items():
+            self.assertEqual(reservations[role]["status"], "RECONCILED")
+            self.assertEqual(reservations[role]["receipt_id"], receipt["receipt_id"])
+            self.assertEqual(reservations[role]["usage_tokens"], 15)
+
     def test_failed_role_does_not_contaminate_synthesis_inputs(self):
-        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed(
             lambda base_hash: _MixedBackend(base_hash, "W12"))
         final = asyncio.run(controller.execute_routed_department(
             orchestrator, self.run, "S10", manager, runtime, allow_test_doubles=True))
@@ -172,7 +234,7 @@ class ContainmentTests(dual.EndToEndDualExecutionTests):
         self.assertEqual(sorted(p["role_id"] for p in proposals), ["W11", "W13"])
 
     def test_backend_failure_remains_terminal(self):
-        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed(
             lambda base_hash: _MixedBackend(base_hash, "W12", mode="backend"))
         with self.assertRaises(Exception) as caught:
             asyncio.run(controller.execute_routed_department(
@@ -180,7 +242,7 @@ class ContainmentTests(dual.EndToEndDualExecutionTests):
         self.assertIsInstance(caught.exception, InferenceBackendError)
 
     def test_pending_receipts_still_block_consolidation(self):
-        orchestrator, controller, manager, runtime, backend, ledger = self._routed_s10(
+        orchestrator, controller, manager, runtime, backend, ledger = self._routed(
             lambda base_hash: _MixedBackend(base_hash, "W12"))
         from article_loop.orchestrator import OrchestrationError
         with self.assertRaises(OrchestrationError):

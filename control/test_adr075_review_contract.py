@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -54,6 +55,15 @@ class ContractTests(unittest.TestCase):
         owned = I.protocol_owned(self.root, "W22", "run", 0)
         self.assertEqual(owned["requested_validations"], ["correctness_math"])
         self.assertEqual(owned["affected_claims"], CLAIMS)
+
+    def test_protocol_owned_claims_reject_noncanonical_values(self):
+        request = SimpleNamespace(requested_output_schema="agent-proposal.schema.json",
+                                  role_id="W21", run_id="run", cycle_id=0)
+        invalid = (None, 1, CLAIMS[0], {CLAIMS[0]: True}, [CLAIMS], [{"claim": CLAIMS[0]}],
+                   [""], CLAIMS * 2, ["clm-unregistered"])
+        for claims in invalid:
+            with self.subTest(claims=claims), self.assertRaisesRegex(I.InferenceOutputError, "affected_claims|unknown claim"):
+                I.compose_agent_proposal(self.root, request, {"affected_claims": claims})
 
     def test_each_eligible_extract_requires_an_explicit_verdict_in_the_sent_schema(self):
         for role in ("W21", "W22"):
