@@ -241,7 +241,7 @@ def cycle_reviews(orchestrator, state, plan):
         if envelope is None:
             return []
         proposal = json.loads(orchestrator._frozen_receipt(state["run_id"], envelope))
-        attestations.append((scope_decisions(proposal), proposal["affected_claims"]))
+        attestations.append((scope_decisions(proposal, root=orchestrator.root), proposal["affected_claims"]))
     result = []
     for _, extract in _producer_material(orchestrator, state, plan):
         key = identity(extract)

@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from hashlib import sha256
 import json
+from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
+import jsonschema
+
+from ..inference import load_requested_output_schema
 from ..orchestrator import Orchestrator
 from ..prompts import validate_output
+from ..schema_validation import validator
 from .library import Candidate
 from .verification import AMKLError, Proof, identity, require_hash
 
@@ -87,7 +92,22 @@ def producer_extracts(proposal: Mapping[str, Any], state: Mapping[str, Any],
     return material
 
 
-def scope_decisions(proposal: Mapping[str, Any]) -> dict[str, bool]:
+def scope_decisions(proposal: Mapping[str, Any], *, root: str | Path) -> dict[str, bool]:
+    if "scope_reviews" in proposal:
+        # ADR-075: the typed field is authoritative, including an empty review.
+        structured = proposal["scope_reviews"]
+        schema = load_requested_output_schema(root, "agent-proposal.schema.json")
+        try:
+            validator(schema["properties"]["scope_reviews"]).validate(structured)
+        except jsonschema.ValidationError as error:
+            raise AMKLError("invalid structured scope review") from error
+        results = {}
+        for extract, review in structured.items():
+            require_hash(extract)
+            if review["verdict"] != "abstain":
+                results[extract] = review["verdict"] == "approve"
+        return results
+
     results = {}
     for item in _inline(proposal, SCOPE_PREFIX):
         if set(item) != {"extract", "approved"} or type(item["approved"]) is not bool:
@@ -96,16 +116,7 @@ def scope_decisions(proposal: Mapping[str, Any]) -> dict[str, bool]:
         if item["extract"] in results:
             raise AMKLError("duplicate scope decision")
         results[item["extract"]] = item["approved"]
-    structured = proposal.get("scope_reviews")
-    if structured is None:
-        return results
-    # ADR-075: the typed field is authoritative; an abstention is no decision.
-    decided = {}
-    for extract, review in structured.items():
-        require_hash(extract)
-        if review["verdict"] != "abstain":
-            decided[extract] = review["verdict"] == "approve"
-    return decided
+    return results
 
 
 def no_review_proposal(role: str, cycle_id: int, base_hash: str, prompt_version: str,
@@ -208,8 +219,8 @@ def bind_extract(orchestrator: Orchestrator, *, run_id: str, cycle_id: int,
     scope, reviewer_ids, task_hashes = {}, [], []
     for reviewer in ("W21", "W22"):
         item, digest = _receipt(orchestrator, state, reviewer)
-        matches = (review_locator in item["evidence_locators"]
-                   or scope_decisions(item).get(extract_hash) is review["approved"])
+        matches = (("scope_reviews" not in item and review_locator in item["evidence_locators"])
+                   or scope_decisions(item, root=orchestrator.root).get(extract_hash) is review["approved"])
         if not matches or extract["claim"] not in item["affected_claims"]:
             raise AMKLError("AMKL scope review does not cover the extract")
         scope[reviewer] = digest

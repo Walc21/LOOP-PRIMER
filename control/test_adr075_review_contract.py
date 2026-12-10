@@ -1,17 +1,24 @@
 """ADR-075: relational rules are structural; sanitized answers of real attempts are regressions."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import jsonschema
 
 from article_loop import inference as I
-from article_loop.amkl.evidence import SCOPE_PREFIX, scope_decisions
+from article_loop.amkl.evidence import (
+    SCOPE_PREFIX, bind_extract, make_review, producer_extracts, scope_decisions,
+)
+from article_loop.amkl.operational import cycle_reviews
+from article_loop.amkl.verification import AMKLError, canonical, identity
 from article_loop.schema_contract import describe_schema
+
+from control.test_m1251_dual_execution import proposal
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 EXTRACTS = ["a" * 64, "b" * 64]
@@ -91,12 +98,84 @@ class ContractTests(unittest.TestCase):
     def test_verdicts_map_to_decisions_and_abstention_or_prose_decide_nothing(self):
         typed = {"evidence_locators": [], "scope_reviews": {
             EXTRACTS[0]: {"verdict": "reject", "reason": "x"}, EXTRACTS[1]: {"verdict": "abstain", "reason": "y"}}}
-        self.assertEqual(scope_decisions(typed), {EXTRACTS[0]: False})
-        self.assertEqual(scope_decisions(W21_D3A6), {})
-        self.assertEqual(scope_decisions(W22_28C7), {})
-        # the typed field overrides an inline approval of the same answer
+        self.assertEqual(scope_decisions(typed, root=self.root), {EXTRACTS[0]: False})
+        self.assertEqual(scope_decisions(W21_D3A6, root=self.root), {})
+        self.assertEqual(scope_decisions(W22_28C7, root=self.root), {})
         inline = SCOPE_PREFIX + json.dumps({"extract": EXTRACTS[0], "approved": True})
-        self.assertEqual(scope_decisions({**typed, "evidence_locators": [inline]}), {EXTRACTS[0]: False})
+        self.assertEqual(scope_decisions({"evidence_locators": [inline]}, root=self.root),
+                         {EXTRACTS[0]: True})
+        self.assertEqual(scope_decisions({**typed, "evidence_locators": [inline]}, root=self.root),
+                         {EXTRACTS[0]: False})
+        empty = {"evidence_locators": [inline], "scope_reviews": {}}
+        self.assertEqual(scope_decisions(empty, root=self.root), {})
+
+    def test_invalid_scope_reviews_cannot_fall_back_to_legacy_approval(self):
+        extract = EXTRACTS[0]
+        inline = SCOPE_PREFIX + json.dumps({"extract": extract, "approved": True})
+        invalid_reviews = (
+            None, [], {extract: {}}, {extract: {"verdict": "unknown", "reason": "fixture"}},
+            {extract: {"verdict": "approve", "reason": ""}},
+            {"invalid-id": {"verdict": "approve", "reason": "fixture"}},
+        )
+        for reviews in invalid_reviews:
+            with self.subTest(reviews=reviews), self.assertRaisesRegex(AMKLError, "invalid structured scope"):
+                scope_decisions({"evidence_locators": [inline], "scope_reviews": reviews}, root=self.root)
+
+    def test_structured_review_ignores_invalid_inline_locator_and_binds_frozen_receipts(self):
+        run, cycle, base_hash, environment = "run", 0, "c" * 64, "d" * 64
+        claim = CLAIMS[0]
+        reviewers = ("W21", "W22")
+        tasks = {"W21": "1" * 64, "W22": "2" * 64, "W31": "3" * 64}
+        state = {
+            "run_id": run, "cycle_id": cycle, "base_hash": base_hash,
+            "children": {role: {"task_hash": task} for role, task in tasks.items()},
+            "receipts": {role: {"sender_role": role} for role in (*tasks, "S20")},
+        }
+        producer = {
+            **proposal("W31", base_hash=base_hash), "affected_claims": [claim],
+            "lean_proofs": [{
+                "name": "AMKL.Fixture", "statement": "True", "proof": "True.intro",
+                "claim": claim, "locator": "page:1", "dependencies": [],
+            }],
+        }
+        (extract,) = producer_extracts(producer, state, None, environment)
+        review = make_review(extract, True)
+        extract_id = identity(extract)
+        review_locator = "amkl:review:" + identity(review)
+        documents = {"W31": producer, "S20": {
+            "schema_version": "1.1.0", "packet_id": "s20", "department_id": "S20",
+            "run_id": run, "cycle_id": cycle, "base_hash": base_hash, "status": "complete",
+            "proposal_ids": ["p-W21", "p-W22"], "specialist_task_ids": [tasks[r] for r in reviewers],
+            "dependency_reviews": [], "evidence_locators": [review_locator],
+            "no_change_justification": None, "created_at": "2026-01-01T00:00:00Z",
+        }}
+        for role in reviewers:
+            documents[role] = {
+                **proposal(role, base_hash=base_hash), "affected_claims": [claim],
+                "evidence_locators": [SCOPE_PREFIX + "invalid JSON"],
+                "scope_reviews": {extract_id: {"verdict": "approve", "reason": "fixture"}},
+            }
+        orchestrator = Mock(root=self.root, **{"_run.return_value": run, "_state.return_value": state})
+        orchestrator._frozen_receipt.side_effect = lambda _, receipt: canonical(documents[receipt["sender_role"]])
+        binding = dict(run_id=run, cycle_id=cycle, base_root=None, environment=environment,
+                       extract=extract, review=review)
+
+        plan = {"input_root": None, "environment": environment}
+        self.assertEqual(cycle_reviews(orchestrator, state, plan), [(extract, review)])
+        candidate = bind_extract(orchestrator, **binding)
+        self.assertEqual(candidate.origin["extract"], extract_id)
+        self.assertEqual(candidate.origin["proposal_receipt"], sha256(canonical(producer)).hexdigest())
+        self.assertEqual(candidate.review["reviewers"], {
+            role: sha256(canonical(documents[role])).hexdigest() for role in (*reviewers, "S20")
+        })
+
+        documents["W21"]["evidence_locators"] = [review_locator]
+        documents["W21"]["scope_reviews"][extract_id]["verdict"] = "reject"
+        self.assertEqual(cycle_reviews(orchestrator, state, plan), [])
+        with self.assertRaisesRegex(AMKLError, "scope review does not cover"):
+            bind_extract(orchestrator, **binding)
+        del documents["W21"]["scope_reviews"]
+        self.assertTrue(bind_extract(orchestrator, **binding).review["approved"])
 
     def test_outside_the_scientific_profile_nothing_changes(self):
         (self.root / "config/math-evidence-policy.json").unlink()

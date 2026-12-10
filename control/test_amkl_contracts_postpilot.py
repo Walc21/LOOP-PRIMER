@@ -153,7 +153,7 @@ class NoObjectReviewTests(TestCase):
         document = no_review_proposal("W22", 0, "a" * 64, "p1")
         jsonschema.Draft202012Validator(canonical).validate(document)
         self.assertEqual(document, no_review_proposal("W22", 0, "a" * 64, "p1"))
-        self.assertEqual(scope_decisions(document), {})
+        self.assertEqual(scope_decisions(document, root=ROOT), {})
         with TemporaryDirectory() as stage:
             M7Pipeline._apply(None, Path(stage), [document])
             self.assertEqual(list(Path(stage).iterdir()), [])
