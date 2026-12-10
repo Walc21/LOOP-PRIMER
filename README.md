@@ -960,6 +960,7 @@ ativos e a política de conteúdo remoto é `deny_remote`.
 | [Decisões arquiteturais](docs/decisions.md) | Motivos, invariantes e consequências normativas de cada marco. |
 | [Compatibilidade do Prime Agent](docs/compatibility.md) | Superfícies verificadas, limites de versão e profundidade RLM. |
 | [Runbook local](docs/runbook.md) | Operação, recuperação, STOP, orçamento e troubleshooting. |
+| [Templates de entrada](docs/templates-entrada.md) | Formatos por arquivo, respostas de IA, exemplos e validadores. |
 | [Centro de Controle](docs/control-center.md) | Inicialização loopback, segurança, SSE, controles e configuração. |
 | [Contrato do smoke M6](docs/m6-official-smoke.md) | Escopo de uma tarefa, preflight, contexto e parada obrigatória. |
 | [Aceitação M13](docs/m13-system-acceptance.md) | Prova offline de composição e limites da auditoria de entrega. |
