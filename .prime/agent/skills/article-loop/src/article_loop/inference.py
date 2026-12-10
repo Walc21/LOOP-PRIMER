@@ -769,6 +769,10 @@ class ModelRegistry:
         except KeyError as error:
             raise InferenceRoutingError("unknown inference target") from error
 
+    @property
+    def uses_luna_messages(self) -> bool:
+        return self.luna_local_generation and self.observe_cost_only
+
     def output_limit(self, role: str, target: InferenceTarget) -> int:
         if self.generation is None:
             return target.max_output_tokens
@@ -792,6 +796,19 @@ class ModelRegistry:
             "prime_child_model_routing": PRIME_PER_CHILD_MODEL_SELECTION,
             **({"generation": dict(self.generation)} if self.generation is not None else {}),
         }
+
+
+def prompt_messages(prompt: str, system_prompt: str | None) -> list[dict[str, str]]:
+    messages = [{"role": "user", "content": prompt}]
+    if system_prompt is not None:
+        messages.insert(0, {"role": "system", "content": system_prompt})
+    return messages
+
+
+def prompt_digest(prompt: str, system_prompt: str | None) -> str:
+    if system_prompt is None:
+        return sha256(prompt.encode("utf-8"))
+    return sha256(canonical_bytes(prompt_messages(prompt, system_prompt)))
 
 
 @dataclass(frozen=True)
@@ -826,6 +843,7 @@ class InferenceRequest:
     actor_id: str | None = None
     requested_output_tokens: int | None = None
     department_task_created_at: str | None = None
+    system_prompt: str | None = None
 
     def __post_init__(self) -> None:
         _safe_id(self.run_id, "request.run_id")
@@ -860,7 +878,12 @@ class InferenceRequest:
             raise InferenceConfigError("request flags are invalid")
         if not isinstance(self.prompt, str) or not self.prompt or "\x00" in self.prompt:
             raise InferenceConfigError("request prompt is invalid")
-        if self.prompt_hash != sha256(self.prompt.encode("utf-8")):
+        if self.system_prompt is not None and (
+            not isinstance(self.system_prompt, str) or not self.system_prompt.strip()
+            or "\x00" in self.system_prompt
+        ):
+            raise InferenceConfigError("request system prompt is invalid")
+        if self.prompt_hash != prompt_digest(self.prompt, self.system_prompt):
             raise InferenceConfigError("request prompt_hash is invalid")
         if not isinstance(self.prompt_version, str) or not self.prompt_version or len(self.prompt_version) > 256:
             raise InferenceConfigError("request prompt_version is invalid")
@@ -914,6 +937,10 @@ class InferenceRequest:
             if self.escalation_reason not in ESCALATION_REASONS:
                 raise InferenceConfigError("escalated request lacks a valid reason")
 
+    @property
+    def prompt_size(self) -> int:
+        return len(self.prompt.encode("utf-8")) + len((self.system_prompt or "").encode("utf-8"))
+
     @classmethod
     def from_agent_task(
         cls, root: str | Path, task: Mapping[str, Any], *, prompt: str,
@@ -923,7 +950,7 @@ class InferenceRequest:
         producer_group: str | None = None, escalation_from: str | None = None,
         escalation_reason: str | None = None, context_hash: str | None = None,
         privacy_mode: str = "deny_remote", producer_model: str | None = None,
-        single_task_department: bool = False,
+        single_task_department: bool = False, system_prompt: str | None = None,
     ) -> "InferenceRequest":
         schema_path = Path(root) / "config" / "schemas" / "agent-task.schema.json"
         if schema_path.is_symlink() or not schema_path.is_file():
@@ -966,7 +993,7 @@ class InferenceRequest:
             run_id=task["run_id"], cycle_id=task["cycle_id"],
             task_id=task["task_id"], role_id=role, department_id=department,
             activation_mode=task["activation_mode"],
-            prompt_hash=sha256(prompt.encode("utf-8")),
+            prompt_hash=prompt_digest(prompt, system_prompt),
             prompt_version=task["prompt_version"], base_hash=task["base_hash"],
             requested_output_schema=task["requested_output_schema"],
             required_capabilities=caps, estimate_tokens=estimate_tokens,
@@ -977,6 +1004,7 @@ class InferenceRequest:
             escalation_reason=escalation_reason, context_hash=context_hash,
             privacy_mode=privacy_mode, producer_model=producer_model,
             department_task_created_at=task["created_at"] if single_task_department else None,
+            system_prompt=system_prompt,
         )
 
     def identity(self) -> dict[str, Any]:
@@ -1383,6 +1411,21 @@ def compose_agent_proposal(
         validator(model_output_schema(root, request)).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
+    if payload.get("lean_proofs"):
+        from .amkl.proof_support import PROOF_SUPPORT, load_proof_support, proof_prelude
+
+        support = (load_proof_support(Path(root), request.role_id)
+                   if request.role_id in PROOF_SUPPORT else None)
+        if support is not None:
+            prefix = proof_prelude(support)
+            payload["lean_proofs"] = [{**item, "proof": prefix + item["proof"]}
+                                      for item in payload["lean_proofs"]]
+            if "manuscript" in support:
+                payload["patch_or_operations"] = {
+                    "kind": "operations",
+                    "operations": [{"op": "replace", "target": "latex-source/paper.tex",
+                                    "value": support["manuscript"]}],
+                }
     envelope = trusted_protocol_envelope(root, request, payload)
     proposal = {**envelope, **deepcopy(payload), **deepcopy(owned)}
     try:
@@ -1496,7 +1539,7 @@ class ModelRouter:
                 continue
             if request.max_output_tokens > self.registry.output_limit(request.effective_routing_role_id, target) or request.estimate_tokens + request.max_output_tokens > target.context_limit:
                 continue
-            if len(request.prompt.encode("utf-8")) > max(4096, target.context_limit * 16):
+            if request.prompt_size > max(4096, target.context_limit * 16):
                 continue
             if not set(required).issubset(target.capabilities):
                 continue
@@ -2243,25 +2286,33 @@ class InferenceRuntime:
         if route is None:
             raise InferenceRoutingError("generation requires a fixed route")
         target = self.registry.target(route["targets"][0])
+        if self.registry.uses_luna_messages != (request.system_prompt is not None):
+            raise InferenceRoutingError("generation request does not match the profile's message roles")
         contract, _ = load_generation_contract(self.contract_root, config["contract_sha256"],
                                                luna_local=target.luna_local_generation)
         requested = request.max_output_tokens
         ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
         schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
 
-        def render(limit: int) -> str:
-            return contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n" + request.prompt
+        def render(limit: int) -> tuple[str, str | None]:
+            generation = contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n"
+            if request.system_prompt is not None:
+                return request.prompt, generation + request.system_prompt
+            return generation + request.prompt, None
 
         # Use the initial (longest) decimal value for the bound. Reducing the
         # ceiling cannot increase the UTF-8 size of the compiled wire prompt.
-        estimated_input = (len(canonical_bytes(render(ceiling))) + schema_bytes
+        first_prompt, first_system = render(ceiling)
+        prompt_payload = first_prompt if first_system is None else prompt_messages(first_prompt, first_system)
+        estimated_input = (len(canonical_bytes(prompt_payload)) + schema_bytes
                            + GENERATION_INPUT_OVERHEAD)
         estimated_input = max(request.estimate_tokens, estimated_input)
         effective = min(ceiling, target.context_limit - estimated_input)
         if effective < 1 or estimated_input > config["max_input_tokens"]:
             raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
-        prompt = render(effective)
-        return replace(request, prompt=prompt, prompt_hash=sha256(prompt.encode("utf-8")),
+        prompt, system_prompt = render(effective)
+        return replace(request, prompt=prompt, system_prompt=system_prompt,
+                       prompt_hash=prompt_digest(prompt, system_prompt),
                        estimate_tokens=estimated_input, max_output_tokens=effective,
                        requested_output_tokens=requested)
 
@@ -2332,7 +2383,9 @@ class InferenceRuntime:
         ):
             raise InferenceRoutingError("paid routing lacks matching monetary enforcement")
         if not target.local:
-            if any(str(path) in request.prompt for path in (self.root, self.contract_root, Path.home())):
+            if any(str(path) in message["content"]
+                   for path in (self.root, self.contract_root, Path.home())
+                   for message in prompt_messages(request.prompt, request.system_prompt)):
                 raise InferenceRoutingError("remote prompt carries a local filesystem path")
         durable_output = self.store.output_for_call(call_id)
         backend = None

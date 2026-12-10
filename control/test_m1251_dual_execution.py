@@ -612,6 +612,12 @@ class EndToEndDualExecutionTests(unittest.TestCase):
             DualExecutionAdapter(self.root, self.run, execution, prime_adapter=object())
 
     def test_s10_routed_workers_rejoin_m6_while_s20_remains_prime(self):
+        self.exercise_routed_workers()
+
+    def test_routed_workers_split_verified_instructions_from_task(self):
+        self.exercise_routed_workers(split_messages=True)
+
+    def exercise_routed_workers(self, *, split_messages=False):
         impact = Impact(
             ("claim:fixture",), ("section:proof",), ("equation:1",), ("reference:1",),
             ("W11", "W12", "W13", "W21"), 10,
@@ -657,10 +663,20 @@ class EndToEndDualExecutionTests(unittest.TestCase):
         runtime = InferenceRuntime(self.root, ledger, registry, {"fake": backend})
         controller = DualExecutionController(self.root, execution, registry)
         manager = dual.department_adapter(state["children"]["S10"])
-        final = asyncio.run(controller.execute_routed_department(
-            orchestrator, self.run, "S10", manager, runtime,
-            allow_test_doubles=True,
-        ))
+        with mock.patch.object(ModelRegistry, "uses_luna_messages", new_callable=mock.PropertyMock,
+                               return_value=split_messages), mock.patch.object(
+                backend, "complete", wraps=backend.complete) as complete:
+            final = asyncio.run(controller.execute_routed_department(
+                orchestrator, self.run, "S10", manager, runtime,
+                allow_test_doubles=True,
+            ))
+        if split_messages:
+            for call in complete.call_args_list:
+                request = call.args[0]
+                self.assertIn("# Routed model output contract", request.system_prompt)
+                self.assertNotIn("# Materialized authorized context", request.system_prompt)
+                self.assertTrue(request.prompt.startswith("# Contexto do ciclo\n"))
+                self.assertIn("# Materialized authorized context", request.prompt)
         self.assertTrue({"W11", "W12", "W13", "S10"}.issubset(final["receipts"]))
         self.assertEqual({call["role"] for call in backend.calls}, {"W11", "W12", "W13"})
         routes = {call["role"]: call["target"] for call in backend.calls}

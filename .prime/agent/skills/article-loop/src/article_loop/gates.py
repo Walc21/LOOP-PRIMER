@@ -180,6 +180,17 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
     }
     base_files = {r: p for r, p, s in _walk(base, {"manifest.json"}) if stat.S_ISREG(s.st_mode)}
     candidate_files = {r: p for r, p, s in _walk(candidate, {"manifest.json"}) if stat.S_ISREG(s.st_mode)}
+    policy = load_evidence_policy(root)
+    if policy and policy.get("certified_appendix"):
+        from .certified_appendix import PAPER
+        from .math_attestation import certified_appendix_source
+
+        expected = certified_appendix_source(root, manifest["run_id"], manifest["cycle_id"], base,
+                                             policy, proposals.values())
+        if (base_files.keys() != candidate_files.keys() or PAPER not in candidate_files
+                or candidate_files[PAPER].read_bytes() != expected):
+            raise IntegrityError("candidate differs from the reproducible certified appendix")
+        touched.add(PAPER)
     for rel, path in base_files.items():
         if rel not in touched:
             other = candidate_files.get(rel)

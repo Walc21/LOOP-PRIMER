@@ -333,7 +333,9 @@ class M7Pipeline:
             if stat.S_IMODE(s.st_mode)&0o222: raise IntegrityError("published challenger became writable")
         return manifest
     def build(self,synthesis: Mapping[str,Any],champion: str|Path):
+        from .certified_appendix import PAPER
         from .evaluation import _candidate_content_hash
+        from .math_attestation import certified_appendix_source, load_policy
 
         synthesis=self._validated_synthesis(synthesis); raw=synthesis["frozen_bytes"]
         frozen=self.freeze_synthesis(synthesis)
@@ -346,6 +348,11 @@ class M7Pipeline:
         if base_hash!=synthesis["base_hash"]: raise SynthesisError("wrong base")
         proposals=self._frozen_proposals(synthesis)
         if self._screen(proposals,source): raise IntegrityError("frozen synthesis admits a proposal that screening rejects")
+        policy = load_policy(self.root)
+        appendix_source = None
+        if policy and policy.get("certified_appendix"):
+            appendix_source = certified_appendix_source(
+                self.root, synthesis["run_id"], synthesis["cycle_id"], source, policy, proposals)
         hashes=synthesis["decision"]["proposal_hashes"]; order=synthesis["decision"]["application_order"]
         candidate_id="c-"+_sha(_json({"run":synthesis["run_id"],"cycle":synthesis["cycle_id"],"base":base_hash,"synthesis":synthesis["synthesis_hash"],"hashes":hashes,"order":order}))[:32]; published=self.root/"versions/challengers"/candidate_id
         if published.exists(): return self._existing(published,candidate_id,synthesis,hashes)
@@ -354,7 +361,10 @@ class M7Pipeline:
         # which would contradict the mandatory read-only-before-rename contract.
         stage=Path(tempfile.mkdtemp(prefix=".m7-"+candidate_id+"-",dir=published.parent))
         try:
-            self._hit("before_staging"); _copy(source,stage,{"manifest.json"}); self._hit("after_copy"); self._apply(stage,proposals); self._hit("after_apply"); content=tree_hash(stage)
+            self._hit("before_staging"); _copy(source,stage,{"manifest.json"}); self._hit("after_copy"); self._apply(stage,proposals)
+            if appendix_source is not None:
+                _atomic(_contained(stage, PAPER, True), appendix_source)
+            self._hit("after_apply"); content=tree_hash(stage)
             base_id=str(source_manifest["candidate_id"])
             manifest={"schema_version":"1.1.0","candidate_id":candidate_id,"candidate_kind":"challenger","run_id":synthesis["run_id"],"cycle_id":synthesis["cycle_id"],"base_candidate_id":base_id,"base_hash":base_hash,"workspace_hash":content,"content_hash":content,"immutable":True,"source_proposal_ids":order,"proposal_ids":order,"prompt_versions":sorted({p["prompt_version"] for p in proposals}),"built_at":"1970-01-01T00:00:00Z","inventory":_inventory(stage),"merge_receipt_locator":f"state/synthesis/{synthesis['synthesis_hash']}/synthesis.json","merge_receipt":{"synthesis_hash":synthesis["synthesis_hash"],"proposal_hashes":hashes,"proposal_receipts":synthesis["decision"]["proposal_receipts"],"base_hash":base_hash},"synthesis_hash":synthesis["synthesis_hash"],"proposal_hashes":hashes}
             _atomic(stage/"manifest.json",_json(manifest))

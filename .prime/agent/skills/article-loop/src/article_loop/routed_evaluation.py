@@ -21,7 +21,7 @@ from .evaluation import (
 from .inference import (
     InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
     InferenceRequest, InferenceRuntime, canonical_bytes, load_requested_output_schema,
-    sha256,
+    prompt_digest, sha256,
 )
 from .store import DurableStore
 
@@ -41,6 +41,7 @@ PROTOCOL_FIELDS = {
 }
 MAX_CONTEXT_BYTES = 1024 * 1024
 JURY_PROMPT_VERSION = "routed-m8-jury-v9-"
+FORMAL_JURY_PROMPT_VERSION = "routed-m8-formal-jury-v1-"
 META_PROMPT_VERSION = "routed-m8-meta-v8-"
 META_LOCATORS = ("gate_summary", "consistent_verdicts", "divergences")
 UNTRUSTED_DATA_CONTRACT = (
@@ -237,28 +238,44 @@ class _RoutedReview:
         self.issued_at = gates[0]["occurred_at"]
 
     def _execute(self, schema_name, envelope, data, authority):
-        prompt_prefix = META_PROMPT_VERSION if schema_name == META_SCHEMA else JURY_PROMPT_VERSION
+        if schema_name == META_SCHEMA:
+            prompt_prefix, contract = META_PROMPT_VERSION, META_PROMPT_CONTRACT
+        elif any("formal_evidence" in candidate for candidate in data["candidates"]):
+            prompt_prefix = FORMAL_JURY_PROMPT_VERSION
+            contract = PROMPT_CONTRACT + (
+                " A neutral candidate may include formal_evidence, with Lean proof declarations "
+                "and the local kernel certificate for those exact declarations. Compare the "
+                "certified theorem with the manuscript's actual claims and judge their scope, "
+                "correctness, and completeness. A certificate is evidence for its stated theorem."
+            )
+        else:
+            prompt_prefix, contract = JURY_PROMPT_VERSION, PROMPT_CONTRACT
         schema = judgment_payload_schema(load_requested_output_schema(self.root, schema_name), prompt_version=prompt_prefix)
         data_json = _bounded_json(data)
-        contract = META_PROMPT_CONTRACT if schema_name == META_SCHEMA else PROMPT_CONTRACT
-        prompt = contract + "\noutput_contract=" + _bounded_json(schema) + "\nUNTRUSTED_DATA=" + data_json + "\nEND_UNTRUSTED_DATA"
+        instructions = contract + "\noutput_contract=" + _bounded_json(schema)
+        data_message = "UNTRUSTED_DATA=" + data_json + "\nEND_UNTRUSTED_DATA"
+        system_prompt = instructions if self.runtime.registry.uses_luna_messages else None
+        prompt = data_message if system_prompt is not None else instructions + "\n" + data_message
+        digest = prompt_digest(prompt, system_prompt)
         trusted = _bounded_json({"envelope": envelope, "input_sha256": sha256(_bounded_json(authority).encode())})
-        task_hash = sha256(canonical_bytes([schema_name, trusted, sha256(prompt.encode())]))
+        task_hash = sha256(canonical_bytes([schema_name, trusted, digest]))
         actor_id = envelope["juror_id"] if schema_name == JURY_SCHEMA else envelope["meta_reviewer_id"]
         request = InferenceRequest(
             run_id=self.run_id, cycle_id=self.cycle_id, task_id="review-" + task_hash[:48],
             role_id=None,
             department_id=(self.routing_role_id if self.routing_role_id == "M00" or self.routing_role_id.startswith("S") else "S" + self.routing_role_id[1] + "0"),
-            activation_mode="RUN", prompt_hash=sha256(prompt.encode()),
+            activation_mode="RUN", prompt_hash=digest,
             prompt_version=prompt_prefix + sha256(canonical_bytes(schema))[:32],
             base_hash=sha256(trusted.encode()), requested_output_schema=schema_name,
             required_capabilities=("language", "structured_output"),
-            estimate_tokens=len(prompt.encode()), max_output_tokens=self.max_output_tokens,
+            estimate_tokens=len(prompt.encode()) + len((system_prompt or "").encode()),
+            max_output_tokens=self.max_output_tokens,
             attempt=0, extra_judgment=False, jury=True,
             producer_target=self.producer.target_id, producer_group=self.producer.independence_group,
             producer_model=self.producer.model, prompt=prompt, context_hash=sha256(data_json.encode()),
             privacy_mode=self.privacy_mode, judgment_context=trusted,
             routing_role_id=self.routing_role_id, actor_kind="evaluator", actor_id=actor_id,
+            system_prompt=system_prompt,
         )
         if self.prepare_request is not None:
             request = self.prepare_request(request)
@@ -283,12 +300,13 @@ class _RoutedReview:
 class RoutedJurorAdapter(_RoutedReview):
     """Implement evaluate(presentation) without changing M8 orchestration."""
 
-    def __init__(self, *args, juror_id, **kwargs):
+    def __init__(self, *args, juror_id, formal_evidence=None, **kwargs):
         super().__init__(*args, **kwargs)
         specialties = dict((jid, specialty) for jid, specialty, _ in JUROR_SPECIALTIES)
         if juror_id not in specialties:
             raise InferenceConfigError("unknown canonical juror")
         self.juror_id, self.specialty = juror_id, specialties[juror_id]
+        self.formal_evidence = formal_evidence
 
     def evaluate(self, presentation):
         _bounded_json(presentation)
@@ -322,6 +340,19 @@ class RoutedJurorAdapter(_RoutedReview):
             if any(not re.fullmatch(r"document_[0-9]{4}\.(tex|txt|bib)", key) or not isinstance(value, str) for key, value in files.items()):
                 raise EvaluationError("blind file contains an unsafe name or content")
             candidates.append({"neutral_id": order[position], "files": {key: sanitize_text(value) for key, value in files.items()}})
+        if self.formal_evidence is not None:
+            content_hash, evidence = self.formal_evidence
+            if hashes.count(content_hash) != 1:
+                raise EvaluationError("formal evidence must match exactly one blind candidate")
+            evidence_label = ("A", "B")[hashes.index(content_hash)]
+            for candidate in candidates:
+                primary = next((body for name, body in candidate["files"].items()
+                                if name.endswith(".tex")), None)
+                if not primary:
+                    raise EvaluationError("formal review requires the primary LaTeX manuscript on both sides")
+                candidate["files"] = {"document_0000.tex": primary}
+                if candidate["neutral_id"] == evidence_label:
+                    candidate["formal_evidence"] = evidence
         envelope = {key: deepcopy(presentation[key]) for key in ("comparison_id", "candidate_neutral_ids", "content_hashes", "presentation_order", "order_seed", "rubric_version")}
         envelope.update(schema_version="1.1.0", juror_id=self.juror_id, submitted_at=self.issued_at)
         return self._execute(JURY_SCHEMA, envelope,

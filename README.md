@@ -191,11 +191,22 @@ Considere \(S_t=(M_t,\mathcal L_t,E_t,B_t)\), onde \(M_t\) é o manuscrito canô
 
 ```mermaid
 flowchart LR
- M0[Champion ciclo t] --> C[Challenger] --> D{Decisão}
- D -->|PROMOTE| M1[Novo champion]
- D -->|REJECT| M0
- X[Propostas formais] --> A[Revisão e Lean] --> L[Raiz AMKL] --> N[Vista do ciclo seguinte]
+ M0[Champion do ciclo atual] --> C[Challenger] --> D{Decisão M10}
+ D -->|PROMOTE| B[Challenger vira Champion]
+ D -->|Arquivo Pareto, rejeição ou continuação| A[Champion atual é mantido]
+ B --> V[Auditoria M13]
+ A --> V
+ V -->|Próximo ciclo previsto no plano| R[Revalidar claims e planejar em M5]
+ L[Raiz AMKL publicada] --> R
+ D -->|Pausa, julgamento extra ou encerramento| E[Saída ou checkpoint]
 ```
+
+O próximo ciclo planejado começa com o Champion vigente, identificado pelo
+ponteiro canônico (ou pelo baseline de M3 se nunca houve promoção). A
+revalidação vincula as claims à versão que será usada por M5. O PDF original
+continua sendo a evidência de origem. Os limites do plano e o STOP se aplicam
+à continuação. O perfil de apêndice certificado do ADR-089 admite um ciclo
+por tentativa.
 
 ### Lema, certificação e dependências
 
@@ -278,7 +289,9 @@ Consulte a [auditoria independente](docs/auditoria-independente-amkl.md), a [fas
 ### 1. Imutabilidade e identidade de conteúdo
 
 - O PDF de entrada é identificado por SHA-256 e preservado sem anotação,
-  recompressão, substituição ou sobrescrita.
+  recompressão, substituição ou sobrescrita. O SHA-256 é uma impressão
+  digital calculada dos bytes e permite conferir se o PDF original é o
+  mesmo que deu origem aos derivados. A ingestão copia os bytes sem criptografá-los.
 - Fonte aceita, extração, reconstrução, renderização, challenger e relatórios
   são derivados distintos, em paths e manifests próprios.
 - Publicações anteriores não são corrigidas “no lugar”. Uma nova tentativa ou
@@ -423,6 +436,11 @@ motivada por diagnóstico, ou permanecer inativo. No primeiro ciclo auditável,
 os cinco departamentos participam; depois, o grafo de impacto governa ativação
 esparsa. `FREEZE` não gera chamada, subagente ou trabalho especulativo.
 
+M5 registra o modo de cada papel no mapa de ativação. No ciclo completo, M6
+valida esse mapa e seu hash. M00 admite os departamentos ativos, e cada
+subgerente admite os próprios workers ativos. Um departamento AMKL
+congelado tem um pacote local `no_change`, sem tarefa nem chamada.
+
 | ID | Camada | Responsabilidade | Limites de autoridade | Produto ou evidência esperada |
 |---|---|---|---|---|
 | `M00` | Coordenação | Planejar ciclos, sintetizar propostas e aplicar decisões canônicas. | Produz propostas; não escreve champion nem challenger diretamente. | Agenda, síntese gerencial e decisão submetida à política canônica. |
@@ -479,6 +497,8 @@ flowchart TB
     RECEIPT["11. InferenceReceipt<br/>metadados e hashes"]
     RECON["12. Reconcile<br/>uso, custo e reserva"]
     VALIDATE["13. Validação de proposta<br/>schema e identidade M6"]
+    PACKETS["M6 · pacotes dos departamentos"]
+    MERGE["M7 · síntese, merge e challenger"]
     GATES["14. Gates locais<br/>GateReport"]
     JURY["15. Júri e avaliação<br/>bundle cego e rubrica"]
     DIAG["16. Diagnóstico<br/>evolução do ciclo"]
@@ -496,7 +516,7 @@ flowchart TB
     BACKEND -->|resultado válido| OUTPUT --> RECEIPT --> RECON --> VALIDATE
     BACKEND -->|resposta fora do schema| FAILED
     BACKEND -->|ambiguidade pós-envio| UNCERTAIN
-    VALIDATE --> GATES
+    VALIDATE --> PACKETS --> MERGE --> GATES
     GATES -->|aprovados| JURY --> DIAG --> DECIDE --> FINAL
     GATES -->|falha| BLOCK
 
@@ -505,7 +525,7 @@ flowchart TB
     classDef infer fill:#ffedd5,stroke:#c2410c,color:#111827;
     classDef evidence fill:#dcfce7,stroke:#15803d,color:#111827;
     classDef blocked fill:#fee2e2,stroke:#b91c1c,color:#111827;
-    class SRC,M3,READY,SELECT,PLAN,ENVELOPE,ROUTE,RESERVE,ADMIT,RECON,VALIDATE,GATES,DIAG,DECIDE,FINAL local;
+    class SRC,M3,READY,SELECT,PLAN,ENVELOPE,ROUTE,RESERVE,ADMIT,RECON,VALIDATE,PACKETS,MERGE,GATES,DIAG,DECIDE,FINAL local;
     class AUTH,PREFLIGHT auth;
     class BACKEND,JURY infer;
     class OUTPUT,RECEIPT evidence;
@@ -515,6 +535,9 @@ flowchart TB
 No diagrama, azul indica processamento local determinístico; amarelo,
 fronteiras de autorização/admissão; laranja, inferência potencial; verde,
 evidência durável; e vermelho, parada conservadora.
+
+Rota, reserva, admissão e recibo pertencem a uma chamada. Os pacotes e o
+merge reúnem as propostas para uma decisão de ciclo.
 
 Uma reprovação nos gates preserva o `GateReport` e bloqueia a progressão a
 partir de `CANDIDATE_BUILT`. Gates aprovados liberam o júri. A política usa a
@@ -553,7 +576,63 @@ iniciar inferência.
 ## M6 e execução limitada de uma tarefa
 
 M6 define a orquestração hierárquica por tarefas, workspaces, handles e receipts.
-Sua superfície oficial de smoke controlado prepara uma prova operacional mínima
+No runner AMKL, o plano considera o impacto registrado e os alvos formais.
+O despacho segue S30 → S20 → S10 → S40 → S50 conforme o mapa de M5.
+Em cooperação formal, o Lean verifica W32 e W33 antes de W31. S20 revisa
+o material de S30 antes de sua consolidação e da síntese. Consulte o
+[ADR-090](docs/decisions.md#adr-090--agenda-m5-e-despacho-canônico-m6).
+
+### Encaminhamento de provas propostas
+
+- Em AMKL, **W31** propõe enunciados ou constantes, **W32** generalizações
+  e **W33** aplicações ou exemplos. São os papéis que podem encaminhar
+  provas em `lean_proofs`. Cada item aponta para a claim e o locator da
+  tarefa. Uma proposta é uma indicação para verificação.
+- No perfil cooperativo, S30 despacha W32 e W33 antes de W31. Cada auxiliar
+  precisa passar pelo Lean para poder integrar a vista de W31. O Lean
+  verifica também o termo de W31 com as dependências declaradas. No
+  perfil ordinário, as provas elegíveis seguem para revisão de escopo
+  antes da verificação de admissão.
+- **W21 e W22** avaliam escopo em S20. W22 também pode registrar a
+  solicitação de `correctness_math`. A verificação determinística
+  confronta tipo, axiomas e dependências no ambiente fixado. O gate
+  matemático de M7 confere a evidência admitida e seu vínculo com o
+  manuscrito produzido.
+- **Se Lean reprovar**, o termo fica fora da biblioteca e o recibo é
+  preservado para inspeção. A rejeição pode decorrer da gramática ou da
+  falha em demonstrar o enunciado no ambiente configurado. Cada revisão
+  disponível no plano devolve a obrigação ao mesmo worker para uma nova
+  entrega, enquanto houver orçamento técnico. Se faltar uma entrega obrigatória
+  após as revisões, a cooperação bloqueia. Indisponibilidade ou execução
+  incerta também bloqueia o uso daquela prova e conserva a evidência.
+- **Se Lean aprovar**, o termo fica elegível para a biblioteca AMKL. A publicação exige
+  as duas aprovações de escopo e as dependências certificadas. Rejeição
+  ou falta de concordância em S20 exclui o item. Se um dos três alvos
+  cooperativos faltar na publicação AMKL, o fluxo registra o bloqueio antes
+  de M7. M7 só encaminha o challenger ao júri quando os gates passam.
+  O arquivo Pareto guarda manuscritos com trade-offs, conforme o júri e M10.
+
+```mermaid
+flowchart LR
+ P[Prova candidata de W31, W32 ou W33] -->|Cooperação| L{Lean preliminar}
+ P -->|Fluxo ordinário| S{Escopo W21 e W22}
+ L -->|Aprovada| S
+ L -->|Rejeitada| X[Termo excluído e recibo preservado]
+ S -->|Duas aprovações| A{Lean para admissão}
+ S -->|Item sem aprovação| X
+ A -->|Rejeitada| X
+ A -->|Certificada| M[AMKL e evidência para M7]
+ X -->|Alvo cooperativo ausente| B[Bloqueio antes do merge]
+```
+
+O Lean também inspeciona tipos e verifica reduções, dependências e
+evidências de reutilização da biblioteca. Essas operações são do
+verificador local. Consulte o
+[ADR-091](docs/decisions.md#adr-091--destino-das-provas-e-entrada-do-ciclo-seguinte).
+
+### Smoke oficial de M6
+
+O smoke controlado prepara uma prova operacional mínima
 do caminho routed, sem iniciar o ciclo completo:
 
 - aceita no máximo uma `AgentTask`, restrita a `S10` ou `W11`;
@@ -959,6 +1038,7 @@ ativos e a política de conteúdo remoto é `deny_remote`.
 | [Centro de Controle](docs/control-center.md) | Inicialização loopback, segurança, SSE, controles e configuração. |
 | [Contrato do smoke M6](docs/m6-official-smoke.md) | Escopo de uma tarefa, preflight, contexto e parada obrigatória. |
 | [Aceitação M13](docs/m13-system-acceptance.md) | Prova offline de composição e limites da auditoria de entrega. |
+| [Auditoria dos contratos antes da nova tentativa](docs/auditoria-contratos-antes-da-run.md) | Comparação com a main, destino das provas e condições para a continuação do Champion. |
 | [Demonstração do MVP com Ollama](docs/demo-mvp-local.md) | Ciclo real concluído, decisão, artefatos e instruções de auditoria. |
 | [Plano vivo](PLANS.md) | Estado dos marcos, riscos e trabalho planejado. |
 | [Política para agentes](AGENTS.md) | Autoridade, segurança, escopo e protocolo de checkpoint. |

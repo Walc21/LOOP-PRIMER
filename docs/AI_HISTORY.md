@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `77051ad51525758656fb0343c00140466d61383b94585b50df62595156a41099`
-- Registrado em: `2026-12-10T13:55:11Z`
-- Git: branch `codex/inventario-templates-entrada`, HEAD `a4ae47921fdb`
-- Arquivos relevantes: 460
+- Fingerprint das fontes: `b8a155571878d66d95620f276218f9ac48731e058603876033d5b49bb3ce148a`
+- Registrado em: `2026-12-10T20:13:57Z`
+- Git: branch `codex/primeira-execucao-verdadeira`, HEAD `c57726e94b4b`
+- Arquivos relevantes: 466
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-10 | 187 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-10 | 188 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -326,6 +326,7 @@
 | `878e7901b` | 2026-12-10 | sem marco explícito | docs: record targeted ADR-075 correction checkpoint | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json |
 | `4fc62e97f` | 2026-12-10 | sem marco explícito | Merge pull request #81 from Walc21/feature/amkl |  |
 | `a4ae47921` | 2026-12-10 | sem marco explícito | docs: inventory accepted LOOP-PRIMER input templates | README.md, docs/templates-entrada.md |
+| `c57726e94` | 2026-12-10 | sem marco explícito | Freeze LOOP-PRIMER model handoffs and direct admission | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execu… |
 
 ## Decisões arquiteturais
 
@@ -408,6 +409,19 @@
 - ADR-077 — Prazo e orçamento efetivos no runner configurado
 - ADR-078 — Adaptação local das respostas às etapas
 - ADR-079 — Início direto e remoção dos tetos financeiros
+- ADR-080 — Esforço formal e submissão do alvo antes da revisão
+- ADR-081 — Contexto da revisão de escopo
+- ADR-082 — Revisão das entregas de W31–W33
+- ADR-083 — Composição de provas em S30
+- ADR-084 — Apoio local para a enumeração do W32
+- ADR-085 — Apoio local para máximo e empates no W33
+- ADR-086 — Apoio local para a composição do W31
+- ADR-087 — Solução explícita e prova na avaliação cega de P2520
+- ADR-088 — Revisão inicial antes da produção formal
+- ADR-089 — Apêndice reproduzível a partir de provas certificadas
+- ADR-090 — Agenda M5 e despacho canônico M6
+- ADR-091 — Destino das provas e entrada do ciclo seguinte
+- ADR-092 — Mensagens Luna e nova entrega formal
 
 ## Atualizações de sessão
 
@@ -7936,3 +7950,552 @@
 | modified | `scripts/article_loop_command.py` | `f847bdc092e9` | `68b75cc91b47` |
 | modified | `scripts/local_loopback_full_cycle.py` | `a0362f4d218b` | `a47225490dff` |
 | modified | `scripts/m6_official_smoke.py` | `dc8887c1d0e2` | `c1eb5f1c50bb` |
+
+### 2026-12-10T14:08:19Z — Primeira execução real OmniRoute Luna do P2520 interrompida no gate matemático
+
+- Session ID: `session-bda89a16146213979496`
+- Fingerprint final: `77051ad51525758656fb0343c00140466d61383b94585b50df62595156a41099`
+- Git final: `c57726e94b4b`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Base c57726e congelada na branch de inventário; execução na branch codex/primeira-execucao-verdadeira.
+
+**Validações**
+
+- Tentativa attempt-ce05d04b-6823-4cc7-b02a-9f04f29e8633: 8 chamadas reais GPT-6 Luna, 56100 tokens de entrada e 5023 de saída reportados; 12 operações totais no ledger, todas reconciliadas.
+- PDF e ZIP conferidos por SHA-256. Ingestão, conversão de propostas, revisão de escopo, síntese, compilação e render concluídas. Lean verificou três lemas parciais.
+
+**Riscos/limites**
+
+- O gate correctness_math não encontrou certificação para o alvo registrado. Resultado gates_failed, estado CANDIDATE_BUILT; o júri Luna 5.6 não foi chamado. Tentativa encerrada e preservada.
+
+### 2026-12-10T14:31:58Z — ADR-080: esforço formal explícito e parada antecipada sem submissão do alvo
+
+- Session ID: `session-b7165998eceef0ca5113`
+- Fingerprint final: `e4e919aa9e91a5379b66490924f5355b9eb718e71bae8789d5039d54462644a9`
+- Git final: `c57726e94b4b`; status relevante: 11 item(ns)
+- Delta factual: 0 adicionados, 11 modificados, 0 removidos
+
+**Mudanças**
+
+- W31–W33 recebem instruções de persistência, uso do histórico e registro do subobjetivo pendente. O runner AMKL avulso sem teto exige uma submissão elegível do alvo antes de S20.
+
+**Validações**
+
+- 78 casos aprovados em grupos offline. Os dois novos ensaios com Lean real e respostas simuladas confirmaram a parada com lemas parciais e a passagem de um enunciado equivalente. bin/check.sh e git diff --check aprovados.
+
+**Riscos/limites**
+
+- A checagem de submissão precede a certificação matemática. A tentativa real anterior foi preservada e não houve novo despacho de inferência.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `501760ded1d0` | `9c1315d75eec` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `4b286e7329d4` | `b0a107623790` |
+| modified | `PLANS.md` | `91a99d1f7d81` | `f0c05f8ae768` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `1b5f79ab63f1` | `236a1ce6593c` |
+| modified | `control/test_adr070_rehearsal.py` | `2bca2a133bfc` | `982b2928e4a5` |
+| modified | `docs/decisions.md` | `5602062c222a` | `6a890eaa68c2` |
+| modified | `prompts/immutable/W31.md` | `58fd5f6b892c` | `f896d54f9269` |
+| modified | `prompts/immutable/W32.md` | `923a69dfe78f` | `aa17c2159056` |
+| modified | `prompts/immutable/W33.md` | `21c984351d37` | `4cc8057e8f1a` |
+| modified | `prompts/registry.json` | `48410b599a81` | `7aa00e22c51e` |
+| modified | `scripts/local_loopback_full_cycle.py` | `a47225490dff` | `e96b6a4642dc` |
+
+### 2026-12-10T14:46:35Z — ADR-081: reprodução offline P2520 validou a rota OmniRoute do W51 à entrega
+
+- Session ID: `session-0f9c9dff7dd83e845f49`
+- Fingerprint final: `bf7d261a2616ad1f2a7af843063b915e25c66cb3dfcdb29a5dda981d109fe33d`
+- Git final: `c57726e94b4b`; status relevante: 11 item(ns)
+- Delta factual: 0 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- A revisão de escopo recebe enunciado e proveniência; IDs continuam vinculados aos extratos integrais usados pelo Lean.
+
+**Validações**
+
+- Tentativa isolada attempt-e7072d17-f496-4db2-97bc-ce151cf30910. W51 idêntico byte a byte. Prova do alvo certificada por Lean real, 15 chamadas HTTP simuladas, 5 operações Lean, 20 reservas reconciliadas e M13 passou em CYCLE_COMPLETE.
+- 81 testes de regressão aprovados. bin/check.sh e git diff --check aprovados.
+
+**Riscos/limites**
+
+- Júri e meta-revisão controlados. Nenhuma solicitação externa foi enviada e a execução real permaneceu congelada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `9c1315d75eec` | `b918f5cf6103` |
+| modified | `PLANS.md` | `f0c05f8ae768` | `2449103ca6f1` |
+| modified | `control/test_adr070_rehearsal.py` | `982b2928e4a5` | `b31ddfb2c60c` |
+| modified | `docs/decisions.md` | `6a890eaa68c2` | `7d3eb0a6583c` |
+
+### 2026-12-10T14:58:45Z — Execução real P2520 após ADR-081 parada na ausência de prova do W31
+
+- Session ID: `session-fed58aeede53f9d8d7aa`
+- Fingerprint final: `bf7d261a2616ad1f2a7af843063b915e25c66cb3dfcdb29a5dda981d109fe33d`
+- Git final: `c57726e94b4b`; status relevante: 11 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Validações**
+
+- Tentativa attempt-29ee51ab-04f9-4760-8936-848585f356a7. Os dois modelos apareceram no catálogo. W31, W32 e W33 tiveram respostas reais GPT-6 Luna pelo OmniRoute. Três chamadas e uma operação Lean totalmente reconciliadas.
+
+**Riscos/limites**
+
+- W31 entregou lean_proofs vazio. O gate do ADR-080 bloqueou antes de S20; a projeção do ADR-081, o júri e a meta-revisão não foram exercitados em live nessa tentativa.
+
+### 2026-12-10T15:12:37Z — ADR-082: revisões formais verificadas; P2520 real bloqueado após duas devolutivas
+
+- Session ID: `session-cd47a01fbb9b1ba26940`
+- Fingerprint final: `51007c141eaa136650f687aa9defb84b37bfb529d8c636ebcd9951fa64d49169`
+- Git final: `c57726e94b4b`; status relevante: 13 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- W31–W33 usam checagem Lean antes de publicar entregas no M6 quando o plano Luna avulso ativa revisões limitadas. M13 audita a cadeia dos rascunhos reconciliados e o vínculo com a entrega final.
+
+**Validações**
+
+- 45 testes offline aprovados, mais ensaios de ciclo completo com uma devolutiva e de esgotamento sem publicação M6. Reprodução completa em attempt-6377e698-c3f3-44ec-8810-d5c19c4fb189.
+- Tentativa real attempt-023935f3-4dce-49d6-83bb-f840617d1091. Três respostas reais do W31 pelo GPT-6 Luna. Dois lemas auxiliares verificados, uma resposta com lista vazia e nenhuma prova do alvo. Seis operações reconciliadas, sem reserva pendente.
+
+**Riscos/limites**
+
+- A tentativa real encerrou antes de W32, W33, revisão de escopo, júri e meta-revisão. Rascunhos e recibos preservados.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `b918f5cf6103` | `c445102acd90` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `adf76adb4bde` | `82178feaef63` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `f665871e04fb` | `0d19b33dd538` |
+| modified | `PLANS.md` | `2449103ca6f1` | `8fb3a3de65f1` |
+| modified | `docs/decisions.md` | `7d3eb0a6583c` | `dc8feb561748` |
+| modified | `scripts/local_loopback_full_cycle.py` | `e96b6a4642dc` | `331a9b87c5e5` |
+
+### 2026-12-10T15:25:30Z — ADR-083: cooperação W32/W33/W31 verificada offline; P2520 real bloqueado em W32
+
+- Session ID: `session-043d6eb81918a909123d`
+- Fingerprint final: `659cc6c2fc9c102410bb083b6ec23af2c0bffb971e9e25f94813ddfa683e1e4d`
+- Git final: `c57726e94b4b`; status relevante: 14 item(ns)
+- Delta factual: 1 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- W32 e W33 recebem obrigações distintas. W31 só recebe os dois resultados se forem verificados, com dependências obrigatórias no Lean e conferência M13.
+
+**Validações**
+
+- 49 testes de regressão aprovados. Reprodução attempt-7006b080-0ed8-4a59-85d3-8bc01ccd15a0 chegou a CYCLE_COMPLETE e M13 pass, com as duas dependências de W31 certificadas.
+- Tentativa real attempt-d5576121-f2ca-4fd8-b087-6732e2f3abfc usou três chamadas GPT-6 Luna em W32. Dois lemas de limites verificados, uma entrega vazia; nenhuma enumeração exaustiva. Seis operações reconciliadas.
+
+**Riscos/limites**
+
+- W32 esgotou as duas revisões. W33, W31 e GPT-5.6 Luna não foram chamados. Tentativa e recibos preservados.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/amkl-p2520-proof-obligations.json` | `-` | `24f4a264dabe` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `c445102acd90` | `280562cf6600` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `82178feaef63` | `a0ddd9b18f4f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `0d19b33dd538` | `78843aa05343` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `b0a107623790` | `d4d95ea8e4c8` |
+| modified | `PLANS.md` | `8fb3a3de65f1` | `931c5c127a4b` |
+| modified | `docs/decisions.md` | `dc8feb561748` | `42b7a799f1fc` |
+| modified | `scripts/local_loopback_full_cycle.py` | `331a9b87c5e5` | `a1daa8c85b1a` |
+
+### 2026-12-10T15:42:17Z — ADR-084: enumeração W32 certificada em execução real; P2520 avançou até W33
+
+- Session ID: `session-a5f72060a14c9b588693`
+- Fingerprint final: `b03a830ecab60991b8c7c5c071927bf763d3262c06a09bef2a411e777a95920f`
+- Git final: `c57726e94b4b`; status relevante: 16 item(ns)
+- Delta factual: 1 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- W32 usa apoio congelado com o lema de limites recuperado dos recibos e um lema de construção da lista finita. O compositor junta os termos locais à aplicação do modelo.
+
+**Validações**
+
+- Lean verificou isoladamente os dois termos e a aplicação. Reprodução attempt-fc4e1666-111a-4037-b64e-8247fbcf77e7 concluiu com M13 aprovado. 49 regressões offline e checagem de adulteração do apoio aprovadas.
+- Tentativa real attempt-17db6236-56f3-44da-9396-6625a1062a4a. W32 entregou a enumeração certificada na primeira chamada GPT-6 Luna. W33 respondeu três vezes; um lema de lista unitária foi rejeitado e duas entregas ficaram sem prova. Sete operações reconciliadas.
+
+**Riscos/limites**
+
+- W33 esgotou as revisões e W31 e o júri não foram chamados. Nenhuma tentativa anterior foi retomada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/w32_support.py` | `-` | `107fb3e79310` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `280562cf6600` | `54ccac3b0b02` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `a0ddd9b18f4f` | `6a34a91e19ca` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `1d6c338454ba` | `17ca141e17e8` |
+| modified | `PLANS.md` | `931c5c127a4b` | `26fb3de22a01` |
+| modified | `docs/decisions.md` | `42b7a799f1fc` | `bb5e7303656a` |
+| modified | `scripts/local_loopback_full_cycle.py` | `a1daa8c85b1a` | `0e323b5012ce` |
+
+### 2026-12-10T15:52:21Z — ADR-085: W33 compôs máximo e empates no P2520 real e entregou resultado certificado ao W31
+
+- Session ID: `session-abd56fb816d2d62d519e`
+- Fingerprint final: `42f78425d3c65ef7034bc3e91694415e170b122d44e6c831552fe7ff1d3cd376`
+- Git final: `c57726e94b4b`; status relevante: 16 item(ns)
+- Delta factual: 1 adicionados, 6 modificados, 1 removidos
+
+**Mudanças**
+
+- Generalizado o apoio por papel e congelados no plano os lemas amklMaximum e amklTies do W33, com verificação integral antes da entrega cooperativa.
+
+**Validações**
+
+- Lean verificou os dois lemas e o enunciado W33 completo. bin/check.sh e 49 testes passaram. O replay attempt-108431df-6808-41b3-b41a-ccb1b4acd598 com inferência simulada e Lean real concluiu o ciclo.
+- Na tentativa OmniRoute attempt-a0aa9eff-b5dd-4825-b4bc-6baed40eb2fd o GPT-6 Luna entregou W32 e W33, ambos certificados pelo Lean e encaminhados ao W31. Cinco chamadas externas reconciliadas: uma de W32, uma de W33 e três de W31.
+
+**Riscos/limites**
+
+- A tentativa real terminou em AMKLTargetSubmissionMissing no W31 antes do júri. Reprodução local isolada mostrou identificador adm fora de escopo, sintaxe de tupla proibida pelo verificador e erro de sintaxe no terceiro termo.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/amkl/proof_support.py` | `-` | `6d58684f57e0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `54ccac3b0b02` | `07b1b89babbc` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `6a34a91e19ca` | `6c06a6f1a126` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `17ca141e17e8` | `1d0a25247f13` |
+| modified | `PLANS.md` | `26fb3de22a01` | `7ce85cebc030` |
+| modified | `docs/decisions.md` | `bb5e7303656a` | `3b53569e28e6` |
+| modified | `scripts/local_loopback_full_cycle.py` | `0e323b5012ce` | `be45089604c5` |
+| deleted | `.prime/agent/skills/article-loop/src/article_loop/amkl/w32_support.py` | `107fb3e79310` | `-` |
+
+### 2026-12-10T16:07:39Z — ADR-086: W31 certificado no P2520 real, com júri e meta-revisão pelo GPT-5.6 Luna
+
+- Session ID: `session-ed19336029e8b49264d2`
+- Fingerprint final: `2e3e7a37dcaef3a34a7f8984e9090bc565510b4659bd2ddcf4954067abd43864`
+- Git final: `c57726e94b4b`; status relevante: 17 item(ns)
+- Delta factual: 1 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- W31 agora pode congelar a prova de não vacuidade e o termo de composição. O prompt referencia nomes e IDs certificados na tentativa corrente. O verificador e M13 exigem as dependências de W32 e W33.
+
+**Validações**
+
+- Lean verificou amklNonempty, amklAssemble e o alvo integral com as duas dependências. bin/check.sh e 51 regressões passaram, e a adulteração do apoio congelado foi rejeitada. O replay attempt-3ff45d9a-1df5-4b9a-9969-89aa8467074d concluiu com Lean real e inferência simulada.
+- Na tentativa OmniRoute attempt-7c970663-a7f4-4ec4-b8a6-f8acbc55406b, o W31 obteve certificado no primeiro envio. Houve oito respostas do GPT-6 Luna e sete do GPT-5.6 Luna, seis para o júri e uma para a meta-revisão. CYCLE_COMPLETE e M13 pass.
+
+**Riscos/limites**
+
+- A decisão foi REJECT/GATE_FAILED, pois a avaliação do júri marcou correctness_math_pass=false e a meta-revisão não confirmou. O gate local de matemática passou e a prova integral de W31 permanece certificada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/amkl-p2520-w31-support.json` | `-` | `8acc831604ad` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `07b1b89babbc` | `54169f39998f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/proof_support.py` | `6d58684f57e0` | `c5f3a7cd7a51` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `1d0a25247f13` | `1ac2c1f5db4f` |
+| modified | `PLANS.md` | `7ce85cebc030` | `bb5674667d5b` |
+| modified | `docs/decisions.md` | `3b53569e28e6` | `9ec3c20ada81` |
+| modified | `scripts/local_loopback_full_cycle.py` | `be45089604c5` | `46aec1913cc3` |
+
+### 2026-12-10T16:56:43Z — ADR-087: solução explícita do P2520 certificada, avaliada às cegas e promovida ao final da tentativa real
+
+- Session ID: `session-803953f39c3e8eb4c996`
+- Fingerprint final: `d0ef90ed4d28104ef48e9319deef41afb898ec711756263d89ea71be2e89e82a`
+- Git final: `c57726e94b4b`; status relevante: 23 item(ns)
+- Delta factual: 1 adicionados, 11 modificados, 0 removidos
+
+**Mudanças**
+
+- O W31 une a composição W32/W33 à classificação explícita de 12 triplos, área máxima 272160 em (720,756,1044), e carrega a revisão LaTeX congelada para o merge canônico.
+- A avaliação cega vincula o texto, as declarações Lean e a projeção do recibo ao mesmo conteúdo neutro. O perfil isolado registra os limites técnicos para os pacotes com prova.
+
+**Validações**
+
+- Lean certificou o alvo explícito e a composição. A enumeração independente corresponde à tabela do manuscrito, o LaTeX compilou, 21 testes passaram e opções nativas da tática decide foram rejeitadas.
+- Replay offline attempt-d436de74-37e8-48e2-91f7-576bbeab9f59 completou as duas ordens e a meta-revisão com Lean real e respostas simuladas.
+- OmniRoute attempt-9fd9a435-41d1-45ed-8c77-401076fa7fee entregou W31 na primeira resposta e seis pareceres do GPT-5.6 Luna com [false,true]. Os hashes reconstruídos dos seis pacotes cegos e da meta-revisão correspondem aos recibos. Meta-revisão confirmou; CYCLE_COMPLETE, M13 pass e PROMOTE local para v0001.
+
+**Riscos/limites**
+
+- O jurado de contribuição teve divergência de pontuação entre ordens, preservada no relatório. O resultado proposto foi confirmado e promovido pela política canônica.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/amkl-p2520-material-w31-support.json` | `-` | `1bad0db8e637` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean` | `9a4c04a10678` | `ea7d03b973e7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `54169f39998f` | `26bfae1a401b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/proof_support.py` | `c5f3a7cd7a51` | `e4ff75aeb614` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `14c0ecd84539` | `9e4b0993e29a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `1ac2c1f5db4f` | `af768866073a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/math_attestation.py` | `7a063ddc118b` | `9341c437d13e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py` | `e08a7a88e50a` | `fe8906cee3eb` |
+| modified | `PLANS.md` | `bb5674667d5b` | `649b8d6bb6b0` |
+| modified | `control/test_m131_routed_evaluation.py` | `91c14adf9b72` | `8c7a1d4aa67d` |
+| modified | `docs/decisions.md` | `9ec3c20ada81` | `09baa3ef887d` |
+| modified | `scripts/local_loopback_full_cycle.py` | `46aec1913cc3` | `e1f05d51d762` |
+
+### 2026-12-10T17:09:56Z — P2520: seis repetições isoladas do jurado de contribuição científica nas duas ordens cegas
+
+- Session ID: `session-b4338f543111110a2cfc`
+- Fingerprint final: `d0ef90ed4d28104ef48e9319deef41afb898ec711756263d89ea71be2e89e82a`
+- Git final: `c57726e94b4b`; status relevante: 23 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Validações**
+
+- p2520-contrib-Kq8K0u executou três A/B e três B/A pelo GPT-5.6 Luna. Recibos reconciliados e hashes de prompt, contexto e schema coincidem com os despachos históricos por ordem. Manuscritos, prova, certificado e rubrica são os da tentativa ADR-087.
+- A correção matemática de A foi 1,1,1 em A/B e 2,1,0 em B/A. A contribuição de B foi 4,5,4 em A/B e 5,5,4 em B/A. B venceu e passou em matemática nas seis respostas.
+
+**Riscos/limites**
+
+- A variação dentro da mesma ordem e a amostra pequena limitam a atribuição causal. O diagnóstico tem plano, recibos e resultado próprios em runtime/jury-order-probes.
+
+### 2026-12-10T18:01:28Z — ADR-088: leitura editorial antes da produção formal na segunda rodada
+
+- Session ID: `session-34aa80fda25dfe422172`
+- Fingerprint final: `404af85931ac1daa1bbc89204e52c33c92fe8064928730bbc1856297b15e7a5b`
+- Git final: `c57726e94b4b`; status relevante: 23 item(ns)
+- Delta factual: 0 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- Opção editorial_first vinculada ao plano para executar S10, S40 e S50 antes de W32, W33 e W31. S20 recebe as entregas formais antes da síntese.
+
+**Validações**
+
+- Despacho exercitado offline com a projeção das leituras iniciais e as duas dependências de W31. Três tipos elaborados no verificador Lean real, PDF e ZIP de entrada conferidos e catálogo Luna listado pelo OmniRoute.
+
+**Riscos/limites**
+
+- A proteção vigente exige aprovação integral de fonte e só admite no_op dos produtores de prova. Uma ampliação não predeterminada aguarda decisão sobre a forma de publicação. Nenhuma inferência despachada.
+
+**Próximos passos**
+
+- Definir a via de publicação da expansão antes de preparar o plano e iniciar a tentativa real com os modelos Luna.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `26bfae1a401b` | `06246344e850` |
+| modified | `PLANS.md` | `649b8d6bb6b0` | `1d553b2049df` |
+| modified | `docs/decisions.md` | `09baa3ef887d` | `dbbe834948df` |
+| modified | `scripts/local_loopback_full_cycle.py` | `e1f05d51d762` | `39d995113b3b` |
+
+### 2026-12-10T18:19:29Z — ADR-089: ciclo real de ampliação de uma proposição de divisibilidade concluído com ARCHIVE_PARETO
+
+- Session ID: `session-f58dea1c50cc4643d25e`
+- Fingerprint final: `0e0770a796e650b6eac5dc467924f661b2971c59577fa76c1129db4b8bf4a710`
+- Git final: `c57726e94b4b`; status relevante: 26 item(ns)
+- Delta factual: 1 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- M7 publica somente o apêndice reproduzível dos três termos certificados, anexado à fonte original vinculada. Proveniência e matemática recompõem a fonte, e S20 distingue prova de base de obrigação de extensão.
+
+**Decisões**
+
+- ARCHIVE_PARETO: o apêndice aumentou completude e reprodutibilidade, com queda em clareza e integridade de formato. O baseline v0000 permaneceu champion da tentativa.
+
+**Validações**
+
+- Tentativa final attempt-6b529028-cfbc-4f6e-834b-5684fd696f5f: S10/S40/S50 antes de W32/W33/W31, S20 depois. 13 gates, júri 3–0 favorável ao challenger, meta confirmada, M13 pass e CYCLE_COMPLETE. 36 testes passaram; alterações não reproduzíveis recusadas no ensaio offline.
+
+**Riscos/limites**
+
+- Duas tentativas anteriores foram preservadas: uma parou em proveniência e outra na revisão de escopo de W32. A tentativa final consumiu 16 chamadas e uma revisão formal automática; custo não informado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/certified_appendix.py` | `-` | `925b6a6fa109` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `06246344e850` | `2b62b797b0d7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `c9578b12c084` | `f421192a5bba` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/math_attestation.py` | `9341c437d13e` | `601a4b244b91` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `d4d95ea8e4c8` | `6edec7db4a7d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `520649e33af6` | `9e884575ce53` |
+| modified | `PLANS.md` | `1d553b2049df` | `e9fbc561bad0` |
+| modified | `docs/decisions.md` | `dbbe834948df` | `fad4d85e6bd9` |
+| modified | `scripts/local_loopback_full_cycle.py` | `39d995113b3b` | `e069ab31d2c8` |
+
+### 2026-12-10T18:41:08Z — ADR-090: ordem AMKL restaurada e agenda derivada do impacto M5
+
+- Session ID: `session-4108e847978cf69ca98b`
+- Fingerprint final: `80e44defede3f5fe717c1b121bfb8407c650be1c82530796c9fa394da6caa47b`
+- Git final: `c57726e94b4b`; status relevante: 29 item(ns)
+- Delta factual: 0 adicionados, 7 modificados, 0 removidos
+
+**Mudanças**
+
+- Removida a opção editorial_first em novas tentativas. M5 recebe o impacto do claim e as obrigações formais. M6 despacha o mapa congelado em S30, S20, S10, S40 e S50.
+- README distingue a fronteira de uma chamada, os pacotes de M6 e o merge de M7. Apêndice do ADR-089 segue disponível na agenda canônica.
+
+**Decisões**
+
+- Conservar tentativas editorial_first legíveis no status como evidência histórica, com pré-voo recusando despacho nesse perfil.
+
+**Validações**
+
+- 83 testes de planejamento, M6, AMKL e runner local, e três integrações offline com Lean real passaram. Asserções cobrem ordem, revisão do produtor focal e pacote no_change sem filho para departamento congelado.
+
+**Riscos/limites**
+
+- Não houve execução live para a implementação atual.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `2b62b797b0d7` | `0a9c6ade8a6c` |
+| modified | `PLANS.md` | `e9fbc561bad0` | `e1d8184dee24` |
+| modified | `README.md` | `b89a38df0a26` | `1f60ae5201ca` |
+| modified | `control/amkl_operational_integration.py` | `6ada5b6d3562` | `0c25c5e68696` |
+| modified | `control/test_adr068_scientific_alignment.py` | `44db3c6d35a2` | `f244166365b5` |
+| modified | `docs/decisions.md` | `fad4d85e6bd9` | `af1c553bc389` |
+| modified | `scripts/local_loopback_full_cycle.py` | `e069ab31d2c8` | `2b78bc20b9fd` |
+
+### 2026-12-10T19:11:28Z — Auditados contratos da main e corrigidos o encaminhamento cooperativo e a continuação do Champion no runner.
+
+- Session ID: `session-6a92e5386bc0e74722a7`
+- Fingerprint final: `a83f34c2b407f20c388b0506c670a602b2a860541bd622208425dc9265acfbf3`
+- Git final: `c57726e94b4b`; status relevante: 32 item(ns)
+- Delta factual: 1 adicionados, 9 modificados, 0 removidos
+
+**Mudanças**
+
+- Orientação cooperativa usa os alvos registrados. Instruções do P2520 dependem do apoio congelado do papel.
+- AMKL registra e bloqueia entregas cooperativas excluídas antes de M7. M13 verifica o checkpoint de continuação e o Champion mantido.
+- README, aceitação M13, plano, ADR-091 e relatório de divergências registram o fluxo validado.
+
+**Decisões**
+
+- A nova execução real fica no checkpoint solicitado. Preservar o corpus e as tentativas congeladas.
+
+**Validações**
+
+- Main remota confirmada em 4fc62e97f9173ea4dc8b6024cb7d86b05ca2699c. Vinte e um YAMLs e schemas de tarefa, proposta e pacote coincidem. 106 testes passaram, além de integrações dirigidas com Lean real e respostas simuladas.
+- Bateria adicional com 34 aprovações e oito erros do ensaio ADR-070 antes do despacho por incompatibilidade do fingerprint Lean do corpus.
+
+**Riscos/limites**
+
+- O apêndice certificado permanece avulso. A expansão cumulativa exige um contrato para novos alvos e proveniência dos apêndices acumulados.
+
+**Próximos passos**
+
+- Aguardar revisão do usuário antes de preparar ou iniciar uma nova tentativa.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/auditoria-contratos-antes-da-run.md` | `-` | `3c00ff66a63f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `0a9c6ade8a6c` | `ee29e8959538` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `6c06a6f1a126` | `b54e9961182b` |
+| modified | `PLANS.md` | `e1d8184dee24` | `56974d002bc1` |
+| modified | `README.md` | `1f60ae5201ca` | `8e9f2bcc2646` |
+| modified | `control/amkl_operational_integration.py` | `0c25c5e68696` | `ccaa570bc98d` |
+| modified | `control/test_m13_system_delivery.py` | `cfc5ba659c5f` | `fca75bf09866` |
+| modified | `docs/decisions.md` | `af1c553bc389` | `1b4d935399a7` |
+| modified | `docs/m13-system-acceptance.md` | `6dc149bb49b9` | `c53c616d55e3` |
+| modified | `scripts/local_loopback_full_cycle.py` | `2b78bc20b9fd` | `b46a0232da3a` |
+
+### 2026-12-10T19:44:55Z — ADR-092: transporte Luna em duas mensagens e nova entrega formal após rejeição.
+
+- Session ID: `session-8f1ddcf67fb99b505e57`
+- Fingerprint final: `62913322c2e30807898062042043c78ace6ba7da728a3b850bf688043825dded`
+- Git final: `c57726e94b4b`; status relevante: 38 item(ns)
+- Delta factual: 0 adicionados, 17 modificados, 0 removidos
+
+**Mudanças**
+
+- M6 e M8 separam instruções da tarefa no perfil Luna direto. O runtime vincula os papéis e o conteúdo à identidade e à estimativa de entrada.
+- Revisões do mesmo worker preservam recibos sem reenviar o rascunho anterior. Aviso Lean de simp redundante é tolerado após sucesso e resultado de kernel válido. O ambiente histórico correspondente mantém reprovação desse aviso.
+
+**Decisões**
+
+- SHA-256 continua sendo identidade da fonte imutável. Biblioteca AMKL e arquivo Pareto mantêm seus critérios de admissão. A tentativa científica anterior continua encerrada antes de M7.
+
+**Validações**
+
+- Passaram as baterias de transporte Luna, M6, M8, M10 e launcher, além dos testes dirigidos com Lean real e respostas simuladas. A reprodução local vinculou os dois diagnósticos de W32 aos hashes dos recibos históricos.
+- Pré-voo aprovado para attempt-f97a90e2-016e-41ad-8b6a-98f146154d36 com ambiente fee68f086c95e99d1e9b54459115e02ad590c90b15ec438fd23379f0185764f8. O plano preliminar f746bedc ficou preservado e sem despacho.
+
+**Próximos passos**
+
+- Aguardar início explícito da nova tentativa já preparada. Confirmar a decisão canônica e comparar o Champion com v0000 antes do relatório de resultado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `ee29e8959538` | `8d3f30ec5f2b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/verification.py` | `9e4b0993e29a` | `05a6cb36c39f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `78843aa05343` | `073fcb9674b2` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `af768866073a` | `bee33c04d09b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `5e2060db69ff` | `05c0d9904a01` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py` | `fe8906cee3eb` | `b9f7cce876cb` |
+| modified | `PLANS.md` | `56974d002bc1` | `302268ee298a` |
+| modified | `README.md` | `8e9f2bcc2646` | `e6eecc41f2d9` |
+| modified | `control/amkl_lean_integration.py` | `b90a42f80d65` | `edcb7e3768af` |
+| modified | `control/amkl_operational_integration.py` | `ccaa570bc98d` | `35c3d94ffecb` |
+| modified | `control/test_amkl_luna_exploratory.py` | `59361ccde33e` | `fbb29264f5f2` |
+| modified | `control/test_m1251_dual_execution.py` | `eb6b1447f599` | `5b6ebdd44c63` |
+| modified | `control/test_m131_routed_evaluation.py` | `8c7a1d4aa67d` | `b58228fa386e` |
+| modified | `docs/amkl-omniroute-luna-local.md` | `787dd31378cb` | `dfacee4a7653` |
+| modified | `docs/contracts/omniroute-luna-transport.md` | `85f569608f94` | `f1f9617c67e3` |
+| modified | `docs/decisions.md` | `1b4d935399a7` | `1ce528a67c1f` |
+| modified | `scripts/local_loopback_full_cycle.py` | `b46a0232da3a` | `67c7eb9dd1df` |
+
+### 2026-12-10T20:13:57Z — Ciclo real OmniRoute Luna chegou a PROMOTE em uma nota sobre divisores comuns.
+
+- Session ID: `session-bf6e0fd0b3e97ff0861b`
+- Fingerprint final: `b8a155571878d66d95620f276218f9ac48731e058603876033d5b49bb3ce148a`
+- Git final: `c57726e94b4b`; status relevante: 38 item(ns)
+- Delta factual: 0 adicionados, 4 modificados, 0 removidos
+
+**Mudanças**
+
+- Instruções do apêndice separam o trabalho de W32 e W33, mostram o enunciado atribuído a cada produtor e pedem o payload completo de revisão.
+
+**Decisões**
+
+- A tentativa attempt-a4b1832f-312c-4914-b708-df709a910396 promoveu v0001 e o trabalho parou no primeiro champion materialmente diferente.
+
+**Validações**
+
+- Gates gerais e matemático passaram, os três jurados favoreceram o challenger e a meta-revisão confirmou. A auditoria M13 foi recalculada e confirmou v0000 5f746b589d84f23b244a13207f5371bc7d08f6685374e7c65da064b1dd248c25 e v0001 cab76e83ee0f9af319d955eb6f793998ab53c3f54d3d43192ebfee2ecb693e03.
+- Seis tentativas, 37 chamadas científicas reconciliadas, 274.909 tokens reportados. A tentativa promovida executou 17 chamadas e adicionou três declarações certificadas. PDF renderizado a partir do LaTeX promovido e relatório HTML conferidos.
+
+**Riscos/limites**
+
+- As cinco tentativas anteriores foram preservadas sem promoção. O provedor não informou custo monetário.
+
+**Próximos passos**
+
+- Resultado e relatório entregues. Não restam chamadas pendentes deste ensaio.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `8d3f30ec5f2b` | `5f8888eca2b3` |
+| modified | `PLANS.md` | `302268ee298a` | `4d5d54b9f7a9` |
+| modified | `control/amkl_operational_integration.py` | `35c3d94ffecb` | `28a55b3fa020` |
+| modified | `docs/decisions.md` | `1ce528a67c1f` | `4b2db0121deb` |

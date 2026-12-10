@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `77051ad51525758656fb0343c00140466d61383b94585b50df62595156a41099`
-- Baseline da última sessão: `77051ad51525758656fb0343c00140466d61383b94585b50df62595156a41099`
-- Inventário: 460 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (700335 bytes; SHA-256 `a2a70c25878bc3ae`).
+- Fingerprint atual das fontes: `b8a155571878d66d95620f276218f9ac48731e058603876033d5b49bb3ce148a`
+- Baseline da última sessão: `b8a155571878d66d95620f276218f9ac48731e058603876033d5b49bb3ce148a`
+- Inventário: 466 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (734084 bytes; SHA-256 `82a741c24e4863db`).
 
 ## Estado e limites atuais
 
@@ -30,16 +30,21 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 153.
-- `session-6152aad9d6a4fd43a172` — ADR-075: correções direcionadas na validação de claims e na precedência da revisão estruturada
-  - mudança: Validação canônica de affected_claims antes da comparação com os claims autorizados pelo harness.
-  - risco: A validação se restringe aos caminhos afetados e usa backend simulado. A execução científica depende de autorização própria.
-- `session-fa17ba72d9f56ea7d39a` — ADR-078: adaptação local do conteúdo de inferência aos arquivos de cada etapa
-  - mudança: O runtime decodifica um objeto JSON direto ou em um único bloco JSON e usa os compositores canônicos de proposta, pacote e parecer.
-  - risco: A validação usou respostas simuladas e não incluiu nova chamada live ao OmniRoute.
-- `session-73765b0ddfaac64c4b43` — ADR-079: início direto, contabilização sem teto e separação dos modelos Luna
-  - mudança: Novas tentativas de qualquer provedor não exigem política assinada, teto financeiro ou aprovação adicional. O comando de execução vincula a tentativa ao plano congelado.
-  - risco: Nenhuma inferência real foi despachada nesta alteração.
+- Sessões estruturadas registradas: 170.
+- `session-6a92e5386bc0e74722a7` — Auditados contratos da main e corrigidos o encaminhamento cooperativo e a continuação do Champion no runner.
+  - mudança: Orientação cooperativa usa os alvos registrados. Instruções do P2520 dependem do apoio congelado do papel.
+  - decisão: A nova execução real fica no checkpoint solicitado. Preservar o corpus e as tentativas congeladas.
+  - risco: O apêndice certificado permanece avulso. A expansão cumulativa exige um contrato para novos alvos e proveniência dos apêndices acumulados.
+  - próximo: Aguardar revisão do usuário antes de preparar ou iniciar uma nova tentativa.
+- `session-8f1ddcf67fb99b505e57` — ADR-092: transporte Luna em duas mensagens e nova entrega formal após rejeição.
+  - mudança: M6 e M8 separam instruções da tarefa no perfil Luna direto. O runtime vincula os papéis e o conteúdo à identidade e à estimativa de entrada.
+  - decisão: SHA-256 continua sendo identidade da fonte imutável. Biblioteca AMKL e arquivo Pareto mantêm seus critérios de admissão. A tentativa científica anterior continua encerrada antes de M7.
+  - próximo: Aguardar início explícito da nova tentativa já preparada. Confirmar a decisão canônica e comparar o Champion com v0000 antes do relatório de resultado.
+- `session-bf6e0fd0b3e97ff0861b` — Ciclo real OmniRoute Luna chegou a PROMOTE em uma nota sobre divisores comuns.
+  - mudança: Instruções do apêndice separam o trabalho de W32 e W33, mostram o enunciado atribuído a cada produtor e pedem o payload completo de revisão.
+  - decisão: A tentativa attempt-a4b1832f-312c-4914-b708-df709a910396 promoveu v0001 e o trabalho parou no primeiro champion materialmente diferente.
+  - risco: As cinco tentativas anteriores foram preservadas sem promoção. O provedor não informou custo monetário.
+  - próximo: Resultado e relatório entregues. Não restam chamadas pendentes deste ensaio.
 
 ## Roteamento obrigatório por escopo
 

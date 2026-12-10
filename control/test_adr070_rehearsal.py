@@ -53,6 +53,7 @@ class OperationalRehearsal(unittest.TestCase):
     edits = False  # editorial roles propose a file operation (outside the reviewed source tree)
     mismatch = False  # a second producer submits a proof whose locator is not in its evidence
     verdicts = {}  # ADR-075: reviewer -> "approve" (default), "reject", "abstain" or "missing"
+    target_shape = "registered"
 
     def rehearse(self, *, complete_expected=True):
         temp = TemporaryDirectory(prefix="adr070-rehearsal-")
@@ -70,6 +71,12 @@ class OperationalRehearsal(unittest.TestCase):
         out = Path(temp.name) / "plan"
         planned = experiment.plan(protocol, condition="C", problem_id="P01", seed=102,
                                   reviewer="human:fixture", lean_toolchain=lean, out=out)
+        if self.target_shape != "registered":
+            # The early gate applies to standalone attempts, outside the study protocol.
+            settings_path = out / "amkl.json"
+            settings = json.loads(settings_path.read_bytes())
+            del settings["experiment"]
+            settings_path.write_bytes(canonical(settings))
         attempt = project / runner.RUNTIME_RELATIVE / planned["attempt_id"]
         self.addCleanup(lambda: attempt.exists() and remove_fixture(attempt))
         jury = JudgmentBackend()
@@ -94,6 +101,10 @@ class OperationalRehearsal(unittest.TestCase):
                 evidence = [locators[0]]
                 proofs = [{"claim": claims[0], "locator": locators[0], "name": PROOF["name"],
                            "statement": statement, "proof": PROOF["proof"], "dependencies": []}]
+                if self.target_shape == "partial":
+                    proofs[0].update(name="AMKL.Auxiliary", statement="True", proof="True.intro")
+                elif self.target_shape == "equivalent":
+                    proofs[0]["statement"] = f"({statement})"
             if role == "W32" and self.mismatch:
                 proofs = [{"claim": claims[0], "locator": "texto livre fora das evidencias",
                            "name": "AMKL.Mismatch", "statement": "True", "proof": "True.intro",
@@ -150,6 +161,9 @@ class OperationalRehearsal(unittest.TestCase):
         self.assertTrue(all("# Scientific brief" in text for text in prompts.values()))
         self.assertIn("Assigned target: your principal objective", prompts["W31"])
         self.assertNotIn("Assigned target: your principal objective", prompts["W32"])
+        for role in ("W31", "W32", "W33"):
+            self.assertIn("if one route stalls, try a different", prompts[role])
+            self.assertIn("a checkable next step", prompts[role])
         for field, target in LINKED_FIELDS:
             self.assertIn(f"`{field}` exactly equal to one element of `{target}`", prompts["W31"])
         self.assertIn("hard limit in characters", prompts["W31"])
@@ -171,6 +185,10 @@ class OperationalRehearsal(unittest.TestCase):
         self.assertEqual({role for role in seen}, {"W21", "W22"})
         self.assertEqual(len(seen["W21"]["extracts"]), 1)
         self.assertEqual(seen["W21"]["ineligible_extracts"], [])
+        for view in seen.values():
+            extract, = view["extracts"]
+            self.assertEqual(set(extract), {"id", "role", "claim", "locator", "name", "statement"})
+            self.assertEqual(extract["name"], PROOF["name"])
         # the lemma was admitted to the disposable library
         publication = read_publication(attempt, run, 0)
         self.assertEqual(len(publication["admitted"]), 1)
@@ -178,6 +196,28 @@ class OperationalRehearsal(unittest.TestCase):
         library = Library(attempt, library_id(run, settings), settings.verifier())
         self.assertEqual({e["core"]["name"] for e in library.active_view().lemmas.values()}, {PROOF["name"]})
         self.assertEqual(verify_delivery(attempt, run, cycle_id=1)["cycle_id"], 1)
+
+    def test_partial_submission_stops_before_scope_review_and_preserves_proposal(self):
+        self.target_shape = "partial"
+        attempt, outcome, _, answers, _ = self.rehearse(complete_expected=False)
+        self.assertEqual(outcome["stage"], "AMKLTargetSubmissionMissing")
+        self.assertFalse(outcome["recoverable"])
+        self.assertTrue(answers)
+        self.assertTrue({role for role, _ in answers} <= {"W31", "W32", "W33"})
+        root = attempt / "state/formal" / outcome["run_id"] / "cycles/c0000"
+        checks = json.loads((root / "target-submissions.json").read_bytes())["targets"]
+        self.assertEqual([(item["worker"], item["extract_sha256"]) for item in checks], [("W31", None)])
+        proposal = attempt / "workspaces" / outcome["run_id"] / "cycle-0000/W31/agent-proposal.json"
+        self.assertEqual(json.loads(proposal.read_bytes())["lean_proofs"][0]["name"], "AMKL.Auxiliary")
+        self.assertFalse((root / "publication.json").exists())
+
+    def test_equivalent_statement_is_checked_by_lean_and_reaches_scope_review(self):
+        self.target_shape = "equivalent"
+        attempt, outcome, _, _, seen = self.rehearse()
+        root = attempt / "state/formal" / outcome["run_id"] / "cycles/c0000"
+        checks = json.loads((root / "target-submissions.json").read_bytes())["targets"]
+        self.assertIsNotNone(checks[0]["extract_sha256"])
+        self.assertEqual({role for role in seen}, {"W21", "W22"})
 
     def test_mismatched_locator_is_ineligible_not_corrected_and_does_not_stop_the_run(self):
         self.mismatch = True

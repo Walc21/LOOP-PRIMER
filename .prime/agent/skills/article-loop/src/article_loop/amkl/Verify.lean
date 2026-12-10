@@ -11,8 +11,8 @@ set_option maxHeartbeats 100000
 set_option Elab.async false
 
 -- Only syntax whose elaborators come from the pinned logical environment is accepted.
--- In particular, options, quotations, metaprogramming and native decision tactics
--- have no entry in this grammar.
+-- Quotations, metaprogramming and native decision tactics are excluded.
+-- The only positive decide option is kernel checking of closed subproofs.
 private def termKinds : List Name :=
   [`null, `num, `hygieneInfo, `fieldIdx, `patternIgnore, `token.«· »,
    `Lean.Parser.Term.forall, `Lean.Parser.Term.explicitBinder, `Lean.Parser.Term.implicitBinder,
@@ -58,6 +58,14 @@ private def reverseRewrite : Syntax → Bool
 
 mutual
 private partial def validateSyntax : Syntax → Except String Unit
+  | .node _ `Lean.Parser.Tactic.decide #[keyword, .node _ `Lean.Parser.Tactic.optConfig #[.node _ `null options]] => do
+    unless isAtom keyword "decide" do throw "unsupported decision tactic syntax"
+    match options with
+    | #[] => pure ()
+    | #[.node _ `Lean.Parser.Tactic.configItem #[.node _ `Lean.Parser.Tactic.posConfigItem #[sign, key]]] =>
+      unless isAtom sign "+" && key.isIdent && key.getId == `kernel do
+        throw "unsupported decide option"
+    | _ => throw "unsupported decide option"
   | .node _ `Lean.Parser.Tactic.rwRule #[direction, term] => do
     unless reverseRewrite direction do throw "unsupported rewrite direction syntax"
     validateSyntax term
@@ -153,7 +161,7 @@ private def elaborateProposition (typeSyntax : Syntax) : Term.TermElabM Expr := 
   pure type
 
 private def kernelAdd (env : Environment) (thm : TheoremVal) : CommandElabM Environment :=
-  match env.addDeclCore 100000 (.thmDecl thm) none true with
+  match env.addDeclCore 1000000 (.thmDecl thm) none true with
   | .error _ => throwError "the Lean kernel rejected the declaration"
   | .ok checked => pure checked
 

@@ -8,6 +8,10 @@ A rota usa identidade reportada, com cobrança registrada como desconhecida
 quando não há valor confirmado. Autenticação, isolamento, STOP e os limites
 técnicos do plano participam da admissão.
 
+O runner estrutura as mensagens conforme o
+[template de chamada](OMNIROUTE_INFERENCE_GUIDE.md), com as instruções e os
+contratos em `system` e a tarefa e a evidência autorizada em `user`.
+
 O operador pode verificar a seleção, preparar uma tentativa com a
 configuração AMKL e a política matemática, e então iniciar a tentativa
 congelada pelo seu ID.

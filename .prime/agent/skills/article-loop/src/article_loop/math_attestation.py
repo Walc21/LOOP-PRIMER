@@ -68,9 +68,14 @@ def _sha(value: Any) -> bool:
 
 def validate_policy(policy: Any) -> dict[str, Any]:
     """Validate the closed attempt policy; it never grants model approval."""
-    if not isinstance(policy, Mapping) or set(policy) != {
+    if not isinstance(policy, Mapping) or set(policy) - {"certified_appendix"} != {
             "version", "mode", "environment_sha256", "formalizations", "human_reviewers", "programs"}:
         raise IntegrityError("mathematical evidence policy fields are invalid")
+    from .certified_appendix import ANCHOR_VERIFIER, PAPER, statement_anchor
+
+    appendix = policy.get("certified_appendix", False)
+    if type(appendix) is not bool or (appendix and policy["mode"] != "attested"):
+        raise IntegrityError("invalid certified appendix policy")
     if policy["version"] != 1 or policy["mode"] not in {"attested", "legacy"}:
         raise IntegrityError("mathematical evidence policy version or mode is invalid")
     if policy["environment_sha256"] is not None and not _sha(policy["environment_sha256"]):
@@ -87,7 +92,8 @@ def validate_policy(policy: Any) -> dict[str, Any]:
                            for key in ("claim_text", "claim_type", "statement"))
                 or len(item["statement"].encode("utf-8")) > 16_384
                 or not isinstance(item["fidelity_reviewer"], str)
-                or not _HUMAN.fullmatch(item["fidelity_reviewer"])):
+                or (not _HUMAN.fullmatch(item["fidelity_reviewer"])
+                    and not (appendix and item["fidelity_reviewer"] == ANCHOR_VERIFIER))):
             raise IntegrityError("claim formalization is invalid")
         if "source_anchor" in item or "source_sha256" in item:
             hashes = item.get("source_sha256")
@@ -99,6 +105,16 @@ def validate_policy(policy: Any) -> dict[str, Any]:
         if key in seen:
             raise IntegrityError("a claim has more than one registered formalization")
         seen.add(key)
+    if appendix:
+        if len(formalizations) != 1:
+            raise IntegrityError("appendix requires one exactly registered formalization")
+        item = formalizations[0]
+        anchor = item.get("source_anchor", {})
+        if (len(item.get("source_sha256", ())) != 1 or anchor.get("path") != PAPER
+                or item["fidelity_reviewer"] != ANCHOR_VERIFIER
+                or item["claim_text"] != anchor.get("excerpt")
+                or item["claim_text"] != statement_anchor(item["statement"])):
+            raise IntegrityError("appendix claim must be the literal formal statement in the baseline")
     if formalizations and policy["environment_sha256"] is None:
         raise IntegrityError("formalizations require a pinned Lean environment")
     reviewers = policy["human_reviewers"]
@@ -220,6 +236,117 @@ def _audited_targets(root: Path, run: str, cycle: int):
     return targets or [], items
 
 
+def _checked_declarations(receipt, proposals):
+    from .amkl.verification import LeanVerifier, identity
+
+    declared = {}
+    for proposal in proposals:
+        for proof in proposal.get("lean_proofs", ()):
+            record = {key: proof[key] for key in ("name", "statement", "proof")}
+            declared.setdefault(proof["name"], []).append(record)
+    names = receipt["request"]["declarations"]
+    if any(len(declared.get(name, ())) != 1 for name in names):
+        raise IntegrityError("verified Lean declarations have no unique admitted proof text")
+    proofs = [declared[name][0] for name in names]
+    commands = [LeanVerifier._command("amkl_verify", row["name"], row["statement"], row["proof"])
+                for row in proofs]
+    if identity(commands) != receipt["request"]["input_sha256"]:
+        raise IntegrityError("Lean proof text differs from the verified input")
+    return proofs
+
+
+def certified_appendix_source(root, run, cycle, previous, policy, proposals, *, targets=None):
+    """Reproduce the exact source for the audited, cooperative proof closure."""
+    from .amkl.formal_receipts import read_receipt
+    from .certified_appendix import expanded_manuscript, original_manuscript
+
+    if cycle != 0 or any(p["patch_or_operations"]["kind"] != "no_op" for p in proposals):
+        raise IntegrityError("appendix requires the first cycle and no arbitrary file operations")
+    registered, = policy["formalizations"]
+    source = original_manuscript(previous, registered)
+    if targets is None:
+        targets, _ = _audited_targets(root, run, cycle)
+    by_role = {target["worker"]: target for target in targets}
+    if (len(targets) != 3 or set(by_role) != {"W31", "W32", "W33"}
+            or by_role["W31"]["statement"] != registered["statement"]
+            or len({target["claim"] for target in targets}) != 1):
+        raise IntegrityError("appendix targets differ from the registered cooperation")
+    lead = by_role["W31"]["certificates"]
+    if not lead or any(not by_role[worker]["certificates"] for worker in ("W32", "W33")):
+        raise IntegrityError("appendix requires certified deliveries from W32, W33 and W31")
+    helper_sets = [
+        {certificate["lemma"] for certificate in by_role[worker]["certificates"]}
+        for worker in ("W32", "W33")
+    ]
+    certificate = lead[0]
+    dependencies = set(certificate["dependencies"])
+    if len(dependencies) != 2 or any(len(dependencies & helpers) != 1 for helpers in helper_sets):
+        raise IntegrityError("appendix certificate must depend on both certified helpers")
+    receipt = read_receipt(root, run, certificate["lean"])
+    if receipt["outcome"] != "verified" or receipt["request"]["purpose"] != "verify":
+        raise IntegrityError("appendix requires a verified Lean proof receipt")
+    return expanded_manuscript(source, _checked_declarations(receipt, proposals))
+
+
+def _reviewed_lean_sources(root, manifest, registered, policy, targets):
+    anchor = registered.get("source_anchor")
+    if not policy.get("certified_appendix"):
+        return reviewed_sources(root, manifest, anchor, registered["source_sha256"])
+    from .certified_appendix import PAPER
+    from .claim_source import version_pair
+    from .gates import _proposals, _synthesis
+    from .synthesis import tree_hash
+
+    previous, candidate = version_pair(root, manifest)
+    proposals = _proposals(root, manifest, _synthesis(root, manifest))
+    expected = certified_appendix_source(root, manifest["run_id"], manifest["cycle_id"], previous,
+                                         policy, proposals.values(), targets=targets)
+    excluded = {"manifest.json", PAPER}
+    return (anchor_present(candidate, anchor)
+            and _contained(candidate, PAPER, True).read_bytes() == expected
+            and tree_hash(previous, exclude=excluded) == tree_hash(candidate, exclude=excluded))
+
+
+def blind_lean_evidence(root: Path, report_locator: str) -> tuple[str, dict[str, Any]]:
+    """Recover a checked proof closure for the one certified manuscript claim."""
+    from .amkl.formal_receipts import read_receipt
+    from .evaluation import sanitize_text
+    from .gates import _manifest, _proposals, _read_json, _synthesis, verify_gate_report
+
+    report = verify_gate_report(root, report_locator)
+    if not report["overall_pass"] or not report["correctness_math_pass"]:
+        raise IntegrityError("blind proof projection requires a passing gate")
+    gate = next(row for row in report["gates"] if row["gate_id"] == "correctness_math")
+    candidate_id = report["candidate_id"]
+    evidence_prefix = f"state/math-evidence/{candidate_id}/"
+    formal = []
+    for locator in gate["evidence_locators"]:
+        if locator.startswith(evidence_prefix):
+            evidence, _ = _read_json(_contained(root, locator, True))
+            attestation = evidence.get("attestation", {})
+            if attestation.get("kind") == "lean_kernel":
+                formal.append(attestation)
+    if len(formal) != 1:
+        raise IntegrityError("blind proof projection requires one verified Lean attestation")
+    receipt = read_receipt(root, report["run_id"], formal[0]["proof_receipt_id"])
+    manifest = _manifest(root, _contained(root, f"versions/challengers/{candidate_id}", True))
+    proposals = _proposals(root, manifest, _synthesis(root, manifest))
+    proofs = _checked_declarations(receipt, proposals.values())
+    if any(sanitize_text(value) != value for record in proofs for value in record.values()):
+        raise IntegrityError("verified proof text includes non-neutral content")
+    return report["candidate_content_hash"], {
+        "declarations": proofs,
+        "certificate": {
+            "verifier": "Lean kernel",
+            "outcome": receipt["outcome"],
+            "receipt_sha256": receipt["sha256"],
+            "input_sha256": receipt["request"]["input_sha256"],
+            "environment_sha256": receipt["request"]["environment"],
+            "results": receipt["results"],
+        },
+    }
+
+
 def program_execution_input(evidence: Mapping[str, Any], payload: str) -> bytes:
     """Canonical input bytes supplied to the external executor, including the W22 binding."""
     binding = {key: evidence[key] for key in (
@@ -331,9 +458,8 @@ def _verify_lean(root: Path, manifest: Mapping[str, Any], evidence: Mapping[str,
         raise IntegrityError("claim has no registered formalization")
     _, registered = found
     anchor = claim["location"].get("source_anchor")
-    if anchor is None or registered.get("source_anchor") != anchor or not reviewed_sources(
-            root, manifest, anchor, registered["source_sha256"]):
-        raise IntegrityError("Lean formalization lacks matching reviewed champion and challenger source")
+    if anchor is None or registered.get("source_anchor") != anchor:
+        raise IntegrityError("Lean formalization lacks a matching source anchor")
     statements = attestation["inspection_statements"]
     index = attestation["inspection_index"]
     if (attestation["statement_sha256"] != text_digest(registered["statement"])
@@ -366,6 +492,8 @@ def _verify_lean(root: Path, manifest: Mapping[str, Any], evidence: Mapping[str,
             or final["type_sha256"] != attestation["type_sha256"]):
         raise IntegrityError("Lean certificate proves a different proposition than the claim")
     targets, _ = _audited_targets(root, run, cycle)
+    if not _reviewed_lean_sources(root, manifest, registered, policy, targets):
+        raise IntegrityError("Lean formalization lacks matching reviewed champion and challenger source")
     if (statements != [target["statement"] for target in targets]
             or targets[index]["claim"] != evidence["claim_id"]
             or not any(certificate["lean"] == proof["receipt_id"]
@@ -415,8 +543,8 @@ def attest_formal_claims(candidate: str | Path, *, summary: str | None = None) -
             continue
         position, registered = found
         anchor = claim["location"].get("source_anchor")
-        if anchor is None or registered.get("source_anchor") != anchor or not reviewed_sources(
-                root, manifest, anchor, registered["source_sha256"]):
+        if (anchor is None or registered.get("source_anchor") != anchor
+                or not _reviewed_lean_sources(root, manifest, registered, policy, targets)):
             continue
         for index, target in enumerate(targets):
             if (target["claim"] != claim_id or target["statement"] != registered["statement"]

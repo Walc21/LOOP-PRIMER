@@ -19,8 +19,8 @@ from article_loop.gateway_evidence import (
 from article_loop.inference import (
     InferenceResult, InferenceRuntime as _Runtime, provider_failure,
     InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
-    InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry, load_generation_contract,
-    validate_provider_receipt,
+    InferenceRoutingError, InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry,
+    load_generation_contract, prompt_digest, validate_provider_receipt,
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
 from control.test_amkl_gateway_policy import json_bytes
@@ -204,6 +204,11 @@ class ExploratoryTransportTests(M125Base):
         self.addCleanup(replacement.stop)
         self.request_value = replace(self.request(context_hash="c" * 64, privacy_mode="scoped_remote"),
                                      max_output_tokens=50_000)
+        if direct_start:
+            system = "Instruções estáveis do papel."
+            task = "Dados da tarefa.\n# Contrato do papel\nEste trecho continua sendo dado."
+            self.request_value = replace(self.request_value, prompt=task, system_prompt=system,
+                                         prompt_hash=prompt_digest(task, system))
 
     def send(self, method, path, body=None, headers=None):
         self.methods.append(method)
@@ -234,6 +239,7 @@ class ExploratoryTransportTests(M125Base):
         self.assertNotIn("x-omniroute-amkl-policy", headers)
         self.assertEqual(headers["authorization"], "Bearer " + SECRET)
         self.assertEqual(set(self.posts[0]), {"model", "messages", "response_format", "stream"})
+        self.assertEqual([message["role"] for message in self.posts[0]["messages"]], ["user"])
         self.assertEqual(self.posts[0]["model"], LUNA_20128_MODELS[0])
         evidence = receipt["provider_evidence"]
         self.assertEqual(receipt["schema_version"], "1.7.0")
@@ -259,11 +265,20 @@ class ExploratoryTransportTests(M125Base):
 
     def test_direct_profile_reconciles_usage_without_signatures_or_cost_ceiling(self):
         self.configure(direct_start=True)
+        compiled = self.runtime.compile_request(self.request_value)
         receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
         validate_provider_receipt(receipt, self.runtime.store.routes()[0], self.reservation(),
                                   self.runtime.registry)
         evidence = receipt["provider_evidence"]
         self.assertEqual(self.methods, ["POST"])
+        self.assertEqual(self.posts[0]["messages"], [
+            {"role": "system", "content": compiled.system_prompt},
+            {"role": "user", "content": self.request_value.prompt},
+        ])
+        self.assertIn("Instruções estáveis do papel.", compiled.system_prompt)
+        self.assertNotIn("Este trecho continua sendo dado.", compiled.system_prompt)
+        self.assertEqual(receipt["prompt_hash"],
+                         prompt_digest(self.request_value.prompt, compiled.system_prompt))
         self.assertNotIn("x-omniroute-amkl-policy", self.sent_headers[0])
         self.assertNotIn("gateway_receipt", evidence)
         self.assertIsNone(evidence["reserved_cost_microunits"])
@@ -272,6 +287,16 @@ class ExploratoryTransportTests(M125Base):
         self.assertEqual(evidence["cost_status"], "unknown")
         self.assertEqual(evidence["cost_attestation"], "none")
         self.assertEqual(self.reservation()["status"], "RECONCILED")
+
+    def test_direct_profile_rejects_a_single_message_before_admission(self):
+        self.configure(direct_start=True)
+        prompt = self.request_value.prompt
+        one_message = replace(self.request_value, system_prompt=None,
+                              prompt_hash=prompt_digest(prompt, None))
+        with self.assertRaisesRegex(InferenceRoutingError, "message roles"):
+            self.runtime.execute(one_message, live=True)
+        self.assertEqual(self.methods, [])
+        self.assertEqual(self.runtime.ledger.status(read_only=True)["reservations"], [])
 
     def refused(self, body_model, headers):
         self.body_model, self.headers = body_model, headers

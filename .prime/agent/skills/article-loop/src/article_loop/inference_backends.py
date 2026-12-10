@@ -33,11 +33,11 @@ from .inference import (
     InferenceOutputError,
     InferenceRequest,
     InferenceResult,
-    InferenceTarget,
+    InferenceTarget, canonical_bytes,
     _safe_endpoint,
     _unique_keys,
     credential_usable, generation_parameter,
-    luna_local_evidence, transport_schema,
+    luna_local_evidence, prompt_messages, transport_schema,
     sha256,
 )
 from .raw_response import capture_active, read_response
@@ -227,7 +227,7 @@ def build_openai_structured_request(
     reasoning_effort: str | None = None,
     openrouter_upstream: str | None = None,
     data_collection: str = "deny",
-    luna_local: bool = False,
+    luna_local: bool = False, system_prompt: str | None = None,
 ) -> StructuredHTTPBody:
     """Purely build the exact OpenAI-compatible JSON Schema request body."""
     if dialect != OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA:
@@ -262,7 +262,12 @@ def build_openai_structured_request(
     if luna_local and (endpoint != LUNA_20128_ENDPOINT or model not in LUNA_20128_MODELS
                        or openrouter_upstream is not None or reasoning_effort is not None):
         raise InferenceIntegrityError("local generation control is restricted to the pinned Luna transport")
-    messages = [{"role": "user", "content": prompt}]
+    if system_prompt is not None and (
+        not luna_local or not isinstance(system_prompt, str)
+        or not system_prompt.strip() or "\x00" in system_prompt
+    ):
+        raise InferenceIntegrityError("structured system message is invalid for this transport")
+    messages = prompt_messages(prompt, system_prompt)
     response_format = {
         "type": "json_schema",
         "json_schema": {
@@ -290,7 +295,7 @@ def build_openai_structured_request(
             "allow_fallbacks": False, "require_parameters": True,
             "data_collection": data_collection,
         }
-    prompt_bytes = prompt.encode("utf-8")
+    prompt_bytes = prompt.encode("utf-8") if system_prompt is None else canonical_bytes(messages)
     messages_bytes = _http_json_bytes(messages)
     schema_bytes = _http_json_bytes(schema)
     response_format_bytes = _http_json_bytes(response_format)
@@ -458,7 +463,7 @@ class LocalOpenAICompatibleBackend:
                 "native Ollama recovery is restricted to structured requests",
                 sent=False,
             )
-        if len(request.prompt.encode("utf-8")) > max(4096, target.context_limit * 16):
+        if request.prompt_size > max(4096, target.context_limit * 16):
             raise InferenceBackendError("BACKEND_FAILURE", "prompt exceeds the target request bound", sent=False)
         body: bytes
         http_endpoint = str(target.endpoint)
@@ -503,6 +508,7 @@ class LocalOpenAICompatibleBackend:
                         openrouter_upstream=target.serving.upstream if target.serving else None,
                         data_collection=target.data_policy or "deny",
                         luna_local=target.luna_local_generation,
+                        system_prompt=request.system_prompt,
                     )
                     body = structured.body_bytes
             except InferenceIntegrityError as error:

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "source": {
+    "fixture_sha256": "473eef68f19a134123e288de0e427fdd14ec617932845957d414fe43a68f4006"
+  },
+  "bindings": [
+    {
+      "name": "amklNonempty",
+      "statement": "∀ L : List (Prod Nat (Prod Nat Nat)),\n  (∀ a b c : Nat,\n    List.Mem (Prod.mk a (Prod.mk b c)) L ↔\n      0 < a ∧ a ≤ b ∧ b < c ∧ a * a + b * b = c * c ∧ a + b + c = 2520) →\n  ∃ t : Prod Nat (Prod Nat Nat), List.Mem t L",
+      "proof": "by\n  intro L hmem\n  have hw : List.Mem (Prod.mk 630 (Prod.mk 840 1050)) L :=\n    (hmem 630 840 1050).mpr (by decide)\n  exact ⟨Prod.mk 630 (Prod.mk 840 1050), hw⟩"
+    },
+    {
+      "name": "amklAssemble",
+      "statement": "(let adm := fun (a : Nat) (b : Nat) (c : Nat) => 0 < a ∧ a ≤ b ∧ b < c ∧ a * a + b * b = c * c ∧ a + b + c = 2520;\n∃ L : List (Prod Nat (Prod Nat Nat)),\n  L.Nodup ∧\n  (∀ a : Nat, ∀ b : Nat, ∀ c : Nat, List.Mem (Prod.mk a (Prod.mk b c)) L ↔ adm a b c)) →\n(∀ L : List (Prod Nat (Prod Nat Nat)),\n∀ score : Prod Nat (Prod Nat Nat) → Rat,\nL.Nodup → (∃ t : Prod Nat (Prod Nat Nat), List.Mem t L) →\n∃ M : Rat,\n  (∀ t : Prod Nat (Prod Nat Nat), List.Mem t L → score t ≤ M) ∧\n  (∃ t : Prod Nat (Prod Nat Nat), List.Mem t L ∧ score t = M) ∧\n  ∃ W : List (Prod Nat (Prod Nat Nat)),\n    W.Nodup ∧\n    (∀ t : Prod Nat (Prod Nat Nat), List.Mem t W ↔ (List.Mem t L ∧ score t = M))) →\n(∀ L : List (Prod Nat (Prod Nat Nat)),\n  (∀ a b c : Nat,\n    List.Mem (Prod.mk a (Prod.mk b c)) L ↔\n      0 < a ∧ a ≤ b ∧ b < c ∧ a * a + b * b = c * c ∧ a + b + c = 2520) →\n  ∃ t : Prod Nat (Prod Nat Nat), List.Mem t L) →\n(let adm := fun (a : Nat) (b : Nat) (c : Nat) => 0 < a ∧ a ≤ b ∧ b < c ∧ a * a + b * b = c * c ∧ a + b + c = 2520;\nlet area := fun (a : Nat) (b : Nat) => ((a * b : Nat) : Rat) / 2;\n∃ L : List (Prod Nat (Prod Nat Nat)),\n  List.Nodup L ∧\n  (∀ a : Nat, ∀ b : Nat, ∀ c : Nat, List.Mem (Prod.mk a (Prod.mk b c)) L ↔ adm a b c) ∧\n  ∃ M : Rat,\n    (∀ t : Prod Nat (Prod Nat Nat), List.Mem t L → area t.1 t.2.1 ≤ M) ∧\n    (∃ t : Prod Nat (Prod Nat Nat), List.Mem t L ∧ area t.1 t.2.1 = M) ∧\n    ∃ W : List (Prod Nat (Prod Nat Nat)),\n      List.Nodup W ∧\n      (∀ t : Prod Nat (Prod Nat Nat), List.Mem t W ↔ (List.Mem t L ∧ area t.1 t.2.1 = M)))",
+      "proof": "by\n  intro enumerated maximize witness\n  refine Exists.elim enumerated ?_\n  intro L classified\n  have hne := witness L classified.2\n  have hmax := maximize L (fun t => ((t.1 * t.2.1 : Nat) : Rat) / 2) classified.1 hne\n  exact Exists.elim hmax (fun m hm => ⟨L, classified.1, classified.2, m, hm⟩)"
+    }
+  ]
+}

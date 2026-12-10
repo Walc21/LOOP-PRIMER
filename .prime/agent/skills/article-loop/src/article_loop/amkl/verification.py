@@ -32,6 +32,8 @@ class VerificationUnavailable(AMKLError):
 
 
 STANDARD_AXIOMS = frozenset({"Classical.choice", "Quot.sound", "propext"})
+# This linter reports redundant proof syntax after successful checking.
+_ALLOWED_LEAN_WARNINGS = ("linter.unusedSimpArgs",)
 _HASH = re.compile(r"[a-f0-9]{64}")
 _MODULE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*")
 _LEMMA = re.compile(r"AMKL\.[A-Za-z][A-Za-z0-9_]{0,63}")
@@ -96,6 +98,7 @@ def verifier_rules(toolchain: Path, imports: Sequence[str] = ()) -> dict[str, An
         "axioms": sorted(STANDARD_AXIOMS),
         "rules": [
             "Any other syntax or tactic is rejected before elaboration.",
+            "decide +kernel is permitted for closed subproofs; native evaluation is forbidden.",
             "sorry, metavariables and free variables are rejected.",
             "The statement must be a closed proposition; the proof must have exactly that type.",
         ],
@@ -252,6 +255,7 @@ class LeanVerifier:
         self.import_roots = tuple(_directory(path) for path in import_roots)
         self.allowed_axioms = frozenset(allowed_axioms)
         self.timeout = timeout
+        self.allowed_warnings = _ALLOWED_LEAN_WARNINGS
         self._source = "".join(f"import {module}\n" for module in imports) + _HARNESS.read_text()
         roots = (self.core, *self.import_roots)
         modules = [_module_paths(root) for root in roots]
@@ -270,11 +274,24 @@ class LeanVerifier:
             "import_trees": inventories[1:],
             "verifier": sha256(self._source.encode("utf-8")).hexdigest(),
             "allowed_axioms": sorted(self.allowed_axioms),
+            "allowed_warnings": list(self.allowed_warnings),
             "policy": "kernel-checked-closed-propositions-v1",
         }
         self.context_id = identity(self.environment)
         self._dispatch = None
         self._check_inputs()
+
+    def for_environment(self, fingerprint: str) -> LeanVerifier:
+        if self.context_id == fingerprint:
+            return self
+        legacy = {key: value for key, value in self.environment.items() if key != "allowed_warnings"}
+        if identity(legacy) != fingerprint:
+            raise AMKLError("configured Lean environment differs from its verified fingerprint")
+        bound = copy(self)
+        bound.environment = legacy
+        bound.context_id = fingerprint
+        bound.allowed_warnings = ()
+        return bound
 
     def budgeted(self, dispatcher: Callable) -> LeanVerifier:
         """Reuse the pinned environment with a run-specific dispatch boundary."""
@@ -396,6 +413,8 @@ class LeanVerifier:
         results = []
         try:
             for message in messages:
+                if message["severity"] == "warning" and message.get("kind") in self.allowed_warnings:
+                    continue
                 if message["severity"] != "information":
                     raise ProofRejected("Lean raised a diagnostic during certification")
                 payload = json.loads(message["data"])

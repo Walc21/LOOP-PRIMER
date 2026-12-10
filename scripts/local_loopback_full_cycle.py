@@ -29,6 +29,7 @@ import time
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 from uuid import uuid4
+from zipfile import BadZipFile, ZipFile
 
 import yaml
 
@@ -41,9 +42,15 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from article_loop.activation import ActivationPlanner, PlanningLimits
-from article_loop.amkl.operational import OperationalAMKL, RunSettings, cycle_binding
+from article_loop.amkl.operational import (
+    AMKLTargetSubmissionMissing, MAX_FORMAL_REVISIONS, OperationalAMKL, RunSettings, cycle_binding,
+)
 from article_loop.amkl.timing import PhaseClock, plan_digest
-from article_loop.amkl.verification import identity
+from article_loop.amkl.verification import canonical as amkl_canonical, identity
+from article_loop.amkl.proof_support import (
+    PROOF_SUPPORT, load_proof_support, material_statement, support_digest_key, support_path,
+    validate_proof_support,
+)
 from article_loop.blackboard import Blackboard, Impact
 from article_loop.claim_revalidation import require_claims, revalidate_claims
 from article_loop.budget import BudgetError, BudgetLedger, MAX_EXPLICIT_WALL_EXTENSIONS, RunAuthorization
@@ -56,7 +63,7 @@ from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT
 from article_loop.inference import (
     GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceError, InferenceRuntime, ModelRegistry,
-    backend_readiness, generation_reserve, load_generation_contract, model_output_schema,
+    backend_readiness, generation_reserve, load_generation_contract, model_output_schema, prompt_digest,
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
 from article_loop.inference_backends import (
@@ -71,7 +78,11 @@ from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewe
 from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError
 from article_loop.gates import run_gates
-from article_loop.math_attestation import POLICY_PATH as MATH_POLICY_PATH, attest_formal_claims, load_policy, validate_policy, write_policy
+from article_loop.claim_source import single_file_source_hash
+from article_loop.math_attestation import (
+    POLICY_PATH as MATH_POLICY_PATH, attest_formal_claims, blind_lean_evidence, load_policy,
+    validate_policy, write_policy,
+)
 from scripts.synthetic_article import (
     APPROVED_REVISIONS, BASE_SOURCE, CLAIM, CLAIM_ANCHOR, REVISED_SOURCE, verify_synthetic_candidate,
 )
@@ -147,7 +158,7 @@ def _synthetic_worker_prompt(request: Any, claim_id: str, *, formal: bool = Fals
         f'{evidence}, dependencies to [], and risk.technical_effect_possible '
         f"to false. Set patch_or_operations.kind to operations. {operation} {math_fields}\n"
     )
-    return replace(request, prompt=prompt, prompt_hash=_hash_bytes(prompt.encode("utf-8")))
+    return replace(request, prompt=prompt, prompt_hash=prompt_digest(prompt, request.system_prompt))
 
 
 def _check_synthetic_operations(proposals: list[dict[str, Any]]) -> None:
@@ -524,13 +535,48 @@ def _load_inference_selection(path: Path, *, direct_start: bool = False):
         raise LocalCycleError("AMKL inference selection is invalid") from error
 
 
+def _validate_formal_cooperation(enabled, revisions, settings):
+    if type(enabled) is not bool:
+        raise LocalCycleError("formal cooperation must be boolean")
+    if enabled and (not revisions or settings is None or not settings.mode.library
+                    or sorted(target["worker"] for target in settings.targets) != ["W31", "W32", "W33"]
+                    or len({target["claim"] for target in settings.targets}) != 1):
+        raise LocalCycleError("formal cooperation requires a target for each formal worker on one claim")
+
+
+def _validate_appendix_input(policy, settings, *, formal_cooperation, supports, cycles, source_zip):
+    if not policy or not policy.get("certified_appendix"):
+        return
+    from article_loop.certified_appendix import validate_baseline
+
+    registered, = policy["formalizations"]
+    if (not formal_cooperation or supports or cycles != 1 or settings is None or not settings.source_claim
+            or settings.source_claim["text"] != registered["claim_text"]
+            or settings.source_claim["type"] != registered["claim_type"]
+            or settings.source_claim["location"].get("source_anchor") != registered["source_anchor"]
+            or not any(target["worker"] == "W31" and target["statement"] == registered["statement"]
+                       for target in settings.targets)):
+        raise LocalCycleError("certified appendix requires a registered cooperative cycle without frozen proof support")
+    try:
+        with ZipFile(source_zip) as archive:
+            if archive.namelist() != ["paper.tex"] or archive.getinfo("paper.tex").file_size > 131_072:
+                raise LocalCycleError("certified appendix requires a bounded single-file source ZIP")
+            validate_baseline(archive.read("paper.tex"), registered)
+    except (OSError, UnicodeError, BadZipFile, IntegrityError) as exc:
+        raise LocalCycleError("invalid baseline ZIP or appendix source registration") from exc
+
+
 def prepare(*, producer_model: str | None = None, juror_model: str | None = None, attempt_id: str | None = None,
             producer_context_32k: str | None = None,
             juror_context_32k: str | None = None,
             amkl_config: Path | None = None, amkl_cycles: int = 1,
             math_policy: Path | None = None,
             source_dir: Path | None = None, inference_config: Path | None = None,
-            experiment_registration: str | None = None, capture_raw_responses: bool = False) -> dict[str, Any]:
+            experiment_registration: str | None = None, capture_raw_responses: bool = False,
+            formal_revisions: int = 0, formal_cooperation: bool = False,
+            w31_proof_support: Path | None = None,
+            w32_proof_support: Path | None = None,
+            w33_proof_support: Path | None = None) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
     if inference_config is not None:
@@ -591,6 +637,20 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                 raise LocalCycleError("AMKL attempt or cycle ceiling differs from its experiment cell")
         if settings.transfer is not None and settings.experiment is None and amkl_cycles != 1:
             raise LocalCycleError("AMKL transfer uses exactly one cycle per new attempt")
+    if type(formal_revisions) is not int or not 0 <= formal_revisions <= MAX_FORMAL_REVISIONS:
+        raise LocalCycleError("formal revision limit is invalid")
+    if formal_revisions and (settings is None or not settings.targets or settings.experiment is not None
+                             or math_policy is None or selection is None
+                             or selection[1].get("gateway_endpoint") != LUNA_20128_ENDPOINT):
+        raise LocalCycleError("formal revisions require standalone OmniRoute Luna AMKL with registered targets")
+    _validate_formal_cooperation(formal_cooperation, formal_revisions, settings)
+    supports = {}
+    for role, path in (("W31", w31_proof_support), ("W32", w32_proof_support), ("W33", w33_proof_support)):
+        if path is None:
+            continue
+        if not formal_cooperation or _regular(path, label=f"{role} proof support").st_size > 131_072:
+            raise LocalCycleError(f"{role} support requires a bounded cooperative proof input")
+        supports[role] = validate_proof_support(role, json.loads(path.read_bytes()))
     policy_doc = None
     if math_policy is not None:
         if settings is None:
@@ -605,6 +665,15 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         if (policy_doc["mode"] != "attested" or not policy_doc["formalizations"]
                 or policy_doc["environment_sha256"] != settings.environment):
             raise LocalCycleError("mathematical evidence policy must be attested for the AMKL environment")
+    lead_support = supports.get("W31", {})
+    if "manuscript" in lead_support:
+        statement = material_statement(lead_support)
+        source_hash = single_file_source_hash("paper.tex", lead_support["manuscript"].encode("utf-8"))
+        if (amkl_cycles != 1 or settings is None or settings.experiment is not None or policy_doc is None
+                or not any(t["worker"] == "W31" and t["statement"] == statement for t in settings.targets)
+                or not any(f["statement"] == statement and source_hash in f.get("source_sha256", ())
+                           for f in policy_doc["formalizations"])):
+            raise LocalCycleError("material W31 support requires the exact registered target and manuscript binding")
     if experiment_registration is not None and (
         selection is None or settings is None or settings.experiment is None
         or selection[1]["modality"] != "local" or source_dir is None
@@ -618,6 +687,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         zip_info = _regular(source_zip, label="source ZIP")
         zip_identity = {"relative_path": ZIP_RELATIVE.as_posix(), "size_bytes": zip_info.st_size,
                         "sha256": _hash_bytes(source_zip.read_bytes())}
+    _validate_appendix_input(policy_doc, settings, formal_cooperation=formal_cooperation, supports=supports,
+                             cycles=amkl_cycles, source_zip=source_zip)
     attempt_id = attempt_id or "attempt-" + str(uuid4())
     attempt = _attempt_dir(attempt_id)
     if attempt.exists():
@@ -710,6 +781,16 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                                   "implementation": _hash_bytes(_canonical(implementation(ROOT)))}
         if capture_raw_responses:
             plan["capture_raw_responses"] = True
+        if formal_revisions:
+            plan["formal_revisions"] = formal_revisions
+        if formal_cooperation:
+            plan["formal_cooperation"] = True
+        for role, support in supports.items():
+            frozen_support = staging / support_path(role)
+            if frozen_support.exists() or frozen_support.is_symlink():
+                raise LocalCycleError(f"pass {role} proof support explicitly for an isolated attempt")
+            _atomic_config(frozen_support, amkl_canonical(support))
+            plan[support_digest_key(role)] = identity(support)
         _atomic_json(staging / "run-plan.json", plan)
         _fsync_directory(staging)
         os.replace(staging, attempt)
@@ -834,13 +915,31 @@ def _validate_frozen_generation_budget(plan_limits, budget, overrides) -> None:
 def preflight(attempt_id: str) -> dict[str, Any]:
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
+    if "editorial_first" in plan:
+        raise LocalCycleError("the historical editorial-first schedule is no longer executable")
     authorization_reference = plan.get("authorization_reference")
     direct_start = authorization_reference == f"run-command:{attempt_id}"
     if not direct_start and authorization_reference != f"human-authorized:{attempt_id}":
         raise LocalCycleError("attempt uses an outdated authorization reference")
     _require_no_stop(ROOT)
     _require_no_stop(attempt)
-    _amkl_settings(attempt, plan)
+    settings = _amkl_settings(attempt, plan)
+    scope = plan.get("inference_selection")
+    revisions = plan.get("formal_revisions", 0)
+    if (type(revisions) is not int or not 0 <= revisions <= MAX_FORMAL_REVISIONS
+            or revisions and (not direct_start or not isinstance(scope, dict)
+                              or scope.get("gateway_endpoint") != LUNA_20128_ENDPOINT
+                              or "math_evidence_policy_sha256" not in plan
+                              or settings is None or not settings.targets or settings.experiment is not None)):
+        raise LocalCycleError("invalid frozen formal revision policy")
+    _validate_formal_cooperation(plan.get("formal_cooperation", False), revisions, settings)
+    supports = {}
+    for role in PROOF_SUPPORT:
+        support = load_proof_support(attempt, role, expected=plan.get(support_digest_key(role)))
+        if support is not None:
+            if not plan.get("formal_cooperation"):
+                raise LocalCycleError(f"{role} proof support requires frozen formal cooperation")
+            supports[role] = support
     if "implementation_sha256" in plan and plan["implementation_sha256"] != _implementation_sha256():
         raise LocalCycleError("executed code differs from the code bound to the plan")
     config = _contained(attempt, Path("config/budgets.yaml"))
@@ -858,6 +957,9 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         info = _regular(path, label="attempt input")
         if info.st_size != identity.get("size_bytes") or _hash_bytes(path.read_bytes()) != identity.get("sha256"):
             raise LocalCycleError("attempt input differs from plan")
+    _validate_appendix_input(load_policy(attempt), settings, formal_cooperation=plan.get("formal_cooperation", False),
+                             supports=supports,
+                             cycles=plan["limits"]["max_cycles"], source_zip=_contained(attempt, ZIP_RELATIVE))
     registry = ModelRegistry.from_project(attempt)
     policy = ExecutionPolicy.from_project(attempt)
     if (registry.policy_hash != plan.get("routing_policy_sha256") or not registry.enabled
@@ -870,7 +972,6 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         or budget.get("max_run_cost_microunits") is not None
     ):
         raise LocalCycleError("observation-only attempt must have no financial ceiling")
-    scope = plan.get("inference_selection")
     if "capture_raw_responses" in plan and (
         plan["capture_raw_responses"] is not True or not isinstance(scope, dict)
         or scope.get("modality") != "local" or "experiment" in plan
@@ -961,19 +1062,6 @@ def _amkl_settings(attempt: Path, plan: Mapping[str, Any]) -> RunSettings | None
     return settings
 
 
-def _impact_roles(*, synthetic_article: bool, amkl: bool) -> tuple[str, ...]:
-    """ADR-068: a real AMKL attempt activates the formal production roles from cycle 0.
-
-    The synthetic article keeps its fixed fixture.  Other departments keep the
-    planner's single focal worker, so specialisation is preserved."""
-    if synthetic_article:
-        return ("W22",)
-    if amkl:
-        from article_loop.amkl.operational import _PRODUCERS
-        return ("W22", *_PRODUCERS)
-    return WORKER_ROLES
-
-
 def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_article: bool,
                        amkl: bool = False, source_claim: Mapping[str, Any] | None = None):
     if not isinstance(base_hash, str) or len(base_hash) != 64:
@@ -989,10 +1077,13 @@ def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_art
         **claim_fields, "dependencies": [], "status": "active",
         "severity": 1, "source_hash": base_hash, "last_validated_cycle": 0,
     })
-    impact = Impact(
-        claims=(claim["claim_id"],), sections=("source",), equations=(), references=(),
-        roles=_impact_roles(synthetic_article=synthetic_article, amkl=amkl), severity=1,
-    )
+    if amkl and not synthetic_article:
+        impact = board.impact(run_id, [claim["claim_id"]])
+    else:
+        impact = Impact(
+            claims=(claim["claim_id"],), sections=("source",), equations=(), references=(),
+            roles=("W22",) if synthetic_article else WORKER_ROLES, severity=1,
+        )
     planner = ActivationPlanner(PlanningLimits(
         max_active_per_cycle=21, max_active_per_department=4,
         max_children_per_manager=3, max_active_per_role=1,
@@ -1079,7 +1170,9 @@ def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locato
     decision = decide(attempt, run_id, cycle_id=cycle_id)
     guard()
     receipt = TransactionalFinalizer(attempt).finalize(run_id, cycle_id=cycle_id)
-    if receipt["action"] not in {"PROMOTE", "ARCHIVE_PARETO", "REJECT"}:
+    if receipt["action"] not in {
+        "PROMOTE", "ARCHIVE_PARETO", "REJECT", "CONTINUE_UNCHANGED", "REFOCUS_AND_CONTINUE",
+    }:
         return {"status": "stopped", "run_id": run_id, "action": receipt["action"],
                 "state": receipt["state_after"]}
     guard()
@@ -1645,8 +1738,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         (source_claim_id,) = require_claims(revalidation, [amkl_claim["claim_id"]]).values()
                     except IntegrityError as error:
                         raise LocalCycleError("source claim cannot be reused after the promotion") from error
-                    amkl_claim = Blackboard(attempt).claims(run_id)[source_claim_id]
-                    amkl_impact = replace(amkl_impact, claims=(source_claim_id,))
+                    board = Blackboard(attempt)
+                    amkl_claim = board.claims(run_id)[source_claim_id]
+                    amkl_impact = (replace(amkl_impact, claims=(source_claim_id,)) if synthetic_article
+                                   else board.impact(run_id, [source_claim_id]))
                 formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase, material_timing=material)
                 bound = formal.prepare(orchestrator, impact=amkl_impact, planner=amkl_planner)
                 champion = bound["champion"]
@@ -1657,7 +1752,14 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         raise LocalCycleError("source claim is not bound to the planned champion")
                     board.append(run_id, "claims", {**claim, "last_validated_cycle": cycle})
                 timing.switch("generation")
-                state, _ = asyncio.run(formal.dispatch(orchestrator, controller, runtime, live=True))
+                require_target_submission = (ledger.observe_cost_only and settings.experiment is None
+                                             and plan.get("math_evidence_policy_sha256") is not None)
+                state, _ = asyncio.run(formal.dispatch(
+                    orchestrator, controller, runtime, live=True,
+                    require_target_submission=require_target_submission,
+                    formal_revisions=plan.get("formal_revisions", 0),
+                    formal_cooperation=plan.get("formal_cooperation", False),
+                ))
             guard()
             pipe = M7Pipeline(attempt)
             # ADR-067: a proposal whose target is not an admissible champion path
@@ -1696,7 +1798,14 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             if timing is not None:
                 timing.switch("review")
             if configured:
-                jurors, meta, families = _configured_review(attempt, runtime, cycle, plan["inference_selection"])
+                support = (load_proof_support(attempt, "W31")
+                           if support_digest_key("W31") in plan else None)
+                appendix_enabled = (load_policy(attempt) or {}).get("certified_appendix", False)
+                formal_evidence = (blind_lean_evidence(attempt, report["report_locator"])
+                                   if appendix_enabled or (support and "manuscript" in support) else None)
+                jurors, meta, families = _configured_review(
+                    attempt, runtime, cycle, plan["inference_selection"], formal_evidence=formal_evidence,
+                )
                 outcome = _complete_cycle(attempt, run_id, candidate["candidate_id"], report["report_locator"],
                                           jurors, meta, families, guard, cycle_id=cycle, phase=phase)
             else:
@@ -1705,7 +1814,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             if outcome["status"] != "complete":
                 break
     except Exception as error:
-        outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": not configured, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
+        recoverable = not configured and not isinstance(error, AMKLTargetSubmissionMissing)
+        outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": recoverable, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
         if orchestrator is not None and run_id is not None:
             try:
                 outcome["orchestration"] = asyncio.run(orchestrator.status(run_id))
@@ -1716,7 +1826,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     return publish_outcome(outcome)
 
 
-def _configured_review(attempt, runtime, cycle, scope):
+def _configured_review(attempt, runtime, cycle, scope, *, formal_evidence=None):
     registry = runtime.registry
     producer = scope["roles"]["W11"]
     adapters, families = {}, {}
@@ -1733,7 +1843,9 @@ def _configured_review(attempt, runtime, cycle, scope):
         if actor == "meta-reviewer":
             meta = RoutedMetaReviewerAdapter(attempt, runtime, **options)
         else:
-            adapters[actor] = RoutedJurorAdapter(attempt, runtime, juror_id=actor, **options)
+            adapters[actor] = RoutedJurorAdapter(
+                attempt, runtime, juror_id=actor, formal_evidence=formal_evidence, **options,
+            )
             families[actor] = target.independence_group
     return adapters, meta, families
 
@@ -1848,6 +1960,11 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--math-policy", type=Path)
     prepared.add_argument("--source-dir", type=Path)
     prepared.add_argument("--capture-raw-responses", action="store_true")
+    prepared.add_argument("--formal-revisions", type=int, default=0)
+    prepared.add_argument("--formal-cooperation", action="store_true")
+    prepared.add_argument("--w31-proof-support", type=Path)
+    prepared.add_argument("--w32-proof-support", type=Path)
+    prepared.add_argument("--w33-proof-support", type=Path)
     for name in ("preflight", "run", "recover", "reconcile", "status"):
         command = commands.add_parser(name)
         command.add_argument("--attempt-id", required=True)
@@ -1873,6 +1990,11 @@ def main(argv: list[str] | None = None) -> int:
                 amkl_cycles=args.amkl_cycles, math_policy=args.math_policy,
                 source_dir=args.source_dir, inference_config=args.inference_config,
                 capture_raw_responses=args.capture_raw_responses,
+                formal_revisions=args.formal_revisions,
+                formal_cooperation=args.formal_cooperation,
+                w31_proof_support=args.w31_proof_support,
+                w32_proof_support=args.w32_proof_support,
+                w33_proof_support=args.w33_proof_support,
             )
         elif args.command == "preflight":
             value = preflight(args.attempt_id)

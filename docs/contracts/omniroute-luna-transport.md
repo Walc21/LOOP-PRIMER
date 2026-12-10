@@ -1,8 +1,9 @@
 # Transporte canônico de OmniRoute Luna v4
 
-Para novas tentativas, a seleção v6 mantém o formato HTTP descrito aqui e
-registra a identidade reportada. O fluxo de assinatura e teto financeiro
-deste documento corresponde à versão histórica v4.
+Para novas tentativas, a seleção v6 usa mensagens `system` e `user`
+conforme o [template operacional](../OMNIROUTE_INFERENCE_GUIDE.md) e
+registra a identidade reportada. O fluxo de assinatura, o teto financeiro
+e a mensagem única do exemplo histórico abaixo correspondem à versão v4.
 [Operação da seleção v6](../amkl-omniroute-luna-local.md#novas-tentativas)
 
 O LOOP-PRIMER usa o adaptador HTTP comum de inferência para os 15 produtores,
@@ -66,6 +67,12 @@ bloqueia resposta que reflita a credencial no corpo ou em conteúdo ou
 identidade extraídos. A operação preserva a credencial existente.
 
 ## Requisição estruturada
+
+Na seleção v6, a primeira entrada de `messages` é `system` e contém os
+contratos do papel e de geração. A segunda é `user` e contém a tarefa e
+os dados autorizados. A identidade da requisição vincula as duas mensagens
+e a estimativa de entrada inclui seus bytes. O exemplo abaixo ilustra a
+projeção histórica com uma única mensagem.
 
 ```json
 {
