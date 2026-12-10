@@ -436,20 +436,25 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
         "profiles": {PROFILE: {"enabled": True, "limits": limits}},
         "default_profile": PROFILE,
     }
+    direct_start = approval_reference.startswith("run-command:")
     if selection is not None:
         routing, scope = selection
-        if scope["max_run_cost_microunits"] is None:
+        if scope["max_run_cost_microunits"] is None and not direct_start:
             raise LocalCycleError("operator monetary ceiling is missing for the gateway")
         config["inference"] = routing
         config["privacy"]["remote_content_mode"] = scope["privacy"]
         config["budget"]["max_run_cost_microunits"] = scope["max_run_cost_microunits"]
-        config["model_execution"].update(
-            provider=scope["modality"], paid_apis_enabled=routing["allow_paid"],
-            total_cost_limit=scope["max_run_cost_microunits"] / 1_000_000,
-            per_cycle_cost_limit=scope["max_run_cost_microunits"] / 1_000_000,
-        )
+        config["model_execution"].update(provider=scope["modality"], paid_apis_enabled=routing["allow_paid"])
+        if not direct_start:
+            limit_usd = scope["max_run_cost_microunits"] / 1_000_000
+            config["model_execution"].update(total_cost_limit=limit_usd, per_cycle_cost_limit=limit_usd)
     else:
         config["inference"] = _legacy_routing(producer_model, juror_model, producer_context_32k, juror_context_32k)
+    if direct_start:
+        config["inference"]["observe_cost_only"] = True
+        config["budget"]["max_run_cost_microunits"] = None
+        config["model_execution"].update(total_cost_limit=None, per_cycle_cost_limit=None)
+        config["authorization"].update(required_for_model_calls=False, required_for_paid_apis=False)
     encoded = yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode("utf-8")
     _atomic_config(config_path, encoded)
     return _hash_bytes(encoded), _hash_bytes(_canonical(config["inference"]))
@@ -503,15 +508,18 @@ def _atomic_config(config_path: Path, encoded: bytes) -> None:
             temporary.unlink()
 
 
-def _load_inference_selection(path: Path):
+def _load_inference_selection(path: Path, *, direct_start: bool = False):
     try:
         if _regular(path, label="inference selection").st_size > 65_536:
             raise LocalCycleError("inference selection exceeds its file limit")
         document = yaml.safe_load(path.read_bytes())
         contract_hash = None
         if isinstance(document, dict) and "generation" in document:
-            contract_hash = load_generation_contract(ROOT, luna_local=document.get("version") in (4, 5))[1]
-        return amkl_inference_policy(document, contract_sha256=contract_hash)
+            version = document.get("version")
+            contract_hash = load_generation_contract(
+                ROOT, luna_local=version in (4, 5, 6) or (direct_start and version == 3),
+            )[1]
+        return amkl_inference_policy(document, contract_sha256=contract_hash, direct_start=direct_start)
     except (OSError, ValueError, TypeError, KeyError, yaml.YAMLError, InferenceError) as error:
         raise LocalCycleError("AMKL inference selection is invalid") from error
 
@@ -528,7 +536,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     if inference_config is not None:
         if amkl_config is None or math_policy is None or any(model is not None for model in models):
             raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
-        selection = _load_inference_selection(inference_config)
+        selection = _load_inference_selection(inference_config, direct_start=True)
         routing, scope = selection
         if scope.get("generation_control"):
             _require_no_stop(ROOT)
@@ -647,7 +655,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             raise LocalCycleError("input PDF changed during preparation")
         for relative in ("artifacts", "versions", "workspaces", "state", "reports", "control"):
             (staging / relative).mkdir()
-        approval_reference = f"human-authorized:{attempt_id}"
+        approval_reference = f"run-command:{attempt_id}"
         config_hash, routing_hash = _configure(
             staging, producer_model, juror_model, approval_reference,
             producer_context_32k, juror_context_32k,
@@ -668,7 +676,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             "models": planned_models,
             "config_sha256": config_hash,
             "routing_policy_sha256": routing_hash,
-            "limits": {"max_wall_seconds": MAX_WALL_SECONDS, "max_tokens": MAX_TOKENS, "max_calls": max_calls, "max_concurrency": MAX_CONCURRENCY, "max_retries": 0, "max_cycles": amkl_cycles, "external_cost_microunits": 0},
+            "limits": {"max_wall_seconds": MAX_WALL_SECONDS, "max_tokens": MAX_TOKENS, "max_calls": max_calls, "max_concurrency": MAX_CONCURRENCY, "max_retries": 0, "max_cycles": amkl_cycles, "external_cost_microunits": None},
             "execution": {"departments": {department: "routed" for department in DEPARTMENTS}, "backend": "local_openai_compatible", "remote_allowed": False, "paid_allowed": False, "fallback": None},
         }
         if selection is not None:
@@ -750,7 +758,7 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
         per_department[department] = per_department.get(department, 0) + reserved
         per_model[target.model] = per_model.get(target.model, 0) + reserved
         per_cycle += reserved
-        if target.paid and (target.billing is None or target.charge_cap is not None):
+        if not registry.observe_cost_only and target.paid and (target.billing is None or target.charge_cap is not None):
             cost += calls * target.reservation_cost(output)
     for reserved in per_department.values():
         require_fit("per_department_tokens", reserved * cycles)
@@ -767,7 +775,7 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
         require_fit("max_wall_time_seconds", timeout_per_cycle * cycles)
         summary["inference_timeout_seconds"] = timeout_per_cycle * cycles
     if registry.luna_local_generation:
-        summary["max_reserved_cost_microunits"] = cost * cycles
+        summary["max_reserved_cost_microunits"] = None if registry.observe_cost_only else cost * cycles
     return summary
 
 
@@ -826,7 +834,9 @@ def _validate_frozen_generation_budget(plan_limits, budget, overrides) -> None:
 def preflight(attempt_id: str) -> dict[str, Any]:
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
-    if plan.get("authorization_reference") != f"human-authorized:{attempt_id}":
+    authorization_reference = plan.get("authorization_reference")
+    direct_start = authorization_reference == f"run-command:{attempt_id}"
+    if not direct_start and authorization_reference != f"human-authorized:{attempt_id}":
         raise LocalCycleError("attempt uses an outdated authorization reference")
     _require_no_stop(ROOT)
     _require_no_stop(attempt)
@@ -851,8 +861,15 @@ def preflight(attempt_id: str) -> dict[str, Any]:
     registry = ModelRegistry.from_project(attempt)
     policy = ExecutionPolicy.from_project(attempt)
     if (registry.policy_hash != plan.get("routing_policy_sha256") or not registry.enabled
-            or any(policy.layer(department) != "routed" for department in DEPARTMENTS)):
+            or any(policy.layer(department) != "routed" for department in DEPARTMENTS)
+            or registry.observe_cost_only != direct_start):
         raise LocalCycleError("attempt routing differs from plan")
+    budget = yaml.safe_load(config.read_bytes())["budget"]
+    if direct_start and (
+        plan["limits"].get("external_cost_microunits") is not None
+        or budget.get("max_run_cost_microunits") is not None
+    ):
+        raise LocalCycleError("observation-only attempt must have no financial ceiling")
     scope = plan.get("inference_selection")
     if "capture_raw_responses" in plan and (
         plan["capture_raw_responses"] is not True or not isinstance(scope, dict)
@@ -861,9 +878,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         raise LocalCycleError("invalid local raw response capture policy")
     if scope is not None:
         validate_amkl_scope(registry, scope)
-        budget = yaml.safe_load(config.read_bytes())["budget"]
         limits = budget["limits"]
-        if registry.luna_local_generation and (
+        if registry.luna_local_generation and not direct_start and (
             type(plan["limits"]["external_cost_microunits"]) is not int
             or plan["limits"]["external_cost_microunits"] != scope["max_run_cost_microunits"]
             or type(budget.get("max_run_cost_microunits")) is not int
@@ -1367,16 +1383,23 @@ def _execution_lock(attempt: Path):
 def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None = None,
         synthetic_article: bool = False, approved_plan_sha256: str | None = None,
         experiment_directory: Path | None = None, registration_sha256: str | None = None) -> dict[str, Any]:
-    if human_authorized is not True or not deadline:
+    attempt = _attempt_dir(attempt_id)
+    plan = _read_plan(attempt)
+    direct_start = plan.get("authorization_reference") == f"run-command:{attempt_id}"
+    if not direct_start and (human_authorized is not True or not deadline):
         raise LocalCycleError("run requires explicit human authorization and UTC deadline")
+    auto_deadline = deadline is None
+    if auto_deadline:
+        seconds = plan["limits"]["max_wall_seconds"]
+        if type(seconds) is not int or not 0 < seconds <= 2**31 - 1:
+            raise LocalCycleError("plan wall-time allowance is invalid")
+        deadline = (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
     try:
         parsed_deadline = datetime.fromisoformat(deadline.replace("Z", "+00:00"))
         if parsed_deadline.utcoffset() is None or parsed_deadline.utcoffset().total_seconds() != 0 or parsed_deadline <= datetime.now(timezone.utc):
             raise ValueError("deadline must be future UTC")
     except (ValueError, OverflowError) as error:
         raise LocalCycleError("deadline must be a future UTC timestamp") from error
-    attempt = _attempt_dir(attempt_id)
-    plan = _read_plan(attempt)
     if "experiment" in plan or experiment_directory is not None or registration_sha256 is not None:
         from amkl_study import Study
         from amkl_study_inputs import StudyError, safe
@@ -1394,19 +1417,23 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
                 journal = _contained(study.admissions, Path(attempt_id + ".json"))
                 if journal.exists():
                     raise LocalCycleError("a material admission already exists")
-                return _admitted_run(attempt, plan, parsed_deadline, deadline, False, approved_plan_sha256, journal)
+                return _admitted_run(attempt, plan, parsed_deadline, deadline, False, approved_plan_sha256,
+                                     journal, auto_deadline=auto_deadline)
         except (StudyError, KeyError, OSError) as error:
             raise LocalCycleError(f"material AMKL admission failed: {error}") from error
-    return _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256)
+    return _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256,
+                         auto_deadline=auto_deadline)
 
 
 def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, approved_plan_sha256,
-                  journal=None):
+                  journal=None, *, auto_deadline=False):
     attempt_id = attempt.name
     settings = _amkl_settings(attempt, plan)
+    direct_start = plan.get("authorization_reference") == f"run-command:{attempt_id}"
+    configured = "inference_selection" in plan
     if (attempt / "outcome.json").exists():
         raise LocalCycleError("attempt already has a terminal outcome record; inspect status")
-    if "inference_selection" not in plan:
+    if not configured and not direct_start:
         if approved_plan_sha256 is not None:
             raise LocalCycleError("plan hash approval applies to configured AMKL inference")
         preflight(attempt_id)
@@ -1416,7 +1443,7 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
         if started_path.exists() or (attempt / "outcome.json").exists():
             raise LocalCycleError("configured attempt already started; inspect or reconcile its ledger")
         frozen = plan_digest(attempt)
-        if approved_plan_sha256 != frozen:
+        if approved_plan_sha256 != frozen and (not direct_start or approved_plan_sha256 is not None):
             raise LocalCycleError("configured AMKL inference requires approval of the exact plan SHA-256")
         if "experiment" in plan:
             from amkl_study_inputs import attempt_inputs, implementation, pristine
@@ -1428,22 +1455,24 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
         if plan.get("capture_raw_responses") is True and synthetic_article:
             raise LocalCycleError("pilot raw response capture requires the registered source")
         readiness = preflight(attempt_id)
-        if not readiness["configuration_ready"]:
+        if configured and not readiness["configuration_ready"]:
             blockers = sorted({blocker for target in readiness["targets"].values()
                                for blocker in target.get("blockers", ())})
             if blockers:
                 raise LocalCycleError(f"configured inference preflight blocked ({', '.join(blockers)})")
             raise LocalCycleError("a configured inference credential is unavailable")
-        if readiness["plan_sha256"] != frozen or _read_plan(attempt) != plan:
+        if (readiness.get("plan_sha256", frozen) != frozen or plan_digest(attempt) != frozen
+                or _read_plan(attempt) != plan):
             raise LocalCycleError("configured attempt plan changed before start")
-        _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
+        if configured:
+            _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
         stamp = datetime.now(timezone.utc)
         if parsed_deadline <= stamp:
             raise LocalCycleError("authorization deadline reached before attempt start")
         registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
-        if "experiment" in plan and registered_deadline > parsed_deadline:
+        if "experiment" in plan and not auto_deadline and registered_deadline > parsed_deadline:
             raise LocalCycleError("authorization window is shorter than the registered attempt budget")
-        if registered_deadline < parsed_deadline:
+        if auto_deadline or registered_deadline < parsed_deadline:
             parsed_deadline = registered_deadline
             deadline = parsed_deadline.isoformat()
         admission = {"plan_sha256": frozen, "deadline": deadline}
@@ -1545,7 +1574,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         ledger = BudgetLedger.from_project(
             attempt, run_id, profile=PROFILE, deadline_at=deadline, clock=_RunClock(),
         )
-        approval = f"human-authorized:{attempt_id}" + (f":{frozen_plan}" if configured else "")
+        approval = plan["authorization_reference"] + (f":{frozen_plan}" if configured else "")
         scope = plan.get("inference_selection", {})
         token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT else None
         _authorize(ledger, approval, token_limit=token_limit,
@@ -1750,7 +1779,7 @@ def reconcile(attempt_id: str) -> dict[str, Any]:
         registry = ModelRegistry.from_project(attempt)
         validate_amkl_scope(registry, plan["inference_selection"])
         authority = ledger._state_locked()["authorization"] or {}
-        if authority.get("approval_reference") != f"human-authorized:{attempt_id}:{frozen}":
+        if authority.get("approval_reference") != f"{plan['authorization_reference']}:{frozen}":
             raise LocalCycleError("interrupted attempt lacks matching M12 authorization")
         runtime = InferenceRuntime(
             attempt, ledger, registry, {},
@@ -1824,7 +1853,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--attempt-id", required=True)
         if name == "run":
             command.add_argument("--human-authorized", action="store_true")
-            command.add_argument("--deadline-utc", required=True)
+            command.add_argument("--deadline-utc")
             command.add_argument("--plan-sha256")
             command.add_argument("--experiment-directory", type=Path)
             command.add_argument("--registration-sha256")

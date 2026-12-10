@@ -1,5 +1,10 @@
 # Transporte canônico de OmniRoute Luna v4
 
+Para novas tentativas, a seleção v6 mantém o formato HTTP descrito aqui e
+registra a identidade reportada. O fluxo de assinatura e teto financeiro
+deste documento corresponde à versão histórica v4.
+[Operação da seleção v6](../amkl-omniroute-luna-local.md#novas-tentativas)
+
 O LOOP-PRIMER usa o adaptador HTTP comum de inferência para os 15 produtores,
 os três jurados nas duas ordens cegas e o meta-revisor. A seleção congelada
 atribui `chatgpt/gpt-6-luna` à produção e `chatgpt/gpt-5.6-luna` à avaliação.
@@ -127,7 +132,9 @@ Uma resposta de catálogo ou de inferência manual tem alcance diagnóstico.
 Os números exemplificam o diagnóstico estruturado. O adaptador exige
 `object: chat.completion` e uma única escolha de assistente com índice
 inteiro zero. A validação local interpreta `choices[0].message.content` como
-JSON e aplica os contratos científicos do papel. A publicação exige
+um único objeto JSON, diretamente ou dentro de um único bloco Markdown `json`
+sem texto externo. O compositor aplica o contrato científico da tarefa
+antes de entregar o arquivo à etapa seguinte. A publicação exige
 `finish_reason: stop`, identidade compatível e uso consistente.
 O M12 reconcilia consumo confirmado inclusive quando a saída falha na
 validação, termina incompleta ou ultrapassa o teto orientativo. Uso ausente

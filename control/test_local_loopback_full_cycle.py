@@ -288,15 +288,17 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         with self.assertRaises(runner.LocalCycleError):
             runner.prepare(producer_model="same", juror_model="same", attempt_id="attempt-" + str(uuid4()))
 
-    def test_run_requires_current_authorization_and_future_deadline(self):
+    def test_run_command_admits_a_new_plan_without_additional_approval(self):
         plan = self.prepare()
         attempt_id = plan["attempt_id"]
-        with patch.object(runner, "preflight", side_effect=AssertionError("preflight called")):
-            for authorized, deadline in ((False, "2099-01-01T00:00:00Z"),
-                                         (True, None), (True, "2000-01-01T00:00:00Z")):
-                with self.subTest(authorized=authorized, deadline=deadline):
-                    with self.assertRaises(runner.LocalCycleError):
-                        runner.run(attempt_id, human_authorized=authorized, deadline=deadline)
+        with patch.object(runner, "preflight", return_value={}), \
+             patch.object(runner, "_run", return_value={"status": "simulated"}) as execution:
+            with self.assertRaisesRegex(runner.LocalCycleError, "future UTC"):
+                runner.run(attempt_id, deadline="2000-01-01T00:00:00Z")
+            self.assertEqual(runner.run(attempt_id), {"status": "simulated"})
+            execution.assert_called_once()
+            with self.assertRaisesRegex(runner.LocalCycleError, "already started"):
+                runner.run(attempt_id)
 
     def test_structured_admission_counts_body_and_rejects_overflow(self):
         @dataclass(frozen=True)

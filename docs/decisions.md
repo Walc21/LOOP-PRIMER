@@ -3487,3 +3487,45 @@ teto explícito, a autorização de token padrão é limitada também pelo total
 do ledger. A recuperação continua subordinada ao prazo registrado e às
 regras existentes de extensão e reconciliação. A continuidade entre ciclos
 exige a auditoria de entrega M13 bem-sucedida.
+
+## ADR-078 — Adaptação local das respostas às etapas
+
+O texto extraído pelo adaptador de transporte passa pelo decodificador e pelo
+compositor do schema solicitado pela tarefa. O decodificador aceita somente
+um objeto JSON, diretamente ou dentro de um único bloco Markdown `json` sem
+texto externo. Chaves repetidas, JSON ilegível e conteúdo fora do contrato
+continuam rejeitados. O schema canônico do arquivo segue obrigatório.
+
+Workers preservam a composição de `AgentProposal`, incluindo as projeções
+de provas e revisões AMKL. Júri e meta-revisão preservam seus envelopes
+confiáveis e a ordem cega. O smoke oficial de S10 passa a pedir apenas
+`status`, `no_change_justification` e `evidence_locators`. Como esse smoke
+admite somente uma tarefa, o pacote tem listas de filhos vazias e status
+`no_change` ou `blocked`. A identidade e o horário vêm da tarefa validada.
+A consolidação do ciclo continua derivando pacotes dos receipts dos workers.
+
+Na entrega ao workspace ou ao avaliador, o documento durável precisa
+corresponder ao receipt e ao schema de destino. Propostas e pacotes usam
+nomes de arquivo fechados. A adaptação preserva os bytes originais para
+hash e contabilização. A mesma chamada, política de transporte, autorização
+e admissão continuam regidas pelo contrato da tentativa.
+
+## ADR-079 — Início direto e remoção dos tetos financeiros
+
+Novas tentativas de qualquer provedor usam admissão direta e dispensam
+tetos e reservas monetárias. A rota OmniRoute Luna v6 usa identidade
+reportada, sem declaração financeira e sem assinatura de política ou de
+recibo. Valores desconhecidos são representados como nulos no recibo e na
+auditoria. Valores reportados continuam sendo dados contábeis.
+
+No perfil Luna v6, os workers usam `chatgpt/gpt-6-luna`. Os três jurados
+cegos e o meta-revisor usam `chatgpt/gpt-5.6-luna`, em grupo de independência
+distinto do grupo de produção.
+
+O comando `run` para uma nova tentativa inicia o procedimento de admissão
+sem flags de aprovação ou entrega manual do hash. O runner registra a
+identidade do plano e aplica a janela técnica congelada, os limites de
+tokens e chamadas, STOP, privacidade, autenticação e isolamento. O evento
+M12 identifica a admissão como proveniente do comando de início.
+Configurações e evidências anteriores conservam a interpretação da versão
+em que foram escritas.

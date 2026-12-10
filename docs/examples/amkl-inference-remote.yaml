@@ -1,7 +1,6 @@
 # Modelos, digests, tarifas e upstreams ilustrativos. Substitua antes de uso autorizado.
 version: 1
 modality: remote
-max_run_cost_microunits: 8000000
 targets:
   producer:
     provider: openrouter

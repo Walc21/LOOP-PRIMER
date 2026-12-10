@@ -23,8 +23,9 @@ ilustrativos. Substitua locators, IDs e conclusões pelos dados reais.
 
 ### YAML de inferência AMKL
 
-Todos usam `version`, `modality`, `max_run_cost_microunits`, `targets`, `roles` e
-`remote_context_roles`. O mapa `roles` cobre os 15 workers e
+Todos usam `version`, `modality`, `targets`, `roles` e `remote_context_roles`.
+A seleção das novas tentativas dispensa `max_run_cost_microunits`.
+O mapa `roles` cobre os 15 workers e
 `juror-math`, `juror-contrib`, `juror-clarity`, `meta-reviewer`. A lista
 `remote_context_roles` coincide exatamente com os papéis roteados a alvos remotos.
 Cada alvo declara pelo menos provider, modelo explícito, grupo de independência,
@@ -38,10 +39,11 @@ gateway, geração e orçamento. O arquivo completo de exemplo é o template.
 | 3 | OmniRoute na porta 20128 com `generation` obrigatório e limites adicionais de geração conforme o perfil. | [Luna v3](examples/amkl-inference-omniroute-luna.yaml) |
 | 4 | Contrato de geração Luna aplicado localmente, com os requisitos de política e cobrança dessa rota. | [Luna v4](examples/amkl-inference-omniroute-luna-local.yaml) |
 | 5 | Perfil exploratório com `operator_financial_declaration` e regras próprias de confiança e cobrança. | [Luna v5](examples/amkl-inference-omniroute-luna-exploratory.yaml) |
+| 6 | Início direto, identidade reportada, com autenticação e isolamento local. | [Luna v6](examples/amkl-inference-omniroute-luna-direct.yaml) |
 
 A validação estática desses exemplos cobre a forma e as relações do YAML.
-A admissão depende ainda das condições efetivas da rota, da identidade,
-do orçamento e da autorização da tentativa. [Validador de seleção](../.prime/agent/skills/article-loop/src/article_loop/inference_providers.py) · [Contrato de transporte](contracts/omniroute-luna-transport.md) · [Contrato de geração Luna](contracts/luna-local-generation.md) · [Orçamento de geração](contracts/model-generation-budget.md)
+A admissão das novas tentativas aplica as condições da rota, do contexto e
+dos limites técnicos no comando de início. [Validador de seleção](../.prime/agent/skills/article-loop/src/article_loop/inference_providers.py) · [Contrato de transporte](contracts/omniroute-luna-transport.md) · [Contrato de geração Luna](contracts/luna-local-generation.md) · [Orçamento de geração](contracts/model-generation-budget.md)
 
 ### Configuração AMKL
 
@@ -106,8 +108,9 @@ regras do fluxo que o consome. [Validador da política](../.prime/agent/skills/a
 
 ## Respostas de IA e entregas dos papéis
 
-O conteúdo do modelo routed é um objeto JSON. Envie o objeto como conteúdo
-da mensagem, sem cercas Markdown. O sistema deriva o schema do papel,
+O conteúdo do modelo routed é um objeto JSON. Envie o objeto diretamente no
+conteúdo da mensagem. O leitor também aceita um único bloco Markdown `json`
+sem texto externo. O sistema deriva o schema do papel,
 do ciclo e do perfil. No backend OpenAI-compatible, o conteúdo vem em
 `choices[0].message.content`. Na via nativa Ollama, vem em `message.content`.
 O envelope do provedor, uso de tokens e metadados de rota têm contratos
@@ -118,7 +121,7 @@ próprios. [Parser do backend](../.prime/agent/skills/article-loop/src/article_l
 | W11–W13, W21–W23, W31–W33, W41–W43, W51–W53 | `workspaces/<run>/cycle-<NNNN>/<Wxx>/agent-proposal.json` | Proposta de worker. O JSON routed usa os campos científicos abaixo. O arquivo aceito por receipt segue o schema completo. [AgentProposal](../config/schemas/agent-proposal.schema.json) · [Fixture completa](../control/fixtures/m4/agent_proposal.json) |
 | W31, W32 e W33 com AMKL | Mesmo arquivo de proposta | Variante com `lean_proofs`; o perfil científico restringe operações de arquivo a `no_op`. |
 | W21 e W22 com vista científica contendo extratos | Mesmo arquivo de proposta | Variante com `scope_reviews`. O protocolo vincula os claims e, quando aplicável, o pedido de verificação de W22. |
-| S10, S20, S30, S40, S50 | `workspaces/<run>/cycle-<NNNN>/<Sxx>/department-packet.json` | O orquestrador consolida o pacote no ciclo routed. O smoke M6 de S10 solicita o pacote inteiro. Uma entrega por receipt também segue o schema inteiro. [DepartmentPacket](../config/schemas/department-packet.schema.json) · [Fixture completa](../control/fixtures/m4/department_packet.json) |
+| S10, S20, S30, S40, S50 | `workspaces/<run>/cycle-<NNNN>/<Sxx>/department-packet.json` | O orquestrador consolida o pacote no ciclo routed. O smoke M6 de S10 solicita `status`, `no_change_justification` e `evidence_locators`. O runtime compõe o pacote inteiro da tarefa validada, com listas de filhos vazias. Uma entrega por receipt segue o schema inteiro. [DepartmentPacket](../config/schemas/department-packet.schema.json) · [Fixture completa](../control/fixtures/m4/department_packet.json) |
 | M00 | Prompt compilado com `run_id`, `cycle_id`, `base_hash` | O compilador expõe o schema completo de `AgentProposal`. A síntese que efetivamente alimenta o merge é produzida pelo orquestrador a partir dos receipts. [Compilador](../.prime/agent/skills/article-loop/src/article_loop/prompts.py) · [Síntese](../.prime/agent/skills/article-loop/src/article_loop/synthesis.py) |
 | Jurados `juror-math`, `juror-contrib`, `juror-clarity` | `state/evaluations/<run>/c<NNNN>/verdicts/<verdict_id>.json` | Parecer cego. O modelo envia o payload abaixo e o sistema deriva o envelope. [JuryVerdict](../config/schemas/jury-verdict.schema.json) |
 | `meta-reviewer` | `state/evaluations/<run>/c<NNNN>/meta-verdict.json` | Meta-parecer compacto. O sistema converte a decisão nos campos canônicos. [MetaVerdict](../config/schemas/meta-verdict.schema.json) |

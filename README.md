@@ -28,9 +28,9 @@
 
 > **Estado estrutural:** os marcos M0–M14 estão implementados e validados
 > offline dentro de seus contratos. Isso não habilita por si só modelo, Prime
-> Agent, provedor, API paga ou ciclo científico real. Qualquer execução externa
-> exige autorização humana nova, específica e vinculada à configuração, ao
-> escopo, ao provedor, ao orçamento e à run correspondente.
+> Agent, provedor, API paga ou ciclo científico real. Em novas tentativas, o
+> comando explícito de início aciona o preflight e vincula a execução ao
+> plano, à rota e aos limites técnicos. [ADR-079](docs/decisions.md#adr-079--início-direto-e-remoção-dos-tetos-financeiros)
 
 ## Sumário
 
@@ -571,12 +571,9 @@ do caminho routed, sem iniciar o ciclo completo:
 - para depois do outcome da tarefa, sem M7, síntese, júri, novo ciclo ou
   continuação automática.
 
-O comando é inerte por padrão: sem os dois consentimentos booleanos da
-invocação corrente, responde `DISABLED` e não cria tentativa. Uma autorização
-anterior, configuração persistida ou variável de ambiente não é consentimento
-reutilizável. Overflow de contexto resulta em `BLOCKED` antes de efeitos; erro
-ambíguo depois do envio resulta em `UNCERTAIN`, preservado sem repetição,
-sobrescrita, fallback ou refund.
+Use `--execute` para iniciar o smoke. O comando padrão responde `DISABLED`.
+Overflow de contexto resulta em `BLOCKED` antes de efeitos. Erro ambíguo
+depois do envio resulta em `UNCERTAIN`, com preservação da tentativa.
 
 O dialeto estruturado OpenAI-compatible aceito nessa superfície é um contrato
 de compatibilidade do envelope e do path; não é prova de que um modelo obedecerá
@@ -783,9 +780,8 @@ resultado em vez de reaplicar o efeito.
 O editor não aceita YAML livre. Ele expõe apenas campos tipados e allowlisted,
 gera diff e validação cruzada, vincula o rascunho ao hash-base e publica por
 staging e rename atômico. A aplicação é bloqueada enquanto houver run não
-terminal e só afeta runs futuras. Configurar `enabled: true` não equivale a
-autorizar modelo: provider, política de conteúdo, orçamento, preflight e
-autorização hash-bound continuam obrigatórios.
+terminal e só afeta runs futuras. O comando de início aplica o preflight,
+a política de conteúdo, a rota e os limites técnicos da configuração.
 
 ## Configuração e política
 
@@ -925,7 +921,7 @@ seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs
 exercitados sem depender de um manuscrito real, modelo ou serviço externo. Não
 é uma certificação científica.
 
-### 2. Disponível apenas sob admissão e autorização humana específica
+### 2. Execução por comando explícito e preflight
 
 - qualquer chamada de modelo local ou remoto;
 - sessão Prime Agent e configuração de profundidade;
@@ -934,10 +930,9 @@ exercitados sem depender de um manuscrito real, modelo ou serviço externo. Não
 - uso de API paga ou orçamento monetário;
 - execução científica real, ciclos adicionais e julgamento routed real.
 
-Cada uma dessas operações exige configuração atual válida, preflight, contexto
-admissível, limites explícitos, provider/modelo identificados, deadline quando
-aplicável e autorização nova vinculada à run. Evidência congelada e autorização
-anterior não podem ser reaproveitadas como consentimento.
+As novas execuções usam configuração atual válida, contexto admissível,
+provider e modelo identificados e limites técnicos vinculados à tentativa.
+O custo conhecido é registrado como dado contábil. [ADR-079](docs/decisions.md#adr-079--início-direto-e-remoção-dos-tetos-financeiros)
 
 ### 3. Não afirmado ou fora de escopo
 

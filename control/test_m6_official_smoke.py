@@ -886,6 +886,53 @@ class OfficialM6SmokeTests(unittest.TestCase):
         self.assertEqual(1, len(backend.calls))
         self.assertFalse((self.attempt / "versions/challengers").exists())
 
+    def test_s10_content_becomes_a_packet_bound_to_the_one_task(self) -> None:
+        from article_loop.inference import InferenceStore, model_output_schema
+
+        fixture = self
+
+        class DepartmentBackend(FakeInferenceBackend):
+            def complete(self, request, target):
+                schema = model_output_schema(ROOT, request)
+                fixture.assertEqual(set(schema["properties"]), {
+                    "status", "no_change_justification", "evidence_locators",
+                })
+                task = json.loads((fixture.attempt / "inputs/task.json").read_bytes())
+                self.result = InferenceResult(json.dumps({
+                    "status": "no_change",
+                    "no_change_justification": "Inspeção concluída sem mudança proposta.",
+                    "evidence_locators": task["input_locators"],
+                }), 10, 5, 0, True, wall_time_seconds=1, finish_reason="stop")
+                self.request = request
+                return super().complete(request, target)
+
+        backend = DepartmentBackend()
+        outcome = run_official_smoke(
+            ROOT, SmokeConfig.from_mapping(self.mapping(role_id="S10")),
+            allowed_m3_parent=self.m3_parent,
+            allowed_attempt_parent=self.attempt_parent,
+            allowed_selection_parent=self.selection_parent,
+            human_authorized=True, allow_test_doubles=True, backend=backend, clock=self.clock,
+        )
+        self.assertEqual("STOPPED_AFTER_ONE_TASK", outcome["status"])
+        self.assertTrue(outcome["reconciled"])
+        task = json.loads((self.attempt / "inputs/task.json").read_bytes())
+        store = InferenceStore(self.attempt, outcome["run_id"], contract_root=ROOT)
+        workspace = self.attempt / "workspaces" / "S10"
+        workspace.mkdir(parents=True)
+        published = store.materialize_output(outcome["call_id"], workspace, request=backend.request)
+        packet_path = workspace / "department-packet.json"
+        self.assertEqual(Path(published["path"]), packet_path)
+        packet = json.loads(packet_path.read_bytes())
+        self.assertEqual(packet["packet_id"], task["task_id"])
+        self.assertEqual(packet["base_hash"], task["base_hash"])
+        self.assertEqual(packet["department_id"], "S10")
+        self.assertEqual(packet["created_at"], task["created_at"])
+        self.assertEqual(packet["evidence_locators"], task["input_locators"])
+        for field in ("proposal_ids", "specialist_task_ids", "dependency_reviews"):
+            self.assertEqual(packet[field], [])
+        self.assertEqual(len(backend.calls), 1)
+
     def test_default_clock_authorization_uses_the_ledgers_canonical_time(self) -> None:
         """Reproduce the pre-reservation microsecond split without bypassing reserve."""
         import article_loop.m6_smoke as smoke_module

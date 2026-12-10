@@ -72,12 +72,12 @@ processo Prime, não altera o estado e não acessa a rede.
 Uma execução autorizada futura teria de ser explícita:
 
 ```sh
-bash bin/start-prime.sh --live --authorize-live --template article-run
+bash bin/start-prime.sh --live --template article-run
 ```
 
 Antes de encaminhar apenas `--skill article-loop` e
 `--prompt-template article-run` ao binário, o launcher exige configuração live
-versionada, referência de autorização não vazia, orçamento positivo, ausência
+versionada, limites técnicos positivos, ausência
 de `control/STOP`, preflight M3 aprovado e `prime-agent` no `PATH`. Atualmente
 o orçamento/configuração fail-closed impede essa passagem; nenhum comando
 compensa isso com `sudo`, instalação, `--autonomous`, `/refine`, segredo ou
@@ -217,14 +217,11 @@ backend efetivo só fica pronto quando estiver registrado no runtime. O status
 expõe target escolhido, provider/model, tokens, reservas abertas, receipts,
 rota/escalation mais recente, `UNCERTAIN` e nível de assurance.
 
-Uma autorização legada continua vinculada a um único provider/modelo. Para
-routing multi-target, `provider` e `model` ficam nulos e
-`routing_policy_hash` deve coincidir exatamente com a política carregada; a
-autorização continua presa a run, perfil, hash da configuração e teto. Alterar
-a política invalida a autorização. M12.5.1 acrescenta o teto monetário duro:
-um target pago só é elegível com preços inteiros explícitos, `allow_paid`,
-moeda/teto coincidentes, perfil live e autorização do mesmo run. Os defaults
-atuais não satisfazem essas condições.
+Em novas tentativas, invoque `run --attempt-id '<attempt-uuid>'`. O runner
+registra o início e vincula o plano à configuração e ao hash da rota.
+O ledger reserva tokens, tempo e chamadas. Custos conhecidos ficam na
+contabilidade e custos desconhecidos são registrados como tais.
+[ADR-079](decisions.md#adr-079--início-direto-e-remoção-dos-tetos-financeiros)
 
 O fluxo operacional é sempre `route -> reserve -> admit -> backend -> durable
 output -> receipt -> reconcile -> M6 receipt`. Em crash após o receipt, repita
@@ -263,8 +260,8 @@ versionada, todos estes itens antes de qualquer smoke:
 5. rotas ordenadas por papel e capacidades obrigatórias;
 6. modo de privacidade do run: `deny_remote`, `scoped_remote` ou
    `full_remote`;
-7. perfil M12 habilitado e autorização do run vinculada ao hash integral da
-   configuração, `routing_policy_hash`, teto de 10.000.000 microunits e USD;
+7. perfil M12 habilitado, com limites técnicos e configuração vinculada ao
+   `routing_policy_hash`;
 8. backend registrado no runtime e preflight local aprovado.
 
 Nunca coloque o valor da chave no YAML, linha de comando, log, handoff ou
@@ -273,13 +270,10 @@ proxy, redirect, autodiscovery ou fallback de endpoint. A configuração precisa
 ser revisada antes de habilitar `execution`, `inference`, `allow_remote` ou
 `allow_paid`.
 
-O primeiro smoke deve ser uma autorização separada, com provider/modelo,
-budget e escopo explicitamente definidos pelo usuário. Execute-o em um novo
-run, não em um ledger anterior. Comece com uma única tarefa local e
-`deny_remote`; somente depois teste um target remoto, se ele tiver sido
-autorizado. Confirme output durável, inference receipt, reconciliação e receipt
-M6; pare diante de `UNCERTAIN`, divergência de hash, custo desconhecido ou
-overrun. Esta Phase A não executou nenhum desses smokes.
+Inicie o smoke com `--execute` em uma nova tentativa. O smoke oficial M6
+admite uma tarefa local com `deny_remote`. Confirme output durável, recibo
+de inferência, reconciliação e entrega M6. Preserve a tentativa diante de
+`UNCERTAIN` ou divergência de integridade.
 
 Para inspecionar o estado sem tocar em credenciais ou iniciar backends:
 

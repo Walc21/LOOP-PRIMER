@@ -257,11 +257,13 @@ def _validate_fail_closed_budget(config: Mapping[str, Any], *, require_live: boo
         raise ProjectCheckError("RLM depth/sparse activation is not the canonical value")
     if type(execution.get("enabled")) is not bool or type(execution.get("paid_apis_enabled")) is not bool:
         raise ProjectCheckError("model execution flags are invalid")
-    if type(authorization.get("required_for_model_calls")) is not bool or authorization.get("required_for_model_calls") is not True:
-        raise ProjectCheckError("model-call authorization must be required")
+    if type(authorization.get("required_for_model_calls")) is not bool:
+        raise ProjectCheckError("model-call authorization mode is invalid")
     limits = ("total_cost_limit", "per_cycle_cost_limit", "max_model_calls", "max_concurrent_children")
     for key in limits:
         value = execution.get(key)
+        if key in {"total_cost_limit", "per_cycle_cost_limit"} and value is None:
+            continue
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             raise ProjectCheckError(f"invalid model execution limit: {key}")
     for key in ("max_model_calls", "max_concurrent_children"):
@@ -274,11 +276,9 @@ def _validate_fail_closed_budget(config: Mapping[str, Any], *, require_live: boo
         execution.get("enabled") is True
         and execution.get("max_model_calls", 0) > 0
         and execution.get("max_concurrent_children", 0) > 0
-        and isinstance(authorization.get("approval_reference"), str)
-        and bool(authorization.get("approval_reference").strip())
     )
     if require_live and not live_ready:
-        raise ProjectCheckError("live execution is not explicitly enabled and authorized")
+        raise ProjectCheckError("live execution is not explicitly enabled in configuration")
     return {
         "model_execution_enabled": execution.get("enabled") is True,
         "live_ready": live_ready,
@@ -299,8 +299,11 @@ def _validate_m12_budget(config: Mapping[str, Any]) -> dict[str, Any]:
     maximum = section.get("max_integer")
     if type(maximum) is not int or maximum < 1 or maximum > 2**63 - 1:
         raise ProjectCheckError("M12 budget max_integer is invalid")
-    if section.get("currency") != "USD" or section.get("max_run_cost_microunits") != 10_000_000:
-        raise ProjectCheckError("M12.5.1 monetary ceiling must be exactly 10000000 microunits USD")
+    cost_limit = section.get("max_run_cost_microunits")
+    if section.get("currency") != "USD" or (
+        cost_limit is not None and (type(cost_limit) is not int or cost_limit < 0)
+    ):
+        raise ProjectCheckError("M12.5.1 monetary configuration is invalid")
     limits = section.get("limits")
     if not isinstance(limits, Mapping):
         raise ProjectCheckError("M12 budget limits are invalid")

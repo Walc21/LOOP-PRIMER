@@ -1818,3 +1818,25 @@ tentativa exige novo hash e autorização humana.
 - Aplicar a menor janela entre prazo humano e prazo efetivo da tentativa.
   Manter admissão material, recuperação e auditoria de entrega sob seus
   contratos atuais.
+
+## ADR-078 — Adaptação local das respostas às etapas
+
+- Decodificar o conteúdo textual retornado pelo backend uma única vez. Aceitar
+  um objeto JSON direto ou em um único bloco JSON, e validar o contrato da tarefa.
+- No smoke M6 de S10, projetar o conteúdo departamental e compor o pacote a
+  partir da tarefa validada, com listas de filhos vazias. Preservar a leitura
+  do pacote canônico nas chamadas que já o solicitam.
+- Antes da entrega ao workspace ou ao avaliador, vincular documento, schema e
+  receipt. Testar propostas comuns e AMKL, pacote de S10, júri e meta-revisão
+  com respostas simuladas, incluindo rejeições que não publicam artefatos.
+
+## ADR-079 — Início direto e remoção dos tetos financeiros
+
+- Aplicar a admissão direta a novas tentativas, independentemente do
+  provedor, sem teto por chamada ou teto financeiro global. Na rota
+  OmniRoute Luna, remover também a exigência de política e recibo assinados.
+- Usar o comando explícito de início como consentimento operacional para o
+  plano congelado da tentativa. O runner vincula o plano, a configuração e a
+  janela técnica ao registro de auditoria, inclusive em execuções locais.
+- Registrar custo desconhecido separadamente do uso confirmado. Verificar
+  offline a configuração, a admissão, a reconciliação e a auditoria.

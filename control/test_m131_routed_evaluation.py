@@ -46,6 +46,7 @@ class JudgmentBackend:
     def __init__(self):
         self.calls = []
         self.mutate = lambda payload: None
+        self.format_content = json.dumps
 
     def complete(self, request, target):
         self.calls.append(request)
@@ -57,7 +58,7 @@ class JudgmentBackend:
             payload = {"verdict": "confirm",
                 "explanation": "Os juízos sintéticos concordam com a evidência dos gates.", "evidence_locator": "gate_summary"}
         self.mutate(payload)
-        return InferenceResult(json.dumps(payload), 10, 5, 0, True, wall_time_seconds=0, finish_reason="stop")
+        return InferenceResult(self.format_content(payload), 10, 5, 0, True, wall_time_seconds=0, finish_reason="stop")
 
 
 class RoutedEvaluationTests(unittest.TestCase):
@@ -102,6 +103,7 @@ class RoutedEvaluationTests(unittest.TestCase):
 
     def test_full_m8_publication_through_seven_routed_calls(self):
         f = self.fixture()
+        self.backend.format_content = lambda payload: f"```json\n{json.dumps(payload)}\n```"
         result = self.evaluate(allow_test_doubles=True)
         self.assertEqual(len(self.backend.calls), 7)
         self.assertEqual([r.requested_output_schema for r in self.backend.calls].count(JURY_SCHEMA), 6)

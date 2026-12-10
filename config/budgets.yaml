@@ -5,8 +5,8 @@ model_execution:
   paid_apis_enabled: false
   provider: null
   currency: null
-  total_cost_limit: 0
-  per_cycle_cost_limit: 0
+  total_cost_limit: null
+  per_cycle_cost_limit: null
   max_model_calls: 0
   max_concurrent_children: 0
 
@@ -35,10 +35,10 @@ local_execution:
   max_gate_output_bytes: 65536
   default_gate_timeout_seconds: 300
 
-# Uma autorização futura deve alterar estes valores em configuração versionada.
+# A configuração padrão fica desabilitada. O comando de início admite a run.
 authorization:
-  required_for_model_calls: true
-  required_for_paid_apis: true
+  required_for_model_calls: false
+  required_for_paid_apis: false
   approval_reference: null
 
 # M12 operational accounting. Profiles are ceilings for planning only and are
@@ -48,7 +48,7 @@ budget:
   unit: tokens
   max_integer: 9223372036854775807
   currency: USD
-  max_run_cost_microunits: 10000000
+  max_run_cost_microunits: null
   default_profile: null
   limits:
     total_tokens: 0

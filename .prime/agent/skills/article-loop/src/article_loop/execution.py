@@ -713,7 +713,7 @@ class DualExecutionController:
             if task["requested_output_schema"] == "agent-proposal.schema.json":
                 prompt += (
                     "\n\n# Routed model output contract\n"
-                    "Emit only the scientific proposal payload. Do not emit protocol "
+                    "Return the scientific proposal payload as one JSON object. Do not emit protocol "
                     "metadata: schema_version, proposal_id, role_id, cycle_id, "
                     "base_hash, or prompt_version. LOOP derives those fields from "
                     "the validated AgentTask after payload validation. When you have "
@@ -756,7 +756,7 @@ class DualExecutionController:
             receipt = outcome["receipt"]
             if receipt is None or receipt.get("finish_reason") == "schema_invalid":
                 raise ExecutionError("routed worker did not produce a valid scientific output")
-            published = runtime.store.materialize_output(receipt["call_id"], workspace)
+            published = runtime.store.materialize_output(receipt["call_id"], workspace, request=request)
             state = await orchestrator.receipt(
                 run_id, sender_role=role, parent_role=department,
                 path=published["path"], sha256=published["sha256"],
@@ -806,7 +806,7 @@ def execution_readiness(root: str | Path) -> dict[str, Any]:
         "max_run_cost_microunits": config["budget"].get("max_run_cost_microunits"),
         "currency": config["budget"].get("currency"),
         "missing_configuration": missing,
-        "authorization_required": True,
+        "authorization_required": config.get("authorization", {}).get("required_for_model_calls", True),
     }
 
 

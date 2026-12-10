@@ -406,6 +406,9 @@ class BudgetLedger:
         self.max_run_cost_microunits = _integer(
             max_run_cost_microunits, "max_run_cost_microunits", allow_none=True,
         )
+        self.observe_cost_only = (self.inference_policy or {}).get("observe_cost_only") is True
+        if self.observe_cost_only and self.max_run_cost_microunits is not None:
+            raise BudgetError("observation-only accounting cannot declare a monetary ceiling")
         if self.max_run_cost_microunits is not None and self.currency is None:
             raise BudgetError("monetary ceiling requires a currency")
         if type(live_enabled) is not bool:
@@ -958,7 +961,7 @@ class BudgetLedger:
             raise BudgetStateError("formal verification requires exclusive budget admission")
         if any(item.get("over_wall_reserve") is True for item in confirmed):
             raise BudgetExceeded("formal verification exceeded a wall-time reservation")
-        if any(
+        if not self.observe_cost_only and any(
             item.get("status") == "RECONCILED"
             and int(item.get("cost_microunits", 0) or 0) > int(item.get("estimated_cost_microunits", 0) or 0)
             for item in reservations
@@ -1028,8 +1031,8 @@ class BudgetLedger:
                 continue
             if paid and (
                 policy.get("allow_paid") is not True
-                or self.max_run_cost_microunits is None
                 or self.currency is None
+                or (self.max_run_cost_microunits is None and not self.observe_cost_only)
             ):
                 continue
             return True
@@ -1551,6 +1554,7 @@ class BudgetLedger:
                 "over_estimate": usage_tokens > item["estimate_tokens"],
                 "over_cost_reserve": (
                     cost_microunits is not None
+                    and not self.observe_cost_only
                     and cost_microunits > int(item.get("estimated_cost_microunits", 0) or 0)
                 ),
             }

@@ -60,9 +60,9 @@ def verify_corpus():
                 "public corpus bytes differ from the registered corpus")
 
 
-def compiled_selection(raw):
+def compiled_selection(raw, *, direct_start=False):
     contract_hash = load_generation_contract(runner.ROOT)[1] if isinstance(raw, dict) and "generation" in raw else None
-    routing, scope = amkl_inference_policy(raw, contract_sha256=contract_hash)
+    routing, scope = amkl_inference_policy(raw, contract_sha256=contract_hash, direct_start=direct_start)
     require("generation_budget" not in scope, "material studies use the registered protocol budget")
     require(scope["modality"] == "local" and all(
         target["serving"]["local_digest"] and target["provider"] == "ollama"
@@ -106,19 +106,19 @@ def model_material(store, manifests, routing):
     return {"store": str(store), "manifests": manifests, "blobs": checked}
 
 
-def limits(protocol):
+def limits(protocol, *, direct_start=False):
     controlled = protocol["controlled"]
     budget = controlled["per_attempt_limits"]
     return {**{name: budget[name] for name in ("max_wall_seconds", "max_tokens", "max_concurrency", "max_retries")},
             "max_calls": budget["max_model_calls"], "max_cycles": controlled["amkl_cycles"],
-            "external_cost_microunits": 0}
+            "external_cost_microunits": None if direct_start else 0}
 
 
 def register(directory, *, tier, study_id, seeds, inference, reviewer, lean,
              model_store, model_manifests, fidelity_sources=None):
     verify_corpus()
     protocol = protocol_for(tier, study_id, seeds)
-    routing, _ = compiled_selection(inference)
+    routing, _ = compiled_selection(inference, direct_start=True)
     material = model_material(model_store, model_manifests, routing)
     order = protocol["corpus"]["problem_order"]
     fidelity_sources = {} if fidelity_sources is None else fidelity_sources
@@ -146,7 +146,7 @@ def register(directory, *, tier, study_id, seeds, inference, reviewer, lean,
             exp.compile_manuscript(source, subdir)
             sources[problem_id] = {name: digest(subdir / name) for name in SOURCES}
         registration = {
-            "version": 1, "tier": tier, "study_id": study_id, "protocol": protocol,
+            "version": 2, "tier": tier, "study_id": study_id, "protocol": protocol,
             "inference": inference, "reviewer": reviewer, "lean": str(lean),
             "model_material": material,
             "implementation": exp.sha256(runner._canonical(implementation(runner.ROOT))),
@@ -207,14 +207,15 @@ class Study:
         self.sealed = sealed
         path = directory / "registration.json"
         self.doc = read(path, expected=sealed)
-        require(digest(path) == sealed and self.doc["version"] == 1, "registration changed during read")
+        require(digest(path) == sealed and self.doc["version"] in (1, 2), "registration changed during read")
+        self.direct_start = self.doc["version"] == 2
         self.protocol = self.doc["protocol"]
         require(self.protocol == protocol_for(self.doc["tier"], self.doc["study_id"],
                                               self.protocol["seeds"]["sampling"])
                 and self.doc["execution_order"] == execution_order(self.protocol)
                 and self.doc["initial_library"] is None, "registration differs from protocol")
         verify_corpus()
-        self.selection = compiled_selection(self.doc["inference"])
+        self.selection = compiled_selection(self.doc["inference"], direct_start=self.direct_start)
         require(self.doc["common"] == common_inputs(self.selection[0]), "common configuration changed")
         require(self.doc["implementation"] == exp.sha256(runner._canonical(implementation(runner.ROOT))),
                 "registered implementation changed")
@@ -268,8 +269,8 @@ class Study:
         settings, policy = self.documents(cell)
         parsed = RunSettings.from_document(settings)
         parsed.verifier()
-        budget = limits(self.protocol)
-        approval = f"human-authorized:{attempt.name}"
+        budget = limits(self.protocol, direct_start=self.direct_start)
+        approval = ("run-command:" if self.direct_start else "human-authorized:") + attempt.name
         with tempfile.TemporaryDirectory(prefix="amkl-controls-") as scratch:
             temp = Path(scratch)
             (temp / "config").mkdir()
@@ -302,6 +303,7 @@ class Study:
         return plan, parsed
 
     def prepare(self, cell):
+        require(self.direct_start, "new attempts require a direct-start study registration")
         ident = exp.attempt_id(self.protocol, *cell)
         require(self.cells.get(ident) == cell, "cell is outside the registered census")
         require(self.attempts == runner.ROOT / runner.RUNTIME_RELATIVE, "runner uses a fixed attempt namespace")

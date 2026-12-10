@@ -266,9 +266,7 @@ class _RoutedReview:
         receipt = result["receipt"]
         if receipt is None or receipt["finish_reason"] == "schema_invalid" or receipt["output_sha256"] is None:
             raise InferenceOutputError("review has no valid durable output")
-        durable = self.runtime.store.output_for_call(receipt["call_id"])
-        if durable is None or any(durable["manifest"].get(key) != value for key, value in receipt.items() if key != "receipt_hash"):
-            raise InferenceIntegrityError("review output differs from receipt")
+        durable = self.runtime.store.output_for_receipt(receipt)
         document = durable["document"]
         payload = {key: document[key] for key in MODEL_FIELDS[schema_name]}
         if schema_name == META_SCHEMA:

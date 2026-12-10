@@ -1,6 +1,7 @@
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -140,13 +141,13 @@ class ContextAndConfigurationTests(unittest.TestCase):
         self.assertFalse(status["configuration_ready"])
         self.assertFalse(status["live_ready"])
         self.assertEqual(status["privacy_mode"], "deny_remote")
-        self.assertEqual(status["max_run_cost_microunits"], 10_000_000)
+        self.assertIsNone(status["max_run_cost_microunits"])
         self.assertEqual(status["currency"], "USD")
         self.assertEqual(
             set(status["missing_configuration"]),
             {"model_execution", "budget_profile", "department_execution_map", "role_routes"},
         )
-        self.assertTrue(status["authorization_required"])
+        self.assertFalse(status["authorization_required"])
 
     def test_readiness_accepts_a_local_free_configuration_without_remote_or_pricing(self):
         config = json.loads(json.dumps(load_budget_config(ROOT)))
@@ -164,7 +165,7 @@ class ContextAndConfigurationTests(unittest.TestCase):
         self.assertTrue(status["configuration_ready"])
         self.assertFalse(status["live_ready"])
         self.assertEqual(status["missing_configuration"], [])
-        self.assertTrue(status["authorization_required"])
+        self.assertFalse(status["authorization_required"])
 
     def test_materializer_is_closed_hash_bound_and_does_not_load_pdf(self):
         pdf = self.root / "original.pdf"
@@ -278,6 +279,33 @@ class MonetaryAndJuryTests(unittest.TestCase):
         status = ledger.status()
         self.assertEqual(status["usage"]["reserved_cost_microunits"], 10_000_000)
         self.assertEqual(status["available"]["cost_microunits"], 0)
+
+    def test_direct_paid_budget_records_cost_without_reserving_or_limiting_it(self):
+        pricing = {"currency": "USD", "input_microunits_per_million": 2_000_000,
+                   "output_microunits_per_million": 4_000_000}
+        selected = target("metered", local=False, paid=True, pricing=pricing)
+        policy = routing_policy([selected], {"W11": ["metered"]}, allow_paid=True)
+        policy["observe_cost_only"] = True
+        ledger = BudgetLedger(self.root, "metered-run", inference_policy=policy,
+                              limits=BudgetLimits(total_tokens=50, max_calls=2),
+                              currency="USD", live_enabled=True,
+                              deadline_at=(datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat())
+        ledger.authorize(RunAuthorization(
+            ledger.run_id, None, ledger.config_hash, None, None, 50,
+            ledger.clock.now_utc(), "run-command:fixture", ledger.routing_policy_hash,
+        ))
+        first = ledger.reserve("first", 5, provider=selected["provider"], model=selected["model"],
+                               role_id="W11", live=True)
+        ledger.admit(first["reservation_id"], "receipt-first")
+        result = ledger.reconcile(first["reservation_id"], receipt_id="receipt-first",
+                                  input_tokens=1, output_tokens=1, cache_tokens=0,
+                                  usage_available=True, cost_microunits=40_000_000, currency="USD")
+        self.assertFalse(result["over_cost_reserve"])
+        ledger.reserve("second", 5, provider=selected["provider"], model=selected["model"],
+                       role_id="W11", live=True)
+        status = ledger.status(read_only=True)
+        self.assertIsNone(status["available"]["cost_microunits"])
+        self.assertEqual(status["usage"]["confirmed_cost_microunits"], 40_000_000)
 
     def test_concurrent_reservations_unknown_cost_overrun_and_restart_binding(self):
         ledger = self.ledger()
@@ -459,6 +487,20 @@ class RuntimeRecoveryTests(unittest.TestCase):
         replay = self.runtime().execute(self.request(), allow_test_doubles=True)
         again = self.runtime().store.materialize_output(replay["receipt"]["call_id"], workspace)
         self.assertEqual(published["sha256"], again["sha256"])
+        self.assertEqual(len(self.backend.calls), 1)
+
+    def test_m6_handoff_rejects_output_bound_to_another_task_base(self):
+        runtime = self.runtime()
+        request = self.request()
+        outcome = runtime.execute(request, allow_test_doubles=True)
+        workspace = self.root / "workspaces/run-one/cycle-0000/W11"
+        workspace.mkdir(parents=True)
+        with self.assertRaisesRegex(InferenceIntegrityError, "destination task"):
+            runtime.store.materialize_output(
+                outcome["receipt"]["call_id"], workspace,
+                request=replace(request, base_hash="b" * 64),
+            )
+        self.assertEqual(list(workspace.iterdir()), [])
         self.assertEqual(len(self.backend.calls), 1)
 
 

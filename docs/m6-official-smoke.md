@@ -7,10 +7,8 @@ executa no máximo uma `AgentTask`, para `S10` ou `W11`, e termina sem iniciar
 M7, síntese, júri, novo ciclo, continuação ou retry.
 
 O comando é inerte por padrão. Sem `--execute`, ele valida a forma dos
-argumentos, responde `DISABLED` e não cria a tentativa. Uma execução real exige
-também `--human-authorized`; os dois booleanos valem somente para a invocação
-corrente. Arquivo JSON, configuração persistida e variável de ambiente não
-substituem essa autorização. A CLI não oferece opção para autorizar doubles.
+argumentos, responde `DISABLED` e não cria a tentativa. Use `--execute` para
+iniciar a invocação. A CLI não oferece opção para autorizar doubles.
 
 ## Seleção M3 explícita
 
@@ -101,9 +99,8 @@ byte nem consulta semântica.
   --max-output-tokens 2048
 ```
 
-Esse exemplo não executa nada porque omite deliberadamente `--execute` e
-`--human-authorized`. Adicionar ambos é uma decisão operacional futura e exige
-modelo, endpoint e deadline atuais confirmados pelo operador.
+O exemplo omite `--execute` para permanecer inerte. A invocação de início
+usa o modelo, o endpoint e o deadline fornecidos no comando.
 
 Antes dessa decisão, acrescente somente `--preflight-only`. Esse modo relê M3 e
 o manifesto, reconstrói os fragmentos, valida task/schema e compila o prompt
@@ -131,8 +128,16 @@ obedecerá ao schema; uma resposta fora do contrato ainda termina
 e bloqueia antes da tentativa. Não existe API nativa ou fallback automático de
 dialeto.
 
+O payload de W11 segue a projeção científica de `AgentProposal`. No smoke de
+S10, o modelo fornece `status`, `no_change_justification` e
+`evidence_locators`. Em `no_change`, inclua a justificativa e pelo menos
+um locator da seleção. Em `blocked`, a justificativa de ausência de mudança
+é nula. O runtime publica o `DepartmentPacket` canônico com a identidade e
+o horário da tarefa validada e as listas de especialistas, propostas e
+revisões vazias. [Schema departamental](../config/schemas/department-packet.schema.json)
+
 Os limites não são opções ajustáveis: `max_calls=1`, `max_concurrency=1`,
-`max_retries=0`, `max_cycles=1`, custo máximo zero, `deny_remote=true`, target
+`max_retries=0`, `max_cycles=1`, `deny_remote=true`, target
 único e nenhum fallback. O endpoint aceita somente HTTP com host textual exato
 `127.0.0.1` e porta explícita. `localhost`, IPv6, `0.0.0.0`, interface LAN,
 URL remota e `file://` são recusados.

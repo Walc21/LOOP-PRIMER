@@ -177,15 +177,15 @@ class M11ShellTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("unsupported project template", result.stderr)
 
-    def test_launcher_requires_authorization_for_live_mode(self):
+    def test_launcher_uses_the_live_command_without_a_second_flag(self):
         result = self.run_shell("--live")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--authorize-live", result.stderr)
+        self.assertIn("live execution is not explicitly enabled in configuration", result.stderr)
 
     def test_launcher_current_live_path_stops_at_fail_closed_budget(self):
         result = self.run_shell("--live", "--authorize-live")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("live execution is not explicitly enabled and authorized", result.stderr)
+        self.assertIn("live execution is not explicitly enabled in configuration", result.stderr)
         self.assertNotIn("prime-agent is not available in PATH", result.stderr)
 
     def test_launcher_outside_project_root_fails_before_prime(self):

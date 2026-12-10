@@ -22,7 +22,7 @@ from article_loop.inference import (
     InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry, load_generation_contract,
     validate_provider_receipt,
 )
-from article_loop.inference_providers import amkl_inference_policy
+from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
 from control.test_amkl_gateway_policy import json_bytes
 from control.test_inference_providers import SECRET, _Response
 from scripts import local_loopback_full_cycle as runner
@@ -44,6 +44,24 @@ def document(declaration=None):
 
 
 class ProfileTests(TestCase):
+    def test_direct_profile_uses_a_distinct_model_for_blind_review(self):
+        path = runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-direct.yaml"
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        routing, scope = amkl_inference_policy(yaml.safe_load(path.read_bytes()), contract_sha256=contract)
+        registry = ModelRegistry(routing)
+
+        self.assertEqual(set(scope["roles"]), set(AMKL_WORKER_ROLES) | set(AMKL_REVIEW_ROLES))
+        self.assertTrue(routing["independence"]["jury_must_differ_from_producer_group"])
+        for roles, model in ((AMKL_WORKER_ROLES, "chatgpt/gpt-6-luna"),
+                             (AMKL_REVIEW_ROLES, "chatgpt/gpt-5.6-luna")):
+            for role in roles:
+                with self.subTest(role=role):
+                    target = registry.target(scope["roles"][role])
+                    self.assertEqual(target.model, model)
+                    self.assertIsNone(target.fallback_target)
+        self.assertNotEqual(registry.target("producer").independence_group,
+                            registry.target("reviewer").independence_group)
+
     def test_an_unfilled_declaration_is_the_only_blocker(self):
         blank = {key: None for key in DECLARED}
         with (mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),
@@ -161,8 +179,10 @@ class ExploratoryTransportTests(M125Base):
         self.sent_headers = []
         self.posts = []
 
-    def configure(self):
-        candidate = document(DECLARED)
+    def configure(self, *, direct_start=False):
+        candidate = (yaml.safe_load(
+            (runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-direct.yaml").read_bytes()
+        ) if direct_start else document(DECLARED))
         routing, scope = amkl_inference_policy(candidate, contract_sha256=self.contract)
         registry = ModelRegistry(routing, privacy_mode="scoped_remote")
         self.backend = runner._backends(self.root, registry)["remote_openai_compatible"]
@@ -170,7 +190,7 @@ class ExploratoryTransportTests(M125Base):
         ledger = BudgetLedger(
             self.root, "run-1", clock=self.clock, inference_policy=routing, profile=runner.PROFILE,
             config_hash="b" * 64, live_enabled=True, deadline_at="2026-01-01T00:10:00Z",
-            currency="USD", max_run_cost_microunits=LUNA_MAX_RUN_COST_MICROUNITS,
+            currency="USD", max_run_cost_microunits=scope["max_run_cost_microunits"],
             limits=BudgetLimits(**runner._configured_limits(scope, 66, 3)),
         )
         runner._authorize(ledger, "synthetic-luna", token_limit=5_453_376)
@@ -236,6 +256,22 @@ class ExploratoryTransportTests(M125Base):
         receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
         self.assertEqual(receipt["provider_evidence"]["served_model"], "gpt-6-luna")
         self.assertIsNone(receipt["provider_evidence"]["served_upstream"])
+
+    def test_direct_profile_reconciles_usage_without_signatures_or_cost_ceiling(self):
+        self.configure(direct_start=True)
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        validate_provider_receipt(receipt, self.runtime.store.routes()[0], self.reservation(),
+                                  self.runtime.registry)
+        evidence = receipt["provider_evidence"]
+        self.assertEqual(self.methods, ["POST"])
+        self.assertNotIn("x-omniroute-amkl-policy", self.sent_headers[0])
+        self.assertNotIn("gateway_receipt", evidence)
+        self.assertIsNone(evidence["reserved_cost_microunits"])
+        self.assertIsNone(receipt["cost_microunits"])
+        self.assertIsNone(receipt["currency"])
+        self.assertEqual(evidence["cost_status"], "unknown")
+        self.assertEqual(evidence["cost_attestation"], "none")
+        self.assertEqual(self.reservation()["status"], "RECONCILED")
 
     def refused(self, body_model, headers):
         self.body_model, self.headers = body_model, headers

@@ -64,7 +64,7 @@
       "properties": {
         "transport_schema_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
         "identity_attestation": {"const": "none"},
-        "cost_attestation": {"const": "operator_declaration"},
+        "cost_attestation": {"enum": ["operator_declaration", "none"]},
         "gateway_receipt": {
           "type": "object",
           "additionalProperties": false,
@@ -81,7 +81,7 @@
         "provider_currency": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"},
         "cost_status": {"enum": ["confirmed", "estimated", "unknown", "local_zero"]},
         "quoted_cost_microunits": {"type": ["integer", "null"], "minimum": 0},
-        "reserved_cost_microunits": {"type": "integer", "minimum": 0},
+        "reserved_cost_microunits": {"type": ["integer", "null"], "minimum": 0},
         "output_token_limit": {"type": "integer", "minimum": 1},
         "backend_finish_reason": {"enum": ["stop", "length", "tool_call", "error", "unknown", "schema_invalid"]},
         "failure": {"enum": [null, "PROVIDER_IDENTITY_MISMATCH", "PROVIDER_COST_OVERRUN",
@@ -161,7 +161,12 @@
     },
     {
       "if": {"properties": {"schema_version": {"enum": ["1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0", "1.8.0"]}}},
-      "then": {"required": ["provider_evidence"], "properties": {"currency": {"const": "USD"}}},
+      "then": {
+        "required": ["provider_evidence"],
+        "if": {"properties": {"provider_evidence": {"properties": {"reserved_cost_microunits": {"const": null}}}, "cost_microunits": {"const": null}}},
+        "then": {"properties": {"currency": {"const": null}}},
+        "else": {"properties": {"currency": {"const": "USD"}}}
+      },
       "else": {"not": {"required": ["provider_evidence"]}}
     },
     {

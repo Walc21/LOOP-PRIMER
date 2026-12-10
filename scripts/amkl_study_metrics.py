@@ -55,9 +55,10 @@ def m12(root, run, plan, settings, deadline):
     require(not projected["limit_extensions"] and auth.get("config_hash") == ledger.config_hash
             and auth.get("routing_policy_hash") == plan["routing_policy_sha256"]
             and auth.get("formal_policy_sha256") == settings.fingerprint
-            and auth.get("approval_reference") == f"human-authorized:{root.name}:{plan_digest(root)}"
+            and auth.get("approval_reference") == f"{plan['authorization_reference']}:{plan_digest(root)}"
             and auth.get("token_limit") == plan["limits"]["max_tokens"]
-            and auth.get("max_run_cost_microunits") == 0, "M12 authorization differs from registered limits")
+            and auth.get("max_run_cost_microunits") == plan["limits"]["external_cost_microunits"],
+            "M12 initiation differs from registered limits")
     items = projected["reservations"]
     require(all(0 <= item["cycle_id"] < plan["limits"]["max_cycles"] for item in items.values()),
             "operation outside registered cycles")

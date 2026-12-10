@@ -56,10 +56,11 @@ class ProfileTests(TestCase):
             self.assertFalse({"gateway_output_ceiling_unsupported", "generation_capacity_unverified",
                               "gateway_quota_groups_unverified"} & set(target["blockers"]))
 
-    def test_cannot_prepare_executable_plan_without_gateway_evidence(self):
+    def test_direct_preparation_still_requires_gateway_isolation(self):
         with (mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")),
+              mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=False),
               mock.patch.object(runner, "_source_pdf") as read_source,
-              self.assertRaisesRegex(runner.LocalCycleError, "gateway_cost_ceiling_unverified")):
+              self.assertRaisesRegex(runner.LocalCycleError, "gateway_namespace_required")):
             runner.prepare(inference_config=PROFILE, amkl_config=PROFILE, amkl_cycles=3,
                            math_policy=PROFILE)
         read_source.assert_not_called()

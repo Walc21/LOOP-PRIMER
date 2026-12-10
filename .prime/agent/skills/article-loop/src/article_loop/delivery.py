@@ -235,11 +235,16 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             and authorization.get("config_hash") == ledger.config_hash
             and authorization.get("routing_policy_hash") == registry.policy_hash
             and authorization.get("max_run_cost_microunits") == ledger.max_run_cost_microunits
-            and authorization.get("approval_reference") == f"human-authorized:{root.name}:{plan_digest(root)}",
+            and plan.get("authorization_reference") == (
+                f"run-command:{root.name}" if registry.observe_cost_only else f"human-authorized:{root.name}"
+            )
+            and authorization.get("approval_reference") == f"{plan['authorization_reference']}:{plan_digest(root)}",
             "configured inference scope differs from M12 authorization",
         )
-        accounting = {"modality": scope["modality"], "currency": ledger.currency, "budget_debit_microunits": 0,
-                      "provider_confirmed_cost_microunits": 0, "unconfirmed_debit_microunits": 0,
+        accounting = {"modality": scope["modality"], "currency": ledger.currency,
+                      "budget_debit_microunits": None if registry.observe_cost_only else 0,
+                      "provider_confirmed_cost_microunits": None if registry.observe_cost_only else 0,
+                      "unconfirmed_debit_microunits": None if registry.observe_cost_only else 0,
                       "cost_status_counts": {}, "max_run_cost_microunits": ledger.max_run_cost_microunits}
     storage = InferenceStore(root, run_id)
     raw_responses = RawResponses(storage, raw_plan_digest) if raw_plan_digest is not None else None
@@ -363,10 +368,16 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             _require(evidence["failure"] is None and output is not None and receipt["usage_available"]
                      and settled[0]["payload"].get("inference_receipt_sha256") == receipt["receipt_hash"],
                      "inference output is not backed by accepted serving evidence")
-            accounting["budget_debit_microunits"] += receipt["cost_microunits"]
             state = evidence["cost_status"]
-            metric = "provider_confirmed_cost_microunits" if state == "confirmed" else "unconfirmed_debit_microunits"
-            accounting[metric] += receipt["cost_microunits"]
+            if registry.observe_cost_only:
+                if state == "confirmed":
+                    accounting["provider_confirmed_cost_microunits"] = (
+                        (accounting["provider_confirmed_cost_microunits"] or 0) + receipt["cost_microunits"]
+                    )
+            else:
+                accounting["budget_debit_microunits"] += receipt["cost_microunits"]
+                metric = "provider_confirmed_cost_microunits" if state == "confirmed" else "unconfirmed_debit_microunits"
+                accounting[metric] += receipt["cost_microunits"]
             counts = accounting["cost_status_counts"]
             counts[state] = counts.get(state, 0) + 1
         for field in ("input_tokens", "output_tokens", "cache_tokens", "wall_time_seconds", "cost_microunits", "currency"):
@@ -374,8 +385,9 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     if settings is not None:
         formal["amkl_operation_costs"] = audited_usage(cycle_id + 1, receipts, list(settled_formal.values()))
     if strict:
-        _require(accounting["budget_debit_microunits"] <= ledger.max_run_cost_microunits,
-                 "reconciled inference exceeds the authorized shared ceiling")
+        if not registry.observe_cost_only:
+            _require(accounting["budget_debit_microunits"] <= ledger.max_run_cost_microunits,
+                     "reconciled inference exceeds the authorized shared ceiling")
         formal["provider_accounting"] = accounting
     return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts),
             "assurance": "reported_usage", **formal}
