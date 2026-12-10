@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import socket
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
@@ -96,6 +97,68 @@ class SelectionTests(TestCase):
         self.assertEqual(routing["targets"]["reviewer"]["endpoint"], "http://127.0.0.1:20128/v1/chat/completions")
         self.assertEqual(scope["operational_limits"]["max_wall_seconds"], 3600)
 
+    def test_generation_wall_override_can_tighten_but_never_raise_the_ceiling(self):
+        config = document()
+        config["generation_budget"]["max_wall_time_seconds"] = 22_000
+        routing, scope = compile_selection(config)
+        limits = runner._configured_limits(scope, 66, 3)
+        self.assertEqual(limits["max_wall_time_seconds"], 22_000)
+        schedule = runner._generation_schedule(ModelRegistry(routing), scope, {"max_cycles": 3}, limits)
+        self.assertEqual(schedule["inference_timeout_seconds"], 21_240)
+
+        for wall in (23_401, 21_239):
+            with self.subTest(wall=wall), self.assertRaises(runner.LocalCycleError):
+                config["generation_budget"]["max_wall_time_seconds"] = wall
+                routing, scope = compile_selection(config)
+                limits = runner._configured_limits(scope, 66, 3)
+                runner._generation_schedule(ModelRegistry(routing), scope, {"max_cycles": 3}, limits)
+
+    def test_frozen_generation_budget_checks_wall_overrides_and_active_profile(self):
+        plan = {"max_tokens": 120, "max_wall_seconds": 60, "max_calls": 4, "max_cycles": 1}
+        limits = {"total_tokens": 120, "max_wall_time_seconds": 60, "max_calls": 4,
+                  "max_cycles": 1, "per_role_tokens": 70}
+        profiles = {runner.PROFILE: {"enabled": True, "limits": limits}}
+        budget = {"limits": limits, "profiles": profiles}
+        runner._validate_frozen_generation_budget(plan, budget, {"per_role_tokens": 70})
+        for altered_plan, altered_budget, overrides in (
+            ({**plan, "max_wall_seconds": 61}, budget, {}),
+            (plan, budget, {"per_role_tokens": 71}),
+            (plan, {**budget, "profiles": {runner.PROFILE: {"enabled": True, "limits":
+                 {**limits, "max_wall_time_seconds": 61}}}}, {}),
+        ):
+            with self.subTest(plan=altered_plan, budget=altered_budget, overrides=overrides):
+                with self.assertRaisesRegex(runner.LocalCycleError, "frozen plan"):
+                    runner._validate_frozen_generation_budget(altered_plan, altered_budget, overrides)
+
+    def test_configured_admission_records_the_earlier_absolute_deadline(self):
+        stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        frozen = "a" * 64
+        for human_seconds in (30, 120):
+            with self.subTest(human_seconds=human_seconds), TemporaryDirectory() as name:
+                attempt = Path(name)
+                plan = {"inference_selection": {}, "limits": {"max_wall_seconds": 60}}
+                human_deadline = stamp + timedelta(seconds=human_seconds)
+                with (
+                    mock.patch.object(runner, "_amkl_settings", return_value=None),
+                    mock.patch.object(runner, "plan_digest", return_value=frozen),
+                    mock.patch.object(runner, "_read_plan", return_value=plan),
+                    mock.patch.object(runner, "preflight", return_value={
+                        "configuration_ready": True, "plan_sha256": frozen,
+                    }),
+                    mock.patch.object(runner.ModelRegistry, "from_project") as registry,
+                    mock.patch.object(runner, "_check_ollama_digests"),
+                    mock.patch.object(runner, "datetime") as clock,
+                    mock.patch.object(runner, "_run") as run,
+                ):
+                    registry.return_value.targets = {}
+                    clock.now.return_value = stamp
+                    runner._admitted_run(attempt, plan, human_deadline, human_deadline.isoformat(),
+                                         False, frozen)
+                expected = stamp + timedelta(seconds=min(human_seconds, 60))
+                run.assert_called_once_with(attempt, plan, None, expected, expected.isoformat(), False)
+                marker = json.loads((attempt / "execution-started.json").read_text())
+                self.assertEqual(marker, {"plan_sha256": frozen, "deadline": expected.isoformat()})
+
     def test_configure_persists_budget_without_using_historical_defaults(self):
         candidate = document()
         candidate["max_run_cost_microunits"] = 100
@@ -174,6 +237,14 @@ class DispatchBoundaryTests(M125Base):
                                               structured_output_dialect=OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA)
         runtime = InferenceRuntime(self.root, ledger, registry, {"remote_openai_compatible": backend})
         return runtime, backend
+
+    def test_default_m12_authorization_respects_a_smaller_frozen_ledger(self):
+        runtime, _ = self.setup_candidate()
+        ledger = BudgetLedger(self.root, "smaller", clock=self.clock,
+                              config_hash=runtime.ledger.config_hash, profile=runner.PROFILE,
+                              limits=BudgetLimits(total_tokens=36_096))
+        runner._authorize(ledger, "synthetic-plan")
+        self.assertEqual(ledger._state_locked()["authorization"]["token_limit"], 36_096)
 
     def test_m12_authorization_can_bind_the_explicit_total(self):
         runtime, _ = self.setup_candidate()

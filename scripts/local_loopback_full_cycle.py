@@ -393,7 +393,11 @@ def _configured_limits(scope, max_calls: int, max_cycles: int) -> dict[str, int]
         "max_cycles_without_improvement": 0,
         "max_extra_judgments": 0,
     }
-    limits.update(scope.get("generation_budget", {}))
+    overrides = scope.get("generation_budget", {})
+    wall_limit = limits["max_wall_time_seconds"]
+    if overrides.get("max_wall_time_seconds", wall_limit) > wall_limit:
+        raise LocalCycleError("generation budget cannot increase the configured wall time")
+    limits.update(overrides)
     return limits
 
 
@@ -683,6 +687,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             if "generation" in selection[0]:
                 limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
                 plan["limits"]["max_tokens"] = limits["total_tokens"]
+                plan["limits"]["max_wall_seconds"] = limits["max_wall_time_seconds"]
         if selection is not None:
             plan["implementation_sha256"] = _implementation_sha256()
         if settings is not None:
@@ -758,7 +763,7 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
             and cost * cycles > scope["max_run_cost_microunits"]):
         raise LocalCycleError("generation preflight: planned calls exceed the frozen monetary limit")
     summary = {"cycles": cycles, "calls": calls_per_cycle * cycles, "tokens": per_cycle * cycles}
-    if luna:
+    if luna or "max_wall_time_seconds" in scope.get("generation_budget", {}):
         require_fit("max_wall_time_seconds", timeout_per_cycle * cycles)
         summary["inference_timeout_seconds"] = timeout_per_cycle * cycles
     if registry.luna_local_generation:
@@ -797,6 +802,25 @@ def _implementation_sha256() -> str:
     for extra in ("scripts/amkl_gateway_isolation.py", "bin/run-omniroute-luna.sh"):
         files[extra] = digest(ROOT / extra)
     return _hash_bytes(_canonical(files))
+
+
+def _validate_frozen_generation_budget(plan_limits, budget, overrides) -> None:
+    limits = budget["limits"]
+    profiles = budget.get("profiles")
+    profile = profiles.get(PROFILE) if isinstance(profiles, Mapping) else None
+    fields = {
+        "max_tokens": "total_tokens",
+        "max_wall_seconds": "max_wall_time_seconds",
+        "max_calls": "max_calls",
+        "max_cycles": "max_cycles",
+    }
+    if (not isinstance(profile, Mapping) or profile.get("enabled") is not True
+            or profile.get("limits") != limits
+            or any(type(limits.get(name)) is not int or type(plan_limits.get(key)) is not int
+                   or plan_limits[key] != limits[name]
+                   for key, name in fields.items())
+            or any(limits.get(name) != value for name, value in overrides.items())):
+        raise LocalCycleError("generation budget differs from the frozen plan")
 
 
 def preflight(attempt_id: str) -> dict[str, Any]:
@@ -859,10 +883,7 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         if registry.generation is not None:
             load_generation_contract(attempt, registry.generation["contract_sha256"],
                                      luna_local=registry.luna_local_generation)
-            if (limits["total_tokens"] != plan["limits"]["max_tokens"]
-                    or limits["max_calls"] != plan["limits"]["max_calls"]
-                    or limits["max_cycles"] != plan["limits"]["max_cycles"]):
-                raise LocalCycleError("generation budget differs from the frozen plan")
+            _validate_frozen_generation_budget(plan["limits"], budget, scope.get("generation_budget", {}))
             schedule = _generation_schedule(registry, scope, plan["limits"], limits)
         backends = _backends(attempt, registry)
         targets = {target_id: backend_readiness(backends[target.backend_type], target, registry.generation is not None)
@@ -977,7 +998,10 @@ def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_ar
 
 
 def _authorize(ledger: BudgetLedger, approval_reference: str, *, amkl_policy_sha256: str | None = None,
-               token_limit: int = MAX_TOKENS) -> None:
+               token_limit: int | None = None) -> None:
+    if token_limit is None:
+        total = ledger.limits.total_tokens
+        token_limit = MAX_TOKENS if total is None else min(MAX_TOKENS, total)
     authorization = RunAuthorization(
         ledger.run_id, PROFILE, ledger.config_hash, None, None, token_limit,
         ledger.clock.now_utc(),
@@ -1413,15 +1437,18 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
         if readiness["plan_sha256"] != frozen or _read_plan(attempt) != plan:
             raise LocalCycleError("configured attempt plan changed before start")
         _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
+        stamp = datetime.now(timezone.utc)
+        if parsed_deadline <= stamp:
+            raise LocalCycleError("authorization deadline reached before attempt start")
+        registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
+        if "experiment" in plan and registered_deadline > parsed_deadline:
+            raise LocalCycleError("authorization window is shorter than the registered attempt budget")
+        if registered_deadline < parsed_deadline:
+            parsed_deadline = registered_deadline
+            deadline = parsed_deadline.isoformat()
         admission = {"plan_sha256": frozen, "deadline": deadline}
         if "experiment" in plan:
-            stamp = datetime.now(timezone.utc)
-            registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
-            if registered_deadline > parsed_deadline:
-                raise LocalCycleError("authorization window is shorter than the registered attempt budget")
-            parsed_deadline = registered_deadline
-            deadline = registered_deadline.isoformat()
-            admission.update(started_at=stamp.isoformat(), deadline=deadline)
+            admission["started_at"] = stamp.isoformat()
         _atomic_json(started_path, admission)
         if journal is not None:
             _atomic_json(journal, admission)
@@ -1520,7 +1547,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         )
         approval = f"human-authorized:{attempt_id}" + (f":{frozen_plan}" if configured else "")
         scope = plan.get("inference_selection", {})
-        token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT else MAX_TOKENS
+        token_limit = plan["limits"]["max_tokens"] if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT else None
         _authorize(ledger, approval, token_limit=token_limit,
                    amkl_policy_sha256=settings.fingerprint if settings else None)
         registry = ModelRegistry.from_project(attempt)

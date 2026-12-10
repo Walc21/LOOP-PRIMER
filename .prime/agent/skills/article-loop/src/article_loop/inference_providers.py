@@ -201,6 +201,7 @@ def _declared_free(pricing: Any) -> bool:
 
 GENERATION_BUDGET_FIELDS = {
     "total_tokens", "per_cycle_tokens", "per_department_tokens", "per_role_tokens", "per_model_tokens",
+    "max_wall_time_seconds",
 }
 
 
