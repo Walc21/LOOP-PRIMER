@@ -7,7 +7,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from article_loop.amkl.verification import LeanVerifier, Proof, ProofRejected
+from article_loop.amkl.verification import LeanVerifier, Proof, ProofRejected, identity
 
 
 class LeanKernelIntegration(unittest.TestCase):
@@ -52,6 +52,16 @@ class LeanKernelIntegration(unittest.TestCase):
         ]:
             with self.subTest(statement=statement, proof=proof), self.assertRaises(ProofRejected):
                 self.verifier.verify([Proof("AMKL.Probe", statement, proof)])
+
+    def test_redundant_simp_argument_does_not_reject_a_valid_proof(self):
+        proof = Proof("AMKL.RedundantSimp", "True", "by simp [Nat.add_zero]")
+        result, = self.verifier.verify([proof])
+        self.assertEqual(result.name, "AMKL.RedundantSimp")
+        self.assertEqual(result.axioms, ())
+        old_environment = dict(self.verifier.environment)
+        del old_environment["allowed_warnings"]
+        with self.assertRaises(ProofRejected):
+            self.verifier.for_environment(identity(old_environment)).verify([proof])
 
     def test_authorized_axioms_are_observed(self):
         result, = self.verifier.verify([

@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [tool.setuptools.package-data]
-"article_loop.amkl" = ["Verify.lean"]
+"article_loop.amkl" = ["Verify.lean", "VerifyPR81.lean"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

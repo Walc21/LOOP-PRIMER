@@ -33,11 +33,11 @@ from .inference import (
     InferenceOutputError,
     InferenceRequest,
     InferenceResult,
-    InferenceTarget,
+    InferenceTarget, canonical_bytes,
     _safe_endpoint,
     _unique_keys,
     credential_usable, generation_parameter,
-    luna_local_evidence, transport_schema,
+    luna_local_evidence, prompt_messages, transport_schema,
     sha256,
 )
 from .raw_response import capture_active, read_response
@@ -227,7 +227,7 @@ def build_openai_structured_request(
     reasoning_effort: str | None = None,
     openrouter_upstream: str | None = None,
     data_collection: str = "deny",
-    luna_local: bool = False,
+    luna_local: bool = False, system_prompt: str | None = None,
 ) -> StructuredHTTPBody:
     """Purely build the exact OpenAI-compatible JSON Schema request body."""
     if dialect != OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA:
@@ -262,7 +262,12 @@ def build_openai_structured_request(
     if luna_local and (endpoint != LUNA_20128_ENDPOINT or model not in LUNA_20128_MODELS
                        or openrouter_upstream is not None or reasoning_effort is not None):
         raise InferenceIntegrityError("local generation control is restricted to the pinned Luna transport")
-    messages = [{"role": "user", "content": prompt}]
+    if system_prompt is not None and (
+        not luna_local or not isinstance(system_prompt, str)
+        or not system_prompt.strip() or "\x00" in system_prompt
+    ):
+        raise InferenceIntegrityError("structured system message is invalid for this transport")
+    messages = prompt_messages(prompt, system_prompt)
     response_format = {
         "type": "json_schema",
         "json_schema": {
@@ -290,7 +295,7 @@ def build_openai_structured_request(
             "allow_fallbacks": False, "require_parameters": True,
             "data_collection": data_collection,
         }
-    prompt_bytes = prompt.encode("utf-8")
+    prompt_bytes = prompt.encode("utf-8") if system_prompt is None else canonical_bytes(messages)
     messages_bytes = _http_json_bytes(messages)
     schema_bytes = _http_json_bytes(schema)
     response_format_bytes = _http_json_bytes(response_format)
@@ -458,7 +463,7 @@ class LocalOpenAICompatibleBackend:
                 "native Ollama recovery is restricted to structured requests",
                 sent=False,
             )
-        if len(request.prompt.encode("utf-8")) > max(4096, target.context_limit * 16):
+        if request.prompt_size > max(4096, target.context_limit * 16):
             raise InferenceBackendError("BACKEND_FAILURE", "prompt exceeds the target request bound", sent=False)
         body: bytes
         http_endpoint = str(target.endpoint)
@@ -503,6 +508,7 @@ class LocalOpenAICompatibleBackend:
                         openrouter_upstream=target.serving.upstream if target.serving else None,
                         data_collection=target.data_policy or "deny",
                         luna_local=target.luna_local_generation,
+                        system_prompt=request.system_prompt,
                     )
                     body = structured.body_bytes
             except InferenceIntegrityError as error:
@@ -562,8 +568,8 @@ class LocalOpenAICompatibleBackend:
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         gateway = target.provider == GATEWAY_PROVIDER
         # ADR-066: the exploratory profile uses the same channel without the signed policy or receipt.
-        gateway_channel = gateway and target.gateway_policy is not None
-        signed_gateway = gateway_channel and not target.luna_exploratory
+        gateway_channel = gateway and (target.gateway_policy is not None or target.gateway_unattested)
+        signed_gateway = gateway_channel and not (target.luna_exploratory or target.gateway_unattested)
         if gateway:
             headers.update(_GATEWAY_REQUEST_HEADERS)
         if gateway_channel:
@@ -811,7 +817,7 @@ class LocalOpenAICompatibleBackend:
                 connection.auto_open = 0
                 attested_socket = connection.sock
                 challenge = secrets.token_hex(32)
-                if not target.luna_exploratory:
+                if not (target.luna_exploratory or target.gateway_unattested):
                     connection.request("OPTIONS", parsed.path, headers={**host_header, **_challenge_headers(challenge)})
                     with connection.getresponse() as proof:
                         if proof.status != 200 or proof.will_close:
@@ -932,7 +938,7 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
             luna_local = target.luna_local_generation
             if luna_local and (target.endpoint != LUNA_20128_ENDPOINT or target.model not in LUNA_20128_MODELS
                                or target.billing_regime != "monthly_subscription"
-                               or not luna_run_cost_authorized(target.charge_cap)):
+                               or (not target.luna_unattested_cost and not luna_run_cost_authorized(target.charge_cap))):
                 raise InferenceBackendError("BACKEND_FAILURE", "local generation target is invalid", sent=False)
             blockers = (["gateway_output_ceiling_unsupported", "gateway_quota_groups_unverified"]
                         if chatgpt_luna and not luna_local else [])
@@ -943,7 +949,9 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                 blockers.append("gateway_namespace_required")
             pin = target.gateway_policy
             exploratory = target.luna_exploratory
-            if exploratory and not operator_declaration_complete(target.billing.get("operator_declaration")):
+            if exploratory and not target.luna_unattested_cost and not operator_declaration_complete(
+                target.billing.get("operator_declaration")
+            ):
                 blockers.append("operator_financial_declaration_missing")
             if ((luna_local and credential_ready or not chatgpt_luna)
                     and isolated and pin is not None and pin["public_key"] is not None and not exploratory):
@@ -963,13 +971,13 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                     error.close()
                 except (OSError, ValueError, http.client.HTTPException):
                     pass
-            if policy is None and not exploratory:
+            if policy is None and not (exploratory or target.gateway_unattested):
                 blockers.append("gateway_model_policy_unverified")
             if luna_local and not exploratory:
                 cap = policy["verified_call_cost_ceiling_microunits"] if policy is not None else None
                 if cap != target.charge_cap:
                     blockers.append("gateway_cost_ceiling_unverified")
-            elif target.billing is not None and target.charge_cap is None:
+            elif target.billing is not None and target.charge_cap is None and not target.gateway_unattested:
                 blockers.append("gateway_cost_ceiling_unverified")
             if not credential_ready:
                 blockers.append("credential_missing")
@@ -983,8 +991,10 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                 **({"generation_control": target.generation_control, **luna_local_evidence(target)}
                    if luna_local else {}),
                 # ADR-066: reported identity and an operator statement, neither attested nor enforced.
-                **({"identity_attestation": "none", "cost_attestation": "operator_declaration",
-                    "cost_ceiling": "internal_reservation_not_enforced"} if exploratory else {}),
+                **({"identity_attestation": "none",
+                    "cost_attestation": "none" if target.luna_unattested_cost else "operator_declaration",
+                    "cost_ceiling": "absent" if target.luna_unattested_cost else "internal_reservation_not_enforced"}
+                   if exploratory else {}),
                 "redirects": False, "proxies": False, "blockers": blockers,
             }
         return {

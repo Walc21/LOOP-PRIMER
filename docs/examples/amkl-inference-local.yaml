@@ -1,7 +1,6 @@
 # Modelos, digests, tarifas e upstreams ilustrativos. Substitua antes de uso autorizado.
 version: 1
 modality: local
-max_run_cost_microunits: 0
 targets:
   producer:
     provider: ollama

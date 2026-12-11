@@ -741,6 +741,25 @@ class M125SchemaIdentityBindingTests(M125Base):
             (None, "OUTPUT_INVALID_JSON"),
         )
 
+    def test_model_content_accepts_one_json_object_inside_an_exact_fence(self):
+        request = self.request()
+        runtime = SimpleNamespace(root=self.root)
+        payload = scientific_payload()
+        raw = json.dumps(payload)
+        fenced = f"```json\r\n{raw}\r\n```"
+        self.assertEqual(
+            InferenceRuntime._validated_document(runtime, request, fenced),
+            (compose_agent_proposal(self.root, request, payload), None),
+        )
+        for response in ("texto", fenced + " explicação", fenced + "\n" + fenced, json.dumps(raw)):
+            with self.subTest(response=response[:35]):
+                self.assertIsNone(InferenceRuntime._validated_document(runtime, request, response)[0])
+        duplicated = '{"scope":[],' + raw[1:]
+        self.assertEqual(
+            InferenceRuntime._validated_document(runtime, request, duplicated),
+            (None, "OUTPUT_CONTRACT_INVALID"),
+        )
+
     def test_non_agent_schema_remains_canonical_and_backward_compatible(self):
         task = self.task()
         task.update({"role_id": "S40", "task_id": "run-1-S40-c0000", "requested_output_schema": "department-packet.schema.json"})

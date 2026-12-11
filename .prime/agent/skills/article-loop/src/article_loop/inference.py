@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 import jsonschema
 
 from .raw_response import RawResponses, capture_call
-from .schema_validation import validator
+from .schema_validation import is_rfc3339_datetime, validator
 from .budget import BudgetLedger
 from .gateway_evidence import (
     CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
@@ -352,7 +352,15 @@ class InferenceTarget:
 
     @property
     def charge_cap(self) -> int | None:
-        return self.billing["max_extra_cost_per_call_microunits"] if self.billing is not None else None
+        return self.billing.get("max_extra_cost_per_call_microunits") if self.billing is not None else None
+
+    @property
+    def luna_unattested_cost(self) -> bool:
+        return self.luna_exploratory and self.gateway_unattested
+
+    @property
+    def gateway_unattested(self) -> bool:
+        return self.billing is not None and self.gateway_policy is None
 
     @property
     def billing_regime(self) -> str:
@@ -412,8 +420,11 @@ class ModelRegistry:
     }
 
     def __init__(self, policy: Mapping[str, Any], *, privacy_mode: str | None = None):
-        if not isinstance(policy, Mapping) or set(policy) - {"generation"} != self._POLICY_FIELDS:
+        if not isinstance(policy, Mapping) or set(policy) - {"generation", "observe_cost_only"} != self._POLICY_FIELDS:
             raise InferenceConfigError("inference policy fields are invalid")
+        self.observe_cost_only = policy.get("observe_cost_only", False)
+        if type(self.observe_cost_only) is not bool:
+            raise InferenceConfigError("inference.observe_cost_only must be boolean")
         if policy.get("schema_version") != SCHEMA_VERSION or policy.get("routing_mode") != "deterministic":
             raise InferenceConfigError("inference policy version/mode is invalid")
         for field in ("enabled", "allow_local", "allow_remote", "allow_paid"):
@@ -460,6 +471,8 @@ class ModelRegistry:
         self.targets: dict[str, InferenceTarget] = {}
         for target_id, raw in pairs:
             self.targets[target_id] = self._target(target_id, raw)
+        if any(target.gateway_unattested for target in self.targets.values()) and not self.observe_cost_only:
+            raise InferenceConfigError("unsigned gateway routing requires observation-only accounting")
         if policy["enabled"] is False and any(target.enabled for target in self.targets.values()):
             raise InferenceConfigError("no target may be enabled while inference is disabled")
         self._validate_fallbacks()
@@ -600,38 +613,46 @@ class ModelRegistry:
         control = raw.get("generation_control")
         luna_local = control in LUNA_CONTROLS
         exploratory = control == LUNA_EXPLORATORY_CONTROL
+        unattested = billing is not None and "gateway_policy" not in raw
         if "generation_control" in raw and (
             not luna_local or endpoint != LUNA_20128_ENDPOINT or not isinstance(billing, Mapping)
             or billing.get("regime") != "monthly_subscription"
-            or not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits"))
+            or (unattested and not exploratory)
+            or (not unattested and not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits")))
         ):
             raise InferenceConfigError("local generation control requires the Luna subscription and an authorized call reserve")
         if endpoint == LUNA_20128_ENDPOINT and (
             provider != GATEWAY_PROVIDER or model not in LUNA_20128_MODELS
-            or env_name != "OMNIROUTE_API_KEY" or billing is None or "gateway_policy" not in raw
+            or env_name != "OMNIROUTE_API_KEY" or billing is None
+            or ("gateway_policy" not in raw and not unattested)
         ):
             raise InferenceConfigError("OmniRoute 20128 requires an authorized Luna model and credential reference")
         if "billing" in raw or "gateway_policy" in raw:
             allowed_gateway_models = (LUNA_20128_MODELS if endpoint == LUNA_20128_ENDPOINT
                                       else (*GATEWAY_MODELS, *CHATGPT_LUNA_MODELS))
+            billing_fields = {"regime", "currency"}
+            if not unattested:
+                billing_fields.add("max_extra_cost_per_call_microunits")
+                if exploratory:
+                    billing_fields.add("operator_declaration")
             if (provider != GATEWAY_PROVIDER or model not in allowed_gateway_models or not raw["paid"]
                     or pricing is not None or fallback is not None or "serving" not in raw
                     or not isinstance(billing, Mapping)
-                    or set(billing) != {"regime", "currency", "max_extra_cost_per_call_microunits",
-                                        *(("operator_declaration",) if exploratory else ())}
+                    or set(billing) != billing_fields
                     or billing["regime"] not in ("monthly_subscription", "unknown")
                     or billing["currency"] != "USD"):
                 raise InferenceConfigError("subscription billing requires a fixed, identified OmniRoute target")
-            charge_cap = billing["max_extra_cost_per_call_microunits"]
+            charge_cap = billing.get("max_extra_cost_per_call_microunits")
             if charge_cap is not None:
                 _bounded_int(charge_cap, "gateway additional charge ceiling", positive=not luna_local)
                 if billing["regime"] == "unknown":
                     raise InferenceConfigError("unknown billing cannot declare an enforced charge ceiling")
-            try:
-                gateway_policy = policy_pin(gateway_policy)
-            except ValueError as error:
-                raise InferenceConfigError(str(error)) from error
-            if exploratory:
+            if not unattested:
+                try:
+                    gateway_policy = policy_pin(gateway_policy)
+                except ValueError as error:
+                    raise InferenceConfigError(str(error)) from error
+            if exploratory and not unattested:
                 # ADR-066 carries no trust anchor and the operator statement is shape-checked only.
                 declaration = billing["operator_declaration"]
                 if (any(value is not None for value in gateway_policy.values())
@@ -748,6 +769,10 @@ class ModelRegistry:
         except KeyError as error:
             raise InferenceRoutingError("unknown inference target") from error
 
+    @property
+    def uses_luna_messages(self) -> bool:
+        return self.luna_local_generation and self.observe_cost_only
+
     def output_limit(self, role: str, target: InferenceTarget) -> int:
         if self.generation is None:
             return target.max_output_tokens
@@ -771,6 +796,19 @@ class ModelRegistry:
             "prime_child_model_routing": PRIME_PER_CHILD_MODEL_SELECTION,
             **({"generation": dict(self.generation)} if self.generation is not None else {}),
         }
+
+
+def prompt_messages(prompt: str, system_prompt: str | None) -> list[dict[str, str]]:
+    messages = [{"role": "user", "content": prompt}]
+    if system_prompt is not None:
+        messages.insert(0, {"role": "system", "content": system_prompt})
+    return messages
+
+
+def prompt_digest(prompt: str, system_prompt: str | None) -> str:
+    if system_prompt is None:
+        return sha256(prompt.encode("utf-8"))
+    return sha256(canonical_bytes(prompt_messages(prompt, system_prompt)))
 
 
 @dataclass(frozen=True)
@@ -804,6 +842,8 @@ class InferenceRequest:
     actor_kind: str | None = None
     actor_id: str | None = None
     requested_output_tokens: int | None = None
+    department_task_created_at: str | None = None
+    system_prompt: str | None = None
 
     def __post_init__(self) -> None:
         _safe_id(self.run_id, "request.run_id")
@@ -838,7 +878,12 @@ class InferenceRequest:
             raise InferenceConfigError("request flags are invalid")
         if not isinstance(self.prompt, str) or not self.prompt or "\x00" in self.prompt:
             raise InferenceConfigError("request prompt is invalid")
-        if self.prompt_hash != sha256(self.prompt.encode("utf-8")):
+        if self.system_prompt is not None and (
+            not isinstance(self.system_prompt, str) or not self.system_prompt.strip()
+            or "\x00" in self.system_prompt
+        ):
+            raise InferenceConfigError("request system prompt is invalid")
+        if self.prompt_hash != prompt_digest(self.prompt, self.system_prompt):
             raise InferenceConfigError("request prompt_hash is invalid")
         if not isinstance(self.prompt_version, str) or not self.prompt_version or len(self.prompt_version) > 256:
             raise InferenceConfigError("request prompt_version is invalid")
@@ -847,6 +892,11 @@ class InferenceRequest:
         judgment_schema = self.requested_output_schema in {"jury-verdict.schema.json", "meta-verdict.schema.json"}
         if self.requested_output_schema not in {"department-packet.schema.json", "agent-proposal.schema.json", "jury-verdict.schema.json", "meta-verdict.schema.json"}:
             raise InferenceConfigError("request output schema is invalid")
+        if self.department_task_created_at is not None and (
+            self.requested_output_schema != "department-packet.schema.json"
+            or self.role_id != "S10" or not is_rfc3339_datetime(self.department_task_created_at)
+        ):
+            raise InferenceConfigError("single-task department packet requires trusted S10 task identity")
         if judgment_schema:
             expected_actors = ({"juror-math", "juror-contrib", "juror-clarity"}
                                if self.requested_output_schema == "jury-verdict.schema.json"
@@ -887,6 +937,10 @@ class InferenceRequest:
             if self.escalation_reason not in ESCALATION_REASONS:
                 raise InferenceConfigError("escalated request lacks a valid reason")
 
+    @property
+    def prompt_size(self) -> int:
+        return len(self.prompt.encode("utf-8")) + len((self.system_prompt or "").encode("utf-8"))
+
     @classmethod
     def from_agent_task(
         cls, root: str | Path, task: Mapping[str, Any], *, prompt: str,
@@ -896,6 +950,7 @@ class InferenceRequest:
         producer_group: str | None = None, escalation_from: str | None = None,
         escalation_reason: str | None = None, context_hash: str | None = None,
         privacy_mode: str = "deny_remote", producer_model: str | None = None,
+        single_task_department: bool = False, system_prompt: str | None = None,
     ) -> "InferenceRequest":
         schema_path = Path(root) / "config" / "schemas" / "agent-task.schema.json"
         if schema_path.is_symlink() or not schema_path.is_file():
@@ -915,6 +970,8 @@ class InferenceRequest:
         _bounded_int(attempt, "attempt")
         if type(extra_judgment) is not bool or type(jury) is not bool:
             raise InferenceConfigError("inference request flags are invalid")
+        if type(single_task_department) is not bool:
+            raise InferenceConfigError("single-task department flag must be boolean")
         role = task["role_id"]
         department = role if role.startswith("S") else f"S{role[1]}0"
         if producer_target is not None:
@@ -936,7 +993,7 @@ class InferenceRequest:
             run_id=task["run_id"], cycle_id=task["cycle_id"],
             task_id=task["task_id"], role_id=role, department_id=department,
             activation_mode=task["activation_mode"],
-            prompt_hash=sha256(prompt.encode("utf-8")),
+            prompt_hash=prompt_digest(prompt, system_prompt),
             prompt_version=task["prompt_version"], base_hash=task["base_hash"],
             requested_output_schema=task["requested_output_schema"],
             required_capabilities=caps, estimate_tokens=estimate_tokens,
@@ -946,6 +1003,8 @@ class InferenceRequest:
             prompt=prompt, escalation_from=escalation_from,
             escalation_reason=escalation_reason, context_hash=context_hash,
             privacy_mode=privacy_mode, producer_model=producer_model,
+            department_task_created_at=task["created_at"] if single_task_department else None,
+            system_prompt=system_prompt,
         )
 
     def identity(self) -> dict[str, Any]:
@@ -979,6 +1038,8 @@ class InferenceRequest:
             })
         if self.requested_output_tokens is not None:
             identity["requested_output_tokens"] = self.requested_output_tokens
+        if self.department_task_created_at is not None:
+            identity["department_task_created_at"] = self.department_task_created_at
         return identity
 
     @property
@@ -1255,10 +1316,47 @@ def model_output_schema(root: str | Path, request: InferenceRequest) -> dict[str
     canonical = load_requested_output_schema(root, request.requested_output_schema)
     if request.requested_output_schema == "agent-proposal.schema.json":
         return agent_proposal_model_schema(root, request.role_id, request.run_id, request.cycle_id)
+    if request.department_task_created_at is not None:
+        return _single_task_department_schema(canonical)
     if request.judgment_context is not None:
         from .routed_evaluation import judgment_payload_schema
         return judgment_payload_schema(canonical, prompt_version=request.prompt_version)
     return canonical
+
+
+def _single_task_department_schema(canonical: Mapping[str, Any]) -> dict[str, Any]:
+    """Project the findings from a smoke with no admitted specialists."""
+    fields = ("status", "no_change_justification", "evidence_locators")
+    properties = deepcopy({name: canonical["properties"][name] for name in fields})
+    properties["status"]["enum"].remove("complete")
+    no_change = deepcopy(canonical["allOf"][0])
+    no_change["then"]["properties"] = {
+        name: value for name, value in no_change["then"]["properties"].items()
+        if name in properties
+    }
+    return {
+        "type": "object", "additionalProperties": False,
+        "required": list(fields), "properties": properties,
+        "allOf": [no_change],
+    }
+
+
+def _compose_single_task_department(
+    root: str | Path, request: InferenceRequest, payload: Any,
+) -> dict[str, Any]:
+    """Translate S10 findings into the existing department artifact shape."""
+    canonical = load_requested_output_schema(root, request.requested_output_schema)
+    validator(_single_task_department_schema(canonical)).validate(payload)
+    packet = {
+        **payload,
+        **output_identity_values(request),
+        "schema_version": canonical["properties"]["schema_version"]["const"],
+        "packet_id": request.task_id,
+        "created_at": request.department_task_created_at,
+        "proposal_ids": [], "specialist_task_ids": [], "dependency_reviews": [],
+    }
+    validator(canonical).validate(packet)
+    return packet
 
 
 def trusted_protocol_envelope(
@@ -1313,6 +1411,21 @@ def compose_agent_proposal(
         validator(model_output_schema(root, request)).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
+    if payload.get("lean_proofs"):
+        from .amkl.proof_support import PROOF_SUPPORT, load_proof_support, proof_prelude
+
+        support = (load_proof_support(Path(root), request.role_id)
+                   if request.role_id in PROOF_SUPPORT else None)
+        if support is not None:
+            prefix = proof_prelude(support)
+            payload["lean_proofs"] = [{**item, "proof": prefix + item["proof"]}
+                                      for item in payload["lean_proofs"]]
+            if "manuscript" in support:
+                payload["patch_or_operations"] = {
+                    "kind": "operations",
+                    "operations": [{"op": "replace", "target": "latex-source/paper.tex",
+                                    "value": support["manuscript"]}],
+                }
     envelope = trusted_protocol_envelope(root, request, payload)
     proposal = {**envelope, **deepcopy(payload), **deepcopy(owned)}
     try:
@@ -1426,7 +1539,7 @@ class ModelRouter:
                 continue
             if request.max_output_tokens > self.registry.output_limit(request.effective_routing_role_id, target) or request.estimate_tokens + request.max_output_tokens > target.context_limit:
                 continue
-            if len(request.prompt.encode("utf-8")) > max(4096, target.context_limit * 16):
+            if request.prompt_size > max(4096, target.context_limit * 16):
                 continue
             if not set(required).issubset(target.capabilities):
                 continue
@@ -1607,6 +1720,21 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     if len(result) != len(pairs):
         raise InferenceOutputError("model output repeats an object key")
     return result
+
+
+_JSON_CONTENT_BLOCK = re.compile(r"```json[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"invalid JSON constant {value}")
+
+
+def _decode_model_content(response: str) -> Any:
+    """Decode the whole content string or the contents of one JSON fence."""
+    text = response.strip(" \t\r\n")
+    block = _JSON_CONTENT_BLOCK.fullmatch(text)
+    return json.loads(block[1] if block else text, object_pairs_hook=_unique_keys,
+                      parse_constant=_reject_json_constant)
 
 
 def effective_usage(result: Any) -> Any:
@@ -1878,23 +2006,53 @@ class InferenceStore:
             raise InferenceIntegrityError("durable output must be an object")
         return {"manifest": manifest, "document": document, "bytes": data, "path": output_path}
 
-    def materialize_output(self, call_id: str, workspace: str | Path) -> dict[str, Any]:
-        loaded = self.output_for_call(call_id)
-        if loaded is None:
-            raise InferenceIntegrityError("durable output is missing")
-        directory = Path(workspace)
-        resolved = directory.resolve()
-        if directory.is_symlink() or not directory.is_dir() or self.root not in resolved.parents:
+    def output_for_receipt(self, receipt: Mapping[str, Any]) -> dict[str, Any]:
+        """Reopen the canonical document bound to an accepted inference receipt."""
+        loaded = self.output_for_call(receipt["call_id"])
+        if (loaded is None or receipt.get("output_sha256") is None
+                or any(loaded["manifest"].get(key) != value for key, value in receipt.items()
+                       if key != "receipt_hash")):
+            raise InferenceIntegrityError("durable output differs from inference receipt")
+        schema = load_requested_output_schema(self.contract_root, receipt["requested_output_schema"])
+        try:
+            validator(schema).validate(loaded["document"])
+        except jsonschema.ValidationError as error:
+            raise InferenceIntegrityError("durable output violates destination schema") from error
+        return loaded
+
+    def materialize_output(
+        self, call_id: str, workspace: str | Path, *, request: InferenceRequest | None = None,
+    ) -> dict[str, Any]:
+        receipt = self.receipt_for_call(call_id)
+        if receipt is None:
+            raise InferenceIntegrityError("workspace handoff requires an inference receipt")
+        schema_name = receipt["requested_output_schema"]
+        filename = {
+            "agent-proposal.schema.json": "agent-proposal.json",
+            "department-packet.schema.json": "department-packet.json",
+        }.get(schema_name)
+        if filename is None:
+            raise InferenceIntegrityError("inference format has no M6 workspace destination")
+        loaded = self.output_for_receipt(receipt)
+        if request is not None and (
+            (receipt["run_id"], receipt["task_id"], schema_name)
+            != (request.run_id, request.task_id, request.requested_output_schema)
+            or not output_identity_matches(request, loaded["document"])
+        ):
+            raise InferenceIntegrityError("workspace handoff differs from destination task")
+        directory = Path(workspace).absolute()
+        if directory != directory.resolve() or not directory.is_dir() or self.root not in directory.parents:
             raise InferenceIntegrityError("M6 workspace is unsafe")
-        target = directory / "agent-proposal.json"
-        if target.is_symlink():
-            raise InferenceIntegrityError("M6 output path is symlinked")
+        target = directory / filename
         data = loaded["bytes"]
-        if target.exists():
-            if not target.is_file() or target.read_bytes() != data:
-                raise InferenceIntegrityError("M6 output conflicts with durable inference output")
-        else:
-            self._atomic(target, data)
+        with self._lock():
+            if target.is_symlink():
+                raise InferenceIntegrityError("M6 output path is symlinked")
+            if target.exists():
+                if not target.is_file() or target.read_bytes() != data:
+                    raise InferenceIntegrityError("M6 output conflicts with durable inference output")
+            else:
+                self._atomic(target, data)
         return {"path": str(target), "sha256": loaded["manifest"]["output_sha256"]}
 
     def receipt_for_call(self, call_id: str) -> dict[str, Any] | None:
@@ -2008,16 +2166,21 @@ class InferenceRuntime:
         if degenerate_repetition(response):
             return None, "OUTPUT_REPETITION_DETECTED"
         try:
-            value = json.loads(response, object_pairs_hook=_unique_keys)
+            value = _decode_model_content(response)
+        except (ValueError, RecursionError):
+            return None, "OUTPUT_INVALID_JSON"
+        except InferenceOutputError:
+            return None, "OUTPUT_CONTRACT_INVALID"
+        try:
             if request.requested_output_schema == "agent-proposal.schema.json":
                 return compose_agent_proposal(contract_root, request, value), None
+            if request.department_task_created_at is not None:
+                return _compose_single_task_department(contract_root, request, value), None
             if request.judgment_context is not None:
                 from .routed_evaluation import compose_judgment
                 return compose_judgment(contract_root, request, value), None
             schema = load_requested_output_schema(contract_root, request.requested_output_schema)
             validator(schema).validate(value)
-        except json.JSONDecodeError:
-            return None, "OUTPUT_INVALID_JSON"
         except jsonschema.ValidationError:
             return None, "OUTPUT_SCHEMA_INVALID"
         except InferenceOutputError as error:
@@ -2067,7 +2230,8 @@ class InferenceRuntime:
         return cost, target.pricing.currency
 
     @staticmethod
-    def provider_evidence(result: InferenceResult, target: InferenceTarget, reserve: int, output_limit: int) -> dict[str, Any]:
+    def provider_evidence(result: InferenceResult, target: InferenceTarget, reserve: int, output_limit: int,
+                          *, observe_cost_only: bool = False) -> dict[str, Any]:
         quoted = None
         if target.pricing and result.usage_available:
             quoted = target.pricing.cost(result.input_tokens, result.output_tokens, result.cache_tokens)
@@ -2077,7 +2241,7 @@ class InferenceRuntime:
             if reported > 2**63 - 1:
                 raise InferenceBackendError("BACKEND_FAILURE", "reported cost exceeds accounting range", sent=True)
         # A reported cost is only trusted below the ceiling when usage is known too.
-        if reported is not None and not result.usage_available and reported <= reserve:
+        if reported is not None and not observe_cost_only and not result.usage_available and reported <= reserve:
             reported = None
         status = (
             "confirmed" if reported is not None else "local_zero" if target.local
@@ -2093,9 +2257,10 @@ class InferenceRuntime:
             "provider_currency": result.provider_currency,
             "cost_status": status,
             "quoted_cost_microunits": quoted,
-            "reserved_cost_microunits": reserve,
+            "reserved_cost_microunits": None if observe_cost_only else reserve,
             # ADR-066: served_* above are reported by the gateway, not attested.
-            **({"identity_attestation": "none", "cost_attestation": "operator_declaration"}
+            **({"identity_attestation": "none", "cost_attestation": (
+                "none" if target.luna_unattested_cost else "operator_declaration")}
                if target.luna_exploratory else {}),
         }
 
@@ -2121,25 +2286,33 @@ class InferenceRuntime:
         if route is None:
             raise InferenceRoutingError("generation requires a fixed route")
         target = self.registry.target(route["targets"][0])
+        if self.registry.uses_luna_messages != (request.system_prompt is not None):
+            raise InferenceRoutingError("generation request does not match the profile's message roles")
         contract, _ = load_generation_contract(self.contract_root, config["contract_sha256"],
                                                luna_local=target.luna_local_generation)
         requested = request.max_output_tokens
         ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
         schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
 
-        def render(limit: int) -> str:
-            return contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n" + request.prompt
+        def render(limit: int) -> tuple[str, str | None]:
+            generation = contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n"
+            if request.system_prompt is not None:
+                return request.prompt, generation + request.system_prompt
+            return generation + request.prompt, None
 
         # Use the initial (longest) decimal value for the bound. Reducing the
         # ceiling cannot increase the UTF-8 size of the compiled wire prompt.
-        estimated_input = (len(canonical_bytes(render(ceiling))) + schema_bytes
+        first_prompt, first_system = render(ceiling)
+        prompt_payload = first_prompt if first_system is None else prompt_messages(first_prompt, first_system)
+        estimated_input = (len(canonical_bytes(prompt_payload)) + schema_bytes
                            + GENERATION_INPUT_OVERHEAD)
         estimated_input = max(request.estimate_tokens, estimated_input)
         effective = min(ceiling, target.context_limit - estimated_input)
         if effective < 1 or estimated_input > config["max_input_tokens"]:
             raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
-        prompt = render(effective)
-        return replace(request, prompt=prompt, prompt_hash=sha256(prompt.encode("utf-8")),
+        prompt, system_prompt = render(effective)
+        return replace(request, prompt=prompt, system_prompt=system_prompt,
+                       prompt_hash=prompt_digest(prompt, system_prompt),
                        estimate_tokens=estimated_input, max_output_tokens=effective,
                        requested_output_tokens=requested)
 
@@ -2198,7 +2371,7 @@ class InferenceRuntime:
             transport = transport_schema(self.contract_root, request, target)
         if not target.local and request.context_hash is None:
             raise InferenceRoutingError("remote routing requires a hash-bound materialized context")
-        if target.paid and (
+        if target.paid and not self.registry.observe_cost_only and (
             self.ledger.max_run_cost_microunits is None
             or (target.billing is not None and (
                 target.charge_cap is None or self.ledger.currency != "USD"
@@ -2210,7 +2383,9 @@ class InferenceRuntime:
         ):
             raise InferenceRoutingError("paid routing lacks matching monetary enforcement")
         if not target.local:
-            if any(str(path) in request.prompt for path in (self.root, self.contract_root, Path.home())):
+            if any(str(path) in message["content"]
+                   for path in (self.root, self.contract_root, Path.home())
+                   for message in prompt_messages(request.prompt, request.system_prompt)):
                 raise InferenceRoutingError("remote prompt carries a local filesystem path")
         durable_output = self.store.output_for_call(call_id)
         backend = None
@@ -2235,7 +2410,7 @@ class InferenceRuntime:
                     "BACKEND_FAILURE", "configured credential environment variable is unavailable",
                     sent=False, detail="credential_missing",
                 )
-            if target.luna_local_generation and (
+            if target.luna_local_generation and not self.registry.observe_cost_only and (
                 not luna_run_cost_authorized(self.ledger.max_run_cost_microunits) or self.ledger.currency != "USD"
             ):
                 raise InferenceRoutingError("Luna local generation requires a run authorization within USD 10")
@@ -2278,7 +2453,7 @@ class InferenceRuntime:
             "cycle_id": request.cycle_id,
         })
         receipt_id = self.receipt_id(call_id)
-        estimated_cost = self._estimated_cost(request, target)
+        estimated_cost = 0 if self.registry.observe_cost_only else self._estimated_cost(request, target)
         reservation = self.ledger.reserve(
             # BudgetLimits.total_tokens accounts for observed input + output,
             # while ModelRouter separately adds max_output_tokens to the input
@@ -2374,8 +2549,10 @@ class InferenceRuntime:
             created_at = self.clock.now_utc() if self.clock is not None else _now()
             evidence = None
             if target.serving is not None:
-                evidence = self.provider_evidence(result, target, estimated_cost, request.max_output_tokens)
-                cost_microunits, currency = provider_debit(evidence), "USD"
+                evidence = self.provider_evidence(result, target, estimated_cost, request.max_output_tokens,
+                                                  observe_cost_only=self.registry.observe_cost_only)
+                cost_microunits = provider_debit(evidence)
+                currency = "USD" if cost_microunits is not None else None
                 failure = provider_failure(result, target, request.max_output_tokens, evidence,
                                            generation=generation)
                 if failure is not None:
@@ -2656,7 +2833,7 @@ def validate_provider_receipt(
             raise InferenceIntegrityError("strict generation requires the forwarded ceiling and verified capacity")
     elif generation is not None or route.get("generation") is not None:
         raise InferenceIntegrityError("unexpected generation evidence")
-    reserve = target.reservation_cost(output_limit)
+    reserve = 0 if registry.observe_cost_only else target.reservation_cost(output_limit)
     if not 0 < output_limit <= target.max_output_tokens or reservation["estimated_cost_microunits"] != reserve:
         raise InferenceIntegrityError("provider receipt exceeds the frozen reservation")
     observed = InferenceResult(
@@ -2668,7 +2845,8 @@ def validate_provider_receipt(
         reasoning_tokens=generation["reasoning_tokens"] if generation is not None else None,
         usage_inconsistent=generation["usage_inconsistent"] if generation is not None else False,
     )
-    computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit)
+    computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit,
+                                                  observe_cost_only=registry.observe_cost_only)
     computed["failure"] = provider_failure(observed, target, output_limit, computed, generation=generation)
     recorded = dict(evidence)
     digest = recorded.pop("transport_schema_sha256", None)
@@ -2690,7 +2868,9 @@ def validate_provider_receipt(
             raise InferenceIntegrityError("persisted subscription charge differs from signed gateway evidence")
     elif gateway_receipt is not None:
         raise InferenceIntegrityError("unexpected signed gateway receipt")
-    if (recorded != computed or (digest is None) != (target.schema_dialect is None) or receipt["currency"] != "USD" or receipt["cost_microunits"] != provider_debit(computed)
+    debit = provider_debit(computed)
+    if (recorded != computed or (digest is None) != (target.schema_dialect is None)
+            or receipt["currency"] != ("USD" if debit is not None else None) or receipt["cost_microunits"] != debit
             or (computed["failure"] is not None and (
                 receipt["finish_reason"] != "error" or receipt["output_sha256"] is not None
             )) or (computed["failure"] is None and receipt["finish_reason"] not in {"stop", "schema_invalid"})):
@@ -2704,9 +2884,11 @@ def _usd_microunits(decimal_cost: str) -> int:
     return int(dollars) * 1_000_000 + micros + int(round_up)
 
 
-def provider_debit(evidence: Mapping[str, Any]) -> int:
+def provider_debit(evidence: Mapping[str, Any]) -> int | None:
     if evidence["cost_status"] == "confirmed":
         return _usd_microunits(evidence["provider_cost"])
+    if evidence["reserved_cost_microunits"] is None and evidence["cost_status"] == "local_zero":
+        return 0
     return evidence["reserved_cost_microunits"]
 
 
@@ -2735,8 +2917,9 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
         identity_ok = target.serving.matches(requested, result.served_model, result.served_upstream)
     if not identity_ok:
         return "PROVIDER_IDENTITY_MISMATCH"
-    if (provider_debit(evidence) > evidence["reserved_cost_microunits"]
-            or (evidence["quoted_cost_microunits"] or 0) > evidence["reserved_cost_microunits"]):
+    reserve = evidence["reserved_cost_microunits"]
+    if reserve is not None and (provider_debit(evidence) > reserve
+                                or (evidence["quoted_cost_microunits"] or 0) > reserve):
         return "PROVIDER_COST_OVERRUN"
     if result.provider_cost is not None and result.provider_currency != "USD":
         return "PROVIDER_CURRENCY_UNVERIFIED"

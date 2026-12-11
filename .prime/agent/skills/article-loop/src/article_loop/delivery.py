@@ -216,11 +216,22 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             raise DeliveryError("frozen generation contract is invalid") from error
     accounting = {}
     raw_plan_digest = None
+    revision_limit = 0
+    formal_cooperation = False
     if strict:
         plan_path = _contained(root, "run-plan.json", exists=True)
         _require(plan_path.stat().st_size <= 1_048_576, "configured inference plan exceeds bounds")
         plan = json.loads(plan_path.read_bytes())
         scope = plan.get("inference_selection")
+        revision_limit = plan.get("formal_revisions", 0)
+        formal_cooperation = plan.get("formal_cooperation", False)
+        from .amkl.proof_support import PROOF_SUPPORT, load_proof_support, support_digest_key
+
+        for role in PROOF_SUPPORT:
+            key = support_digest_key(role)
+            if key in plan:
+                _require(formal_cooperation is True, f"{role} proof support lacks frozen cooperation")
+                load_proof_support(root, role, expected=plan[key])
         if plan.get("capture_raw_responses") is True:
             raw_plan_digest = plan_digest(root)
         try:
@@ -235,11 +246,16 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             and authorization.get("config_hash") == ledger.config_hash
             and authorization.get("routing_policy_hash") == registry.policy_hash
             and authorization.get("max_run_cost_microunits") == ledger.max_run_cost_microunits
-            and authorization.get("approval_reference") == f"human-authorized:{root.name}:{plan_digest(root)}",
+            and plan.get("authorization_reference") == (
+                f"run-command:{root.name}" if registry.observe_cost_only else f"human-authorized:{root.name}"
+            )
+            and authorization.get("approval_reference") == f"{plan['authorization_reference']}:{plan_digest(root)}",
             "configured inference scope differs from M12 authorization",
         )
-        accounting = {"modality": scope["modality"], "currency": ledger.currency, "budget_debit_microunits": 0,
-                      "provider_confirmed_cost_microunits": 0, "unconfirmed_debit_microunits": 0,
+        accounting = {"modality": scope["modality"], "currency": ledger.currency,
+                      "budget_debit_microunits": None if registry.observe_cost_only else 0,
+                      "provider_confirmed_cost_microunits": None if registry.observe_cost_only else 0,
+                      "unconfirmed_debit_microunits": None if registry.observe_cost_only else 0,
                       "cost_status_counts": {}, "max_run_cost_microunits": ledger.max_run_cost_microunits}
     storage = InferenceStore(root, run_id)
     raw_responses = RawResponses(storage, raw_plan_digest) if raw_plan_digest is not None else None
@@ -248,6 +264,41 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     _require(bool(receipts), "routed evidence has no receipts")
     calls = {item["call_id"] for item in receipts}
     _require(len(calls) == len(receipts) == len(reservations), "budget/inference call coverage differs")
+    from .amkl.operational import MAX_FORMAL_REVISIONS, formal_revision_chain, producer_assistance
+
+    _require(type(revision_limit) is int and 0 <= revision_limit <= MAX_FORMAL_REVISIONS,
+             "invalid formal revision limit")
+    _require(type(formal_cooperation) is bool and (not formal_cooperation or revision_limit > 0),
+             "invalid formal cooperation mode")
+    draft_receipts = set()
+    if revision_limit:
+        receipt_by_id = {item["receipt_id"]: item for item in receipts}
+        settled_order = [receipt_by_id.get(event["payload"]["receipt_id"]) for event in budget_events
+                         if event["event_type"] == "RECONCILED"]
+        frozen_plan = plan_digest(root)
+        for cycle in range(cycle_id + 1):
+            if formal_cooperation:
+                workers = [item["role_id"] for item in settled_order if item is not None
+                           and item["cycle_id"] == cycle and item["role_id"] in {"W31", "W32", "W33"}]
+                _require(list(dict.fromkeys(workers)) == ["W32", "W33", "W31"]
+                         and workers == sorted(workers, key=("W32", "W33", "W31").index)
+                         and producer_assistance(root, run_id, cycle) is not None,
+                         "formal producers did not follow the verified handoff order")
+            for role in ("W31", "W32", "W33"):
+                ordered = [item for item in settled_order if item is not None
+                           and item["cycle_id"] == cycle and item["role_id"] == role]
+                chain = formal_revision_chain(root, run_id, cycle, role)
+                if chain is None:
+                    _require(len(ordered) <= 1, "multiple formal deliveries have no revision chain")
+                    continue
+                _require(2 <= len(ordered) <= revision_limit + 1
+                         and len({item["task_id"] for item in ordered}) == 1,
+                         "formal revision chain exceeds its task or budget")
+                hashes = [item["receipt_hash"] for item in ordered]
+                _require(chain == {"version": 1, "plan": frozen_plan, "role": role,
+                                   "drafts": hashes[:-1], "final": hashes[-1]},
+                         "formal revision chain differs from settled inference")
+                draft_receipts.update(hashes[:-1])
     contexts = {cycle_id: (synthesis, record)}
     if settings is not None and cycle_id:
         for relative in ("state/checkpoints", "state/decisions", "state/locks", "state/snapshots",
@@ -341,7 +392,10 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 )
             else:
                 m6 = proposals_by_cycle[receipt["cycle_id"]].get(output["document"].get("proposal_id"))
-                _require(m6 is not None and m6["sha256"] == receipt["output_sha256"], "routed output is not the accepted M6 receipt")
+                if receipt["receipt_hash"] in draft_receipts:
+                    _require(m6 is None, "a formal draft was published as an M6 proposal")
+                else:
+                    _require(m6 is not None and m6["sha256"] == receipt["output_sha256"], "routed output is not the accepted M6 receipt")
         reservation = reservations.get(receipt["reservation_id"])
         identity_fields = ("call_id", "cycle_id", "role_id", "routing_role_id", "provider", "model", "attempt")
         _require(
@@ -363,19 +417,28 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             _require(evidence["failure"] is None and output is not None and receipt["usage_available"]
                      and settled[0]["payload"].get("inference_receipt_sha256") == receipt["receipt_hash"],
                      "inference output is not backed by accepted serving evidence")
-            accounting["budget_debit_microunits"] += receipt["cost_microunits"]
             state = evidence["cost_status"]
-            metric = "provider_confirmed_cost_microunits" if state == "confirmed" else "unconfirmed_debit_microunits"
-            accounting[metric] += receipt["cost_microunits"]
+            if registry.observe_cost_only:
+                if state == "confirmed":
+                    accounting["provider_confirmed_cost_microunits"] = (
+                        (accounting["provider_confirmed_cost_microunits"] or 0) + receipt["cost_microunits"]
+                    )
+            else:
+                accounting["budget_debit_microunits"] += receipt["cost_microunits"]
+                metric = "provider_confirmed_cost_microunits" if state == "confirmed" else "unconfirmed_debit_microunits"
+                accounting[metric] += receipt["cost_microunits"]
             counts = accounting["cost_status_counts"]
             counts[state] = counts.get(state, 0) + 1
         for field in ("input_tokens", "output_tokens", "cache_tokens", "wall_time_seconds", "cost_microunits", "currency"):
             _require(settled[0]["payload"].get(field) == receipt.get(field), "budget usage differs from inference receipt")
     if settings is not None:
         formal["amkl_operation_costs"] = audited_usage(cycle_id + 1, receipts, list(settled_formal.values()))
+    if revision_limit:
+        formal["formal_revision_drafts"] = len(draft_receipts)
     if strict:
-        _require(accounting["budget_debit_microunits"] <= ledger.max_run_cost_microunits,
-                 "reconciled inference exceeds the authorized shared ceiling")
+        if not registry.observe_cost_only:
+            _require(accounting["budget_debit_microunits"] <= ledger.max_run_cost_microunits,
+                     "reconciled inference exceeds the authorized shared ceiling")
         formal["provider_accounting"] = accounting
     return {"calls": len(receipts), "receipt_ids": sorted(item["receipt_id"] for item in receipts),
             "assurance": "reported_usage", **formal}
@@ -523,6 +586,19 @@ def _verify_completed_cycle(root: str | Path, run_id: str, *, cycle_id: int, jud
             expected_reference = {"candidate_id": record.candidate_id, "candidate_content_hash": record.candidate_content_hash, "decision_id": decision["decision_id"], "action": decision["action"], "applied_at": receipt["applied_at"], "reason_code": decision.get("reason_code"), "scores": dict(record.dimension_scores_challenger), "correctness_math_pass": bool(record.correctness_math_pass), "pareto_relation": decision.get("pareto_relation")}
             _require(reference == expected_reference, "disposition reference differs")
             artifact = {"locator": destination + "/reference.json", "sha256": _hash(path), "content_hash": record.candidate_content_hash}
+        elif decision["action"] in {"CONTINUE_UNCHANGED", "REFOCUS_AND_CONTINUE"}:
+            from .amkl.operational import _champion
+
+            expected = f"state/decisions/{run_id}/c{cycle_id:04d}/next-cycle.json"
+            _require(destination == expected, "next-cycle locator differs")
+            path = _contained(root, expected, exists=True)
+            _require(_read_canonical_json(path, "next-cycle preparation") == {
+                "decision_id": decision["decision_id"], "action": decision["action"],
+                "candidate_id": record.candidate_id, "prepared_at": receipt["applied_at"],
+            }, "next-cycle preparation differs from verified evidence")
+            _require(_champion(root, run=run_id) == (manifest["base_candidate_id"], record.base_hash),
+                     "next-cycle champion differs from the retained base")
+            artifact = {"locator": destination, "sha256": _hash(path)}
         elif judgment_checkpoint:
             expected = f"state/decisions/{run_id}/c{cycle_id:04d}/extra-judgment.json"
             _require(destination == expected, "extra judgment locator differs")
@@ -536,7 +612,7 @@ def _verify_completed_cycle(root: str | Path, run_id: str, *, cycle_id: int, jud
             artifact = {"locator": destination, "sha256": _hash(path)}
         else:
             # An operational checkpoint is not a scientific deliverable.
-            raise DeliveryError("delivery audit supports PROMOTE, ARCHIVE_PARETO and REJECT dispositions")
+            raise DeliveryError("delivery audit supports PROMOTE, ARCHIVE_PARETO, REJECT and explicit continuation")
         routed = _verify_routed(root, run_id, synthesis, record, events)
         _require(finalizer.store.read_events(run_id) == events, "event log changed during delivery audit")
         return {

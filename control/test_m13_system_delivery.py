@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -162,6 +163,38 @@ class M13SystemTests(unittest.TestCase):
         request_path.write_bytes(canonical(request))
         with self.assertRaisesRegex(DeliveryError, "extra judgment request differs"):
             verify_extra_judgment_checkpoint(f.root, f.run_id)
+
+    def test_refocus_keeps_the_champion_and_audits_the_runner_continuation(self):
+        from control.test_m9_diagnosis import DIMENSIONS, DimensionScoresJurorAdapter
+        from scripts import local_loopback_full_cycle as runner
+
+        f = self.fixture()
+        f.candidate()
+        f.gates()
+        scores = {dimension: 4 for dimension in DIMENSIONS}
+        jurors = {
+            role: DimensionScoresJurorAdapter(
+                juror_id=role, specialty=specialty, preferred_winner="A",
+                scores_a=scores, scores_b={**scores, "scientific_contribution": 2},
+            )
+            for role, specialty in (("juror-math", "correctness_math"),
+                                    ("juror-contrib", "scientific_contribution"), ("juror-clarity", "clarity"))
+        }
+        with patch.object(runner, "diagnose_cycle", partial(diagnose_cycle, mde=3.0)):
+            outcome = runner._complete_cycle(
+                f.root, f.run_id, f.manifest["candidate_id"], f.gate_report["report_locator"],
+                jurors, FakeMetaReviewerAdapter(), {role: f"fixture-{role}" for role in jurors},
+                lambda: None, allow_test_doubles=True,
+            )
+        self.assertEqual((outcome["status"], outcome["action"]), ("complete", "REFOCUS_AND_CONTINUE"))
+        self.assertFalse((f.root / "versions/champion/v0001").exists())
+        path = f.root / outcome["audit"]["artifact"]["locator"]
+        record = json.loads(path.read_bytes())
+        record["candidate_id"] = "unbound-candidate"
+        path.chmod(0o644)
+        path.write_bytes(canonical(record))
+        with self.assertRaisesRegex(DeliveryError, "next-cycle preparation differs"):
+            verify_delivery(f.root, f.run_id)
 
     def test_meta_cannot_substitute_gate_identity(self):
         class WrongGate(FakeMetaReviewerAdapter):

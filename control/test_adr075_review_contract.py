@@ -95,6 +95,37 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(self.sent("W31")["properties"]["affected_claims"]["items"]["enum"], CLAIMS)
         self.assertIn("lean_proofs", self.sent("W31")["properties"])
 
+    def test_model_content_composes_amkl_proofs_and_scope_reviews(self):
+        proof = {"name": "AMKL.Fixture", "statement": "True", "proof": "True.intro",
+                 "claim": CLAIMS[0], "locator": "page:1", "dependencies": []}
+        reviews = {extract: {"verdict": "abstain", "reason": "fixture"} for extract in EXTRACTS}
+        for role, extra in (
+            ("W31", {"affected_claims": CLAIMS, "lean_proofs": [proof]}),
+            ("W21", {"scope_reviews": reviews}),
+            ("W22", {"scope_reviews": reviews}),
+        ):
+            with self.subTest(role=role):
+                request = I.InferenceRequest(
+                    "run", 0, f"run-{role}-c0000", role, f"S{role[1]}0", "RUN",
+                    I.sha256(b"fixture"), "test", "c" * 64, "agent-proposal.schema.json",
+                    ("language", "structured_output"), 20, 100, 0, False, False,
+                    None, None, "fixture",
+                )
+                fields = self.schema(role)["properties"]
+                payload = {key: value for key, value in proposal(role).items() if key in fields}
+                payload["patch_or_operations"] = {"kind": "no_op", "justification": "No manuscript changes."}
+                payload.update(extra)
+                text = f"```json\n{json.dumps(payload)}\n```"
+                document, reason = I.InferenceRuntime._validated_document(
+                    SimpleNamespace(root=self.root), request, text,
+                )
+                self.assertIsNone(reason)
+                self.assertEqual(document["role_id"], role)
+                self.assertEqual(document["dependencies"], [])
+                self.assertEqual(document["requested_validations"], ["correctness_math"] if role == "W22" else [])
+                for key, value in extra.items():
+                    self.assertEqual(document[key], value)
+
     def test_verdicts_map_to_decisions_and_abstention_or_prose_decide_nothing(self):
         typed = {"evidence_locators": [], "scope_reviews": {
             EXTRACTS[0]: {"verdict": "reject", "reason": "x"}, EXTRACTS[1]: {"verdict": "abstain", "reason": "y"}}}

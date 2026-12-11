@@ -14,7 +14,7 @@ AUTHORIZED=0
 usage() {
     cat <<'EOF'
 Usage: bash bin/start-prime.sh [--root PATH] [--template NAME] [--dry-run]
-       bash bin/start-prime.sh --live --authorize-live [--root PATH]
+       bash bin/start-prime.sh --live [--root PATH]
 
 The default is a local dry-run. Live mode requires explicit authorization,
 fail-closed budget/configuration, a clean local preflight, and prime-agent in PATH.
@@ -116,11 +116,6 @@ print(json.dumps({
 }))
 PY
     exit 0
-fi
-
-if [[ "$AUTHORIZED" != 1 ]]; then
-    echo "live mode requires --authorize-live" >&2
-    exit 1
 fi
 
 # M11 consumes the already versioned fail-closed budget declaration. It does

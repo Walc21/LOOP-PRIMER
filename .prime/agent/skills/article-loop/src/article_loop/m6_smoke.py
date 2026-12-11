@@ -230,7 +230,7 @@ class SmokeConfig:
     max_concurrency: int
     max_retries: int
     max_cycles: int
-    max_cost_microunits: int
+    max_cost_microunits: int | None
     deny_remote: bool
 
     @classmethod
@@ -260,11 +260,14 @@ class SmokeConfig:
             raise M6SmokeError("deny_remote must be strictly true")
         fixed = {
             "max_calls": 1, "max_concurrency": 1, "max_retries": 0,
-            "max_cycles": 1, "max_cost_microunits": 0,
+            "max_cycles": 1,
         }
         for name, expected in fixed.items():
             if type(value.get(name)) is not int or value[name] != expected:
                 raise M6SmokeError(f"{name} must equal {expected}")
+        cost_limit = value["max_cost_microunits"]
+        if cost_limit is not None and (type(cost_limit) is not int or cost_limit != 0):
+            raise M6SmokeError("max_cost_microunits must be absent or zero")
         timeout = _integer(value.get("timeout_seconds"), label="timeout_seconds", minimum=1)
         context = _integer(value.get("context_limit"), label="context_limit", minimum=1)
         output = _integer(value.get("max_output_tokens"), label="max_output_tokens", minimum=1)
@@ -280,7 +283,7 @@ class SmokeConfig:
             Path(value["attempt_root"]), Path(value["selection_manifest"]),
             role, model, _endpoint(value["endpoint"]), dialect,
             _utc(value["deadline_utc"], label="deadline_utc"), timeout, context,
-            output, 1, 1, 0, 1, 0, True,
+            output, 1, 1, 0, 1, cost_limit, True,
         )
 
     def public(self) -> dict[str, Any]:
@@ -872,40 +875,36 @@ def _prepare_smoke(
         )
     except (PromptContractError, PromptIntegrityError) as error:
         raise M6SmokeError("compiled prompt validation failed") from error
-    prompt_prefix = compiled.text
-    if config.role_id == "W11":
-        provisional_prompt = compiled.text
-        provisional = InferenceRequest.from_agent_task(
-            contracts, task, prompt=provisional_prompt,
-            required_capabilities=("language", "structured_output"),
-            estimate_tokens=0, max_output_tokens=config.max_output_tokens,
-            context_hash=context.context_hash, privacy_mode="deny_remote",
-        )
-        payload_schema = model_output_schema(contracts, provisional)
-        marker = "\n# Schema de saída\n"
-        before_schema, separator, _ = compiled.text.rpartition(marker)
-        if not separator:
-            raise M6SmokeError("compiled prompt lacks its output schema boundary")
-        prompt_prefix = (
-            before_schema + marker
-            + json.dumps(
-                payload_schema, ensure_ascii=False, sort_keys=True,
-                separators=(",", ":"),
-            )
-            + "\n\n# Contrato routed de saída\n"
-            + "Retorne exatamente um objeto JSON e nenhum texto, Markdown ou bloco "
-              "fora dele. Inclua todos e somente os campos científicos exigidos "
-              "pelo schema acima. Não inclua campos de identidade ou protocolo; "
-              "LOOP os deriva da AgentTask validada.\n"
-        )
-    prompt = prompt_prefix + "\n# Materialized authorized M3 selection\n" + context.prompt_fragment()
     provisional = InferenceRequest.from_agent_task(
-        contracts, task, prompt=prompt,
+        contracts, task, prompt=compiled.text,
         required_capabilities=("language", "structured_output"),
         estimate_tokens=0, max_output_tokens=config.max_output_tokens,
         context_hash=context.context_hash, privacy_mode="deny_remote",
+        single_task_department=config.role_id == "S10",
     )
     schema = model_output_schema(contracts, provisional)
+    before_schema, marker, _ = compiled.text.rpartition("\n# Schema de saída\n")
+    if not marker:
+        raise M6SmokeError("compiled prompt lacks its output schema boundary")
+    guidance = (
+        "Retorne exatamente um objeto JSON e nenhum texto, Markdown ou bloco "
+        "fora dele. Inclua todos e somente os campos científicos exigidos "
+        "pelo schema acima. Não inclua campos de identidade ou protocolo; "
+        "LOOP os deriva da AgentTask validada.\n"
+    )
+    if config.role_id == "S10":
+        guidance += (
+            "Este smoke admite somente esta tarefa. Use no_change com uma justificativa "
+            "de 10 a 500 caracteres e ao menos um locator da seleção autorizada. "
+            "Se não puder concluir a inspeção, use blocked e no_change_justification null. "
+            "O LOOP produz o DepartmentPacket com as listas de especialistas e propostas vazias.\n"
+        )
+    prompt = (
+        before_schema + marker + json.dumps(schema, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        + "\n\n# Contrato routed de saída\n" + guidance
+        + "\n# Materialized authorized M3 selection\n" + context.prompt_fragment()
+    )
+    provisional = replace(provisional, prompt=prompt, prompt_hash=sha256(prompt.encode("utf-8")))
     registry = ModelRegistry(_policy(config, test_double=False), privacy_mode="deny_remote")
     target = registry.target("official-local-single-task")
     suffix_schema = ".schema.json"
@@ -1112,14 +1111,16 @@ def run_official_smoke(
     config_hash = sha256(canonical_bytes(config.public()))
     ledger = BudgetLedger(
         attempt, run_id, limits=limits, config_hash=config_hash,
-        currency="USD", max_run_cost_microunits=0, live_enabled=True,
+        currency="USD", max_run_cost_microunits=config.max_cost_microunits, live_enabled=True,
         deadline_at=config.deadline_utc, clock=clock,
         inference_policy=policy, routing_policy_hash=registry.policy_hash,
     )
     ledger.authorize(RunAuthorization(
         run_id, None, config_hash, None, None, config.context_limit,
-        _now(ledger.clock), "fresh-human-authorization-current-invocation",
-        registry.policy_hash, 0, "USD",
+        _now(ledger.clock),
+        "run-command" if config.max_cost_microunits is None else "fresh-human-authorization-current-invocation",
+        registry.policy_hash, config.max_cost_microunits,
+        "USD" if config.max_cost_microunits is not None else None,
     ))
     selected_backend = backend or LocalOpenAICompatibleBackend(
         project_root=contracts,

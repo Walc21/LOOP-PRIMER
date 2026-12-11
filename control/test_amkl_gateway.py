@@ -77,7 +77,8 @@ class GatewaySelectionTests(TestCase):
         document = selection()
         remote_example = configured.ConfiguredSelectionTests().load("remote")
         document["targets"]["jury"] = remote_example["targets"]["jury"]
-        document["max_run_cost_microunits"] = remote_example["max_run_cost_microunits"]
+        # Keep the paid jury inside a valid fixture budget so isolation is the failure.
+        document["max_run_cost_microunits"] = 8_000_000
         with self.assertRaisesRegex(InferenceConfigError, "only OmniRoute"):
             amkl_inference_policy(document)
 

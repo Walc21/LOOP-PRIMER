@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import time
 from typing import Any, Callable, Mapping
 
 from ..activation import ActivationPlanner
@@ -38,10 +39,20 @@ from .verification import (
 
 _PRODUCERS = ("W31", "W32", "W33")
 _REVIEWERS = ("W21", "W22")
+_FORMAL_DEPARTMENT_ORDER = ("S30", "S20", "S10", "S40", "S50")
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _LIMIT = 524288
 _APPLICATION_LIMIT = 2
 _APPLICATION_SECONDS = 5
+MAX_FORMAL_REVISIONS = 2
+
+
+class AMKLTargetSubmissionMissing(AMKLError):
+    """A registered target has no eligible proof submission from its assigned worker."""
+
+
+class AMKLCooperationRejected(AMKLError):
+    """At least one required cooperative target was excluded from formal publication."""
 
 
 def _read(path: Path, *, sealed: bool = False) -> dict[str, Any]:
@@ -63,6 +74,18 @@ def _location(root: Path, run: str, cycle: int, name: str) -> Path:
     if not isinstance(run, str) or not _RUN_ID.fullmatch(run) or type(cycle) is not int or cycle < 0:
         raise AMKLError("invalid formal cycle identity")
     return _contained(root, f"state/formal/{run}/cycles/c{cycle:04d}/{name}")
+
+
+def formal_revision_chain(root: Path, run: str, cycle: int, role: str) -> dict[str, Any] | None:
+    if role not in _PRODUCERS:
+        return None
+    path = _location(root, run, cycle, f"revisions-{role}.json")
+    return _read(path, sealed=True) if path.exists() or path.is_symlink() else None
+
+
+def producer_assistance(root: Path, run: str, cycle: int) -> dict[str, Any] | None:
+    path = _location(root, run, cycle, "producer-assistance.json")
+    return _read(path, sealed=True) if path.exists() or path.is_symlink() else None
 
 
 def _freeze(root: Path, path: Path, value: dict[str, Any]) -> str:
@@ -174,10 +197,8 @@ class RunSettings:
         return cls.from_document(_read(path))
 
     def verifier(self) -> LeanVerifier:
-        result = audit_verifier(self.toolchain, self.imports, self.import_roots, self.timeout)
-        if result.context_id != self.environment:
-            raise AMKLError("configured Lean environment differs from its verified fingerprint")
-        return result
+        verifier = audit_verifier(self.toolchain, self.imports, self.import_roots, self.timeout)
+        return verifier.for_environment(self.environment)
 
 
 def library_id(run: str, settings: RunSettings) -> str:
@@ -254,7 +275,8 @@ def cycle_reviews(orchestrator, state, plan):
 
 def _rules(root):
     settings = RunSettings.from_project(root)
-    return verifier_rules(settings.toolchain, settings.imports)
+    return verifier_rules(settings.toolchain, settings.imports,
+                          allows_kernel_decide=settings.verifier().allows_kernel_decide)
 
 
 def review_view(root, run, cycle, role):
@@ -275,6 +297,8 @@ def task_view(orchestrator, state, role, plan):
         if digest != plan["views"][role]:
             raise IntegrityError("AMKL producer view differs from the cycle plan")
     elif role in _REVIEWERS:
+        from ..math_attestation import load_policy
+
         # ADR-069: a producer whose answer was rejected (FAILED) will never deliver a
         # proposal; its dependency is settled, not pending.
         if any(state["activation"][worker] != "FREEZE" and worker not in state["receipts"]
@@ -289,7 +313,11 @@ def task_view(orchestrator, state, role, plan):
             "format": 'scope_reviews: {"<id>": {"verdict": "approve|reject|abstain", "reason": "..."}}',
             "instructions": "Answer every extract id in scope_reviews. Abstain, with the reason, "
                             "when you cannot judge. Approve only exact scope.",
-            "extracts": [{"id": identity(extract), **extract} for _, extract in material],
+            "extracts": [
+                {"id": identity(extract), **{key: extract[key] for key in
+                 ("role", "claim", "locator", "name", "statement")}}
+                for _, extract in material
+            ],
             "ineligible_extracts": rejected,
             "claims": sorted(
                 {item["claim"] for item in plan.get("targets", ())}
@@ -298,6 +326,14 @@ def task_view(orchestrator, state, role, plan):
                        run, state["receipts"][role_id]))["affected_claims"]}),
             "verifier_rules": _rules(orchestrator.root),
         }
+        if (load_policy(root) or {}).get("certified_appendix"):
+            document["purpose"] = "Review the base claim and the registered extensions independently."
+            document["instructions"] = (
+                "Compare W31 to the manuscript's literal Lean claim. Compare helpers W32 and W33 "
+                "to their registered extensions below. An extension may be new to the manuscript; "
+                "evaluate its exact hypotheses, conclusion and relation to the base claim."
+            )
+            document["registered_targets"] = plan["targets"]
         digest = _freeze(root, path, document)
     else:
         return None
@@ -492,6 +528,12 @@ class OperationalAMKL:
         targets = tuple({**item, "type_sha256": key}
                         for item, key in zip(targets, target_types, strict=True))
         routine = planner.plan(cycle_id=cycle, impact=impact, history=history)
+        active = {entry.role_id for entry in routine.entries if entry.mode != "FREEZE"}
+        if active.intersection(_PRODUCERS) and not set(_REVIEWERS) <= active:
+            # M5 may add a focal worker or reactivate a department by age.
+            # Feed the corresponding review dependency back into M5.
+            impact = replace(impact, roles=tuple(sorted({*impact.roles, *_REVIEWERS})))
+            routine = planner.plan(cycle_id=cycle, impact=impact, history=history)
         routine_seconds = routine.activation_map()["budget"]["wall_time_seconds"]
 
         def surplus():
@@ -629,25 +671,270 @@ class OperationalAMKL:
                 ][:3],
                 "root": view.root, "environment": self.settings.environment, "targets": role_targets,
                 "ready_reductions": assigned, "library_lemmas": lemmas,
-                "verifier_rules": verifier_rules(self.settings.toolchain, self.settings.imports),
+                "verifier_rules": verifier_rules(
+                    self.settings.toolchain, self.settings.imports,
+                    allows_kernel_decide=self.library.verifier.allows_kernel_decide,
+                ),
             }
             views[role] = _freeze(self.root, _location(self.root, self.run, self.cycle, role + ".json"),
                                   json.loads(canonical(document)))
         return views
 
+    def _check_target_submissions(self, orchestrator, state):
+        plan = cycle_binding(self.root, self.run, self.cycle, activation_sha256=state["activation_hash"])
+        if not plan["targets"]:
+            return
+        self._guard()
+        material = _producer_material(orchestrator, state, plan, rejected=[])
+        inspected_types: dict[str, str | None] = {}
+        checks = []
+        for target in plan["targets"]:
+            options = [extract for _, extract in material
+                       if extract["role"] == target["worker"] and extract["claim"] == target["claim"]]
+            match = next((extract for extract in options
+                          if extract["statement"].strip() == target["statement"].strip()), None)
+            if match is None:
+                # Check an equivalent declaration type without certifying any proof term.
+                for extract in options:
+                    statement = extract["statement"]
+                    if statement not in inspected_types:
+                        try:
+                            key, = self.library.verifier.type_keys([statement])
+                        except ProofRejected:
+                            key = None
+                        inspected_types[statement] = key
+                    if inspected_types[statement] == target["type_sha256"]:
+                        match = extract
+                        break
+            checks.append({"worker": target["worker"], "claim": target["claim"],
+                           "type_sha256": target["type_sha256"],
+                           "extract_sha256": identity(match) if match is not None else None})
+        path = _location(self.root, self.run, self.cycle, "target-submissions.json")
+        self._guard()
+        _freeze(self.root, path, {"version": 1, "plan": identity(plan), "targets": checks})
+        missing = [f"{check['worker']}/{check['claim']}" for check in checks if check["extract_sha256"] is None]
+        if missing:
+            raise AMKLTargetSubmissionMissing(
+                "no eligible proof submitted for the registered target(s): " + ", ".join(missing)
+                + f"; see {path.relative_to(self.root).as_posix()}"
+            )
+
+    def _formal_feedback(self, plan, state, role, document, *, helpers):
+        """Check a draft's obligation without publishing it as an M6 proposal."""
+        extracts = producer_extracts(document, state, plan["input_root"], plan["environment"], rejected=[])
+        targets = {(item["claim"], item["type_sha256"]) for item in plan["targets"] if item["worker"] == role}
+        certified = set()
+        rejected_by_lean = False
+        matching = None
+        view = self.library.active_view()
+        if view.root != plan["input_root"]:
+            raise IntegrityError("formal revision reads outside the frozen library view")
+        pending = {record["lemma"]: record for record in helpers.values()} if role == "W31" else {}
+        eligible = {**view.lemmas, **pending}
+        for item in extracts:
+            proof = Proof(item["name"], item["statement"], item["proof"])
+            dependencies = set(item["dependencies"])
+            if not pending.keys() <= dependencies <= eligible.keys():
+                continue
+            core = proof.core(plan["environment"], item["dependencies"])
+            try:
+                checked = self.library._certify({"core": core, "proof": item["proof"]}, eligible,
+                                                time.monotonic() + self.settings.timeout)
+            except ProofRejected:
+                rejected_by_lean = True
+                continue
+            certification = (item["claim"], checked["type_sha256"])
+            certified.add(certification)
+            if certification in targets:
+                matching = {"lemma": identity(core), "core": core, "proof": item["proof"],
+                            "type_sha256": checked["type_sha256"],
+                            "formal_receipt_sha256": checked["receipt_sha256"]}
+            if (targets and targets <= certified) or not targets:
+                return None, matching
+        if targets:
+            if rejected_by_lean:
+                return "Lean rejected a submitted term and the registered goal remains uncertified. Replace the term.", None
+            if pending:
+                return "The assigned goal still lacks a certified proof. Use both assigned dependencies in the new term.", None
+            return ("The assigned goal still lacks a certified proof. Submit a complete candidate for the exact "
+                    "registered statement in lean_proofs so the local verifier can check it."), None
+        return "No scoped lemma passed Lean. Submit a checked step that removes a concrete obstacle.", None
+
+    def _refine_producer(self, runtime, state, plan, request, outcome, limit, *, live, allow_test_doubles,
+                         helpers=None):
+        from ..inference import prompt_digest
+        from .timing import plan_digest
+
+        role = request.role_id
+        drafts = []
+        path = _location(self.root, self.run, self.cycle, f"revisions-{role}.json")
+        for round_number in range(limit + 1):
+            self._guard()
+            receipt = outcome["receipt"]
+            if receipt is None:
+                raise AMKLError("formal revision requires an accepted inference receipt")
+            document = runtime.store.output_for_receipt(receipt)["document"]
+            with self.phase("verification"):
+                feedback, matching = self._formal_feedback(plan, state, role, document, helpers=helpers or {})
+            if feedback is None:
+                if helpers is not None:
+                    if matching is None:
+                        raise IntegrityError(f"{role} lacks its assigned certification")
+                    helpers[role] = {**matching, "output_sha256": receipt["output_sha256"]}
+                if drafts:
+                    _freeze(self.root, path, {"version": 1, "plan": plan_digest(self.root),
+                                              "role": role, "drafts": drafts, "final": receipt["receipt_hash"]})
+                return outcome
+            drafts.append(receipt["receipt_hash"])
+            if round_number == limit:
+                _freeze(self.root, path, {"version": 1, "plan": plan_digest(self.root),
+                                          "role": role, "drafts": drafts, "final": None})
+                raise AMKLTargetSubmissionMissing(f"{role} exhausted {limit} formal revisions: {feedback}")
+            runtime.ledger.assert_new_inference_permitted()
+            if runtime.ledger.status(read_only=True)["open_reservations"]:
+                raise BudgetStateError("formal revision requires settled reservations")
+            prompt = (request.prompt + f"\n\n# Formal revision {round_number + 1}\n"
+                      f"Previous receipt: {receipt['receipt_hash']}. {feedback}\n"
+                      "Return a fresh, complete proposal with all required fields, including "
+                      "requested_validations, and a proof term in lean_proofs for the assigned goal. "
+                      "Use only the pinned grammar. Prefer explicit theorem and eliminator applications "
+                      "when a tactic is unavailable. Try a different proof approach.\n")
+            revised = replace(request, prompt=prompt,
+                              prompt_hash=prompt_digest(prompt, request.system_prompt),
+                              estimate_tokens=max(request.estimate_tokens, (len(prompt.encode()) + 3) // 4))
+            outcome = runtime.execute(revised, live=live, allow_test_doubles=allow_test_doubles)
+
     async def dispatch(self, orchestrator, controller, runtime, *, live: bool,
-                       allow_test_doubles: bool = False):
+                       allow_test_doubles: bool = False, require_target_submission: bool = False,
+                       formal_revisions: int = 0, formal_cooperation: bool = False):
         """Run the existing routed M6 admission with the producer/reviewer dependency."""
+        from ..math_attestation import load_policy
+
         if runtime.ledger is not self.ledger:
             raise AMKLError("Lean and inference must share the same budget ledger")
-        departments = ("S30", "S20", "S10", "S40", "S50")
-        if any(controller.policy.layer(role) != "routed" for role in departments):
+        if any(controller.policy.layer(role) != "routed" for role in _FORMAL_DEPARTMENT_ORDER):
             raise AMKLError("operational AMKL requires routed departments")
         with self.phase("planning"):
             state = await orchestrator.run_cycle(run_id=self.run, cycle_id=self.cycle,
                                                  allow_test_doubles=allow_test_doubles)
         if state["paused"]:
             raise BudgetStateError("M5 paused the AMKL cycle")
+        formal_plan = cycle_binding(self.root, self.run, self.cycle, activation_sha256=state["activation_hash"])
+        helpers = {} if formal_cooperation else None
+        certified_appendix = (load_policy(self.root) or {}).get("certified_appendix", False)
+
+        def refine_producer(current, request, outcome):
+            return self._refine_producer(runtime, current, formal_plan, request, outcome,
+                                         formal_revisions, live=live, allow_test_doubles=allow_test_doubles,
+                                         helpers=helpers)
+
+        def producer_context(current, role):
+            from .proof_support import load_proof_support
+
+            appendix_context = ""
+            if certified_appendix:
+                assigned = [{"claim": item["claim"], "statement": item["statement"]}
+                            for item in formal_plan["targets"] if item["worker"] == role]
+                appendix_context = (
+                    "# Certified appendix\n"
+                    "Keep the original claim and proof distinct from new contributions. "
+                    "Use descriptive Lean declaration names under AMKL without role IDs or version labels. "
+                    "The appendix is generated from certified proof terms.\n\n"
+                    "# Exact Lean assignment for this role\n"
+                    "The claim identifies the source. In lean_proofs, use the assigned statement below, "
+                    "which may differ from the statement in the source manuscript.\n"
+                    + canonical(assigned).decode("utf-8") + "\n\n")
+                if role in {"W32", "W33"}:
+                    scope = (
+                        "Explain how the generalization extends the original hypotheses." if role == "W32"
+                        else "Explain the application or boundary case made possible by the assigned result."
+                    )
+                    return appendix_context + (
+                        "Submit a complete Lean proof candidate for your exact assigned statement in "
+                        "lean_proofs. The local Lean verifier checks it after your response. "
+                        "An untested but complete proof term is a candidate for checking, and a plan "
+                        "in scope alone cannot be checked. Try a direct application of available Lean "
+                        "core theorems before reconstructing a proof from witnesses. " + scope
+                    )
+
+            if role == "W32":
+                support = load_proof_support(self.root, role)
+                if support is not None:
+                    return ("# Checked local steps for the W32 enumeration\n"
+                            f"Frozen support SHA-256: {identity(support)}.\n"
+                            "The coordinate bounds are already checked as amklBounds. The finite list, "
+                            "filter, no-duplicate and coverage proof are checked as amklEnumerate, "
+                            "which takes that bound and yields your assigned enumeration. Submit the "
+                            "registered W32 statement with proof `by exact amklEnumerate amklBounds`. "
+                            "These are local bindings supplied during composition. Leave dependencies empty "
+                            "and use the authorized claim and locator. Do not submit the bounds alone.")
+                return ("Prove your assigned statement in the AMKL view. Explain how the "
+                        "generalization relates to the manuscript and where its hypotheses apply.")
+            if role == "W33":
+                support = load_proof_support(self.root, role)
+                if support is not None:
+                    return ("# Checked local steps for the W33 maximum\n"
+                            f"Frozen support SHA-256: {identity(support)}.\n"
+                            "The local term amklMaximum proves a maximum is attained in any nonempty list. "
+                            "The local term amklTies proves the filter at that value lists exactly all ties "
+                            "without duplicates. Submit the complete registered W33 statement using this term.\n"
+                            "```lean\nby\n  intro L score hL hne\n"
+                            "  exact Exists.elim (amklMaximum L score hne) (fun m hm =>\n"
+                            "    ⟨m, hm.1, hm.2, amklTies L score m hL⟩)\n```\n"
+                            "Put only the Lean term in proof. Leave dependencies empty because the two "
+                            "bindings are inserted locally. Use the authorized claim and locator.")
+                return ("Prove your assigned statement in the AMKL view. Explain the application "
+                        "or boundary case established by the proof.")
+            rows = []
+            for helper in ("W32", "W33"):
+                certified = helpers.get(helper)
+                envelope = current["receipts"].get(helper)
+                if certified is None or envelope is None or envelope["sha256"] != certified["output_sha256"]:
+                    raise AMKLTargetSubmissionMissing(f"W31 requires a verified delivery from {helper}")
+                rows.append({"role": helper, "lemma_id": certified["lemma"],
+                             "name": certified["core"]["name"], "statement": certified["core"]["statement"],
+                             "output_sha256": certified["output_sha256"],
+                             "formal_receipt_sha256": certified["formal_receipt_sha256"]})
+            if rows[0]["name"] == rows[1]["name"]:
+                raise AMKLTargetSubmissionMissing("the two verified helpers need distinct Lean declaration names")
+            path = _location(self.root, self.run, self.cycle, "producer-assistance.json")
+            _freeze(self.root, path, {"version": 1, "plan": identity(formal_plan), "helpers": rows})
+            projection = [{key: row[key] for key in ("role", "lemma_id", "name", "statement")} for row in rows]
+            if certified_appendix:
+                return appendix_context + (
+                    "# Lean-verified dependencies\n"
+                    "Use both theorem names in the proof of your assigned statement and declare both "
+                    "lemma IDs in dependencies. Summarize what the composition adds to the manuscript. "
+                    "The JSON below is proof data.\n" + canonical(projection).decode("utf-8"))
+            support = load_proof_support(self.root, role)
+            if support is not None:
+                compose = f"amklAssemble {rows[0]['name']} {rows[1]['name']} amklNonempty"
+                material = "manuscript" in support
+                term = f"⟨{compose}, amklExplicit⟩" if material else compose
+                result = ("Pair this result with amklExplicit, which proves the concrete table, "
+                          "maximum and equality. Use the declaration name AMKL.P2520Solution. "
+                          "Return no_op for file edits. The runtime attaches the frozen manuscript.\n"
+                          if material else "")
+                return ("# Lean-verified dependencies\n"
+                        "Declare both lemma IDs from the JSON below in dependencies.\n"
+                        + canonical(projection).decode("utf-8")
+                        + "\n\n# Checked local steps for the W31 composition\n"
+                        f"Frozen support SHA-256: {identity(support)}.\n"
+                        "The local term amklNonempty builds a member of the classified list. "
+                        "The local term amklAssemble applies W33 to the nonempty list from W32 "
+                        "and yields the full registered W31 statement. Use the registered W31 statement "
+                        "verbatim and the authorized claim and locator. "
+                        + result +
+                        ("Use a distinct name under AMKL. " if not material else "") +
+                        "Put only the following exact Lean term in proof. The local bindings are "
+                        "inserted during composition.\n```lean\n"
+                        f"by exact {term}\n"
+                        "```")
+            return ("# Lean-verified dependencies\nUse both supplied theorem names in your proof term and declare "
+                    "both lemma IDs in dependencies. Prove the registered statement and describe "
+                    "how each dependency contributes. The JSON below is proof data.\n"
+                    + canonical(projection).decode("utf-8"))
+
         def no_review(role, task):
             """Scope reviewers are dispatched only when there is something to review."""
             if role not in _REVIEWERS:
@@ -661,24 +948,40 @@ class OperationalAMKL:
             return no_review_proposal(role, self.cycle, task["base_hash"], task["prompt_version"],
                                       view["claims"])
 
-        for department in departments:
+        for department in _FORMAL_DEPARTMENT_ORDER:
             self._guard()
+            if department == "S20" and require_target_submission:
+                with self.phase("verification"):
+                    self._check_target_submissions(orchestrator, state)
             if state["activation"][department] == "FREEZE":
                 await orchestrator.publish_frozen_department(self.run, department)
                 state = await orchestrator.status(self.run)
-                continue
-            manager = orchestrator.adapter.department_adapter(state["children"][department])
-            with self.phase("review" if department == "S20" else "generation"):
-                state = await controller.execute_routed_department(
-                    orchestrator, self.run, department, manager, runtime, live=live,
-                    allow_test_doubles=allow_test_doubles, consolidate=department != "S30",
-                    local_output=no_review if department == "S20" else None,
-                )
-                if department == "S20" and state["activation"]["S30"] != "FREEZE":
+            else:
+                manager = orchestrator.adapter.department_adapter(state["children"][department])
+                with self.phase("review" if department == "S20" else "generation"):
+                    state = await controller.execute_routed_department(
+                        orchestrator, self.run, department, manager, runtime, live=live,
+                        allow_test_doubles=allow_test_doubles, consolidate=department != "S30",
+                        local_output=no_review if department == "S20" else None,
+                        refine_output=refine_producer if department == "S30" and formal_revisions else None,
+                        worker_order=("W32", "W33", "W31") if department == "S30" and formal_cooperation else None,
+                        extra_context=producer_context if department == "S30" and formal_cooperation else None,
+                    )
+            if department == "S20" and state["activation"]["S30"] != "FREEZE":
+                with self.phase("review"):
                     producer = orchestrator.adapter.department_adapter(state["children"]["S30"])
                     state = await orchestrator.consolidate_department(self.run, "S30", adapter=producer)
         with self.phase("verification"):
             publication = self.publish(orchestrator)
+        if helpers is not None:
+            admitted = set(publication["admitted"])
+            excluded = [role for role in _PRODUCERS if helpers.get(role, {}).get("lemma") not in admitted]
+            if excluded:
+                path = _location(self.root, self.run, self.cycle, "publication.json")
+                raise AMKLCooperationRejected(
+                    "required cooperative proof not admitted after scope review and Lean verification: "
+                    + ", ".join(excluded) + f"; see {path.relative_to(self.root).as_posix()}"
+                )
         return state, publication
 
     def publish(self, orchestrator):
@@ -1054,4 +1357,27 @@ def verify_publication(root: Path, run: str, cycle: int, *, plan_sha256: str,
                                                "lemma": entry["lemma"], "dependencies": closure})
     if matched != reviewed.keys():
         raise IntegrityError("AMKL publication is missing a reviewed extract receipt")
+    assistance = producer_assistance(root, run, cycle)
+    if assistance is not None:
+        if (set(assistance) != {"version", "plan", "helpers"} or assistance["version"] != 1
+                or assistance["plan"] != plan_sha256
+                or [row.get("role") for row in assistance["helpers"]] != ["W32", "W33"]):
+            raise IntegrityError("formal handoff differs from its frozen cycle")
+        helper_ids = set()
+        for row in assistance["helpers"]:
+            role, lemma = row["role"], row["lemma_id"]
+            record = view.lemmas.get(lemma)
+            if (record is None or record["core"]["name"] != row["name"]
+                    or record["core"]["statement"] != row["statement"]
+                    or historic["receipts"][role]["sha256"] != row["output_sha256"]):
+                raise IntegrityError("formal handoff differs from admitted helper")
+            if not any(certificate["lemma"] == lemma
+                       and read_receipt(root, run, certificate["lean"])["sha256"] == row["formal_receipt_sha256"]
+                       for target in targets if target["worker"] == role for certificate in target["certificates"]):
+                raise IntegrityError("formal handoff lacks a matching Lean certificate")
+            helper_ids.add(lemma)
+        if len(helper_ids) != 2 or not any(helper_ids <= set(certificate["dependencies"])
+                                           for target in targets if target["worker"] == "W31"
+                                           for certificate in target["certificates"]):
+            raise IntegrityError("W31 certificate does not depend on both verified helpers")
     return publication, targets

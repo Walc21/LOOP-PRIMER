@@ -1,5 +1,34 @@
 # AMKL com controle local de geração Luna
 
+## Novas tentativas
+
+Use a [seleção v6](examples/amkl-inference-omniroute-luna-direct.yaml) do
+[ADR-079](decisions.md#adr-079--início-direto-e-remoção-dos-tetos-financeiros).
+A rota usa identidade reportada, com cobrança registrada como desconhecida
+quando não há valor confirmado. Autenticação, isolamento, STOP e os limites
+técnicos do plano participam da admissão.
+
+O runner estrutura as mensagens conforme o
+[template de chamada](OMNIROUTE_INFERENCE_GUIDE.md), com as instruções e os
+contratos em `system` e a tarefa e a evidência autorizada em `user`.
+
+O operador pode verificar a seleção, preparar uma tentativa com a
+configuração AMKL e a política matemática, e então iniciar a tentativa
+congelada pelo seu ID.
+
+```bash
+bin/run-omniroute-luna.sh inspect-luna \
+  --inference-config docs/examples/amkl-inference-omniroute-luna-direct.yaml
+
+bin/run-omniroute-luna.sh run --attempt-id '<attempt-uuid>'
+```
+
+`run` registra o hash do plano e aplica seu prazo técnico automaticamente.
+As seções sobre política assinada e reserva financeira abaixo descrevem as
+versões históricas.
+
+## Perfil histórico v4
+
 A seleção v4 do [ADR-065](decisions.md#adr-065--controle-local-de-geração-para-omniroute-luna)
 ativa o perfil experimental para `chatgpt/gpt-6-luna` na produção e
 `chatgpt/gpt-5.6-luna` no júri e na meta-revisão. O destino fixo do runner

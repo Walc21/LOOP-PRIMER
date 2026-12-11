@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--human-authorized", action="store_true",
-        help="fresh boolean authorization for this one invocation",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--preflight-only", action="store_true",
@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
             "context_limit": args.context_limit,
             "max_output_tokens": args.max_output_tokens,
             "max_calls": 1, "max_concurrency": 1, "max_retries": 0,
-            "max_cycles": 1, "max_cost_microunits": 0,
+            "max_cycles": 1, "max_cost_microunits": None,
             "deny_remote": True,
         })
         common = {
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = run_official_smoke(
                 ROOT, config, **common,
-                human_authorized=args.human_authorized,
+                human_authorized=args.execute,
             )
     except M6SmokeError as error:
         blocked = {"status": "BLOCKED", "cause": str(error)}

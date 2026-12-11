@@ -18,7 +18,10 @@ from control.m13_fixture import DEPARTMENTS, PayloadBackend, SyntheticCycle, fak
 from article_loop.activation import ActivationPlanner
 from article_loop.amkl.evidence import EXTRACT_PREFIX, SCOPE_PREFIX
 from article_loop.amkl.formal_receipts import read_receipt
-from article_loop.amkl.operational import OperationalAMKL, RunSettings
+from article_loop.amkl.operational import (
+    AMKLCooperationRejected, AMKLTargetSubmissionMissing, OperationalAMKL, RunSettings, formal_revision_chain,
+    read_publication,
+)
 from article_loop.amkl.library import View
 from article_loop.amkl.search import Mode
 from article_loop.amkl.timing import read_timing
@@ -40,11 +43,15 @@ from scripts.synthetic_article import verify_synthetic_candidate
 
 STATEMENT = "∀ (x : Nat), x = 1 → x + x = 2"
 PROOF = "by intro x h; rw [h]"
+COOPERATIVE_TARGETS = {"W32": "True", "W33": "0 = (0 : Nat)", "W31": "True ∧ (0 = (0 : Nat))"}
 
 
 class FormalProposalBackend(PayloadBackend):
     transfer_goal = False
     withhold_proofs = False
+    cooperative = False
+    reject_scope: str | None = None
+    invalid_proof: str | None = None
 
     def complete(self, request, target):
         self.calls.append(request)
@@ -88,9 +95,24 @@ class FormalProposalBackend(PayloadBackend):
         elif role in {"W21", "W22"}:
             for material in formal["extracts"]:
                 proposal["evidence_locators"].append(SCOPE_PREFIX + canonical({
-                    "extract": material["id"], "approved": True,
+                    "extract": material["id"], "approved": material["name"] != self.reject_scope,
                 }).decode())
             proposal["affected_claims"] = [claim]
+        if self.cooperative and role in COOPERATIVE_TARGETS:
+            name, proof = {
+                "W32": ("AMKL.Generalization", "True.intro"),
+                "W33": ("AMKL.Application", "rfl"),
+                "W31": ("AMKL.Combined", "And.intro AMKL.Generalization AMKL.Application"),
+            }[role]
+            dependencies = []
+            if role == "W31":
+                handoff = json.loads(request.prompt.rsplit("\n", 1)[-1])
+                dependencies = [row["lemma_id"] for row in handoff]
+            data = {
+                "claim": claim, "locator": "page:1", "name": name,
+                "statement": COOPERATIVE_TARGETS[role], "dependencies": dependencies,
+                "proof": "False.elim True.intro" if role == self.invalid_proof else proof,
+            }
         if self.withhold_proofs:
             data = None
         if role in {"W31", "W32", "W33"}:
@@ -114,7 +136,7 @@ class OperationalAMKLIntegration(unittest.TestCase):
         cls.lean_path = Path(os.environ["AMKL_TEST_LEAN_TOOLCHAIN"])
         cls.context = LeanVerifier(cls.lean_path).context_id
 
-    def setup_mode(self, mode, *, root=None, transfer=None):
+    def setup_mode(self, mode, *, root=None, transfer=None, registered_goals=True, cooperative=False):
         if root is None:
             destination = TemporaryDirectory(prefix="amkl-operational-")
             self.addCleanup(destination.cleanup)
@@ -148,6 +170,13 @@ class OperationalAMKLIntegration(unittest.TestCase):
         if transfer is not None:
             settings_doc["transfer"] = transfer
             settings_doc["targets"][0]["statement"] = f"True ∧ ({STATEMENT})"
+        if not registered_goals:
+            settings_doc.update(targets=[], reductions=[])
+        if cooperative:
+            settings_doc.update(targets=[
+                {"worker": role, "claim": "$source", "statement": statement}
+                for role, statement in COOPERATIVE_TARGETS.items()
+            ], reductions=[])
         (config / "amkl.json").write_bytes(canonical(settings_doc))
         settings = RunSettings.from_project(fixture.root)
         deadline = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
@@ -164,6 +193,7 @@ class OperationalAMKLIntegration(unittest.TestCase):
         registry = ModelRegistry.from_project(fixture.root)
         backend = FormalProposalBackend(fixture)
         backend.transfer_goal = transfer is not None
+        backend.cooperative = cooperative
         runtime = InferenceRuntime(fixture.root, ledger, registry, {"fake": backend})
         controller = DualExecutionController(fixture.root, execution, registry)
         return fixture, settings, runtime, controller, backend
@@ -177,6 +207,13 @@ class OperationalAMKLIntegration(unittest.TestCase):
         state, publication = asyncio.run(first.dispatch(
             orchestrator, controller, runtime, live=False, allow_test_doubles=True))
         proofs = not backend.withhold_proofs
+        expected_order = ["W31", "W21", "W22", "W11", "W41", "W51"] if proofs else [
+            "W31", "W11", "W41", "W51"]
+        self.assertEqual([call.role_id for call in backend.calls], expected_order)
+        for role in ("W32", "W33"):
+            self.assertEqual(state["activation"][role], "FREEZE")
+            self.assertNotIn(role, state["children"])
+            self.assertNotIn(role, state["receipts"])
         self.assertEqual(len(publication["admitted"]), int(proofs and settings.mode.library))
         self.assertEqual(len(publication["receipts"]), int(proofs))
 
@@ -229,6 +266,11 @@ class OperationalAMKLIntegration(unittest.TestCase):
         self.assertEqual(bool(plan["input_root"]), mode.library)
         state, published = asyncio.run(second.dispatch(
             orchestrator, controller, runtime, live=False, allow_test_doubles=True))
+        self.assertEqual(state["activation"]["S10"], "FREEZE")
+        self.assertNotIn("S10", state["children"])
+        frozen = json.loads(orchestrator._frozen_receipt(fixture.run_id, state["receipts"]["S10"]))
+        self.assertEqual(frozen["status"], "no_change")
+        self.assertEqual(frozen["specialist_task_ids"], [])
         history = fixture.root / "state/formal" / fixture.run_id / "cycles/c0001/history-W31.json"
         view = json.loads(history.read_bytes())
         prior = orchestrator._state(fixture.run_id)["receipts_by_cycle"]["0"]["W31"]
@@ -319,6 +361,15 @@ class OperationalAMKLIntegration(unittest.TestCase):
             self.assertEqual(proposal["confidence"], 0)
         self.assertEqual(report["action"], "REJECT")
 
+    def test_focal_formal_worker_gets_scope_review_without_registered_targets(self):
+        values = self.setup_mode(Mode.PARTIAL, registered_goals=False)
+        fixture = values[0]
+        publication, _ = self.complete_first(*values)
+        self.assertEqual(len(publication["admitted"]), 1)
+        activation = fixture.orchestrator._state(fixture.run_id)["activation"]
+        self.assertEqual(activation["W21"], "RUN")
+        self.assertEqual(activation["W22"], "CHECK")
+
     def test_baseline(self):
         self.exercise(Mode.BASELINE)
 
@@ -330,6 +381,84 @@ class OperationalAMKLIntegration(unittest.TestCase):
 
     def test_promoted_champion_can_be_revalidated_in_a_later_cycle(self):
         self.exercise(Mode.PARTIAL, promote_first=True)
+
+    def prepare_cooperation(self):
+        fixture, settings, runtime, controller, backend = self.setup_mode(Mode.PARTIAL, cooperative=True)
+        formal = OperationalAMKL(runtime.ledger, settings, 0, guard=lambda: None)
+        formal.prepare(fixture.orchestrator, impact=Impact((fixture.claim_id,), ("proof",), (), (), (), 50),
+                       planner=ActivationPlanner())
+        return fixture, runtime, controller, backend, formal
+
+    def test_cooperative_proofs_pass_scope_and_lean_before_synthesis(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        with patch("article_loop.math_attestation.load_policy", return_value={"certified_appendix": True}):
+            state, publication = asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=1, formal_cooperation=True))
+        self.assertEqual([call.role_id for call in backend.calls][:5], ["W32", "W33", "W31", "W21", "W22"])
+        for call in backend.calls[:3]:
+            assignment = canonical([{"claim": fixture.claim_id,
+                                     "statement": COOPERATIVE_TARGETS[call.role_id]}]).decode()
+            self.assertIn(assignment, call.prompt.split("# Exact Lean assignment for this role", 1)[1])
+        self.assertEqual(len(publication["admitted"]), 3)
+        self.assertIn("S30", state["receipts"])
+
+    def test_cooperative_scope_veto_is_preserved_and_blocks_before_synthesis(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        backend.reject_scope = "AMKL.Generalization"
+        with self.assertRaisesRegex(AMKLCooperationRejected, "W32.*publication.json"):
+            asyncio.run(formal.dispatch(fixture.orchestrator, controller, runtime, live=False,
+                                       allow_test_doubles=True, formal_revisions=1, formal_cooperation=True))
+        order = [call.role_id for call in backend.calls]
+        self.assertEqual(order[:5], ["W32", "W33", "W31", "W21", "W22"])
+        for call in backend.calls[:3]:
+            self.assertNotRegex(call.prompt, "bounded natural coordinates|Maximization obligation|Pythagorean perimeter")
+        publication = read_publication(fixture.root, fixture.run_id, 0)
+        entries = [formal.library._get("receipts", key) for key in publication["receipts"]]
+        self.assertIn(("rejected", "scope_mismatch"), {(entry["status"], entry["reason"]) for entry in entries})
+        self.assertEqual(len(publication["admitted"]), 1)
+        self.assertIn("W32", fixture.orchestrator._state(fixture.run_id)["receipts"])
+
+    def test_cooperative_lean_rejection_cannot_reach_w31(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        backend.invalid_proof = "W32"
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 1}))
+        with self.assertRaisesRegex(AMKLTargetSubmissionMissing, "W32.*Lean rejected"):
+            asyncio.run(formal.dispatch(fixture.orchestrator, controller, runtime, live=False,
+                                       allow_test_doubles=True, formal_revisions=1, formal_cooperation=True))
+        self.assertEqual([call.role_id for call in backend.calls], ["W32", "W32"])
+        self.assertIn("Formal revision 1", backend.calls[1].prompt)
+        self.assertNotIn("maximizing sublist", backend.calls[1].prompt)
+        state = fixture.orchestrator._state(fixture.run_id)
+        self.assertNotIn("W32", state["receipts"])
+        self.assertIsNone(formal.library.active_root())
+        chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
+        self.assertIsNone(chain["final"])
+        self.assertEqual(len(chain["drafts"]), 2)
+        receipts = fixture.root / "state/formal" / fixture.run_id / "receipts"
+        self.assertIn("rejected", {json.loads(path.read_bytes())["outcome"] for path in receipts.glob("*.json")})
+
+    def test_same_worker_replaces_rejected_draft_before_handoff(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 1}))
+        complete = backend.complete
+
+        def reject_first_then_accept(request, target):
+            backend.invalid_proof = "W32" if not backend.calls else None
+            return complete(request, target)
+
+        with patch.object(backend, "complete", side_effect=reject_first_then_accept):
+            _, publication = asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=1, formal_cooperation=True))
+
+        self.assertEqual([call.role_id for call in backend.calls][:4], ["W32", "W32", "W33", "W31"])
+        self.assertNotIn("False.elim True.intro", backend.calls[1].prompt)
+        chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
+        self.assertEqual(len(chain["drafts"]), 1)
+        self.assertIsNotNone(chain["final"])
+        self.assertNotIn(chain["final"], chain["drafts"])
+        self.assertEqual(len(publication["admitted"]), 3)
 
     def test_transfer_reuses_a_certified_view_and_checks_the_independent_origin(self):
         attempts = TemporaryDirectory(prefix="amkl-transfer-")

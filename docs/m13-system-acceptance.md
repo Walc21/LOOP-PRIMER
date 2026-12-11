@@ -44,8 +44,11 @@ falham fechados. Entradas são limitadas a 100000 itens e 1 GiB por árvore
 gerenciada. O workspace deve estar quiescente durante a auditoria.
 
 O verificador cobre entregas de ciclo `PROMOTE`, `ARCHIVE_PARETO` e `REJECT`.
-Checkpoints operacionais (`PAUSE`, novo julgamento etc.) não são entregas
-científicas. A publicação de um artigo terminal por `FINALIZE` continua regida
+Para `CONTINUE_UNCHANGED` e `REFOCUS_AND_CONTINUE`, também verifica o
+checkpoint `next-cycle.json` e o hash do Champion mantido antes de o
+runner iniciar um ciclo posterior previsto no plano. `PAUSE` e o pedido
+de novo julgamento são checkpoints operacionais. A publicação de um
+artigo terminal por `FINALIZE` continua regida
 pelo pacote W22/W51/W53 de M10.1 e seus testes; M13 não fabrica esse pacote.
 
 `reports/m13-delivery.json` é uma visão derivada conveniente da execução

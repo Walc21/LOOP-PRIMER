@@ -31,6 +31,7 @@ from .inference import (
     canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
+from .prompts import PromptRegistry
 
 
 DEPARTMENTS = frozenset({f"S{number}0" for number in range(1, 6)})
@@ -669,13 +670,19 @@ class DualExecutionController:
         adapter: RoutedControlAdapter, runtime: InferenceRuntime, *,
         allow_test_doubles: bool = False, live: bool = False, consolidate: bool = True,
         local_output: Callable[[str, Mapping[str, Any]], Mapping[str, Any] | None] | None = None,
+        refine_output: Callable[..., Mapping[str, Any]] | None = None,
+        worker_order: tuple[str, ...] | None = None,
+        extra_context: Callable[[Mapping[str, Any], str], str] | None = None,
     ) -> dict[str, Any]:
         if any(type(flag) is not bool for flag in (allow_test_doubles, live, consolidate)):
             raise ExecutionError("execution flags must be strictly boolean")
         if self.policy.layer(department) != "routed":
             raise ExecutionError("department is not configured for routed execution")
+        workers = (f"W{department[1]}1", f"W{department[1]}2", f"W{department[1]}3")
+        if worker_order is not None and (len(worker_order) != len(workers) or set(worker_order) != set(workers)):
+            raise ExecutionError("worker order does not match the department")
         state = await orchestrator.advance_department(run_id, department, adapter=adapter)
-        for role in (f"W{department[1]}1", f"W{department[1]}2", f"W{department[1]}3"):
+        for role in worker_order or workers:
             if (state["activation"].get(role) == "FREEZE" or role in state["receipts"]
                     or state["children"][role]["status"] == "FAILED"):
                 continue
@@ -709,29 +716,48 @@ class DualExecutionController:
                 task, view, privacy_mode=self.policy.remote_content_mode,
                 context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
             )
+            system_prompt = None
+            if self.registry.uses_luna_messages:
+                prompts = PromptRegistry(self.root)
+                system_prompt = "\n\n".join(prompts.immutable(name)[0].rstrip() for name in ("global", role))
+                prefix = system_prompt + "\n\n"
+                if not compiled_prompt.startswith(prefix):
+                    raise ExecutionError("compiled worker prompt differs from its immutable instructions")
+                compiled_prompt = compiled_prompt[len(prefix):]
             prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
             if task["requested_output_schema"] == "agent-proposal.schema.json":
-                prompt += (
+                output_instruction = (
                     "\n\n# Routed model output contract\n"
-                    "Emit only the scientific proposal payload. Do not emit protocol "
+                    "Return the scientific proposal payload as one JSON object. Do not emit protocol "
                     "metadata: schema_version, proposal_id, role_id, cycle_id, "
                     "base_hash, or prompt_version. LOOP derives those fields from "
                     "the validated AgentTask after payload validation. When you have "
                     "no change to the article, set patch_or_operations to kind no_op "
                     "with a justification; never invent an edit.\n"
                 )
+                if system_prompt is None:
+                    prompt += output_instruction
+                else:
+                    system_prompt += output_instruction
                 prompt += compile_brief(self.root, task)
+            context_hash = context.context_hash
+            supplement = extra_context(state, role) if extra_context is not None else ""
+            if supplement:
+                prompt += "\n\n" + supplement
+                context_hash = sha256(canonical_bytes([context_hash, supplement]))
             if any(not target.local for target in targets):
                 prompt = self._without_local_paths(prompt)
-            estimate_tokens = (len(prompt.encode("utf-8")) + 3) // 4
+                if system_prompt is not None:
+                    system_prompt = self._without_local_paths(system_prompt)
+            estimate_tokens = (len(prompt.encode("utf-8")) + len((system_prompt or "").encode("utf-8")) + 3) // 4
             if not managed_generation and estimate_tokens + max_output > context_limit:
                 raise ExecutionError("compiled prompt and context exceed target context limit")
             request = InferenceRequest.from_agent_task(
                 self.root, task, prompt=prompt,
                 required_capabilities=route["required_capabilities"],
                 estimate_tokens=max(1, estimate_tokens),
-                max_output_tokens=max_output, context_hash=context.context_hash,
-                privacy_mode=self.policy.remote_content_mode,
+                max_output_tokens=max_output, context_hash=context_hash,
+                privacy_mode=self.policy.remote_content_mode, system_prompt=system_prompt,
             )
             runtime.ledger.assert_new_inference_permitted()
             if managed_generation:
@@ -744,6 +770,8 @@ class DualExecutionController:
                 outcome = runtime.execute(
                     request, live=live, allow_test_doubles=allow_test_doubles,
                 )
+                if refine_output is not None:
+                    outcome = refine_output(state, request, outcome)
             except InferenceSchemaRejected as rejected:
                 # ADR-069: an individually invalid answer is a failure of this role only.
                 # Its receipt is reconciled (consumption counted) and its bytes are kept;
@@ -756,7 +784,7 @@ class DualExecutionController:
             receipt = outcome["receipt"]
             if receipt is None or receipt.get("finish_reason") == "schema_invalid":
                 raise ExecutionError("routed worker did not produce a valid scientific output")
-            published = runtime.store.materialize_output(receipt["call_id"], workspace)
+            published = runtime.store.materialize_output(receipt["call_id"], workspace, request=request)
             state = await orchestrator.receipt(
                 run_id, sender_role=role, parent_role=department,
                 path=published["path"], sha256=published["sha256"],
@@ -806,7 +834,7 @@ def execution_readiness(root: str | Path) -> dict[str, Any]:
         "max_run_cost_microunits": config["budget"].get("max_run_cost_microunits"),
         "currency": config["budget"].get("currency"),
         "missing_configuration": missing,
-        "authorization_required": True,
+        "authorization_required": config.get("authorization", {}).get("required_for_model_calls", True),
     }
 
 

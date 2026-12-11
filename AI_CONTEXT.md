@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
-- Baseline da última sessão: `5ab0ffba37c6911d85fa35741027f8f46bc6b804bd6886dc9331d55fa3384691`
-- Inventário: 373 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (680449 bytes; SHA-256 `d1c35ae9061b37b7`).
+- Fingerprint atual das fontes: `967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9`
+- Baseline da última sessão: `967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9`
+- Inventário: 384 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (753257 bytes; SHA-256 `6c9fad7049a30e63`).
 
 ## Estado e limites atuais
 
@@ -30,21 +30,24 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 151.
-- `session-709c4dd7f107f0319236` — ADR-075: dependencies/requested_validations/affected_claims de revisores pelo protocolo; W21/W22 respondem em scope_reviews (approve/reject/abstain); regressao 900 OK, integracoes Lean OK, check.sh ok; nova tentativa attempt-ac333fd6-ec8b-4cf4-b41f-7d002e8781…
-- `session-298643701ecaf19ca47b` — Consolidação local com leitores seguros de journals e orçamento de geração reconciliado
-  - mudança: ADR-076 recupera validação de journals e leitura em fluxo do PR 55.
-  - decisão: O checkout consolidado tem Git próprio. Evidência experimental permanece local e vinculada à origem.
-  - risco: A identidade do código corrigido difere da identidade congelada no plano preservado. O preflight bloqueia esse plano antes do backend.
-- `session-6152aad9d6a4fd43a172` — ADR-075: correções direcionadas na validação de claims e na precedência da revisão estruturada
-  - mudança: Validação canônica de affected_claims antes da comparação com os claims autorizados pelo harness.
-  - risco: A validação se restringe aos caminhos afetados e usa backend simulado. A execução científica depende de autorização própria.
+- Sessões estruturadas registradas: 173.
+- `session-2a71eb99b82d49044d30` — Transferidos os três commits da primeira execução para codex/segunda-execucao-verdadeira e revalidada a compatibilidade com o corpus histórico.
+  - mudança: Fast-forward de 4fc62e9 para 9941b84, preservando os 68 caminhos versionados alterados desde o PR 81.
+  - decisão: O ZIP e seus 1.420 arquivos extraídos permanecem em runtime local, fora do Git. Nenhum recibo ou material científico foi regravado.
+  - risco: Um teste de preservação do M6 permaneceu em skip por ausência de duas tentativas históricas fora do Git. Os demais skips padrão foram cobertos nos ensaios complementares. Nenhuma inferência real nova foi despachada.
+- `session-a043361c4b964def8b15` — Segunda execução real de divisibilidade via OmniRoute promoveu um champion diferente do PDF inicial.
+  - mudança: Duas tentativas novas e isoladas em codex/segunda-execucao-verdadeira, commit de execução 724e59f, com o PDF e o ZIP-fonte da primeira promoção conferidos por SHA-256.
+  - decisão: A tentativa attempt-42d97939-1677-4716-8317-7f7e3977dd1a pediu julgamento adicional por inconsistência no parecer sobre a entrada. A tentativa attempt-6d84492f-b557-41d9-a448-d03fcd2e3d88 promoveu v0001. A execução parou na promoção.
+  - risco: Os provedores reportaram 206097 tokens em 33 chamadas, sem custo monetário confirmado. A identidade dos modelos é reportada pelo transporte.
+- `session-06fe0d6805e5d43a1ec5` — Versionado o resultado da segunda execução completa de divisibilidade e preservado o registro da primeira promoção.
+  - mudança: O relato registra a origem da segunda branch na main do PR 81, as duas tentativas, os parâmetros OmniRoute e a contribuição histórica da primeira execução.
+  - decisão: Registrar apenas na branch da segunda execução. O ZIP da primeira campanha e os registros brutos das duas permanecem no runtime local.
 
 ## Roteamento obrigatório por escopo
 
 - OmniRoute Luna: consulte `docs/contracts/omniroute-luna-transport.md`. O launcher `bin/run-omniroute-luna.sh` carrega `OMNIROUTE_API_KEY` do caminho absoluto `/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env` antes de iniciar o runner autorizado e seus subprocessos.
 - Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Use `chatgpt/gpt-6-luna` para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão.
-- Ciclo Luna v4: inspecione com `bin/run-omniroute-luna.sh inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-local.yaml`. O ADR-065 aceita a ausência de teto upstream. `prepare --amkl-cycles 3` exige destino e teto incremental por chamada verificados, dentro do orçamento global de USD 10. Consulte `docs/amkl-omniroute-luna-local.md` para o preflight e a autorização por hash.
+- Novas execuções usam o início direto do ADR-079. Para OmniRoute, inspecione com `bin/run-omniroute-luna.sh inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-direct.yaml`. O perfil v6 usa identidade reportada e custo não atestado. Consulte `docs/amkl-omniroute-luna-local.md`.
 - Política, segurança, autorização ou checkpoint: `AGENTS.md`, `PLANS.md` e ADR aplicável em `docs/decisions.md`.
 - M2/M3: `state_machine.py`/`store.py` ou `ingestion.py`, schema aplicável e teste `control/test_m2_*` ou `control/test_m3_*`.
 - M4--M10: módulo do marco, schema, teste `control/test_mN_*` e handoff correspondente somente se necessário.

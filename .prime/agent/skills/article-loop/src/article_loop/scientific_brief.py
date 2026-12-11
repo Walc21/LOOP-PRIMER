@@ -55,8 +55,12 @@ def _objective(policy: Mapping[str, Any] | None) -> list[str]:
         lines.append("No registered scientific objective is frozen for this attempt; "
                      "stay within the editorial scope of your role.")
         return lines
-    lines.append("Each objective is stated by the manuscript and bound to a human-approved "
-                 "formal specification; a specification is not a result.")
+    if policy.get("certified_appendix"):
+        lines.append("The proved manuscript contains the literal Lean statement bound to this attempt. "
+                     "The appendix extends the note with the three kernel-certified declarations.")
+    else:
+        lines.append("Each objective is stated by the manuscript and bound to a human-approved "
+                     "formal specification; a specification is not a result.")
     for index, item in enumerate(items, 1):
         anchor = item.get("source_anchor") or {}
         lines.append(f"## Objective {index} ({item.get('claim_type')})")
@@ -86,10 +90,11 @@ def _responsibility(root: Path, role_id: str, mode: str) -> list[str]:
             "verification, never a precondition. A manuscript without a proof is an "
             "investigation task, not a reason to abstain; the instruction not to infer "
             "absent content concerns the manuscript's text, not formulating new "
-            "statements. Partial results may be proposed; the existing mechanisms "
-            "certify or reject them. Nothing is demonstrated without the required "
-            "evidence: do not invent proofs or claim progress you lack. If you have "
-            "nothing precise to submit, say so and submit an empty list.")
+            "statements. Work on a concrete obligation; if one route stalls, try a different "
+            "one in this call. Use prior formal history to avoid repeating failed approaches. "
+            "In `scope`, summarize what the submitted lemma closes, the remaining obstacle "
+            "and a checkable next step. If no proof is ready, submit an empty list; report "
+            "the obstacle without claiming an unverified result.")
     elif role_id in _REVIEWERS:
         lines.append("You review formal and mathematical material submitted by the "
                      "production roles; you do not replace their work.")
@@ -149,7 +154,16 @@ def _review_contract(root: Path, role_id: str, run_id: str, cycle: int) -> list[
     schema = agent_proposal_model_schema(root, role_id, run_id, cycle)["properties"].get("scope_reviews")
     if not schema:
         return []
-    return ["# Scope decisions (mandatory field `scope_reviews`)",
+    focus = []
+    if (load_policy(root) or {}).get("certified_appendix"):
+        focus = [
+            "For W31, verify the exact match with the literal Lean proposition in the article. "
+            "For W32 and W33, verify the match with the registered auxiliary target in your AMKL view "
+            "and its mathematical relation to the proposition. These are proposed extensions. "
+            "The absence of an auxiliary target verbatim from the article is expected and is not "
+            "a reason to reject it. Reject mismatched hypotheses, conclusions or scope."
+        ]
+    return ["# Scope decisions (mandatory field `scope_reviews`)", *focus,
             "One entry for each extract id below, from your AMKL view: `verdict` is `approve` "
             "(statement and hypotheses correspond exactly to what the extract claims to be), "
             "`reject` (they do not) or `abstain` (you cannot judge), plus a short `reason`. "
@@ -219,11 +233,10 @@ def _assignment(root: Path, role_id: str) -> list[str]:
         return []
     if not targets:
         return []
-    return ["Assigned target: your principal objective is to attempt to resolve the registered formal target "
-            "(the approved Lean specification above). Intermediate results need a "
-            "mathematical relation to it that you can justify; trivial lemmas do not resolve "
-            "the problem; a partial proof is never certification of the main claim. "
-            "Reviewers judge scope independently."]
+    return ["Assigned target: your principal objective is to prove your assigned Lean statement in the AMKL view. "
+            "Submit its proof as a `lean_proofs` item with the registered statement and claim. "
+            "Keep supporting lemmas separate and explain which obligation each closes. "
+            "If the target remains open, report it explicitly in `scope`."]
 
 
 def _no_op_only(root: Path, role_id: str) -> bool:

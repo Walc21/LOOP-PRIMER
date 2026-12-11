@@ -2,10 +2,8 @@
 import re
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from article_loop.activation import ActivationPlanner, PlanningLimits
-from article_loop.amkl.operational import _PRODUCERS, _REVIEWERS
-from article_loop.blackboard import Impact
 from article_loop.math_attestation import write_policy
 from article_loop.scientific_brief import compile_brief
 from article_loop.store import DurableStore
@@ -138,32 +136,42 @@ class ScientificAlignmentTests(base.M7ReceiptIntegrationTests):
 
 
 class ActivationTests(unittest.TestCase):
-    def _plan(self, roles):
-        planner = ActivationPlanner(PlanningLimits(
-            max_active_per_cycle=21, max_active_per_department=4, max_children_per_manager=3,
-            max_active_per_role=1, max_wall_time_seconds=runner.MAX_WALL_SECONDS,
-            max_estimated_tokens=20_000, freeze_dependency_cycles=2))
-        impact = Impact(("claim",), ("source",), (), (), tuple(sorted({*roles, *_REVIEWERS})), 1)
-        plan = planner.plan(cycle_id=0, impact=impact)
+    def _inputs(self, *, synthetic_article=False, amkl=True, source_claim=None):
+        with TemporaryDirectory() as directory:
+            return runner._activation_inputs(Path(directory), "run-test", "a" * 64,
+                                             synthetic_article=synthetic_article, amkl=amkl,
+                                             source_claim=source_claim)
+
+    def _modes(self, impact, planner, cycle=0):
+        plan = planner.plan(cycle_id=cycle, impact=impact)
         self.assertFalse(plan.paused)
-        return {entry["role_id"]: entry["mode"] for entry in plan.activation_map()["roles"]}
+        return {entry.role_id: entry.mode.value for entry in plan.entries}
 
-    def test_formal_production_roles_are_active_from_cycle_zero(self):
-        modes = self._plan(runner._impact_roles(synthetic_article=False, amkl=True))
-        for role in _PRODUCERS:
-            self.assertEqual(modes[role], "RUN")
-        self.assertIn(modes["W22"], {"CHECK", "RUN"})
-        self.assertEqual(modes["W21"], "RUN")
+    def test_amkl_impact_does_not_force_unassigned_formal_workers(self):
+        source = {"text": "A theorem", "type": "theorem", "location": {"section": "source"},
+                  "evidence": ["page:1"]}
+        claim, impact, planner = self._inputs(source_claim=source)
+        self.assertEqual(impact.claims, (claim["claim_id"],))
+        modes = self._modes(impact, planner)
+        self.assertEqual(modes["W31"], "RUN")
+        self.assertEqual(modes["W22"], "CHECK")
+        self.assertEqual({modes[role] for role in ("W32", "W33")}, {"FREEZE"})
+        later = self._modes(impact, planner, cycle=1)
+        self.assertEqual({role for role, mode in later.items() if mode != "FREEZE"},
+                         {"M00", "S20", "W22"})
 
-    def test_other_roles_keep_their_single_focal_specialisation(self):
-        modes = self._plan(runner._impact_roles(synthetic_article=False, amkl=True))
-        active_editorial = [role for role in ("W11", "W12", "W13", "W41", "W42", "W43", "W51", "W52", "W53")
-                            if modes[role] != "FREEZE"]
-        self.assertEqual(sorted(active_editorial), ["W11", "W41", "W51"])
+    def test_claim_impact_can_choose_another_editorial_worker(self):
+        source = {"text": "An equation", "type": "equation", "location": {"equation": "e1"},
+                  "evidence": ["page:1"]}
+        _, impact, planner = self._inputs(source_claim=source)
+        self.assertEqual(impact.equations, ("e1",))
+        modes = self._modes(impact, planner)
+        self.assertEqual(modes["W52"], "RUN")
+        self.assertEqual(modes["W51"], "FREEZE")
 
     def test_synthetic_fixture_and_non_amkl_roles_are_unchanged(self):
-        self.assertEqual(runner._impact_roles(synthetic_article=True, amkl=True), ("W22",))
-        self.assertEqual(runner._impact_roles(synthetic_article=False, amkl=False), runner.WORKER_ROLES)
+        self.assertEqual(self._inputs(synthetic_article=True)[1].roles, ("W22",))
+        self.assertEqual(self._inputs(amkl=False)[1].roles, runner.WORKER_ROLES)
 
 
 for _name in dir(base.M7ReceiptIntegrationTests):

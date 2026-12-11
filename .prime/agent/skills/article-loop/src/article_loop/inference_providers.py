@@ -136,6 +136,7 @@ def inference_policy(
     independence_mode: str = "model",
     single_attempt: bool = False,
     generation: Mapping[str, Any] | None = None,
+    observe_cost_only: bool = False,
 ) -> dict[str, Any]:
     """Build and validate an inference policy from catalog targets."""
     by_id = {str(item["target_id"]): dict(item) for item in targets}
@@ -164,6 +165,7 @@ def inference_policy(
         "escalation": {"enabled": not single_attempt, "max_route_attempts": 1 if single_attempt else 2},
         "independence": {"jury_must_differ_from_producer_group": True, "mode": independence_mode},
         **({"generation": dict(generation)} if generation is not None else {}),
+        **({"observe_cost_only": True} if observe_cost_only else {}),
     }
     ModelRegistry(policy, privacy_mode=privacy_mode)
     return policy
@@ -205,26 +207,33 @@ GENERATION_BUDGET_FIELDS = {
 }
 
 
-def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str | None = None,
+                          direct_start: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile an operator's AMKL selection into the existing M12 policy."""
     fields = {"version", "modality", "max_run_cost_microunits", "targets", "roles", "remote_context_roles"}
     if not isinstance(document, Mapping) or type(document.get("version")) is not int:
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
-    luna_local = document["version"] in (4, 5)
-    exploratory = document["version"] == 5  # ADR-066
-    control = LUNA_EXPLORATORY_CONTROL if exploratory else LUNA_LOCAL_CONTROL
-    luna_20128 = document["version"] in (3, 4, 5)
-    modern = document["version"] in (2, 3, 4, 5)
+    version = document["version"]
+    direct = direct_start or version == 6 or (version == 1 and "max_run_cost_microunits" not in document)
+    luna_20128 = version in (3, 4, 5, 6)
+    luna_local = version in (4, 5, 6) or (direct and luna_20128)
+    exploratory = version == 5
+    control = LUNA_EXPLORATORY_CONTROL if exploratory or direct else LUNA_LOCAL_CONTROL
+    modern = version in (2, 3, 4, 5, 6)
+    if direct and "max_run_cost_microunits" not in document:
+        fields.remove("max_run_cost_microunits")
     if modern:
-        fields |= {"endpoint", "credential_env", "gateway_policy", "operational_limits", "quota"}
-    if exploratory:
+        fields |= {"endpoint", "credential_env", "operational_limits", "quota"}
+        if not direct or "gateway_policy" in document:
+            fields.add("gateway_policy")
+    if exploratory and (not direct or "operator_financial_declaration" in document):
         fields.add("operator_financial_declaration")
         declaration = document.get("operator_financial_declaration")
         if isinstance(declaration, Mapping) and hasattr(declaration.get("declared_at"), "isoformat"):
             # YAML reads an unquoted date as a date object; freeze its ISO text.
             document = {**document, "operator_financial_declaration": {
                 **declaration, "declared_at": declaration["declared_at"].isoformat()}}
-    if set(document) - {"generation", "generation_budget"} != fields or document["version"] not in (1, 2, 3, 4, 5):
+    if set(document) - {"generation", "generation_budget"} != fields or version not in (1, 2, 3, 4, 5, 6):
         raise InferenceConfigError("AMKL inference configuration fields are invalid")
     endpoint = LUNA_20128_ENDPOINT if luna_20128 else GATEWAY_ENDPOINT
     if modern and (document["endpoint"] != endpoint or document["credential_env"] != "OMNIROUTE_API_KEY"):
@@ -251,7 +260,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
                 or not {"provider", "model", "independence_group", "context_limit", "max_output_tokens", "timeout_seconds"} <= set(raw)):
             raise InferenceConfigError("AMKL target fields are invalid")
         provider = preset(raw["provider"])
-        if modern and (provider.name != GATEWAY_PROVIDER or raw.get("billing") is None):
+        if modern and (provider.name != GATEWAY_PROVIDER or (not direct and raw.get("billing") is None)):
             raise InferenceConfigError("AMKL gateway selection requires an OmniRoute billing regime on each target")
         model = raw["model"]
         if isinstance(model, str) and (
@@ -259,18 +268,23 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             or provider.name == "openrouter" and (":" in model or model.casefold() == "openrouter/auto")
         ):
             raise InferenceConfigError("AMKL requires an explicit model, without cloud aliases or dynamic routing")
+        billing = raw.get("billing")
+        if modern and direct:
+            billing = {"regime": "monthly_subscription" if luna_20128 else "unknown", "currency": "USD"}
+        elif exploratory and isinstance(billing, Mapping):
+            billing = {**billing, "operator_declaration": document["operator_financial_declaration"]}
         target = provider_target(
             provider.name, target_id=target_id, model=model, independence_group=raw["independence_group"],
             context_limit=raw["context_limit"], max_output_tokens=raw["max_output_tokens"],
             timeout_seconds=raw["timeout_seconds"], paid=not provider.local and not _declared_free(raw.get("pricing")),
             pricing=raw.get("pricing"),
             accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
-            billing=({**raw["billing"], "operator_declaration": document["operator_financial_declaration"]}
-                     if exploratory and isinstance(raw.get("billing"), Mapping) else raw.get("billing")),
+            billing=billing,
         )
         if modern:
             target["endpoint"] = endpoint
-            target["gateway_policy"] = document["gateway_policy"]
+            if not direct:
+                target["gateway_policy"] = document["gateway_policy"]
         if luna_local:
             target["generation_control"] = control
         target["serving"] = {key: raw.get(key) for key in ("local_digest", "upstream", "reported_upstream")}
@@ -285,8 +299,10 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             or len(remote_scope) != len(remote_roles) or set(remote_scope) != remote_roles):
         raise InferenceConfigError("AMKL remote context permission must name exactly the remotely routed roles")
     modality = "local" if not remote_roles else "remote" if remote_roles == role_ids else "hybrid"
-    limit = document["max_run_cost_microunits"]
-    if document["modality"] != modality or not _valid_limit(limit, any(item["paid"] for item in targets.values()), modern, luna_local):
+    limit = None if direct else document["max_run_cost_microunits"]
+    if document["modality"] != modality or (not direct and not _valid_limit(
+        limit, any(item["paid"] for item in targets.values()), modern, luna_local
+    )):
         raise InferenceConfigError("AMKL modality or shared USD limit differs from the declared routes")
     privacy = "deny_remote" if modality == "local" else "scoped_remote"
     generation_config = None
@@ -305,7 +321,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     policy = inference_policy(
         list(targets.values()), {AMKL_REVIEW_ROLES.get(role, role): [target] for role, target in roles.items()},
         privacy_mode=privacy, independence_mode="independence_group",
-        single_attempt=True, generation=generation_config,
+        single_attempt=True, generation=generation_config, observe_cost_only=direct,
     )
     budget = document.get("generation_budget", {})
     if ("generation_budget" in document and (
@@ -403,9 +419,12 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
     privacy = "scoped_remote" if remote else "deny_remote"
     limit = scope.get("max_run_cost_microunits")
     modern = any(target.billing is not None for target in registry.targets.values())
+    limit_valid = (limit is None if registry.observe_cost_only else _valid_limit(
+        limit, any(target.paid for target in registry.targets.values()), modern, registry.luna_local_generation,
+    ))
     if (scope.get("modality") != modality or scope.get("remote_context_roles") != remote
             or scope.get("privacy") != privacy or registry.privacy_mode != privacy or scope.get("currency") != "USD"
-            or not _valid_limit(limit, any(target.paid for target in registry.targets.values()), modern, registry.luna_local_generation)):
+            or not limit_valid):
         raise InferenceConfigError("AMKL inference modality, privacy or budget scope is invalid")
     providers = {target.provider for target in registry.targets.values()}
     if GATEWAY_PROVIDER in providers and len(providers) != 1:
@@ -429,7 +448,7 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
         if target.billing is not None:
             if target.charge_cap is not None and (limit is None or target.charge_cap > limit):
                 raise InferenceConfigError("gateway call ceiling exceeds the shared USD limit")
-        elif target.paid and not 0 < target.reservation_cost(max(
+        elif target.paid and not registry.observe_cost_only and not 0 < target.reservation_cost(max(
             registry.output_limit(AMKL_REVIEW_ROLES.get(role, role), target)
             for role, target_id in roles.items() if target_id == target.target_id
         )) <= limit:

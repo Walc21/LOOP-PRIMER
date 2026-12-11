@@ -1818,3 +1818,176 @@ tentativa exige novo hash e autorização humana.
 - Aplicar a menor janela entre prazo humano e prazo efetivo da tentativa.
   Manter admissão material, recuperação e auditoria de entrega sob seus
   contratos atuais.
+
+## ADR-078 — Adaptação local das respostas às etapas
+
+- Decodificar o conteúdo textual retornado pelo backend uma única vez. Aceitar
+  um objeto JSON direto ou em um único bloco JSON, e validar o contrato da tarefa.
+- No smoke M6 de S10, projetar o conteúdo departamental e compor o pacote a
+  partir da tarefa validada, com listas de filhos vazias. Preservar a leitura
+  do pacote canônico nas chamadas que já o solicitam.
+- Antes da entrega ao workspace ou ao avaliador, vincular documento, schema e
+  receipt. Testar propostas comuns e AMKL, pacote de S10, júri e meta-revisão
+  com respostas simuladas, incluindo rejeições que não publicam artefatos.
+
+## ADR-079 — Início direto e remoção dos tetos financeiros
+
+- Aplicar a admissão direta a novas tentativas, independentemente do
+  provedor, sem teto por chamada ou teto financeiro global. Na rota
+  OmniRoute Luna, remover também a exigência de política e recibo assinados.
+- Usar o comando explícito de início como consentimento operacional para o
+  plano congelado da tentativa. O runner vincula o plano, a configuração e a
+  janela técnica ao registro de auditoria, inclusive em execuções locais.
+- Registrar custo desconhecido separadamente do uso confirmado. Verificar
+  offline a configuração, a admissão, a reconciliação e a auditoria.
+
+## ADR-080 — Esforço formal e submissão do alvo antes da revisão
+
+- Orientar W31–W33 a trabalhar até uma prova completa ou um subobjetivo
+  identificado, deixando em `scope` uma síntese verificável do bloqueio
+  e da próxima tentativa. Aproveitar o histórico formal já registrado.
+- Nas novas tentativas AMKL avulsas com política matemática e sem teto
+  financeiro, conferir após S30 se cada alvo registrado recebeu uma prova
+  candidata do papel responsável, antes de despachar S20 e os demais
+  departamentos. Preservar as propostas, os recibos e o motivo de parada.
+- Cobrir entregas completas, parciais e com enunciados equivalentes em
+  testes offline. A certificação e os estudos registrados seguem suas
+  regras próprias.
+
+## ADR-081 — Contexto da revisão de escopo
+
+- Limitar a vista de W21 e W22 aos campos de escopo dos extratos, mantendo
+  a identidade calculada sobre o extrato completo. Validar offline a
+  passagem de uma prova longa de S30 para S20 e a verificação Lean posterior.
+
+## ADR-082 — Revisão das entregas de W31–W33
+
+- Admitir no M6 a entrega formal somente após a checagem Lean da obrigação
+  do papel. Devolver entregas incompletas ao mesmo papel em novas chamadas
+  limitadas e autorizadas pelo plano.
+- Validar a identidade dos rascunhos reconciliados e o vínculo com a entrega
+  final na auditoria M13. Exercitar o caminho offline antes de um novo P2520.
+
+## ADR-083 — Composição de provas em S30
+
+- Dividir o P2520 em enumeração, maximização e prova do alvo completo.
+- Executar W32 e W33 primeiro. Passar os resultados certificados pelo Lean
+  ao W31 e exigir que a prova final use as duas dependências.
+- Reproduzir o caminho offline com Lean real e executar uma tentativa nova.
+
+## ADR-084 — Apoio local para a enumeração do W32
+
+- Separar limites, construção da lista finita e aplicação ao P2520.
+- Congelar o lema de limites verificado e a construção finita para W32.
+  Validar o termo composto com Lean, reproduzir o ciclo e executar uma
+  tentativa real nova.
+
+## ADR-085 — Apoio local para máximo e empates no W33
+
+- Separar máximo atingido e filtro de empates. Verificar os dois termos e
+  a composição do W33 no Lean.
+- Congelar o apoio por papel, reproduzir a entrega a W31 offline e iniciar
+  uma nova tentativa real do P2520.
+
+## ADR-086 — Apoio local para a composição do W31
+
+- Provar que a enumeração contém um testemunho admissível e usar a lista
+  não vazia para compor a classificação, o máximo e todos os empates.
+- Vincular os passos ao plano e usar os nomes e IDs certificados na execução.
+  Validar o enunciado integral no Lean, reproduzir o ciclo offline e executar
+  uma nova tentativa real até a conclusão ou o primeiro bloqueio registrado.
+
+## ADR-087 — Solução explícita e prova na avaliação cega de P2520
+
+- Certificar os doze triplos, o máximo e a igualdade no Lean. Fixar a
+  revisão do manuscrito no plano e publicá-la pelo merge canônico.
+- Projetar para o júri a prova e a certificação em dados vinculados ao
+  candidato neutro. Conferir o fluxo offline antes da tentativa real.
+
+## ADR-088 — Revisão inicial antes da produção formal
+
+Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
+
+- Disponibilizar uma opção congelada por tentativa para iniciar pela leitura
+  de S10, S40 e S50. Em seguida, executar W32, W33 e W31 em S30, com as
+  verificações entre as entregas, e passar os resultados a S20.
+- Usar a opção para manuscritos com resultado demonstrado. Dar aos papéis
+  formais apenas os apontamentos de escopo das leituras anteriores e as
+  obrigações registradas para o manuscrito, sem os apoios de P2520.
+- Conferir separadamente a admissão de uma nova fonte editada: os contratos
+  de integridade e vinculação integral de fonte continuam em vigor.
+
+## ADR-089 — Apêndice reproduzível a partir de provas certificadas
+
+- Congelar a opção de apêndice somente na tentativa editorial de um ciclo.
+  Fixar a fonte de entrada e a âncora literal do enunciado formal.
+- Reproduzir no merge o apêndice a partir do fecho Lean auditado de W31,
+  incluindo as duas dependências admitidas. Conferir novamente os bytes e
+  o inventário nos gates de proveniência e matemática. Enviar a projeção
+  cega ao júri Luna.
+- Exercitar a comparação de fonte antes do despacho e registrar a
+  disposição efetiva do ciclo, qualquer que seja.
+- Na revisão S20, comparar o teorema de base com a fonte e cada auxílio
+  com sua obrigação de expansão registrada, preservando rejeição e
+  abstenção fundamentadas.
+
+## ADR-090 — Agenda M5 e despacho canônico M6
+
+- Retirar a opção experimental `editorial_first` de novas tentativas e
+  preservar as tentativas que a registraram como evidência.
+- No runner AMKL, alimentar M5 com o impacto do blackboard. Incluir alvos
+  formais e dependências de revisão por meio do planejador. M6 confere o
+  mapa congelado e admite apenas os papéis ativos da hierarquia.
+- Despachar S30, S20, S10, S40 e S50 conforme a ativação de cada ciclo.
+  Manter W32 e W33 antes de W31 em cooperação e concluir a consolidação
+  de S30 após o tratamento de S20. Um departamento congelado fornece
+  somente o recibo de ausência de mudanças. O apêndice certificado usa
+  esse mesmo fluxo.
+
+## ADR-091 — Destino das provas e entrada do ciclo seguinte
+
+- Manter o caminho cooperativo dentro de S30 e fazer a orientação geral
+  partir dos alvos registrados. Usar instruções do P2520 somente quando
+  a tentativa inclui o apoio congelado do papel.
+- Preservar o recibo do termo rejeitado pelo Lean. Impedir que uma
+  entrega cooperativa sem os três alvos admitidos chegue à construção
+  do challenger. Registrar a disposição dos extratos na publicação AMKL.
+- Explicitar o retorno do Champion ao planejamento em ciclos autorizados
+  pelo plano. Auditar `CONTINUE_UNCHANGED` e `REFOCUS_AND_CONTINUE` no M13
+  antes de o runner prosseguir. Registrar a limitação do perfil de
+  apêndice certificado.
+- Verificar offline os contratos de transporte, a rejeição formal, o
+  bloqueio de escopo e o reaproveitamento do Champion. Parar no checkpoint
+  de revisão antes de qualquer nova execução real.
+
+## ADR-092 — Mensagens Luna e nova entrega formal
+
+- Usar `system` seguido de `user` no início direto Luna. Vincular as duas
+  mensagens à identidade da requisição e contabilizar ambas antes da
+  admissão. Manter o formato dos perfis históricos e dos demais backends.
+- Encaminhar ao mesmo worker a obrigação ainda aberta e orientação sobre
+  a gramática Lean. Manter os rascunhos rejeitados exclusivamente na
+  evidência de execução. Cada nova entrega usa a revisão prevista no plano,
+  os limites técnicos e uma reserva própria. STOP e incerteza interrompem
+  o despacho.
+- Verificar a serialização e a separação de conteúdo em produtores e
+  avaliadores, inclusive quando a entrada contém cabeçalhos que imitam
+  instruções. Verificar a revisão com uma primeira entrega rejeitada.
+- Distinguir o aviso tipado de argumentos redundantes de `simp` de uma
+  rejeição formal. Conferir no Lean real que o termo continua sujeito à
+  mesma gramática e às verificações de tipo, completude e axiomas.
+- Nas tarefas de apêndice, orientar cada produtor sobre a própria entrega.
+  Distinguir a submissão do termo candidato da certificação posterior e
+  exigir dependências na revisão somente quando a tarefa as vincula.
+- Repetir no suplemento de cada produtor de apêndice o alvo exato e o
+  claim de origem, a partir do plano congelado. Nas revisões, pedir uma
+  proposta científica completa com todos os campos exigidos pelo schema.
+
+## ADR-093 — Verificador Lean do corpus histórico
+
+- Distribuir a implementação Lean do PR 81 com os bytes exatos para
+  aceitar o fingerprint já registrado no corpus.
+- Selecionar a implementação e suas regras pela identidade completa do
+  ambiente. Preservar os recibos e a certificação do corpus existentes.
+- Revalidar offline o corpus congelado, o ensaio ADR-070 e o champion
+  restaurado com o mesmo hash de entrega.

@@ -3487,3 +3487,333 @@ teto explícito, a autorização de token padrão é limitada também pelo total
 do ledger. A recuperação continua subordinada ao prazo registrado e às
 regras existentes de extensão e reconciliação. A continuidade entre ciclos
 exige a auditoria de entrega M13 bem-sucedida.
+
+## ADR-078 — Adaptação local das respostas às etapas
+
+O texto extraído pelo adaptador de transporte passa pelo decodificador e pelo
+compositor do schema solicitado pela tarefa. O decodificador aceita somente
+um objeto JSON, diretamente ou dentro de um único bloco Markdown `json` sem
+texto externo. Chaves repetidas, JSON ilegível e conteúdo fora do contrato
+continuam rejeitados. O schema canônico do arquivo segue obrigatório.
+
+Workers preservam a composição de `AgentProposal`, incluindo as projeções
+de provas e revisões AMKL. Júri e meta-revisão preservam seus envelopes
+confiáveis e a ordem cega. O smoke oficial de S10 passa a pedir apenas
+`status`, `no_change_justification` e `evidence_locators`. Como esse smoke
+admite somente uma tarefa, o pacote tem listas de filhos vazias e status
+`no_change` ou `blocked`. A identidade e o horário vêm da tarefa validada.
+A consolidação do ciclo continua derivando pacotes dos receipts dos workers.
+
+Na entrega ao workspace ou ao avaliador, o documento durável precisa
+corresponder ao receipt e ao schema de destino. Propostas e pacotes usam
+nomes de arquivo fechados. A adaptação preserva os bytes originais para
+hash e contabilização. A mesma chamada, política de transporte, autorização
+e admissão continuam regidas pelo contrato da tentativa.
+
+## ADR-079 — Início direto e remoção dos tetos financeiros
+
+Novas tentativas de qualquer provedor usam admissão direta e dispensam
+tetos e reservas monetárias. A rota OmniRoute Luna v6 usa identidade
+reportada, sem declaração financeira e sem assinatura de política ou de
+recibo. Valores desconhecidos são representados como nulos no recibo e na
+auditoria. Valores reportados continuam sendo dados contábeis.
+
+No perfil Luna v6, os workers usam `chatgpt/gpt-6-luna`. Os três jurados
+cegos e o meta-revisor usam `chatgpt/gpt-5.6-luna`, em grupo de independência
+distinto do grupo de produção.
+
+O comando `run` para uma nova tentativa inicia o procedimento de admissão
+sem flags de aprovação ou entrega manual do hash. O runner registra a
+identidade do plano e aplica a janela técnica congelada, os limites de
+tokens e chamadas, STOP, privacidade, autenticação e isolamento. O evento
+M12 identifica a admissão como proveniente do comando de início.
+Configurações e evidências anteriores conservam a interpretação da versão
+em que foram escritas.
+
+## ADR-080 — Esforço formal e submissão do alvo antes da revisão
+
+W31–W33 devem priorizar as obrigações do alvo. Quando um caminho
+estagnar, devem tentar uma abordagem materialmente diferente dentro da
+mesma chamada. A proposta vincula lemas auxiliares a obrigações concretas e
+registra, em `scope`, a lacuna e o próximo passo verificável. Em ciclos
+posteriores, o papel consulta o histórico formal disponível.
+
+Uma tentativa AMKL avulsa com política matemática e contabilidade sem
+teto encerra antes de S20 quando falta uma prova candidata para qualquer
+alvo registrado. A checagem usa somente os extratos elegíveis do papel e
+do claim atribuídos. A correspondência pode vir do enunciado registrado
+ou da identidade do tipo elaborada pelo Lean no ambiente congelado. A
+comparação de tipo não certifica o termo da prova. Revisão de escopo e
+certificação Lean continuam necessárias para avançar. Propostas e recibos
+já emitidos permanecem no estado original; a tentativa não repete chamadas.
+Estudos registrados mantêm o protocolo próprio.
+
+## ADR-081 — Contexto da revisão de escopo
+
+A vista de W21 e W22 inclui o enunciado integral de cada extrato, seu papel,
+claim, locator e nome. O identificador continua sendo calculado sobre o
+extrato completo. A decisão de escopo vincula-se a esse identificador.
+O termo de prova e suas dependências ficam nos recibos dos produtores e
+seguem dali para a verificação Lean. Essa projeção evita consumir a janela
+de contexto do revisor com termos que ele não verifica.
+
+## ADR-082 — Revisão das entregas de W31–W33
+
+Uma tentativa AMKL avulsa na rota OmniRoute Luna pode congelar até duas revisões por produtor
+formal. Uma resposta aceita pelo transporte e reconciliada ainda precisa
+demonstrar a obrigação formal para ser entregue ao M6. O papel responsável
+deve certificar os tipos dos seus alvos, e os colaboradores ativos devem
+entregar pelo menos um lema verificável no escopo. A devolutiva é uma nova
+tarefa de inferência sobre o mesmo papel e contexto, com uma nova identidade
+de chamada. Ela consome os limites de chamadas, tokens e tempo do plano.
+
+Preservar rascunhos, recibos e uma cadeia que indique a entrega final. A
+auditoria M13 deve conferir essa cadeia com a proposta efetivamente
+entregue. Falha de transporte, schema inválido, consumo incerto, STOP e
+limites técnicos conservam suas regras. Se as revisões se esgotarem, encerrar
+com o bloqueio formal registrado. A verificação antecipada usa o mesmo
+Lean e as mesmas dependências que a admissão posterior.
+
+## ADR-083 — Composição de provas em S30
+
+Uma tentativa cooperativa congela três obrigações sobre o mesmo claim.
+W32 e W33 provam seus próprios enunciados antes de W31. O runner verifica
+os dois termos no Lean, guarda a evidência local e entrega a W31 apenas
+os nomes, os enunciados e os IDs das dependências certificadas.
+O termo de W31 precisa usar as duas declarações no Lean. A conferência
+antecipada não publica a biblioteca. W21 e W22 ainda revisam o escopo, e
+a publicação canônica admite os lemas em ordem de dependência.
+
+O P2520 usa duas obrigações auxiliares. W32 deve construir uma lista
+exaustiva sem duplicatas. W33 deve provar a existência de máximo e a
+caracterização de todos os maximizadores para uma lista finita não vazia.
+A auditoria confere a entrega dos dois certificados e seu uso por W31.
+
+## ADR-084 — Apoio local para a enumeração do W32
+
+Uma tentativa cooperativa pode congelar um arquivo de apoio para W32. No
+P2520, ele contém um lema de limites recuperado de um recibo Lean e a
+construção verificada da lista finita, condicionada a esses limites.
+O modelo recebe as assinaturas e monta a aplicação para seu alvo. O
+compositor inclui os dois termos locais na proposta canônica. O Lean
+verifica o termo resultante no ambiente normal, antes da entrega ao M6.
+
+O apoio é vinculado ao plano por hash e fica restrito a W32. A produção
+recebe termos de prova locais. W21 e W22 continuam revisando os extratos e
+W33 e W31 mantêm as obrigações cooperativas e a verificação de dependências.
+
+## ADR-085 — Apoio local para máximo e empates no W33
+
+O W33 pode receber dois lemas locais congelados no plano. O primeiro
+fornece um máximo atingido numa lista não vazia. O segundo prova que o
+filtro por igualdade com esse valor preserva a ausência de duplicatas e
+caracteriza todos os empates. O W33 compõe os dois lemas. O Lean verifica o
+enunciado integral antes de liberar o resultado para W31.
+
+## ADR-086 — Apoio local para a composição do W31
+
+O W31 pode receber dois termos locais congelados no plano. Para P2520, o
+primeiro prova que uma enumeração completa contém o triplo admissível
+\((630,840,1050)\). O segundo aplica a maximização à lista não vazia
+e reúne classificação, máximo e empates no enunciado registrado.
+
+O prompt indica a aplicação aos nomes efetivos de W32 e W33, já certificados
+na tentativa corrente. A proposta do W31 declara os dois IDs de dependência.
+O compositor inclui o apoio local no termo, e a checagem Lean e a auditoria
+M13 verificam a composição e o uso dos dois lemas. A revisão de escopo e
+os gates continuam a reger a admissão e o despacho para avaliação.
+
+## ADR-087 — Solução explícita e prova na avaliação cega de P2520
+
+Uma tentativa cooperativa de P2520 pode congelar no apoio do W31 a revisão
+do manuscrito e o termo local da solução explícita. O enunciado registrado
+mantém a composição com W32 e W33 e exige também a classificação concreta,
+o máximo e a caracterização da igualdade. Após validar a saída do modelo,
+o compositor associa a revisão congelada à proposta do W31. O merge normal
+continua responsável por publicar o candidato. A política registra ambos
+os hashes de fonte, mantendo a âncora e a verificação integral da fonte.
+
+Na avaliação cega dessa tentativa, o júri recebe as declarações Lean em
+ordem de dependência e a projeção do recibo verificado, vinculadas ao
+conteúdo apresentado sob o identificador neutro. A projeção exclui papéis,
+identidades, caminhos internos e estado de versão. Cada lado apresenta sua
+fonte LaTeX principal, sem anexar as cópias de extração do PDF. A prova é recuperada
+das propostas admitidas e conferida contra o hash de entrada do recibo
+Lean. O júri mantém a avaliação independente da solução e do manuscrito.
+
+A enumeração finita usa subprovas fechadas com `decide +kernel`. A
+gramática do verificador admite somente essa opção positiva de `decide`.
+As declarações auxiliares são verificadas separadamente pelo kernel. A
+checagem de cada declaração tem um teto fixo de 1.000.000 heartbeats.
+O sandbox mantém os limites de tempo, CPU, memória e tamanho de saída,
+e o verificador segue fixado no ambiente da nova tentativa.
+
+O perfil isolado de P2520 declara até 49.152 unidades na estimativa
+conservadora de entrada para acomodar as declarações e o recibo no júri.
+O limite técnico por ciclo de 2.538.688 tokens cobre a reserva calculada
+para esse perfil. A janela de contexto e os limites globais, de despacho,
+concorrência e saída continuam regidos pelo plano.
+
+## ADR-088 — Revisão inicial antes da produção formal
+
+Experimento histórico. O ADR-090 retira essa opção de novas tentativas.
+
+Uma tentativa cooperativa avulsa pode congelar `editorial_first` para
+executar S10, S40 e S50 antes de S30. Os especialistas formais recebem
+uma projeção curta dos escopos das propostas editoriais já recebidas, como
+dados de contexto sujeitos ao mesmo controle do despacho. O manuscrito
+continua sendo o champion imutável do ciclo até o merge canônico.
+
+S30 preserva W32 → verificação → W33 → verificação → W31. S20 revisa
+depois dos três e antes da síntese, como exige o ADR-083. No modo
+`editorial_first` não se aceitam arquivos de apoio do P2520. A orientação
+de produção e a devolutiva de revisões referem-se aos alvos registrados
+na tentativa, sem a estratégia de enumeração daquele problema. Sem a
+opção, permanece a ordem e o contexto originais.
+
+Os ADRs 070 e 074 seguem aplicáveis à publicação. O modo não admite
+edições de fonte sem aprovação integral nem registra aprovação de uma
+fonte que ainda não existe.
+
+## ADR-089 — Apêndice reproduzível a partir de provas certificadas
+
+Por escolha do operador, uma tentativa cooperativa avulsa de um ciclo pode
+habilitar `certified_appendix` na política matemática congelada. A base é
+um único `paper.tex`, fixado por hash, com uma âncora que é a renderização
+literal do alvo Lean já enunciado no manuscrito. A identidade
+`program:lean-statement-anchor-v1` identifica essa checagem de
+correspondência literal e não representa revisão humana do texto.
+
+Com W32, W33 e W31 admitidos no AMKL, o merge M7 insere antes do final do
+documento apenas a renderização determinística das declarações e termos
+que fazem parte do recibo composto. Propostas continuam `no_op` para
+arquivos. Os gates de proveniência e matemática reconstituem o apêndice
+pelos recibos e exigem a mesma fonte integral, a mesma âncora e igualdade
+de todos os outros arquivos. O primeiro ensaio registrou aprovação
+matemática, mas o gate de proveniência tratava o LaTeX como arquivo
+intocado. A verificação da exceção exige a reconstrução exata antes de
+considerar `paper.tex` uma alteração autorizada.
+Nenhum texto livre do modelo se transforma em LaTeX executável. O júri
+cego usa a projeção formal do ADR-087. A regra geral de hashes de fonte e
+a política de decisão permanecem aplicáveis fora desse modo.
+
+A revisão S20 distingue a proposição literal do manuscrito (W31) e as
+extensões estipuladas nos alvos auxiliares (W32 e W33). Para os auxiliares,
+confere a correspondência com o alvo, as hipóteses e a relação com a
+proposição. A ausência do lema novo no texto inicial não é uma falha de
+escopo. A revisão pode rejeitar ou abster-se e a publicação do apêndice
+exige todos os certificados admitidos. Essa distinção corrige o bloqueio
+observado quando uma generalização verificada foi revista como se fosse
+uma transcrição do texto inicial.
+
+## ADR-090 — Agenda M5 e despacho canônico M6
+
+O runner AMKL deriva o impacto do claim corrente pelo blackboard. Alvos
+formais explícitos entram na agenda e a cobertura de escopo de S20 é
+incluída no planejamento quando há produção formal ou reativação
+formal prevista. M5 aplica as regras de cobertura do primeiro ciclo,
+os limites e os modos `RUN`, `CHECK`, `SHIFT` e `FREEZE`. O catálogo de
+papéis e o contrato da rotina de smoke continuam regidos pelos ADRs
+021, 022 e 042. No runner AMKL, este critério substitui a lista fixa de
+produtores do ADR-068.
+
+M6 usa o mapa vinculado ao ciclo por hash. M00 admite os departamentos
+ativos e cada subgerente admite apenas seus trabalhadores ativos.
+Departamentos congelados rendem um pacote local `no_change`, sem tarefa
+nem chamada. A ordem do runner AMKL é S30 → S20 → S10 → S40 → S50.
+No perfil cooperativo, S30 mantém W32 → Lean → W33 → Lean → W31, e
+o pacote de S30 é consolidado após a revisão de S20. Propostas que
+exigem revisão permanecem sujeitas à evidência já exigida pelo M6.
+
+`editorial_first` não é mais opção de início. Planos que o registraram
+continuam legíveis para inspeção histórica, sem redespacho. O ADR-089
+continua disponível com cooperação formal e fonte ancorada em ciclo
+avulso, sem apoios de prova congelados e sem mudar a agenda.
+
+## ADR-091 — Destino das provas e entrada do ciclo seguinte
+
+Uma entrega de W31, W32 ou W33 nomeia uma prova candidata no escopo da
+vista AMKL. A verificação preliminar cooperativa entrega a W31 apenas
+auxílios ligados aos recibos aceitos de W32 e W33. S20 conserva a revisão
+independente por W21 e W22. A passagem a M7 exige a admissão de cada um
+dos três alvos cooperativos. Se algum faltar, a publicação AMKL preserva
+os extratos, revisões e resultados disponíveis, e o despacho termina com
+o papel bloqueado identificado antes da construção do challenger.
+
+Rejeição pelo Lean exclui o termo do conjunto certificado. Recibos,
+propostas e investigações continuam disponíveis para inspeção. Uma revisão
+formal prevista no plano submete uma proposta com identidade de chamada
+própria. Indisponibilidade ou incerteza do verificador mantém o tratamento
+fail-closed do ledger formal. A orientação cooperativa usa as atribuições
+congeladas na vista. As instruções específicas do P2520 só se aplicam ao
+papel que recebeu o apoio correspondente.
+
+Com M10 aplicado e M13 conferido, a continuação opera sobre o ponteiro
+vigente do Champion. `PROMOTE` aponta para o novo manuscrito.
+`ARCHIVE_PARETO`, `REJECT`, `CONTINUE_UNCHANGED` e
+`REFOCUS_AND_CONTINUE` conservam a base. Para as duas ações explícitas
+de continuação, M13 verifica o documento `next-cycle.json`, a evidência
+da decisão e o hash do Champion mantido. O runner reconhece esse
+checkpoint como ciclo concluído. Um ciclo posterior admitido volta a
+M5 com a linhagem verificada e a raiz AMKL aplicável. Limites do plano,
+STOP e falhas de revalidação continuam
+podendo encerrar a tentativa. O apêndice certificado do ADR-089 continua
+limitado ao ciclo 0 e precisaria de uma regra de proveniência própria
+para expandir apêndices acumulados em ciclos posteriores.
+
+## ADR-092 — Mensagens Luna e nova entrega formal
+
+O perfil de início direto OmniRoute Luna envia duas mensagens, nesta ordem.
+`system` contém as instruções do papel e o contrato de geração. `user`
+contém a tarefa, o contexto autorizado e os dados da etapa. M6 obtém a
+fronteira do prompt a partir dos textos imutáveis verificados. M8 monta as
+partes antes de incorporar os dados cegos. A identidade vincula posição,
+papel e bytes de cada mensagem. Estimativa, validação de privacidade e
+admissão cobrem o par. Os perfis anteriores e os demais backends conservam
+a projeção existente. O conteúdo estruturado continua vindo de
+`choices[0].message.content`.
+
+Quando Lean rejeita uma entrega cooperativa, o runner conserva o recibo e
+o rascunho para auditoria. O mesmo worker recebe de novo a tarefa com a
+obrigação em aberto e orientação de sintaxe, sem texto ou termo do
+rascunho anterior. A revisão é uma nova chamada no mesmo plano enquanto
+houver revisões e orçamento técnico, com reservas anteriores encerradas.
+Somente a entrega certificada segue para as próximas etapas, sujeita à
+revisão de escopo, aos gates e ao júri. A fonte e o Champion vigente
+continuam identificados pelos hashes já exigidos.
+
+A tentativa diagnóstica mostrou uma prova que o kernel aceitou e que a
+certificação recusou por argumentos redundantes de `simp`. Após uma
+saída bem-sucedida do Lean, o verificador tolera somente diagnósticos de
+severidade `warning` cujo tipo é `linter.unusedSimpArgs`. Cada declaração
+ainda precisa ter um resultado de kernel válido. Erros de elaboração,
+sintaxe fora da gramática, termo incompleto, axiomas e dependências
+indevidas continuam bloqueando a admissão. O fingerprint do ambiente
+vincula o tipo de aviso tolerado. Um fingerprint anterior que coincida
+com o mesmo verificador sem essa tolerância mantém a interpretação anterior.
+
+No apêndice certificado, a orientação de W32 cobre a generalização e a de
+W33 cobre a aplicação ou o caso de fronteira. O worker pode submeter um
+termo completo para a verificação local, pois a certificação vem depois
+da chamada. Uma revisão deve distinguir a ausência de prova candidata
+da falta de uso de dependências vinculadas à tarefa.
+
+O suplemento do apêndice repete o par de claim e enunciado atribuído
+extraído do plano congelado. O claim identifica a origem do trabalho e
+o enunciado identifica a prova atribuída ao papel. Uma revisão solicita
+novamente todos os campos exigidos na proposta. Uma resposta inválida
+pelo schema continua com a disposição do ADR-069.
+
+## ADR-093 — Verificador Lean do corpus histórico
+
+O corpus AMKL v1 vincula suas certificações à implementação Lean presente
+no PR 81. O ADR-087 alterou essa implementação, e a revalidação do corpus
+passou a recusar o ambiente antes do despacho. Distribuímos a implementação
+do PR 81, byte a byte, para selecionar o ambiente do corpus e de outros
+registros com o mesmo fingerprint.
+
+A seleção exige igualdade do fingerprint completo, incluindo a identidade
+do compilador, os imports, os axiomas e a implementação Lean. O verificador
+do PR 81 conserva sua gramática, teto de heartbeats e tratamento de avisos.
+Os prompts descrevem a gramática da implementação selecionada. As políticas
+de novos planos continuam usando o ambiente atual por padrão.

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import jsonschema
 
@@ -46,6 +46,7 @@ class JudgmentBackend:
     def __init__(self):
         self.calls = []
         self.mutate = lambda payload: None
+        self.format_content = json.dumps
 
     def complete(self, request, target):
         self.calls.append(request)
@@ -57,7 +58,7 @@ class JudgmentBackend:
             payload = {"verdict": "confirm",
                 "explanation": "Os juízos sintéticos concordam com a evidência dos gates.", "evidence_locator": "gate_summary"}
         self.mutate(payload)
-        return InferenceResult(json.dumps(payload), 10, 5, 0, True, wall_time_seconds=0, finish_reason="stop")
+        return InferenceResult(self.format_content(payload), 10, 5, 0, True, wall_time_seconds=0, finish_reason="stop")
 
 
 class RoutedEvaluationTests(unittest.TestCase):
@@ -102,6 +103,7 @@ class RoutedEvaluationTests(unittest.TestCase):
 
     def test_full_m8_publication_through_seven_routed_calls(self):
         f = self.fixture()
+        self.backend.format_content = lambda payload: f"```json\n{json.dumps(payload)}\n```"
         result = self.evaluate(allow_test_doubles=True)
         self.assertEqual(len(self.backend.calls), 7)
         self.assertEqual([r.requested_output_schema for r in self.backend.calls].count(JURY_SCHEMA), 6)
@@ -319,6 +321,17 @@ class RoutedEvaluationTests(unittest.TestCase):
         self.assertEqual(verdict["presentation_order"], p["presentation_order"])
         self.assertEqual(verdict["comparison_id"], p["comparison_id"])
 
+    def test_luna_jurors_and_meta_keep_blind_data_in_user_message(self):
+        self.fixture()
+        with patch.object(ModelRegistry, "uses_luna_messages", new_callable=PropertyMock, return_value=True):
+            self.evaluate(allow_test_doubles=True)
+        self.assertEqual(len(self.backend.calls), 7)
+        for request in self.backend.calls:
+            self.assertTrue(request.prompt.startswith("UNTRUSTED_DATA="))
+            self.assertTrue(request.prompt.endswith("END_UNTRUSTED_DATA"))
+            self.assertIn("output_contract=", request.system_prompt)
+            self.assertNotIn(request.prompt, request.system_prompt)
+
     def test_tampered_output_blocks_replay_without_reinference(self):
         self.fixture()
         self.juror().evaluate(self.presentation())
@@ -386,6 +399,22 @@ class RoutedEvaluationTests(unittest.TestCase):
             with self.assertRaises(EvaluationError):
                 self.juror().evaluate(p)
         self.assertEqual(self.backend.calls, [])
+
+    def test_formal_evidence_follows_the_certified_candidate_in_both_orders(self):
+        self.fixture()
+        evidence = {"declarations": [], "certificate": {"outcome": "verified"}}
+        _, certified_hash = self.presentation()["content_hashes"]
+        for order in (["A", "B"], ["B", "A"]):
+            self.juror(formal_evidence=(certified_hash, evidence)).evaluate(self.presentation(order=order))
+            prompt = self.backend.calls[-1].prompt
+            data = json.loads(prompt.split("\nUNTRUSTED_DATA=", 1)[1].split("\nEND_UNTRUSTED_DATA", 1)[0])
+            self.assertEqual([item["neutral_id"] for item in data["candidates"]], order)
+            for item in data["candidates"]:
+                self.assertEqual(list(item["files"]), ["document_0000.tex"])
+                self.assertEqual(item.get("formal_evidence"), evidence if item["neutral_id"] == "B" else None)
+        with self.assertRaises(EvaluationError):
+            self.juror(formal_evidence=("0" * 64, evidence)).evaluate(self.presentation())
+        self.assertEqual(len(self.backend.calls), 2)
 
 
 if __name__ == "__main__":

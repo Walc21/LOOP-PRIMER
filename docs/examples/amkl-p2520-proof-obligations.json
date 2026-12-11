@@ -1,0 +1,12 @@
+[
+  {
+    "worker": "W32",
+    "claim": "$source",
+    "statement": "let adm := fun (a : Nat) (b : Nat) (c : Nat) => 0 < a ∧ a ≤ b ∧ b < c ∧ a * a + b * b = c * c ∧ a + b + c = 2520;\n∃ L : List (Prod Nat (Prod Nat Nat)),\n  L.Nodup ∧\n  (∀ a : Nat, ∀ b : Nat, ∀ c : Nat, List.Mem (Prod.mk a (Prod.mk b c)) L ↔ adm a b c)"
+  },
+  {
+    "worker": "W33",
+    "claim": "$source",
+    "statement": "∀ L : List (Prod Nat (Prod Nat Nat)),\n∀ score : Prod Nat (Prod Nat Nat) → Rat,\nL.Nodup → (∃ t : Prod Nat (Prod Nat Nat), List.Mem t L) →\n∃ M : Rat,\n  (∀ t : Prod Nat (Prod Nat Nat), List.Mem t L → score t ≤ M) ∧\n  (∃ t : Prod Nat (Prod Nat Nat), List.Mem t L ∧ score t = M) ∧\n  ∃ W : List (Prod Nat (Prod Nat Nat)),\n    W.Nodup ∧\n    (∀ t : Prod Nat (Prod Nat Nat), List.Mem t W ↔ (List.Mem t L ∧ score t = M))"
+  }
+]
