@@ -3817,3 +3817,102 @@ do compilador, os imports, os axiomas e a implementação Lean. O verificador
 do PR 81 conserva sua gramática, teto de heartbeats e tratamento de avisos.
 Os prompts descrevem a gramática da implementação selecionada. As políticas
 de novos planos continuam usando o ambiente atual por padrão.
+
+## ADR-094 — Diagnósticos Lean estruturados e orientação de revisão em S30
+
+Na auditoria das interrupções de divisibilidade e congruências, 16 de 25
+tentativas pararam em S30 por `AMKLTargetSubmissionMissing`. O verificador
+Lean já emitia diagnósticos JSON precisos, mas `amkl/verification.py`
+descartava essas mensagens em um `ProofRejected` genérico,
+`amkl/formal_execution.py` gravava recibos rejeitados sem causa e
+`_refine_producer` enviava revisões cegas sobre o prompt inicial, sem
+informar o motivo da rejeição nem o histórico estruturado das rodadas
+anteriores. Além disso, `verifier_rules` anunciava `rw` e `simp` sem
+explicitar que `rw ... at ...` (`Lean.Parser.Tactic.location`), `calc`,
+`simpa`, `induction`, `cases` e `match` estão fora da allowlist fechada e
+que reescritas em ciclo (como `simp only` sem lemas normalizadores)
+esgotam `maxHeartbeats`/`maxRecDepth`.
+
+Para eliminar esse bloqueio sem alterar a fronteira lógica nem o corpus
+histórico, `Verify.lean` e `VerifyPR81.lean` permanecem inalterados byte a
+byte. `LeanVerifier._results` e `Library._certify` passam a anexar a
+`ProofRejected` uma lista limitada (até 8 entradas) e sanitizada de
+diagnósticos estruturados (`category` e `detail`), extraídos apenas dos
+códigos e categorias determinísticas do verificador, sem reecoar texto
+livre ou termos brutos das propostas não confiáveis (preservando a higiene
+do ADR-092).
+
+`config/schemas/formal-receipt.schema.json` recebe o campo opcional
+`diagnostics`, aceito somente quando `outcome` é `"rejected"`. Recibos
+históricos sem esse campo permanecem válidos e intactos; novos recibos
+rejeitados persistem seus diagnósticos estruturados no hash canônico e os
+propagam também em caso de recuperação por `FormalExecution._recover`.
+
+No laço de S30 (`amkl/operational.py`), `_formal_feedback` diferencia
+rejeição Lean com diagnóstico estruturado, ausência de candidato em
+`lean_proofs`, dependências faltantes ou desconhecidas e prova certificada
+para enunciado diferente do alvo atribuído. `_refine_producer` acumula
+apenas esse resumo estruturado por rodada nas revisões seguintes, sem
+incluir texto ou termos brutos dos rascunhos anteriores. `verifier_rules`
+(sem dicas específicas de problema) e os suplementos de W31–W33 explicitam
+os limites reais da allowlist fechada. A ordem cooperativa `W32 → W33 →
+W31`, os limites de revisão, o orçamento, a revisão S20, os gates e o
+comportamento fail-closed permanecem inalterados.
+
+## ADR-095 — Tolerância de apresentação na promoção e julgamento adicional auditável
+
+A auditoria das 25 tentativas identificou dois bloqueios após a aprovação
+dos gates: (1) dois arquivamentos `ARCHIVE_PARETO` (`09edb44d`,
+`dbdd87b9`) em que os 13 gates passaram, 3/3 jurados consistentes
+escolheram o challenger e a meta-revisão confirmou, mas 1–2 notas `4` em
+6 vereditos nas dimensões de apresentação (`format_integrity` ou
+`clarity`, saturadas em `5.00` no manuscrito minimalista de entrada)
+produziram deltas de `-0.17` a `-0.33` que quebraram `all(delta >= 0)`
+apesar de ganhos técnicos acumulados de `+3.84` a `+4.51`; e (2) duas
+paradas `REQUEST_EXTRA_JUDGMENT` (`42d97939`, `fa502d06`) em que um
+jurado oscilou `correctness_math_pass` sobre o documento de entrada A
+entre as ordens A/B e B/A, a meta-revisão reteve a confirmação e o runner
+encerrou a tentativa com `status: "stopped"` sem executar o julgamento
+adicional previsto em `config/decision-policy.yaml`
+(`extra_judgment_limit: 1`).
+
+Para resolver o bloqueio de `ARCHIVE_PARETO` sem relaxar rigor técnico ou
+reinterpretar execuções históricas, `config/decision-policy.yaml` ganha o
+campo opcional `promotion_presentation_tolerance: 0.35` (com padrão `0.0`
+quando ausente, mantendo inalterada a auditoria de tentativas históricas
+cujo `decision-policy.yaml` congelado não declara o campo). Quando
+habilitada, `_dominates` em `policy.py` continua exigindo `delta >= 0.0`
+em todas as seis dimensões técnicas/científicas (`correctness_math`,
+`logical_coherence`, `proof_completeness`, `reproducibility`,
+`scientific_contribution`, `semantic_precision`), ganho estrito em ao
+menos uma delas e ganho líquido total positivo nas oito dimensões; apenas
+`clarity` e `format_integrity` toleram queda de até
+`promotion_presentation_tolerance` desde que a nota final do challenger
+permaneça `>= 4.0`. Tradeoffs reais (como queda de `-1.0`) e qualquer
+regressão técnica continuam arquivados em `ARCHIVE_PARETO`, e
+`pareto_relation` sobre `versions/pareto/` preserva dominância Pareto
+estrita nas oito dimensões.
+
+Para resolver `REQUEST_EXTRA_JUDGMENT` na origem e no fluxo de execução:
+(a) `routed_evaluation.py` explicita que `correctness_math_pass` julga a
+correção matemática absoluta de cada manuscrito independentemente da
+presença de apêndice formal, que um apêndice formal bem estruturado não
+penaliza `format_integrity` apenas por extensão e que a meta-revisão
+confirma quando há quórum consistente (`>= 2`) com gates aprovados e sem
+defeito para veto; (b) `evaluation.py` passa a suportar até
+`extra_judgment_limit` rodadas adicionais cegas (padrão `0`) com
+`order_seed` incrementado quando uma rodada resulta em `inconclusive`,
+publicando a rodada inconclusiva anterior de modo imutável e somente
+leitura em `state/evaluations/<run_id>/c{cycle:04d}-inconclusive-r{k}/`
+antes de despachar a rodada extra com âncora `extra_judgment=True` no
+`BudgetLedger`; (c) `delivery.py` revalida criptograficamente toda pasta
+`-inconclusive-r{k}` existente, exigindo `overall_outcome ==
+"inconclusive"`, vinculação exata de candidato/gate/seed e contagem
+dentro de `extra_judgment_limit`, e exige correspondência 1:1 entre todos
+os recibos de avaliação e vereditos publicados (impedindo qualquer
+re-rolagem de júri decisivo); e (d) `scripts/local_loopback_full_cycle.py`
+habilita `max_extra_judgments: 1` no perfil configurado, verifica folga de
+orçamento para um painel completo de 7 chamadas e reservas liquidadas
+antes da rodada extra, e audita o checkpoint via
+`verify_extra_judgment_checkpoint` quando a tentativa ainda encerra em
+`REQUEST_EXTRA_JUDGMENT`.

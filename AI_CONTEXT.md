@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9`
-- Baseline da última sessão: `967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9`
-- Inventário: 384 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (753257 bytes; SHA-256 `6c9fad7049a30e63`).
+- Fingerprint atual das fontes: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
+- Baseline da última sessão: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
+- Inventário: 471 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (774272 bytes; SHA-256 `2ea8c8e7cf9e9885`).
 
 ## Estado e limites atuais
 
@@ -30,18 +30,20 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 173.
-- `session-2a71eb99b82d49044d30` — Transferidos os três commits da primeira execução para codex/segunda-execucao-verdadeira e revalidada a compatibilidade com o corpus histórico.
-  - mudança: Fast-forward de 4fc62e9 para 9941b84, preservando os 68 caminhos versionados alterados desde o PR 81.
-  - decisão: O ZIP e seus 1.420 arquivos extraídos permanecem em runtime local, fora do Git. Nenhum recibo ou material científico foi regravado.
-  - risco: Um teste de preservação do M6 permaneceu em skip por ausência de duas tentativas históricas fora do Git. Os demais skips padrão foram cobertos nos ensaios complementares. Nenhuma inferência real nova foi despachada.
-- `session-a043361c4b964def8b15` — Segunda execução real de divisibilidade via OmniRoute promoveu um champion diferente do PDF inicial.
-  - mudança: Duas tentativas novas e isoladas em codex/segunda-execucao-verdadeira, commit de execução 724e59f, com o PDF e o ZIP-fonte da primeira promoção conferidos por SHA-256.
-  - decisão: A tentativa attempt-42d97939-1677-4716-8317-7f7e3977dd1a pediu julgamento adicional por inconsistência no parecer sobre a entrada. A tentativa attempt-6d84492f-b557-41d9-a448-d03fcd2e3d88 promoveu v0001. A execução parou na promoção.
-  - risco: Os provedores reportaram 206097 tokens em 33 chamadas, sem custo monetário confirmado. A identidade dos modelos é reportada pelo transporte.
-- `session-06fe0d6805e5d43a1ec5` — Versionado o resultado da segunda execução completa de divisibilidade e preservado o registro da primeira promoção.
-  - mudança: O relato registra a origem da segunda branch na main do PR 81, as duas tentativas, os parâmetros OmniRoute e a contribuição histórica da primeira execução.
-  - decisão: Registrar apenas na branch da segunda execução. O ZIP da primeira campanha e os registros brutos das duas permanecem no runtime local.
+- Sessões estruturadas registradas: 176.
+- `session-b67eaa9949cc35d9a7a9` — Implementado ADR-094 para eliminar o bloqueio cego de revisões formais em S30 com diagnósticos Lean estruturados, histórico sanitizado entre rodadas e regras de gramática explícitas.
+  - mudança: Adicionado ADR-094 em PLANS.md e docs/decisions.md preservando Verify.lean e VerifyPR81.lean byte a byte.
+  - decisão: Manter Verify.lean/VerifyPR81.lean intactos para preservar o fingerprint do ambiente e o corpus histórico, e nunca reecoar texto ou termo bruto de rascunhos rejeitados (higiene do ADR-092).
+  - risco: Nenhuma execução live de modelos ou nova tentativa foi disparada; os demais gargalos da auditoria (ARCHIVE_PARETO, REQUEST_EXTRA_JUDGMENT e cota HTTP 400) permanecem separados para avaliação posterior.
+  - próximo: Quando o usuário autorizar nova tentativa live ou decidir atacar Pareto/júri, reavaliar os demais pontos da auditoria.
+- `session-7aa4730219e792e904b3` — Implementado ADR-095 para corrigir os bloqueios de ARCHIVE_PARETO por ruído de teto em apresentação e de REQUEST_EXTRA_JUDGMENT sem execução da rodada adicional.
+  - mudança: Adicionado ADR-095 em PLANS.md e docs/decisions.md.
+  - decisão: Manter pareto_relation puro sobre versions/pareto/, manter tolerância 0.0 quando promotion_presentation_tolerance está ausente em tentativas históricas e bloquear fail-closed qualquer tentativa de arquivar rodada decisiva como inconclusiva.
+  - risco: Nenhuma execução live foi disparada; resta apenas o fator externo de cota HTTP 400 do OmniRoute/ChatGPT fora do código do ciclo.
+  - próximo: Revisar o diff acumulado (ADR-094 e ADR-095), commitar se desejado e autorizar uma nova tentativa live isolada para validar em campo.
+- `session-2957483c5b8c6a14f81a` — Publicado o relatório consolidado das correções dos ADR-094 e ADR-095 em docs/relatorio-correcoes-adr094-adr095.md antes do commit.
+  - mudança: Criado docs/relatorio-correcoes-adr094-adr095.md consolidando causas raiz, alterações por módulo, matriz de decisão Pareto, salvaguardas de julgamento adicional e validações offline.
+  - decisão: Versionar o relatório sob docs/ com links relativos ao repositório, preservando a pasta local não versionada auditoria dos erros/ intacta.
 
 ## Roteamento obrigatório por escopo
 

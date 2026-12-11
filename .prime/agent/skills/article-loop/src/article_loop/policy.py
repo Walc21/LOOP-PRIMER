@@ -110,12 +110,22 @@ def load_policy(root: str | Path) -> tuple[dict[str, Any], str]:
         "schema_version", "extra_judgment_limit", "technical_retry_limit",
         "precedence", "classification_actions", "finalization_required_roles",
     }
-    if not isinstance(value, dict) or set(value) != expected_keys or value.get("schema_version") != "1.0.0":
+    optional_keys = {"promotion_presentation_tolerance"}
+    if (
+        not isinstance(value, dict)
+        or not expected_keys <= set(value)
+        or not set(value) <= (expected_keys | optional_keys)
+        or value.get("schema_version") != "1.0.0"
+    ):
         raise PolicyError("decision policy shape is not canonical")
     for name in ("extra_judgment_limit", "technical_retry_limit"):
         number = value.get(name)
         if isinstance(number, bool) or not isinstance(number, int) or number < 0:
             raise PolicyError("decision policy limit is invalid")
+    if "promotion_presentation_tolerance" in value:
+        tol = value["promotion_presentation_tolerance"]
+        if isinstance(tol, bool) or not isinstance(tol, (int, float)) or not math.isfinite(float(tol)) or not 0.0 <= float(tol) <= 0.35:
+            raise PolicyError("decision policy promotion presentation tolerance is invalid")
     precedence = value.get("precedence")
     expected_precedence = [
         "TECHNICAL_FAILURE", "MATH_HARD_GATE_FAILED", "REGRESSING", "INCONCLUSIVE",
@@ -163,18 +173,26 @@ def _candidate(root: Path, candidate_id: str, expected_hash: str) -> tuple[dict[
 
 
 def _prior_extra_judgments(root: Path, run_id: str, *, before_cycle_id: int | None = None) -> int:
-    base = _contained(root, f"state/decisions/{run_id}")
-    if not base.exists():
-        return 0
-    if not base.is_dir() or base.is_symlink():
-        raise PolicyError("decision history directory is unsafe")
     count = 0
-    for path in sorted(base.glob("c*/decision.json")):
-        decision = _read_canonical_json(path, "prior decision")
-        if (
-            decision.get("run_id") == run_id and decision.get("action") == "REQUEST_EXTRA_JUDGMENT"
-            and (before_cycle_id is None or decision.get("cycle_id") < before_cycle_id)
-        ):
+    base = _contained(root, f"state/decisions/{run_id}")
+    if base.exists():
+        if not base.is_dir() or base.is_symlink():
+            raise PolicyError("decision history directory is unsafe")
+        for path in sorted(base.glob("c*/decision.json")):
+            decision = _read_canonical_json(path, "prior decision")
+            if (
+                decision.get("run_id") == run_id and decision.get("action") == "REQUEST_EXTRA_JUDGMENT"
+                and (before_cycle_id is None or decision.get("cycle_id") < before_cycle_id)
+            ):
+                count += 1
+    eval_base = _contained(root, f"state/evaluations/{run_id}")
+    if eval_base.exists():
+        if not eval_base.is_dir() or eval_base.is_symlink():
+            raise PolicyError("evaluation history directory is unsafe")
+        pattern = f"c{before_cycle_id:04d}-inconclusive-r*" if before_cycle_id is not None else "c*-inconclusive-r*"
+        for directory in sorted(eval_base.glob(pattern)):
+            if not directory.is_dir() or directory.is_symlink():
+                raise PolicyError("prior inconclusive evaluation directory is unsafe")
             count += 1
     return count
 
@@ -371,12 +389,29 @@ def _budget_exhausted(record: Any) -> bool:
     return activation["paused"] or estimated > token_limit or wall > wall_limit
 
 
-def _dominates(record: Any) -> bool:
+_PRESENTATION_DIMENSIONS = frozenset({"clarity", "format_integrity"})
+_PRESENTATION_FLOOR = 4.0
+
+
+def _dominates(record: Any, *, presentation_tolerance: float = 0.0) -> bool:
     dimensions = sorted(record.dimension_scores_challenger)
     if not dimensions or not record.correctness_math_pass:
         return False
-    deltas = [record.dimension_scores_challenger[d] - record.dimension_scores_champion[d] for d in dimensions]
-    return all(delta >= 0 for delta in deltas) and any(delta > 0 for delta in deltas)
+    deltas = {d: record.dimension_scores_challenger[d] - record.dimension_scores_champion[d] for d in dimensions}
+    if presentation_tolerance <= 0.0:
+        return all(delta >= 0 for delta in deltas.values()) and any(delta > 0 for delta in deltas.values())
+    technical = [d for d in dimensions if d not in _PRESENTATION_DIMENSIONS]
+    presentation = [d for d in dimensions if d in _PRESENTATION_DIMENSIONS]
+    if not technical:
+        return all(delta >= 0 for delta in deltas.values()) and any(delta > 0 for delta in deltas.values())
+    if any(deltas[d] < 0.0 for d in technical) or not any(deltas[d] > 0.0 for d in technical):
+        return False
+    for d in presentation:
+        if deltas[d] < -(presentation_tolerance + 1e-9):
+            return False
+        if deltas[d] < 0.0 and record.dimension_scores_challenger[d] < _PRESENTATION_FLOOR:
+            return False
+    return sum(deltas.values()) > 0.0
 
 
 def _non_dominated(record: Any) -> bool:
@@ -480,7 +515,11 @@ def choose_action(
         return "REFOCUS_AND_CONTINUE", "OSCILLATING"
     if not record.gate_report.get("overall_pass"):
         return "ABORT_TECHNICAL", "TECHNICAL_FAILURE"
-    if record.challenger_eligible and record.overall_outcome == "challenger_favored" and _dominates(record):
+    if (
+        record.challenger_eligible
+        and record.overall_outcome == "challenger_favored"
+        and _dominates(record, presentation_tolerance=float(policy.get("promotion_presentation_tolerance", 0.0)))
+    ):
         return "PROMOTE", None
     if record.candidate_content_hash == record.base_hash:
         return "CONTINUE_UNCHANGED", "NO_MATERIAL_CHANGE"

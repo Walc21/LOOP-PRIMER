@@ -122,6 +122,69 @@ class M10PolicyTableTests(unittest.TestCase):
             ("PAUSE", "BUDGET_EXHAUSTED"),
         )
 
+    def test_presentation_tolerance_promotes_ceiling_noise_but_preserves_technical_and_legacy_rigor(self):
+        base = {dim: 4.0 for dim in m9_tests.DIMENSIONS}
+        # Exact dbdd87b9 profile: 5 technical gains (+0.67..+1.67), format 5.00 -> 4.83 (-0.17)
+        champ_db = {
+            "clarity": 4.33, "format_integrity": 5.00, "correctness_math": 5.00,
+            "logical_coherence": 4.33, "proof_completeness": 4.33,
+            "reproducibility": 3.33, "scientific_contribution": 2.67, "semantic_precision": 4.33,
+        }
+        chall_db = {
+            "clarity": 4.33, "format_integrity": 4.83, "correctness_math": 5.00,
+            "logical_coherence": 5.00, "proof_completeness": 5.00,
+            "reproducibility": 5.00, "scientific_contribution": 3.50, "semantic_precision": 5.00,
+        }
+        # Exact 09edb44d profile: clarity -0.17, format -0.33, 5 technical gains (+0.50..+2.00)
+        champ_09 = {
+            "clarity": 4.67, "format_integrity": 5.00, "correctness_math": 5.00,
+            "logical_coherence": 4.50, "proof_completeness": 4.33,
+            "reproducibility": 3.00, "scientific_contribution": 2.67, "semantic_precision": 4.50,
+        }
+        chall_09 = {
+            "clarity": 4.50, "format_integrity": 4.67, "correctness_math": 5.00,
+            "logical_coherence": 5.00, "proof_completeness": 5.00,
+            "reproducibility": 5.00, "scientific_contribution": 3.34, "semantic_precision": 5.00,
+        }
+        tolerant = {**self.policy, "promotion_presentation_tolerance": 0.35}
+        for label, champ, chall in (("dbdd87b9", champ_db, chall_db), ("09edb44d", champ_09, chall_09)):
+            rec = _record()
+            rec.dimension_scores_champion = champ
+            rec.dimension_scores_challenger = chall
+            with self.subTest(case=label):
+                # Legacy policy without tolerance stays ARCHIVE_PARETO.
+                self.assertEqual(
+                    choose_action(rec, {"classification": "EVOLVING"}, self.policy,
+                                  prior_extra_judgments=0, final_gate_report_ids=[])[0],
+                    "ARCHIVE_PARETO",
+                )
+                # ADR-095 policy with 0.35 presentation tolerance promotes.
+                self.assertEqual(
+                    choose_action(rec, {"classification": "EVOLVING"}, tolerant,
+                                  prior_extra_judgments=0, final_gate_report_ids=[])[0],
+                    "PROMOTE",
+                )
+
+        # Any technical regression, large presentation drop, or drop below 4.0 stays ARCHIVE_PARETO.
+        for label, overrides in (
+            ("technical_regression", {"logical_coherence": 3.83, "reproducibility": 5.0}),
+            ("presentation_exceeds_tolerance", {"format_integrity": 3.50, "reproducibility": 5.0}),
+            ("presentation_below_floor", {"format_integrity": 3.83, "reproducibility": 5.0}),
+            ("no_technical_gain", {"clarity": 4.50, "format_integrity": 3.83}),
+        ):
+            rec = _record()
+            rec.dimension_scores_champion = dict(base)
+            rec.dimension_scores_challenger = {**base, **overrides}
+            if label == "presentation_exceeds_tolerance":
+                rec.dimension_scores_champion["format_integrity"] = 5.0
+                rec.dimension_scores_challenger["format_integrity"] = 4.50
+            with self.subTest(blocked=label):
+                self.assertEqual(
+                    choose_action(rec, {"classification": "EVOLVING"}, tolerant,
+                                  prior_extra_judgments=0, final_gate_report_ids=[])[0],
+                    "ARCHIVE_PARETO",
+                )
+
 
 class M10ParetoTests(unittest.TestCase):
     def setUp(self):

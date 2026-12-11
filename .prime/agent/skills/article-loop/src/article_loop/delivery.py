@@ -359,6 +359,48 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             judgments[key] = verdict["juror_id"]
         meta = cycle_record.meta_verdict
         judgments[cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(meta) + b"\n")] = meta["meta_reviewer_id"]
+        eval_parent = root / "state/evaluations" / run_id
+        prior_dirs = sorted(eval_parent.glob(f"c{cycle:04d}-inconclusive-r*")) if eval_parent.is_dir() else []
+        if prior_dirs:
+            from .evaluation import EvaluationError, _revalidate_published_evaluation
+            from .policy import load_policy as load_decision_policy
+
+            decision_policy, _ = load_decision_policy(root)
+            _require(len(prior_dirs) <= decision_policy["extra_judgment_limit"],
+                     "extra judgment rounds exceed policy limit")
+            primary_seed = cycle_record.evaluation_report["order_seed"]
+            for idx, prior_dir in enumerate(prior_dirs):
+                prior_rel = f"state/evaluations/{run_id}/c{cycle:04d}-inconclusive-r{idx}"
+                _require(prior_dir.name == f"c{cycle:04d}-inconclusive-r{idx}",
+                         "prior inconclusive evaluation sequence is not contiguous")
+                try:
+                    prior_report, _ = _revalidate_published_evaluation(
+                        root,
+                        prior_dir,
+                        expected_run_id=run_id,
+                        expected_cycle_id=cycle,
+                        expected_candidate_id=cycle_record.candidate_id,
+                        expected_gate_report_locator=cycle_record.evaluation_report["gate_report_locator"],
+                        expected_relative_dir=prior_rel,
+                    )
+                except EvaluationError as error:
+                    raise DeliveryError("prior inconclusive evaluation cannot be revalidated") from error
+                _require(prior_report.get("overall_outcome") == "inconclusive",
+                         "archived prior evaluation round was not inconclusive")
+                _require(prior_report.get("order_seed") == primary_seed - (len(prior_dirs) - idx),
+                         "archived prior evaluation seed sequence differs")
+                if strict:
+                    prior_families = {item["juror_id"]: item["model_family"]
+                                      for item in prior_report["juror_evaluations"]}
+                    _require(prior_families == {actor: registry.targets[roles[actor]].independence_group
+                                                for actor in AMKL_REVIEW_ROLES if actor != "meta-reviewer"},
+                             "prior inconclusive jury families differ from authorized models")
+                for vid in prior_report["verdict_ids"]:
+                    prior_verdict = _read_canonical_json(prior_dir / "verdicts" / f"{vid}.json", "prior verdict")
+                    judgments[(cycle, EVALUATION_SCHEMA, sha256(canonical_bytes(prior_verdict) + b"\n"))] = prior_verdict["juror_id"]
+                prior_meta = prior_report["meta_verdict"]
+                judgments[(cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(prior_meta) + b"\n"))] = prior_meta["meta_reviewer_id"]
+            formal["extra_judgment_rounds"] = formal.get("extra_judgment_rounds", 0) + len(prior_dirs)
     for receipt in receipts:
         route = routes.get(receipt["route_decision_hash"])
         _require(route is not None and route["routing_policy_hash"] == ledger.routing_policy_hash, "inference route binding differs")

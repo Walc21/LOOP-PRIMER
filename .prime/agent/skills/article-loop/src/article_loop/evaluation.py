@@ -726,6 +726,7 @@ def _revalidate_published_evaluation(
     expected_cycle_id: int,
     expected_candidate_id: str,
     expected_gate_report_locator: str,
+    expected_relative_dir: str | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Revalidate every cryptographic and semantic M8 publication binding."""
     root = Path(root).resolve()
@@ -733,7 +734,7 @@ def _revalidate_published_evaluation(
         relative_eval_dir = eval_dir.resolve().relative_to(root).as_posix()
     except (OSError, ValueError) as exc:
         raise EvaluationError("published evaluation directory escapes project root") from exc
-    canonical_dir = f"state/evaluations/{expected_run_id}/c{expected_cycle_id:04d}"
+    canonical_dir = expected_relative_dir or f"state/evaluations/{expected_run_id}/c{expected_cycle_id:04d}"
     if relative_eval_dir != canonical_dir:
         raise EvaluationError("published evaluation directory is not canonical")
     _contained(root, canonical_dir, True)
@@ -1038,6 +1039,10 @@ def evaluate_candidate(
     allow_test_doubles: bool = False,
     store: DurableStore | None = None,
     fault: Callable[[str], None] | None = None,
+    extra_judgment_limit: int = 0,
+    extra_juror_adapters: Mapping[str, Any] | None = None,
+    extra_meta_adapter: Any | None = None,
+    can_extra_judge: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Execute the canonical blind evaluation and meta-review pipeline for M8.
 
@@ -1072,8 +1077,12 @@ def evaluate_candidate(
         raise EvaluationError(f"allow_test_doubles must be a boolean, got {type(allow_test_doubles).__name__}")
     if isinstance(order_seed, bool) or not isinstance(order_seed, int) or order_seed < 0:
         raise EvaluationError("order_seed must be a non-negative integer")
+    if isinstance(extra_judgment_limit, bool) or not isinstance(extra_judgment_limit, int) or extra_judgment_limit < 0:
+        raise EvaluationError("extra_judgment_limit must be a non-negative integer")
     if juror_adapters is not None and not isinstance(juror_adapters, Mapping):
         raise EvaluationError("juror_adapters must be an object mapping canonical juror IDs to adapters")
+    if extra_juror_adapters is not None and not isinstance(extra_juror_adapters, Mapping):
+        raise EvaluationError("extra_juror_adapters must be an object mapping canonical juror IDs to adapters")
     if model_families is not None and not isinstance(model_families, Mapping):
         raise EvaluationError("model_families must be an object mapping canonical juror IDs to identifiers")
     root = Path(root).resolve()
@@ -1132,7 +1141,7 @@ def evaluate_candidate(
             )
         except Exception as exc:
             raise EvaluationError("published evaluation GateReport verification failed") from exc
-        if existing_report.get("order_seed") != order_seed:
+        if existing_report.get("order_seed") not in range(order_seed, order_seed + extra_judgment_limit + 1):
             raise EvaluationError("order_seed diverges from published evaluation")
         if model_families is not None:
             reported_families = {
@@ -1259,6 +1268,19 @@ def evaluate_candidate(
                 raise EvaluationError(
                     "test double detected for meta-reviewer adapter; test doubles require allow_test_doubles=True"
                 )
+            if extra_juror_adapters is not None:
+                for jid, adapter in extra_juror_adapters.items():
+                    if getattr(adapter, "is_test_double", False) or getattr(adapter, "requires_test_mode", False):
+                        raise EvaluationError(
+                            f"test double detected for extra juror adapter '{jid}'; test doubles require allow_test_doubles=True"
+                        )
+            if extra_meta_adapter is not None and (
+                getattr(extra_meta_adapter, "is_test_double", False)
+                or getattr(extra_meta_adapter, "requires_test_mode", False)
+            ):
+                raise EvaluationError(
+                    "test double detected for extra meta-reviewer adapter; test doubles require allow_test_doubles=True"
+                )
 
         _trigger_fault("after_preconditions_verified")
 
@@ -1272,7 +1294,7 @@ def evaluate_candidate(
             expected_candidate_id=event_candidate_id,
             expected_gate_report_locator=event_report_locator,
         )
-        if existing_report.get("order_seed") != order_seed:
+        if existing_report.get("order_seed") not in range(order_seed, order_seed + extra_judgment_limit + 1):
             raise EvaluationError("order_seed diverges from published evaluation")
         if model_families is not None:
             reported_families = {
@@ -1307,20 +1329,15 @@ def evaluate_candidate(
         )
         return existing_report
 
-    # 6. Build sanitized BlindComparisonBundle
-    bundle = BlindComparisonBundle.create(
-        root,
-        champion_dir=champion_dir,
-        challenger_dir=challenger_dir,
-        order_seed=order_seed,
-    )
-
     load_rubric(root)
 
-    adapters = dict(juror_adapters)
     expected_jurors = {juror_id for juror_id, _, _ in JUROR_SPECIALTIES}
-    if set(adapters) != expected_jurors:
+    base_adapters = dict(juror_adapters)
+    if set(base_adapters) != expected_jurors:
         raise EvaluationError("juror adapters must contain exactly the three canonical juror IDs")
+    extra_adapters = dict(extra_juror_adapters) if extra_juror_adapters is not None else base_adapters
+    if set(extra_adapters) != expected_jurors:
+        raise EvaluationError("extra juror adapters must contain exactly the three canonical juror IDs")
     families = dict({
         "juror-math": "eval-math-family",
         "juror-contrib": "eval-contrib-family",
@@ -1332,250 +1349,310 @@ def evaluate_candidate(
     unique_families = {families.get(jid) for jid, _, _ in JUROR_SPECIALTIES}
     diversity_assurance = "full_diversity" if len(unique_families) >= 3 else "reduced_diversity_assurance"
 
-    verdicts: list[dict[str, Any]] = []
-    verdict_hashes: dict[str, str] = {}
-    juror_results: list[dict[str, Any]] = []
-    consistent_verdicts: list[dict[str, Any]] = []
-    divergences: list[dict[str, Any]] = []
-    seen_verdict_ids: set[str] = set()
-
-    # 7. Execute A/B and B/A presentations for all 3 jurors
-    for juror_id, specialty, _ in JUROR_SPECIALTIES:
-        adapter = adapters.get(juror_id)
-        if not adapter:
-            raise EvaluationError(f"missing adapter for juror: {juror_id}")
-
-        # Presentation 1: A/B
-        pres_ab = bundle.presentation_for_order(["A", "B"])
+    def _stage_and_publish(target_dir: Path, target_rel: str, *, bundle_obj: BlindComparisonBundle,
+                           round_verdicts: list[dict[str, Any]], round_verdict_hashes: dict[str, str],
+                           round_meta: dict[str, Any], round_report: dict[str, Any],
+                           trigger_hooks: bool) -> tuple[str, str, str]:
+        _managed_directory(root, f"state/evaluations/{run_id}", create=True)
+        staging = tempfile.mkdtemp(prefix=f".staging_{target_dir.name}_", dir=target_dir.parent)
+        staging_path = Path(staging)
         try:
-            raw_v_ab = adapter.evaluate(pres_ab)
-        except Exception as exc:
-            raise EvaluationError(f"juror adapter '{juror_id}' failed for A/B presentation") from exc
-        if not isinstance(raw_v_ab, Mapping):
-            raise EvaluationError(f"juror adapter '{juror_id}' returned a non-object verdict")
-        val_v_ab = _validate_juror_verdict_response(
+            staging_verdicts = staging_path / "verdicts"
+            staging_verdicts.mkdir(parents=True, exist_ok=True)
+            for v in round_verdicts:
+                _write_synced_file(staging_verdicts / f"{v['verdict_id']}.json", _json(v))
+            m_bytes = _json(round_meta)
+            _write_synced_file(staging_path / "meta-verdict.json", m_bytes)
+            m_hash = _sha(m_bytes)
+            r_bytes = _json(round_report)
+            _write_synced_file(staging_path / "evaluation.json", r_bytes)
+            r_hash = _sha(r_bytes)
+            staging_tree_content_hash = tree_hash(staging_path, exclude={"manifest.json"})
+            manifest_data = {
+                "schema_version": SCHEMA_VERSION,
+                "evaluation_id": round_report["evaluation_id"],
+                "comparison_id": bundle_obj.comparison_id,
+                "run_id": run_id,
+                "cycle_id": effective_cycle_id,
+                "candidate_id": event_candidate_id,
+                "gate_report_locator": event_report_locator,
+                "gate_report_hash": gate_report["report_hash"],
+                "base_hash": bundle_obj.content_hashes[0],
+                "candidate_content_hash": bundle_obj.content_hashes[1],
+                "rubric_version": RUBRIC_VERSION,
+                "diversity_assurance": diversity_assurance,
+                "verdict_hashes": round_verdict_hashes,
+                "meta_verdict_hash": m_hash,
+                "evaluation_report_hash": r_hash,
+                "tree_content_hash": staging_tree_content_hash,
+                "created_at": _now(),
+            }
+            _validate_schema(root, EVALUATION_MANIFEST_SCHEMA, manifest_data)
+            man_bytes = _json(manifest_data)
+            man_hash = _sha(man_bytes)
+            _write_synced_file(staging_path / "manifest.json", man_bytes)
+            _fsync_tree_dirs(staging_path)
+            _harden_read_only(staging_path)
+            _fsync_tree_dirs(staging_path)
+            if trigger_hooks:
+                _trigger_fault("before_publish_rename")
+            if target_dir.exists():
+                raise EvaluationError(f"evaluation directory already exists: {target_dir}")
+            os.replace(staging_path, target_dir)
+            _fsync_dir(target_dir.parent)
+        finally:
+            if staging_path.exists():
+                _cleanup_staging(staging_path)
+        if trigger_hooks:
+            _trigger_fault("after_publish_rename")
+        _revalidate_published_evaluation(
             root,
-            raw_v_ab,
-            expected_juror_id=juror_id,
-            expected_presentation_order=["A", "B"],
-            bundle=bundle,
-            seen_verdict_ids=seen_verdict_ids,
+            target_dir,
+            expected_run_id=run_id,
+            expected_cycle_id=effective_cycle_id,
+            expected_candidate_id=event_candidate_id,
+            expected_gate_report_locator=event_report_locator,
+            expected_relative_dir=target_rel,
         )
+        return r_hash, m_hash, man_hash
 
-        # Presentation 2: B/A
-        pres_ba = bundle.presentation_for_order(["B", "A"])
-        try:
-            raw_v_ba = adapter.evaluate(pres_ba)
-        except Exception as exc:
-            raise EvaluationError(f"juror adapter '{juror_id}' failed for B/A presentation") from exc
-        if not isinstance(raw_v_ba, Mapping):
-            raise EvaluationError(f"juror adapter '{juror_id}' returned a non-object verdict")
-        val_v_ba = _validate_juror_verdict_response(
+    final_bundle = None
+    final_verdicts: list[dict[str, Any]] = []
+    final_verdict_hashes: dict[str, str] = {}
+    final_meta_result: dict[str, Any] = {}
+    final_report: dict[str, Any] = {}
+    final_eval_id = ""
+    final_overall_outcome = ""
+    final_challenger_eligible = False
+
+    for extra_round in range(extra_judgment_limit + 1):
+        round_seed = order_seed + extra_round
+        prior_rel = f"state/evaluations/{run_id}/c{effective_cycle_id:04d}-inconclusive-r{extra_round}"
+        prior_dir = root / prior_rel
+        if extra_round < extra_judgment_limit and prior_dir.exists():
+            archived_report, _ = _revalidate_published_evaluation(
+                root,
+                prior_dir,
+                expected_run_id=run_id,
+                expected_cycle_id=effective_cycle_id,
+                expected_candidate_id=event_candidate_id,
+                expected_gate_report_locator=event_report_locator,
+                expected_relative_dir=prior_rel,
+            )
+            if archived_report.get("overall_outcome") != "inconclusive" or archived_report.get("order_seed") != round_seed:
+                raise EvaluationError("archived prior evaluation round is not a matching inconclusive round")
+            continue
+
+        # 6. Build sanitized BlindComparisonBundle for this judgment round
+        bundle = BlindComparisonBundle.create(
             root,
-            raw_v_ba,
-            expected_juror_id=juror_id,
-            expected_presentation_order=["B", "A"],
-            bundle=bundle,
-            seen_verdict_ids=seen_verdict_ids,
+            champion_dir=champion_dir,
+            challenger_dir=challenger_dir,
+            order_seed=round_seed,
         )
+        adapters = extra_adapters if extra_round > 0 else base_adapters
+        round_meta_adapter = (extra_meta_adapter or meta_adapter) if extra_round > 0 else meta_adapter
 
-        for v in (val_v_ab, val_v_ba):
-            v_bytes = _json(v)
-            verdict_hashes[v["verdict_id"]] = _sha(v_bytes)
-            verdicts.append(v)
+        verdicts: list[dict[str, Any]] = []
+        verdict_hashes: dict[str, str] = {}
+        juror_results: list[dict[str, Any]] = []
+        consistent_verdicts: list[dict[str, Any]] = []
+        divergences: list[dict[str, Any]] = []
+        seen_verdict_ids: set[str] = set()
 
-        _trigger_fault(f"after_verdicts_evaluated_{juror_id}")
+        # 7. Execute A/B and B/A presentations for all 3 jurors
+        for juror_id, specialty, _ in JUROR_SPECIALTIES:
+            adapter = adapters.get(juror_id)
+            if not adapter:
+                raise EvaluationError(f"missing adapter for juror: {juror_id}")
 
-        # Check inversion consistency
-        is_consistent, reason, inferred_winner, math_pass = check_inversion_consistency(val_v_ab, val_v_ba)
+            # Presentation 1: A/B
+            pres_ab = bundle.presentation_for_order(["A", "B"])
+            try:
+                raw_v_ab = adapter.evaluate(pres_ab)
+            except Exception as exc:
+                raise EvaluationError(f"juror adapter '{juror_id}' failed for A/B presentation") from exc
+            if not isinstance(raw_v_ab, Mapping):
+                raise EvaluationError(f"juror adapter '{juror_id}' returned a non-object verdict")
+            val_v_ab = _validate_juror_verdict_response(
+                root,
+                raw_v_ab,
+                expected_juror_id=juror_id,
+                expected_presentation_order=["A", "B"],
+                bundle=bundle,
+                seen_verdict_ids=seen_verdict_ids,
+            )
 
-        juror_eval = {
-            "juror_id": juror_id,
-            "specialty": specialty,
-            "model_family": families.get(juror_id, "unknown"),
-            "consistent": is_consistent,
-            "inconsistency_reason": reason,
-            "inferred_winner": inferred_winner,
-            "candidate_b_math_pass": math_pass,
-            "verdict_ab_id": val_v_ab["verdict_id"],
-            "verdict_ba_id": val_v_ba["verdict_id"],
+            # Presentation 2: B/A
+            pres_ba = bundle.presentation_for_order(["B", "A"])
+            try:
+                raw_v_ba = adapter.evaluate(pres_ba)
+            except Exception as exc:
+                raise EvaluationError(f"juror adapter '{juror_id}' failed for B/A presentation") from exc
+            if not isinstance(raw_v_ba, Mapping):
+                raise EvaluationError(f"juror adapter '{juror_id}' returned a non-object verdict")
+            val_v_ba = _validate_juror_verdict_response(
+                root,
+                raw_v_ba,
+                expected_juror_id=juror_id,
+                expected_presentation_order=["B", "A"],
+                bundle=bundle,
+                seen_verdict_ids=seen_verdict_ids,
+            )
+
+            for v in (val_v_ab, val_v_ba):
+                v_bytes = _json(v)
+                verdict_hashes[v["verdict_id"]] = _sha(v_bytes)
+                verdicts.append(v)
+
+            _trigger_fault(f"after_verdicts_evaluated_{juror_id}")
+
+            # Check inversion consistency
+            is_consistent, reason, inferred_winner, math_pass = check_inversion_consistency(val_v_ab, val_v_ba)
+
+            juror_eval = {
+                "juror_id": juror_id,
+                "specialty": specialty,
+                "model_family": families.get(juror_id, "unknown"),
+                "consistent": is_consistent,
+                "inconsistency_reason": reason,
+                "inferred_winner": inferred_winner,
+                "candidate_b_math_pass": math_pass,
+                "verdict_ab_id": val_v_ab["verdict_id"],
+                "verdict_ba_id": val_v_ba["verdict_id"],
+            }
+            juror_results.append(juror_eval)
+
+            if is_consistent:
+                consistent_verdicts.append(juror_eval)
+            else:
+                divergences.append(juror_eval)
+
+        # 8. Execute Meta-Review
+        gate_summary = {
+            "report_id": gate_report["report_id"],
+            "overall_pass": gate_report["overall_pass"],
+            "correctness_math_pass": gate_report["correctness_math_pass"],
         }
-        juror_results.append(juror_eval)
 
-        if is_consistent:
-            consistent_verdicts.append(juror_eval)
-        else:
-            divergences.append(juror_eval)
+        try:
+            raw_meta = round_meta_adapter.review(
+                comparison_id=bundle.comparison_id,
+                consistent_verdicts=consistent_verdicts,
+                divergences=divergences,
+                gate_report_summary=gate_summary,
+            )
+        except Exception as exc:
+            raise EvaluationError("meta-reviewer adapter failed") from exc
+        if not isinstance(raw_meta, Mapping):
+            raise EvaluationError("meta-reviewer adapter returned a non-object verdict")
 
-    # 8. Execute Meta-Review
-    gate_summary = {
-        "report_id": gate_report["report_id"],
-        "overall_pass": gate_report["overall_pass"],
-        "correctness_math_pass": gate_report["correctness_math_pass"],
-    }
-
-    try:
-        raw_meta = meta_adapter.review(
-            comparison_id=bundle.comparison_id,
-            consistent_verdicts=consistent_verdicts,
-            divergences=divergences,
-            gate_report_summary=gate_summary,
+        meta_result = _validate_meta_verdict_response(
+            root,
+            raw_meta,
+            bundle=bundle,
+            gate_report=gate_report,
+            consistent_count=len(consistent_verdicts),
+            divergence_count=len(divergences),
         )
-    except Exception as exc:
-        raise EvaluationError("meta-reviewer adapter failed") from exc
-    if not isinstance(raw_meta, Mapping):
-        raise EvaluationError("meta-reviewer adapter returned a non-object verdict")
 
-    meta_result = _validate_meta_verdict_response(
-        root,
-        raw_meta,
-        bundle=bundle,
-        gate_report=gate_report,
-        consistent_count=len(consistent_verdicts),
-        divergence_count=len(divergences),
-    )
+        _trigger_fault("after_meta_review_evaluated")
 
-    _trigger_fault("after_meta_review_evaluated")
+        # 9. Aggregation Logic
+        challenger_wins = sum(1 for j in consistent_verdicts if j["inferred_winner"] == "B")
+        champion_wins = sum(1 for j in consistent_verdicts if j["inferred_winner"] == "A")
+        ties = sum(1 for j in consistent_verdicts if j["inferred_winner"] == "tie")
 
-    # 9. Aggregation Logic
-    challenger_wins = sum(1 for j in consistent_verdicts if j["inferred_winner"] == "B")
-    champion_wins = sum(1 for j in consistent_verdicts if j["inferred_winner"] == "A")
-    ties = sum(1 for j in consistent_verdicts if j["inferred_winner"] == "tie")
+        all_consistent_math_pass = all(j["candidate_b_math_pass"] for j in consistent_verdicts) if consistent_verdicts else False
+        meta_confirmed = bool(meta_result.get("confirmed") and not meta_result.get("vetoed"))
 
-    all_consistent_math_pass = all(j["candidate_b_math_pass"] for j in consistent_verdicts) if consistent_verdicts else False
-    meta_confirmed = bool(meta_result.get("confirmed") and not meta_result.get("vetoed"))
+        if (
+            challenger_wins >= 2
+            and meta_confirmed
+            and all_consistent_math_pass
+            and gate_report["overall_pass"]
+            and gate_report["correctness_math_pass"]
+        ):
+            overall_outcome = "challenger_favored"
+            challenger_eligible = True
+        elif champion_wins >= 2:
+            overall_outcome = "champion_favored"
+            challenger_eligible = False
+        elif ties >= 2:
+            overall_outcome = "tie"
+            challenger_eligible = False
+        else:
+            overall_outcome = "inconclusive"
+            challenger_eligible = False
 
-    if (
-        challenger_wins >= 2
-        and meta_confirmed
-        and all_consistent_math_pass
-        and gate_report["overall_pass"]
-        and gate_report["correctness_math_pass"]
-    ):
-        overall_outcome = "challenger_favored"
-        challenger_eligible = True
-    elif champion_wins >= 2:
-        overall_outcome = "champion_favored"
-        challenger_eligible = False
-    elif ties >= 2:
-        overall_outcome = "tie"
-        challenger_eligible = False
-    else:
-        overall_outcome = "inconclusive"
-        challenger_eligible = False
-
-    eval_id = f"eval-{_sha(_json({'comparison_id': bundle.comparison_id, 'candidate_id': event_candidate_id}))[:32]}"
-    report = {
-        "schema_version": SCHEMA_VERSION,
-        "evaluation_id": eval_id,
-        "run_id": run_id,
-        "cycle_id": effective_cycle_id,
-        "comparison_id": bundle.comparison_id,
-        "candidate_id": event_candidate_id,
-        "base_hash": bundle.content_hashes[0],
-        "candidate_content_hash": bundle.content_hashes[1],
-        "gate_report_id": gate_report["report_id"],
-        "gate_report_locator": event_report_locator,
-        "order_seed": order_seed,
-        "diversity_assurance": diversity_assurance,
-        "total_jurors": len(JUROR_SPECIALTIES),
-        "consistent_jurors": len(consistent_verdicts),
-        "divergent_jurors": len(divergences),
-        "challenger_wins": challenger_wins,
-        "champion_wins": champion_wins,
-        "ties": ties,
-        "meta_confirmed": meta_confirmed,
-        "overall_outcome": overall_outcome,
-        "challenger_eligible": challenger_eligible,
-        "correctness_math_pass": all_consistent_math_pass,
-        "juror_evaluations": juror_results,
-        "meta_verdict": meta_result,
-        "verdict_ids": [v["verdict_id"] for v in verdicts],
-        "evaluated_at": _now(),
-    }
-    _validate_schema(root, EVALUATION_REPORT_SCHEMA, report)
-
-    # 10. Write-Once Staging and Transactional Publishing
-    _managed_directory(root, f"state/evaluations/{run_id}", create=True)
-    staging = tempfile.mkdtemp(prefix=f".staging_c{effective_cycle_id:04d}_", dir=eval_dir.parent)
-    staging_path = Path(staging)
-
-    try:
-        staging_verdicts = staging_path / "verdicts"
-        staging_verdicts.mkdir(parents=True, exist_ok=True)
-
-        for v in verdicts:
-            v_path = staging_verdicts / f"{v['verdict_id']}.json"
-            _write_synced_file(v_path, _json(v))
-
-        meta_path = staging_path / "meta-verdict.json"
-        meta_bytes = _json(meta_result)
-        _write_synced_file(meta_path, meta_bytes)
-        meta_hash = _sha(meta_bytes)
-
-        report_path = staging_path / "evaluation.json"
-        report_bytes = _json(report)
-        _write_synced_file(report_path, report_bytes)
-        report_hash = _sha(report_bytes)
-
-        # Compute content hash of evaluation directory before manifest
-        staging_tree_content_hash = tree_hash(staging_path, exclude={"manifest.json"})
-
-        manifest_data = {
+        eval_id = f"eval-{_sha(_json({'comparison_id': bundle.comparison_id, 'candidate_id': event_candidate_id}))[:32]}"
+        report = {
             "schema_version": SCHEMA_VERSION,
             "evaluation_id": eval_id,
-            "comparison_id": bundle.comparison_id,
             "run_id": run_id,
             "cycle_id": effective_cycle_id,
+            "comparison_id": bundle.comparison_id,
             "candidate_id": event_candidate_id,
-            "gate_report_locator": event_report_locator,
-            "gate_report_hash": gate_report["report_hash"],
             "base_hash": bundle.content_hashes[0],
             "candidate_content_hash": bundle.content_hashes[1],
-            "rubric_version": RUBRIC_VERSION,
+            "gate_report_id": gate_report["report_id"],
+            "gate_report_locator": event_report_locator,
+            "order_seed": round_seed,
             "diversity_assurance": diversity_assurance,
-            "verdict_hashes": verdict_hashes,
-            "meta_verdict_hash": meta_hash,
-            "evaluation_report_hash": report_hash,
-            "tree_content_hash": staging_tree_content_hash,
-            "created_at": _now(),
+            "total_jurors": len(JUROR_SPECIALTIES),
+            "consistent_jurors": len(consistent_verdicts),
+            "divergent_jurors": len(divergences),
+            "challenger_wins": challenger_wins,
+            "champion_wins": champion_wins,
+            "ties": ties,
+            "meta_confirmed": meta_confirmed,
+            "overall_outcome": overall_outcome,
+            "challenger_eligible": challenger_eligible,
+            "correctness_math_pass": all_consistent_math_pass,
+            "juror_evaluations": juror_results,
+            "meta_verdict": meta_result,
+            "verdict_ids": [v["verdict_id"] for v in verdicts],
+            "evaluated_at": _now(),
         }
-        _validate_schema(root, EVALUATION_MANIFEST_SCHEMA, manifest_data)
-        manifest_bytes = _json(manifest_data)
-        manifest_hash = _sha(manifest_bytes)
-        _write_synced_file(staging_path / "manifest.json", manifest_bytes)
+        _validate_schema(root, EVALUATION_REPORT_SCHEMA, report)
 
-        # Sync staging directory tree before permission changes
-        _fsync_tree_dirs(staging_path)
+        final_bundle = bundle
+        final_verdicts = verdicts
+        final_verdict_hashes = verdict_hashes
+        final_meta_result = meta_result
+        final_report = report
+        final_eval_id = eval_id
+        final_overall_outcome = overall_outcome
+        final_challenger_eligible = challenger_eligible
 
-        # Harden permissions in staging (files 0444, dirs 0555)
-        _harden_read_only(staging_path)
+        if (
+            overall_outcome == "inconclusive"
+            and extra_round < extra_judgment_limit
+            and (can_extra_judge is None or can_extra_judge())
+        ):
+            _stage_and_publish(
+                prior_dir,
+                prior_rel,
+                bundle_obj=bundle,
+                round_verdicts=verdicts,
+                round_verdict_hashes=verdict_hashes,
+                round_meta=meta_result,
+                round_report=report,
+                trigger_hooks=False,
+            )
+            continue
+        break
 
-        # Sync staging directory tree after permission changes to persist directory inode changes
-        _fsync_tree_dirs(staging_path)
-
-        _trigger_fault("before_publish_rename")
-
-        # Atomic publish
-        if eval_dir.exists():
-            raise EvaluationError(f"evaluation directory already exists: {eval_dir}")
-        os.replace(staging_path, eval_dir)
-        _fsync_dir(eval_dir.parent)
-
-    finally:
-        if staging_path.exists():
-            _cleanup_staging(staging_path)
-
-    _trigger_fault("after_publish_rename")
-
-    # 11. Re-verify Published Directory and Content Immutability
-    _revalidate_published_evaluation(
-        root,
+    # 10 & 11. Write-Once Staging, Transactional Publishing, and Re-verification
+    report_hash, meta_hash, manifest_hash = _stage_and_publish(
         eval_dir,
-        expected_run_id=run_id,
-        expected_cycle_id=effective_cycle_id,
-        expected_candidate_id=event_candidate_id,
-        expected_gate_report_locator=event_report_locator,
+        f"state/evaluations/{run_id}/c{effective_cycle_id:04d}",
+        bundle_obj=final_bundle,
+        round_verdicts=final_verdicts,
+        round_verdict_hashes=final_verdict_hashes,
+        round_meta=final_meta_result,
+        round_report=final_report,
+        trigger_hooks=True,
     )
 
     champ_hash_after = _candidate_content_hash(champion_dir, champ_manifest)
@@ -1599,18 +1676,18 @@ def evaluate_candidate(
         event_type="EVALUATED",
         payload={
             "candidate_id": event_candidate_id,
-            "candidate_content_hash": bundle.content_hashes[1],
+            "candidate_content_hash": final_bundle.content_hashes[1],
             "candidate_hash": event_candidate_hash,
-            "base_hash": bundle.content_hashes[0],
-            "evaluation_id": eval_id,
-            "comparison_id": bundle.comparison_id,
-            "overall_outcome": overall_outcome,
-            "challenger_eligible": challenger_eligible,
-            "verdict_ids": [v["verdict_id"] for v in verdicts],
+            "base_hash": final_bundle.content_hashes[0],
+            "evaluation_id": final_eval_id,
+            "comparison_id": final_bundle.comparison_id,
+            "overall_outcome": final_overall_outcome,
+            "challenger_eligible": final_challenger_eligible,
+            "verdict_ids": [v["verdict_id"] for v in final_verdicts],
             "evaluation_locator": f"state/evaluations/{run_id}/c{effective_cycle_id:04d}/evaluation.json",
         },
-        artifact_hashes=sorted([report_hash, meta_hash, manifest_hash, *verdict_hashes.values()]),
+        artifact_hashes=sorted([report_hash, meta_hash, manifest_hash, *final_verdict_hashes.values()]),
     )
 
     _trigger_fault("after_evaluated_event")
-    return report
+    return final_report

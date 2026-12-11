@@ -169,3 +169,37 @@ class AMKLContracts(unittest.TestCase):
         self.assertEqual(claim["source_hash"], "a" * 64)
         self.assertEqual(claim["text"], source_claim["text"])
         self.assertEqual(impact.claims, (claim["claim_id"],))
+
+    def test_lean_diagnostic_classification_is_bounded_and_sanitized(self):
+        from article_loop.amkl.operational import OperationalAMKL
+        from article_loop.amkl.verification import _extract_lean_diagnostics
+
+        messages = [
+            {"severity": "information", "data": "amkl-verifier-ready-v1"},
+            {"severity": "warning", "kind": "linter.unusedSimpArgs", "data": "unused simp arg"},
+            {"severity": "warning", "kind": "[anonymous]",
+             "data": "Possibly looping simp theorem: `Nat.add_mod`"},
+            {"severity": "error", "kind": "nested.runtime.maxRecDepth",
+             "data": "maximum recursion depth has been reached"},
+            {"severity": "error", "kind": "[anonymous]",
+             "data": "unsupported Lean syntax: Lean.Parser.Tactic.location"},
+            {"severity": "error", "kind": "[anonymous]",
+             "data": "unknown identifier 'Nat.fake_lemma'"},
+            {"severity": "error", "kind": "[anonymous]",
+             "data": "Application type mismatch\n  False.elim True.intro\nhas type False"},
+            {"severity": "error", "kind": "[anonymous]",
+             "data": "term is incomplete or contains a provisional proof or free variable"},
+        ]
+        diagnostics = _extract_lean_diagnostics(messages, ("linter.unusedSimpArgs",))
+        self.assertEqual(diagnostics, (
+            {"category": "resource_limit", "detail": "looping_simp_theorem"},
+            {"category": "resource_limit", "detail": "max_recursion_depth"},
+            {"category": "unsupported_syntax", "detail": "Lean.Parser.Tactic.location"},
+            {"category": "unknown_identifier", "detail": "Nat.fake_lemma"},
+            {"category": "type_mismatch", "detail": "type_mismatch"},
+        ))
+        guidance = OperationalAMKL._format_diagnostic_guidance(diagnostics)
+        self.assertIn("rw ... at ...", guidance)
+        self.assertIn("max_recursion_depth", guidance)
+        self.assertIn("Nat.fake_lemma", guidance)
+        self.assertNotIn("False.elim True.intro", guidance)

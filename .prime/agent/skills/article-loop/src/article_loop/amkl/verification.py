@@ -16,7 +16,136 @@ import stat
 import subprocess
 from tempfile import TemporaryDirectory
 import time
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
+
+
+DIAGNOSTIC_CATEGORIES = frozenset({
+    "unsupported_syntax",
+    "parse_error",
+    "resource_limit",
+    "unknown_identifier",
+    "rewrite_failed",
+    "unsolved_goals",
+    "type_mismatch",
+    "tactic_failed",
+    "incomplete_term",
+    "not_a_proposition",
+    "kernel_rejected",
+    "auxiliary_disallowed",
+    "warning_as_error",
+    "axiom_policy",
+    "dependency_mismatch",
+    "elaboration_error",
+})
+_MAX_DIAGNOSTICS = 8
+_SAFE_DETAIL = re.compile(r"^[A-Za-z0-9_.«» -]{1,128}$")
+_SAFE_KIND = re.compile(r"^[A-Za-z0-9_.]{1,96}$")
+_UNSUPPORTED_SYNTAX = re.compile(r"unsupported Lean syntax:\s*([A-Za-z0-9_.«» -]{1,96})")
+_UNSUPPORTED_FORM = re.compile(
+    r"(unsupported (?:decision tactic syntax|decide option|rewrite direction syntax|"
+    r"existential syntax|existential binders|bracketed existential binder|"
+    r"existential binder names|existential binder annotation|arithmetic operator syntax)|"
+    r"missing (?:syntax|existential binders))"
+)
+_UNKNOWN_IDENT = re.compile(r"unknown (?:identifier|constant) ['`]([A-Za-z0-9_.]{1,96})['`]", re.IGNORECASE)
+_TACTIC_FAILED = re.compile(r"tactic ['`]([A-Za-z0-9_]{1,40})['`] failed", re.IGNORECASE)
+
+
+def normalize_diagnostics(diagnostics: Sequence[Mapping[str, Any]]) -> tuple[dict[str, str], ...]:
+    """Validate and deduplicate bounded structured Lean rejection diagnostics."""
+    normalized: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for item in diagnostics:
+        if not isinstance(item, Mapping):
+            continue
+        category = item.get("category")
+        detail = item.get("detail")
+        if (not isinstance(category, str) or category not in DIAGNOSTIC_CATEGORIES
+                or not isinstance(detail, str) or not _SAFE_DETAIL.fullmatch(detail)):
+            continue
+        key = (category, detail)
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append({"category": category, "detail": detail})
+        if len(normalized) >= _MAX_DIAGNOSTICS:
+            break
+    return tuple(normalized)
+
+
+def _classify_lean_message(message: Mapping[str, Any], allowed_warnings: Sequence[str]
+                           ) -> dict[str, str] | None:
+    if not isinstance(message, Mapping):
+        return None
+    severity = message.get("severity")
+    kind = message.get("kind")
+    if severity == "information":
+        return None
+    if severity == "warning" and kind in allowed_warnings:
+        return None
+    data = message.get("data") if isinstance(message.get("data"), str) else ""
+    lower = data.lower()
+    if "possibly looping simp theorem" in lower:
+        return {"category": "resource_limit", "detail": "looping_simp_theorem"}
+    if isinstance(kind, str) and kind.startswith("linter.") and _SAFE_KIND.fullmatch(kind):
+        return {"category": "warning_as_error", "detail": kind}
+    if severity == "warning":
+        detail = kind if isinstance(kind, str) and _SAFE_KIND.fullmatch(kind) else "warning"
+        return {"category": "warning_as_error", "detail": detail}
+    if match := _UNSUPPORTED_SYNTAX.search(data):
+        detail = match.group(1).strip()
+        if _SAFE_DETAIL.fullmatch(detail):
+            return {"category": "unsupported_syntax", "detail": detail}
+    if match := _UNSUPPORTED_FORM.search(data):
+        detail = match.group(1).strip()
+        if _SAFE_DETAIL.fullmatch(detail):
+            return {"category": "unsupported_syntax", "detail": detail}
+    if "invalid proof or statement syntax" in lower:
+        return {"category": "parse_error", "detail": "invalid_syntax"}
+    if "maximum number of heartbeats" in lower:
+        return {"category": "resource_limit", "detail": "max_heartbeats"}
+    if "maximum recursion depth" in lower:
+        return {"category": "resource_limit", "detail": "max_recursion_depth"}
+    if match := _UNKNOWN_IDENT.search(data):
+        return {"category": "unknown_identifier", "detail": match.group(1)}
+    if "tactic 'rewrite' failed" in lower or "tactic `rewrite` failed" in lower:
+        return {"category": "rewrite_failed", "detail": "pattern_not_found"}
+    if "simp made no progress" in lower:
+        return {"category": "tactic_failed", "detail": "simp_no_progress"}
+    if "unsolved goals" in lower:
+        return {"category": "unsolved_goals", "detail": "unsolved_goals"}
+    if "type mismatch" in lower:
+        return {"category": "type_mismatch", "detail": "type_mismatch"}
+    if ("term is incomplete" in lower or "declaration uses 'sorry'" in lower
+            or "don't know how to synthesize placeholder" in lower):
+        return {"category": "incomplete_term", "detail": "incomplete_or_sorry"}
+    if "the declaration must have a propositional type" in lower:
+        return {"category": "not_a_proposition", "detail": "not_a_proposition"}
+    if "the lean kernel rejected the declaration" in lower:
+        return {"category": "kernel_rejected", "detail": "kernel_rejected"}
+    if any(phrase in lower for phrase in (
+            "a helper from another proof must be used",
+            "an auxiliary theorem cannot occupy",
+            "elaboration introduced a reference",
+    )):
+        return {"category": "auxiliary_disallowed", "detail": "auxiliary_reference"}
+    if match := _TACTIC_FAILED.search(data):
+        return {"category": "tactic_failed", "detail": match.group(1)}
+    detail = kind if isinstance(kind, str) and _SAFE_KIND.fullmatch(kind) else "elaboration_error"
+    return {"category": "elaboration_error", "detail": detail}
+
+
+def _extract_lean_diagnostics(messages: Sequence[Mapping[str, Any]],
+                              allowed_warnings: Sequence[str]) -> tuple[dict[str, str], ...]:
+    extracted = []
+    for message in messages:
+        item = _classify_lean_message(message, allowed_warnings)
+        if item is not None:
+            extracted.append(item)
+    normalized = normalize_diagnostics(extracted)
+    if any(item["category"] not in {"incomplete_term", "warning_as_error"} for item in normalized):
+        normalized = tuple(item for item in normalized if item["category"] != "incomplete_term")
+    return normalized
 
 
 class AMKLError(ValueError):
@@ -25,6 +154,10 @@ class AMKLError(ValueError):
 
 class ProofRejected(AMKLError):
     """Lean rejected the certifying input."""
+
+    def __init__(self, message: str, *, diagnostics: Sequence[Mapping[str, Any]] = ()) -> None:
+        super().__init__(message)
+        self.diagnostics: tuple[dict[str, str], ...] = normalize_diagnostics(diagnostics)
 
 
 class VerificationUnavailable(AMKLError):
@@ -100,6 +233,9 @@ def verifier_rules(toolchain: Path, imports: Sequence[str] = (), *,
         "axioms": sorted(STANDARD_AXIOMS),
         "rules": [
             "Any other syntax or tactic is rejected before elaboration.",
+            "rw rewrites the goal only (including backward rewrites ←); rw ... at ... (hypothesis locations) is rejected.",
+            "Unlisted forms such as calc, simpa, induction, cases, rcases, obtain, and match are rejected; use explicit theorem or eliminator applications (for example Eq.trans, Exists.elim, And.elim, Or.elim, List.rec) instead.",
+            "Elaboration runs with bounded heartbeats (100000) and recursion depth (256); avoid looping rewrites in simp only, and avoid unused-variable warnings (only linter.unusedSimpArgs is tolerated).",
             ("decide +kernel is permitted for closed subproofs; native evaluation is forbidden."
              if allows_kernel_decide
              else "Use plain decide for closed subproofs; native evaluation is forbidden."),
@@ -429,18 +565,27 @@ class LeanVerifier:
                 or first.get("data") != "amkl-verifier-ready-v1"):
             raise VerificationUnavailable("Lean rejected the verification environment")
         if returncode != 0:
-            raise ProofRejected("Lean rejected the statement or proof term")
+            raise ProofRejected(
+                "Lean rejected the statement or proof term",
+                diagnostics=_extract_lean_diagnostics(messages, self.allowed_warnings),
+            )
         results = []
         try:
             for message in messages:
                 if message["severity"] == "warning" and message.get("kind") in self.allowed_warnings:
                     continue
                 if message["severity"] != "information":
-                    raise ProofRejected("Lean raised a diagnostic during certification")
+                    raise ProofRejected(
+                        "Lean raised a diagnostic during certification",
+                        diagnostics=_extract_lean_diagnostics([message], self.allowed_warnings),
+                    )
                 payload = json.loads(message["data"])
                 axioms = tuple(sorted(set(payload["axioms"])))
                 if "sorryAx" in axioms or not set(axioms) <= self.allowed_axioms:
-                    raise ProofRejected("proof reaches axioms outside the authorized policy")
+                    raise ProofRejected(
+                        "proof reaches axioms outside the authorized policy",
+                        diagnostics=({"category": "axiom_policy", "detail": "unauthorized_axiom"},),
+                    )
                 results.append(FormalResult(
                     payload["name"], identity(payload["type"]), axioms,
                     tuple(sorted(set(payload["dependencies"]))),

@@ -1991,3 +1991,62 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   ambiente. Preservar os recibos e a certificação do corpus existentes.
 - Revalidar offline o corpus congelado, o ensaio ADR-070 e o champion
   restaurado com o mesmo hash de entrega.
+
+## ADR-094 — Diagnósticos Lean estruturados e orientação de revisão em S30
+
+- Preservar `Verify.lean` e `VerifyPR81.lean` sem alteração de bytes,
+  mantendo o fingerprint do ambiente Lean e a compatibilidade com o
+  corpus histórico.
+- Extrair da saída `--json` do Lean diagnósticos estruturados, limitados
+  e sanitizados (`category` e `detail`), sem ecoar texto livre ou termos
+  brutos de propostas não confiáveis.
+- Adicionar `diagnostics` como campo opcional em
+  `config/schemas/formal-receipt.schema.json`, permitido apenas em
+  recibos com `outcome: "rejected"`, preservando a validade de todos os
+  recibos históricos e propagando os diagnósticos inclusive na
+  recuperação determinística de `FormalExecution`.
+- Diferenciar no retorno de revisão de S30 (`_formal_feedback` e
+  `_refine_producer`) rejeição Lean tipada, ausência de `lean_proofs`,
+  dependências incompletas e prova certificada para enunciado diferente
+  do alvo atribuído, acumulando apenas o resumo estruturado das rodadas
+  rejeitadas sem repetir o termo bruto anterior.
+- Explicitar em `verifier_rules` (sem dicas específicas de problema) e
+  nos contextos de W31–W33 as restrições da allowlist fechada (`rw`
+  apenas no alvo com `←`, rejeição de `rw ... at ...`, `calc`, `simpa`,
+  `induction`, `cases` e `match`, limites de heartbeats/recursão e
+  tratamento de avisos).
+- Validar offline nos testes unitários e na integração Lean real (sem
+  iniciar modelos ou rede) a classificação de diagnósticos, a
+  persistência e recuperação em recibos, a higiene contra eco de termo
+  bruto e a preservação dos recibos históricos.
+
+## ADR-095 — Tolerância de apresentação na promoção e julgamento adicional auditável
+
+- Adicionar o campo opcional `promotion_presentation_tolerance: 0.35` em
+  `config/decision-policy.yaml` (padrão `0.0` quando ausente para
+  preservar a revalidação de tentativas históricas), mantendo tolerância
+  zero em todas as seis dimensões técnicas/científicas, exigindo ganho
+  técnico estrito, piso mínimo `4.0` em `clarity`/`format_integrity` e
+  ganho líquido positivo nas oito dimensões. Manter `pareto_relation`
+  sobre `versions/pareto/` em dominância Pareto pura.
+- Clarificar nos contratos de prompt de `routed_evaluation.py` que
+  `correctness_math_pass` avalia correção matemática absoluta por
+  manuscrito, que um apêndice formal bem estruturado não penaliza
+  `format_integrity` por extensão e que a meta-revisão confirma quando
+  há quórum consistente (`>= 2`) com gates aprovados e sem defeito para
+  veto.
+- Permitir em `evaluation.py` até `extra_judgment_limit` rodadas
+  adicionais cegas com `order_seed` incrementado quando uma rodada
+  retorna `inconclusive`, preservando a rodada inconclusiva anterior de
+  forma imutável e somente leitura em
+  `state/evaluations/<run_id>/c{cycle:04d}-inconclusive-r{k}/` e
+  revalidando-a integralmente no M13 (`delivery.py`) com vínculo 1:1 de
+  recibos e bloqueio fail-closed contra re-rolagem de rodadas decisivas.
+- Alinhar `scripts/local_loopback_full_cycle.py` (`max_extra_judgments: 1`
+  no perfil configurado, guarda fail-closed de orçamento para 7 chamadas
+  antes da rodada extra e auditoria de checkpoint quando permanecer em
+  `REQUEST_EXTRA_JUDGMENT`).
+- Validar offline nos testes de M8, M10, M13 e M13.1 todos os limites
+  de tolerância, preservação histórica, execução de julgamento adicional,
+  rejeição de tentativa de re-rolar rodada decisiva e recuperação após
+  falha.

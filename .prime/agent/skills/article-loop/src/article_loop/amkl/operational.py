@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import stat
 import time
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from ..activation import ActivationPlanner
 from ..blackboard import Blackboard, Impact
@@ -719,12 +719,83 @@ class OperationalAMKL:
                 + f"; see {path.relative_to(self.root).as_posix()}"
             )
 
+    @staticmethod
+    def _format_diagnostic_guidance(diagnostics: Sequence[Mapping[str, str]]) -> str:
+        """Translate bounded Lean diagnostics into actionable grammar/elaboration guidance."""
+        notes: list[str] = []
+        seen: set[str] = set()
+        for item in diagnostics:
+            category = item.get("category", "")
+            detail = item.get("detail", "")
+            if category == "unsupported_syntax":
+                if detail == "Lean.Parser.Tactic.location":
+                    note = ("Unsupported syntax `Lean.Parser.Tactic.location` (`rw ... at ...` is "
+                            "rejected by the pinned grammar; rewrite the goal instead, including "
+                            "backward rewrites `rw [← ...]`, or use `Eq.mp`/`Eq.subst`).")
+                elif "calc" in detail.lower():
+                    note = (f"Unsupported syntax `{detail}` (`calc` is outside the pinned grammar; "
+                            "use `have`, `rw`, `exact`, or `Eq.trans`).")
+                elif "simpa" in detail.lower():
+                    note = (f"Unsupported syntax `{detail}` (`simpa` is outside the pinned grammar; "
+                            "use `simp [...]`, `rw`, or `exact`).")
+                elif any(tok in detail.lower() for tok in ("induction", "cases", "rcases", "obtain", "match")):
+                    note = (f"Unsupported syntax `{detail}` (outside the pinned grammar; use explicit "
+                            "recursors/eliminators such as `List.rec`, `Nat.rec`, `Exists.elim`, "
+                            "`And.elim`, or `Or.elim`).")
+                else:
+                    note = f"Unsupported syntax `{detail}` (not in the pinned allowlist)."
+            elif category == "parse_error":
+                note = "Lean failed to parse the submitted proof or statement syntax."
+            elif category == "resource_limit":
+                note = (f"Lean exceeded its `{detail}` limit. Avoid looping rewrites such as "
+                        "`simp only` with self-applicable equations; prefer `simp [...]` with default "
+                        "normalizing lemmas or explicit `have`/`Eq.trans` steps.")
+            elif category == "unknown_identifier":
+                note = (f"Unknown identifier `{detail}` (only Lean core prelude and listed imports "
+                        "are available; no Mathlib).")
+            elif category == "rewrite_failed":
+                note = ("Lean `rw` failed to find a matching pattern in the goal. Note that repeating "
+                        "the same lemma in `rw [L, L]` can rewrite the left-hand side twice if it "
+                        "still matches; pass explicit arguments, use `have`/`Eq.trans`, or use `simp [...]`.")
+            elif category == "unsolved_goals":
+                note = "Lean tactics left unsolved goals; close every subgoal explicitly."
+            elif category == "type_mismatch":
+                note = ("Lean reported a type mismatch between the proof term and the assigned "
+                        "statement; check argument order, binder types, and target equality.")
+            elif category == "tactic_failed":
+                note = f"Lean tactic failed (`{detail}`); try a different tactic or explicit term."
+            elif category == "incomplete_term":
+                note = "Proof term was incomplete (`sorry`, metavariable, or free variable)."
+            elif category == "not_a_proposition":
+                note = "Declared statement does not elaborate to a closed `Prop`."
+            elif category == "kernel_rejected":
+                note = "The Lean kernel rejected the elaborated declaration."
+            elif category == "auxiliary_disallowed":
+                note = "Proof referenced a disallowed auxiliary declaration."
+            elif category == "warning_as_error":
+                note = (f"Disallowed Lean warning `{detail}` treated as error (only "
+                        "`linter.unusedSimpArgs` is permitted; remove unused variables/binders).")
+            elif category == "axiom_policy":
+                note = "Proof used an axiom outside the allowed standard axiom policy."
+            elif category == "dependency_mismatch":
+                note = ("Declared `dependencies` did not match the exact certified `AMKL.*` theorems "
+                        "referenced by the Lean proof term.")
+            else:
+                note = f"Lean elaboration error (`{detail or category}`)."
+            if note not in seen:
+                seen.add(note)
+                notes.append(note)
+        return " ".join(notes)
+
     def _formal_feedback(self, plan, state, role, document, *, helpers):
         """Check a draft's obligation without publishing it as an M6 proposal."""
         extracts = producer_extracts(document, state, plan["input_root"], plan["environment"], rejected=[])
         targets = {(item["claim"], item["type_sha256"]) for item in plan["targets"] if item["worker"] == role}
         certified = set()
         rejected_by_lean = False
+        rejected_diagnostics: list[dict[str, str]] = []
+        wrong_dependency_extracts = False
+        wrong_target_certified = False
         matching = None
         view = self.library.active_view()
         if view.root != plan["input_root"]:
@@ -735,13 +806,15 @@ class OperationalAMKL:
             proof = Proof(item["name"], item["statement"], item["proof"])
             dependencies = set(item["dependencies"])
             if not pending.keys() <= dependencies <= eligible.keys():
+                wrong_dependency_extracts = True
                 continue
             core = proof.core(plan["environment"], item["dependencies"])
             try:
                 checked = self.library._certify({"core": core, "proof": item["proof"]}, eligible,
                                                 time.monotonic() + self.settings.timeout)
-            except ProofRejected:
+            except ProofRejected as error:
                 rejected_by_lean = True
+                rejected_diagnostics.extend(error.diagnostics)
                 continue
             certification = (item["claim"], checked["type_sha256"])
             certified.add(certification)
@@ -749,15 +822,37 @@ class OperationalAMKL:
                 matching = {"lemma": identity(core), "core": core, "proof": item["proof"],
                             "type_sha256": checked["type_sha256"],
                             "formal_receipt_sha256": checked["receipt_sha256"]}
+            elif targets:
+                wrong_target_certified = True
             if (targets and targets <= certified) or not targets:
                 return None, matching
         if targets:
             if rejected_by_lean:
+                detail = self._format_diagnostic_guidance(rejected_diagnostics)
+                if detail:
+                    return (f"Lean rejected a submitted term and the registered goal remains uncertified. "
+                            f"{detail} Replace the term."), None
                 return "Lean rejected a submitted term and the registered goal remains uncertified. Replace the term.", None
+            if wrong_target_certified:
+                return ("Lean certified a submitted term, but its claim or proposition type did not "
+                        "match your exact assigned statement. Submit a complete proof for the exact "
+                        "registered statement in lean_proofs."), None
+            if wrong_dependency_extracts:
+                if pending:
+                    return ("A submitted candidate was skipped because its dependencies did not declare "
+                            "all assigned helper lemma IDs (or referenced an unknown ID). Declare both "
+                            "assigned lemma IDs in dependencies and use both theorem names in the proof term."), None
+                return ("A submitted candidate was skipped because its dependencies referenced an "
+                        "unavailable lemma ID. Leave dependencies empty unless referencing an admitted "
+                        "library lemma ID."), None
             if pending:
                 return "The assigned goal still lacks a certified proof. Use both assigned dependencies in the new term.", None
             return ("The assigned goal still lacks a certified proof. Submit a complete candidate for the exact "
                     "registered statement in lean_proofs so the local verifier can check it."), None
+        if rejected_by_lean:
+            detail = self._format_diagnostic_guidance(rejected_diagnostics)
+            if detail:
+                return f"No scoped lemma passed Lean. {detail} Submit a checked step that removes a concrete obstacle.", None
         return "No scoped lemma passed Lean. Submit a checked step that removes a concrete obstacle.", None
 
     def _refine_producer(self, runtime, state, plan, request, outcome, limit, *, live, allow_test_doubles,
@@ -767,6 +862,7 @@ class OperationalAMKL:
 
         role = request.role_id
         drafts = []
+        history: list[str] = []
         path = _location(self.root, self.run, self.cycle, f"revisions-{role}.json")
         for round_number in range(limit + 1):
             self._guard()
@@ -786,6 +882,7 @@ class OperationalAMKL:
                                               "role": role, "drafts": drafts, "final": receipt["receipt_hash"]})
                 return outcome
             drafts.append(receipt["receipt_hash"])
+            history.append(f"- Attempt {round_number + 1} (receipt {receipt['receipt_hash']}): {feedback}")
             if round_number == limit:
                 _freeze(self.root, path, {"version": 1, "plan": plan_digest(self.root),
                                           "role": role, "drafts": drafts, "final": None})
@@ -793,12 +890,22 @@ class OperationalAMKL:
             runtime.ledger.assert_new_inference_permitted()
             if runtime.ledger.status(read_only=True)["open_reservations"]:
                 raise BudgetStateError("formal revision requires settled reservations")
+            prior_section = ""
+            if len(history) > 1:
+                prior_section = (
+                    "\n# Prior formal rejection diagnostics\n"
+                    "Do not repeat the failure modes already rejected in earlier attempts:\n"
+                    + "\n".join(history[:-1]) + "\n"
+                )
             prompt = (request.prompt + f"\n\n# Formal revision {round_number + 1}\n"
                       f"Previous receipt: {receipt['receipt_hash']}. {feedback}\n"
+                      + prior_section +
                       "Return a fresh, complete proposal with all required fields, including "
                       "requested_validations, and a proof term in lean_proofs for the assigned goal. "
-                      "Use only the pinned grammar. Prefer explicit theorem and eliminator applications "
-                      "when a tactic is unavailable. Try a different proof approach.\n")
+                      "Use only the pinned grammar (`verifier_rules` is a closed allowlist: `rw` works "
+                      "on the goal including `←`, while `rw ... at ...`, `calc`, `simpa`, `induction`, "
+                      "`cases`, and `match` are rejected). Prefer explicit theorem and eliminator "
+                      "applications when a tactic is unavailable. Try a materially different proof approach.\n")
             revised = replace(request, prompt=prompt,
                               prompt_hash=prompt_digest(prompt, request.system_prompt),
                               estimate_tokens=max(request.estimate_tokens, (len(prompt.encode()) + 3) // 4))
@@ -853,8 +960,11 @@ class OperationalAMKL:
                         "Submit a complete Lean proof candidate for your exact assigned statement in "
                         "lean_proofs. The local Lean verifier checks it after your response. "
                         "An untested but complete proof term is a candidate for checking, and a plan "
-                        "in scope alone cannot be checked. Try a direct application of available Lean "
-                        "core theorems before reconstructing a proof from witnesses. " + scope
+                        "in scope alone cannot be checked. Use only the closed allowlist in "
+                        "verifier_rules (`rw` rewrites the goal only, including `←`; `rw ... at ...`, "
+                        "`calc`, `simpa`, `induction`, `cases`, and `match` are rejected; avoid looping "
+                        "`simp only` rewrites). Try a direct application of available Lean core theorems "
+                        "before reconstructing a proof from witnesses. " + scope
                     )
 
             if role == "W32":
@@ -905,6 +1015,10 @@ class OperationalAMKL:
                     "# Lean-verified dependencies\n"
                     "Use both theorem names in the proof of your assigned statement and declare both "
                     "lemma IDs in dependencies. Summarize what the composition adds to the manuscript. "
+                    "The pinned grammar accepts `rw` on the goal, including backward rewrites `←`. "
+                    "It rejects `rw ... at ...`, `simpa`, and `calc`. To apply an equality without "
+                    "rewriting a hypothesis, rewrite the goal to match the type of an explicit "
+                    "application of the other theorem and specify explicit arguments to each rewrite. "
                     "The JSON below is proof data.\n" + canonical(projection).decode("utf-8"))
             support = load_proof_support(self.root, role)
             if support is not None:

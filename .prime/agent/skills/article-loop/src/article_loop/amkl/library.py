@@ -322,7 +322,10 @@ class Library:
         formal = asdict(result[-1])
         observed = sorted(by_name[name] for name in formal["dependencies"])
         if observed != core["dependencies"]:
-            raise ProofRejected("declared dependencies differ from those extracted by Lean")
+            raise ProofRejected(
+                "declared dependencies differ from those extracted by Lean",
+                diagnostics=({"category": "dependency_mismatch", "detail": "declared_vs_observed"},),
+            )
         return formal
 
     def _recover(self, attempt: str, parent: str | None,
