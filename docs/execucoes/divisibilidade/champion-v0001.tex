@@ -1,0 +1,99 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[margin=24mm]{geometry}
+\newtheorem{proposicao}{Proposição}
+\renewcommand{\abstractname}{Resumo}
+\renewcommand{\proofname}{Demonstração}
+\setlength{\emergencystretch}{2em}
+\title{Divisores comuns e a troca de uma parcela}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Demonstramos que os pares $(a,b)$ e $(a,a+b)$ têm os mesmos
+divisores comuns. Uma interpretação em termos de múltiplos explica
+por que a troca pode ser desfeita mesmo trabalhando com naturais.
+\end{abstract}
+
+\section{A troca de uma parcela}
+Adotamos $0\in\mathbb N$ e escrevemos $d\mid n$ quando $n=dq$ para algum
+$q\in\mathbb N$. Em particular, $0$ divide somente $0$.
+
+\begin{proposicao}\label{prop:troca}
+Dados naturais $d,a,b$ com $d\mid a$, vale $d\mid(a+b)$ se e somente se
+$d\mid b$.
+\end{proposicao}
+
+\begin{proof}
+Se $a=dq$ e $b=dr$, então $a+b=d(q+r)$. Reciprocamente, escreva
+$a=dq$ e $a+b=ds$. Para $d>0$, a desigualdade $a+b\ge a$ dá $s\ge q$.
+Assim $b=d(s-q)$, com $s-q$ natural. Se $d=0$, as duas igualdades dão
+$a=a+b=0$, logo $b=0$.
+\end{proof}
+
+O enunciado em Lean é
+\begin{verbatim}
+forall d a b : Nat, Dvd.dvd d a -> Iff (Dvd.dvd d (a + b)) (Dvd.dvd d b)
+\end{verbatim}
+
+\section{Exemplo}
+Os divisores comuns de $18$ e $30$ são $1,2,3,6$. Somar $18$ à segunda
+parcela troca $30$ por $48$ e conserva exatamente essa lista. Essa
+invariância explica o primeiro passo da redução de $(48,18)$ a $(30,18)$.
+
+Se várias cópias de $a$ forem somadas à segunda parcela de uma só vez,
+o movimento passa a ter a forma $(a,b)\mapsto(a,ka+b)$. Essa versão
+permite estudar uma etapa de redução com quociente arbitrário.
+A equivalência de divisibilidade para essa transformação e a recuperação
+da troca inicial no caso $k=1$ são duas etapas distintas da extensão.
+
+\paragraph{Notação da biblioteca Lean.}
+As assinaturas abaixo mostram os argumentos explícitos dos lemas
+básicos usados para trabalhar com múltiplos. Em Lean, \texttt{Dvd.dvd d x}
+é a escrita de $d\mid x$.
+
+{\small
+\begin{verbatim}
+Nat.dvd_add : d | x -> d | y -> d | (x + y)
+Nat.dvd_mul_left_of_dvd : (h : d | x) -> (c : Nat) -> d | (c*x)
+Nat.dvd_add_iff_right : (h : d | x) -> (d | y <-> d | (x+y))
+Nat.one_mul : forall x : Nat, 1*x = x
+\end{verbatim}
+}
+
+\section{Apêndice formal}
+As duas primeiras declarações registram os resultados auxiliares. A terceira reúne ambos em uma formalização da proposição do texto. Os termos abaixo foram verificados pelo kernel do Lean. A sequência U+ seguida de dígitos identifica um caractere Unicode.
+{\small
+\begin{verbatim}
+theorem AMKL.dvd_add_multiple_left_iff :
+forall d a b k : Nat, Dvd.dvd d a -> Iff (Dvd.dvd d (k * a + b)) (Dvd.dvd d b) :=
+by
+  intro d a b k h
+  have hk : Dvd.dvd d (k * a) := Nat.dvd_mul_left_of_dvd h k
+  exact (Nat.dvd_add_iff_right hk).symm
+\end{verbatim}
+}
+{\small
+\begin{verbatim}
+theorem AMKL.one_mul_add :
+forall a b : Nat, 1 * a + b = a + b :=
+fun a b => congrArg (fun x : Nat => x + b) (Nat.one_mul a)
+\end{verbatim}
+}
+{\small
+\begin{verbatim}
+theorem AMKL.dvd_add_iff :
+forall d a b : Nat, Dvd.dvd d a -> Iff (Dvd.dvd d (a + b)) (Dvd.dvd d b) :=
+by
+  intro d a b h
+  have hmul := AMKL.dvd_add_multiple_left_iff d a b 1 h
+  have heq := AMKL.one_mul_add a b
+  rw [[U+2190] heq]
+  exact hmul
+\end{verbatim}
+}
+\end{document}

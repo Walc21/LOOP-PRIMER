@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `24aca9496558f31f704e7f3bc75575a8b27e0a486391034aa92632cd45c36ef6`
-- Registrado em: `2026-12-10T21:46:17Z`
-- Git: branch `codex/segunda-execucao-verdadeira`, HEAD `9941b84951f8`
-- Arquivos relevantes: 382
+- Fingerprint das fontes: `967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9`
+- Registrado em: `2026-12-11T03:32:59Z`
+- Git: branch `codex/segunda-execucao-verdadeira`, HEAD `724e59f1bcf5`
+- Arquivos relevantes: 384
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-10 | 189 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-10 | 190 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -328,6 +328,7 @@
 | `a4ae47921` | 2026-12-10 | sem marco explícito | docs: inventory accepted LOOP-PRIMER input templates | README.md, docs/templates-entrada.md |
 | `c57726e94` | 2026-12-10 | sem marco explícito | Freeze LOOP-PRIMER model handoffs and direct admission | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execu… |
 | `9941b8495` | 2026-12-10 | sem marco explícito | Record first full live AMKL execution and Luna contracts | .prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/art… |
+| `724e59f1b` | 2026-12-10 | sem marco explícito | Preserve pinned Lean verifier for historical AMKL corpus | .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/amkl/VerifyPR81.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/ope… |
 
 ## Decisões arquiteturais
 
@@ -8627,3 +8628,54 @@
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `223a581f4553` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `cb946f2c6569` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `cb946f2c6569` | `-` |
+
+### 2026-12-10T22:01:05Z — Segunda execução real de divisibilidade via OmniRoute promoveu um champion diferente do PDF inicial.
+
+- Session ID: `session-a043361c4b964def8b15`
+- Fingerprint final: `24aca9496558f31f704e7f3bc75575a8b27e0a486391034aa92632cd45c36ef6`
+- Git final: `724e59f1bcf5`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Duas tentativas novas e isoladas em codex/segunda-execucao-verdadeira, commit de execução 724e59f, com o PDF e o ZIP-fonte da primeira promoção conferidos por SHA-256.
+
+**Decisões**
+
+- A tentativa attempt-42d97939-1677-4716-8317-7f7e3977dd1a pediu julgamento adicional por inconsistência no parecer sobre a entrada. A tentativa attempt-6d84492f-b557-41d9-a448-d03fcd2e3d88 promoveu v0001. A execução parou na promoção.
+
+**Validações**
+
+- Auditoria M13 reconstruída e comparada com o resultado canônico. Três resultados Lean admitidos, 13 gates aprovados, os três jurados favoreceram o challenger nas duas ordens e a meta-revisão confirmou.
+- Champion publicado com hash de conteúdo 6b23ded69bc7fc72a42f383e68e12a1708d5193b6da1016329cbbe730be4743d. PDF de duas páginas renderizado e inspecionado. Relatório e auditoria em runtime/segunda-execucao-divisibilidade.YE2Irc7O.
+
+**Riscos/limites**
+
+- Os provedores reportaram 206097 tokens em 33 chamadas, sem custo monetário confirmado. A identidade dos modelos é reportada pelo transporte.
+
+### 2026-12-11T03:32:59Z — Versionado o resultado da segunda execução completa de divisibilidade e preservado o registro da primeira promoção.
+
+- Session ID: `session-06fe0d6805e5d43a1ec5`
+- Fingerprint final: `967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9`
+- Git final: `724e59f1bcf5`; status relevante: 2 item(ns)
+- Delta factual: 2 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- O relato registra a origem da segunda branch na main do PR 81, as duas tentativas, os parâmetros OmniRoute e a contribuição histórica da primeira execução.
+- A fonte LaTeX do segundo champion foi copiada sem alteração para docs/execucoes/divisibilidade.
+
+**Decisões**
+
+- Registrar apenas na branch da segunda execução. O ZIP da primeira campanha e os registros brutos das duas permanecem no runtime local.
+
+**Validações**
+
+- A auditoria M13 reproduziu PROMOTE e confirmou os hashes de conteúdo. Conferidos a fonte publicada, os hashes de entrada e dos planos, as 33 chamadas com 206097 tokens e os links do relato.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/execucoes/divisibilidade/README.md` | `-` | `ea0fecc13da6` |
+| added | `docs/execucoes/divisibilidade/champion-v0001.tex` | `-` | `21997a83a0c0` |

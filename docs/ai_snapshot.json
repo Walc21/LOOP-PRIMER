@@ -1770,6 +1770,18 @@
       "lines": 26,
       "sha256": "219502a3a81dd317bc6b0b6a5f8322da408fc6477f47846ae6d6c7f1001c0ba5"
     },
+    "docs/execucoes/divisibilidade/README.md": {
+      "bytes": 6706,
+      "kind": "text",
+      "lines": 105,
+      "sha256": "ea0fecc13da6999bdcf4e35609937d7d6888f4282c227e3cb62a16f37dbf6def"
+    },
+    "docs/execucoes/divisibilidade/champion-v0001.tex": {
+      "bytes": 3430,
+      "kind": "text",
+      "lines": 99,
+      "sha256": "21997a83a0c07d621d0568aef13813cb36e83f0ff091f1931a2ea141bfe715f5"
+    },
     "docs/local-qwen-mvp-run.md": {
       "bytes": 2359,
       "kind": "text",
@@ -2293,25 +2305,17 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "24aca9496558f31f704e7f3bc75575a8b27e0a486391034aa92632cd45c36ef6",
+  "fingerprint": "967a8dae683417496fab73d8e19ce6644d58a5e7f8f70f07c4654daeb005f6c9",
   "git": {
     "available": true,
     "branch": "codex/segunda-execucao-verdadeira",
-    "head": "9941b84951f8900f932207e6bfe55ea069861986",
+    "head": "724e59f1bcf511c3f85f08f6e3281a2785f15624",
     "status": [
-      "M  .prime/agent/skills/article-loop/pyproject.toml",
-      "A  .prime/agent/skills/article-loop/src/article_loop/amkl/VerifyPR81.lean",
-      "M  .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/amkl/verification.py",
-      "M  PLANS.md",
-      "M  control/test_adr069_failure_containment.py",
-      "M  control/test_adr070_rehearsal.py",
-      "M  control/test_amkl_gateway.py",
-      "M  docs/decisions.md",
-      "M  scripts/amkl_corpus.py"
+      "A  docs/execucoes/divisibilidade/README.md",
+      "A  docs/execucoes/divisibilidade/champion-v0001.tex"
     ]
   },
-  "recorded_at": "2026-12-10T21:46:17Z",
+  "recorded_at": "2026-12-11T03:32:59Z",
   "schema_version": "1.0.0",
-  "session_id": "session-2a71eb99b82d49044d30"
+  "session_id": "session-06fe0d6805e5d43a1ec5"
 }
