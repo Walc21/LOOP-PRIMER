@@ -60,8 +60,8 @@ class SchemaContractTests(unittest.TestCase):
     def test_fixture_violates_exactly_the_limit_the_contract_states(self):
         payload_schema = agent_proposal_model_schema(ROOT, "W32")
         # The repository root has no config/amkl.json, so the lean_proofs field (empty in the
-        # real answer) is outside this payload schema.
-        document = {k: v for k, v in W32_REJECTED_FIXTURE.items() if k != "lean_proofs"}
+        # real answer) is outside this payload schema. ADR-105 owns dependencies.
+        document = {k: v for k, v in W32_REJECTED_FIXTURE.items() if k not in {"lean_proofs", "dependencies"}}
         errors = list(jsonschema.Draft202012Validator(payload_schema).iter_errors(document))
         self.assertEqual([tuple(e.path) for e in errors], [("requested_validations", 0)])
         self.assertEqual(errors[0].validator, "maxLength")

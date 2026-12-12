@@ -76,6 +76,24 @@ integração Prime Agent continua sendo `docs/compatibility.md`.
   independentes os demais workers e gates.
 - Validar offline e executar uma tentativa autorizada com OmniRoute.
 
+## ADR-105 — Dependências entre propostas e encaminhamento a S20
+
+- Reservar o campo `dependencies` do payload dos workers ao LOOP. Explicitar
+  no prompt a flag de risco usada para encaminhar mudanças técnicas a S20.
+- Excluir na síntese propostas com dependências ausentes, cíclicas ou
+  rejeitadas, preservando os recibos e o processamento das independentes.
+- Testar o caso `dependencies: ["S20"]` e executar um ciclo com OmniRoute e
+  certificação ALBERT.
+
+## ADR-106 — Devolução de insumos antes do júri
+
+- Dar aos workers um retorno estruturado de tarefa com motivo e pedido
+  de esclarecimento. A devolução fica pendente até o LOOP receber a resposta.
+- Fazer W21/W22 devolverem pareceres negativos ao autor da proposta para
+  esclarecimento antes de entregar o parecer final do ciclo.
+- Vincular devoluções e respostas aos recibos, manter o contexto autorizado
+  e testar o fluxo com backend simulado. Preservar o júri e as etapas seguintes.
+
 ## Piloto operacional P02 — custódia local de respostas
 
 - Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob

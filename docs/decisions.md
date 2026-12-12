@@ -4133,3 +4133,44 @@ ativado no ciclo seguinte. Não há nova inferência para corrigir a mesma
 proposta. Reservas incertas continuam bloqueando novo despacho.
 Os gates científicos e o isolamento de processos locais continuam em
 vigor. Configurações históricas preservam a leitura e a auditoria.
+
+## ADR-105 — Dependências entre propostas e encaminhamento a S20
+
+No despacho por inferência, o LOOP omite `dependencies` do schema enviado
+a todos os workers e preenche a lista vazia na proposta canônica. O
+worker usa `risk.technical_effect_possible` para sinalizar a necessidade
+de revisão técnica. S20 recebe o pedido pelo protocolo de parecer e as
+aprovações continuam vinculadas à proposta e à operação. O schema
+canônico conserva o campo para propostas com IDs de dependência
+explícitos. A composição de provas mantém seu contrato próprio.
+
+M7 valida a identidade dos pacotes e recibos antes de resolver as
+dependências. Uma referência ausente, um ciclo ou a dependência de
+proposta descartada exclui a proposta da ordem de aplicação. Seus
+recibos e hashes permanecem na síntese junto com o motivo da exclusão.
+As demais propostas seguem pelas validações normais. Divergências de
+identidade ou integridade continuam bloqueando a síntese.
+
+## ADR-106 — Devolução de insumos antes do júri
+
+Em novas tentativas do runner, a proposta routed pode devolver a tarefa
+recebida com motivo, evidência e um pedido pontual de esclarecimento. Esse
+resultado gera um recibo de inferência e um pedido local vinculado ao recibo.
+O departamento fica com o worker pendente enquanto espera o retorno pelo
+terminal ou pelo comando local. O retorno esclarece a tarefa no contexto
+autorizado. A identidade, os arquivos e o escopo do plano permanecem fixos.
+
+Os pareceres de escopo e os pedidos técnicos explícitos de W21/W22 que
+recebem veredito `reject` são devolvidos ao worker autor pelo mesmo protocolo
+de inferência antes da entrega final do parecer. A réplica esclarece a
+proposta recebida e passa pela validação normal. O autor da réplica não
+ganha permissão para substituir a proposta congelada. Se for necessária
+uma proposta diferente, a rejeição da proposta atual continua válida.
+O revisor recebe a réplica no contexto da tarefa e reavalia a evidência
+original. A negativa mantém seu efeito se o esclarecimento for insuficiente.
+
+Cada chamada adicional tem identidade própria e exige as reservas
+anteriores conciliadas. O estado registra o motivo da devolução, o
+destinatário e o vínculo com o retorno. Formato inválido, erro operacional
+e consumo incerto mantêm o tratamento da rota e do ledger. Gates locais,
+júri, meta-revisão, diagnóstico e finalização mantêm seus contratos.

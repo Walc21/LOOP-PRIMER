@@ -98,13 +98,16 @@ class PromptContractsTests(unittest.TestCase):
         self.assertEqual(actual, expected)
 
     def test_prompt_contract_sections_and_required_dependencies(self) -> None:
-        headings = ("Papel", "Objetivo", "Escopo permitido", "Entradas", "Critérios de sucesso", "Evidências exigidas", "Formato de saída", "Validações", "Dependências", "Limites de autonomia", "Regra de parada")
+        headings = ("Papel", "Objetivo", "Escopo permitido", "Entradas", "Critérios de sucesso", "Evidências exigidas", "Formato de saída", "Validações", "Limites de autonomia", "Regra de parada")
         for role_id in ROLE_IDS:
             text = (ROOT / "prompts" / "immutable" / f"{role_id}.md").read_text(encoding="utf-8")
             for heading in headings:
                 self.assertIn(heading, text)
+            self.assertIn("Encaminhamento:" if role_id.startswith("W") else "Dependências:", text)
         global_core = (ROOT / "prompts" / "immutable" / "global.md").read_text(encoding="utf-8")
         self.assertNotIn("chain of thought", global_core.lower())
+        self.assertIn("`risk.technical_effect_possible`", global_core)
+        self.assertIn("`dependencies` liga\nIDs de propostas", global_core)
         self.assertIn("S30 -> S20", (ROOT / "prompts" / "immutable" / "S30.md").read_text(encoding="utf-8"))
         self.assertIn("S40 -> S20", (ROOT / "prompts" / "immutable" / "S40.md").read_text(encoding="utf-8"))
         self.assertIn("S50: sem autoridade semântica", (ROOT / "prompts" / "immutable" / "S50.md").read_text(encoding="utf-8"))

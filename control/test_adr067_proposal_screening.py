@@ -108,6 +108,39 @@ class ProposalScreeningTests(base.M7ReceiptIntegrationTests):
         self.assertEqual(set(rejected), {"p-W41", "p-W42"})
         self.assertIn("depends on rejected", rejected["p-W42"])
 
+    def test_s20_as_proposal_id_excludes_only_the_proposal_and_its_dependents(self):
+        state, pipe, champion, rejected = self._screen(
+            W11=self._operations(
+                {"op": "add", "target": "evidence/w11.txt", "value": "invalid"}, dependencies=["S20"]),
+            W12=self._operations(
+                {"op": "add", "target": "evidence/w12.txt", "value": "dependent"}, dependencies=["p-W11"]),
+        )
+        self.assertEqual(rejected, {
+            "p-W11": "unknown proposal dependency S20",
+            "p-W12": "depends on rejected proposal p-W11",
+        })
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id, rejections=rejected)
+        self.assertLessEqual(set(rejected), synthesis["decision"]["proposal_receipts"].keys())
+        manifest = pipe.build(synthesis, champion)
+        candidate = self.root / "versions/challengers" / manifest["candidate_id"]
+        self.assertTrue((candidate / "evidence/w13.txt").is_file())
+        for role in ("w11", "w12"):
+            self.assertFalse((candidate / "evidence" / f"{role}.txt").exists())
+
+    def test_cyclic_dependencies_leave_the_independent_application_order_intact(self):
+        state, pipe, _, rejected = self._screen(
+            W31=self._operations(
+                {"op": "add", "target": "evidence/w31.txt", "value": "cycle"}, dependencies=["p-W32"]),
+            W32=self._operations(
+                {"op": "add", "target": "evidence/w32.txt", "value": "cycle"}, dependencies=["p-W31"]),
+            W33=self._operations(
+                {"op": "add", "target": "evidence/w33.txt", "value": "valid"}, dependencies=["p-W41"]),
+        )
+        self.assertEqual(set(rejected), {"p-W31", "p-W32"})
+        self.assertTrue(all("cyclic" in reason for reason in rejected.values()))
+        order = pipe.synthesize(state["receipts"], run_id=self.run_id)["decision"]["application_order"]
+        self.assertLess(order.index("p-W41"), order.index("p-W33"))
+
     def test_empty_effective_synthesis_is_reported_as_no_effect(self):
         noop = {"kind": "no_op", "justification": "fixture: nothing to change"}
         def make_noop(proposal):

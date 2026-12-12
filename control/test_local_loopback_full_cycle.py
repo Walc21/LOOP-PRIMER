@@ -35,18 +35,29 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), BASE_SOURCE)
 
     def test_synthetic_cycle_reaches_audited_completion_with_bounded_context(self):
+        self._exercise_synthetic_cycle()
+
+    def test_prejury_returns_wait_for_clarification_and_reach_unchanged_jury(self):
+        self._exercise_synthetic_cycle(with_returns=True)
+
+    def _exercise_synthetic_cycle(self, *, with_returns=False):
         from article_loop.inference import InferenceResult
+        from article_loop.technical_review import request_view
         from control.m13_fixture import remove_fixture, synthetic_pdf
         from control.test_m131_routed_evaluation import JudgmentBackend
 
         (self.root / "input/inbox/artigo.pdf").write_bytes(synthetic_pdf())
         with ZipFile(self.root / "input/inbox/source.zip", "x") as archive:
             archive.writestr("paper.tex", runner.BASE_SOURCE)
-        plan = self.prepare(context_recovery=True)
+        with patch.object(runner, "MAX_CALLS", 15 if with_returns else runner.MAX_CALLS):
+            plan = self.prepare(context_recovery=True)
         attempt = self.root / runner.RUNTIME_RELATIVE / plan["attempt_id"]
         self.addCleanup(remove_fixture, attempt)
         jury = JudgmentBackend()
         roles = []
+        return_reason = "The notation for the two sides is ambiguous."
+        operator_reply = "Use the conventional notation from page one."
+        technical_reply = "The note changes the presentation only."
         registry = runner.ModelRegistry.from_project(attempt)
         from article_loop.inference import ModelRouter
         router = ModelRouter(registry)
@@ -60,6 +71,8 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 self.assertEqual(request.max_output_tokens, target.max_output_tokens)
                 self.assertEqual(request.max_output_tokens, 4096)
                 self.assertEqual(target.target_id, "juror")
+                self.assertNotIn("input_return", request.prompt)
+                self.assertNotIn(technical_reply, request.prompt)
                 return jury.complete(request, target)
             role = request.role_id
             self.assertEqual(target.target_id, "producer")
@@ -78,19 +91,66 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
                 "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else [],
             }
+            if with_returns and role == "W11":
+                if roles.count("W11") == 1:
+                    payload["input_return"] = {"reason": return_reason, "question": "Which notation is intended?"}
+                    payload["patch_or_operations"] = {"kind": "no_op", "justification": "Awaiting clarification."}
+                else:
+                    self.assertIn(operator_reply, request.prompt)
+            if with_returns and role == "W51":
+                if roles.count("W51") == 1:
+                    payload["risk"]["technical_effect_possible"] = True
+                else:
+                    self.assertIn("The scope of the note needs clarification.", request.prompt)
+                    payload["patch_or_operations"] = {"kind": "no_op", "justification": technical_reply}
+            if with_returns and role == "W22":
+                (review,) = request_view(attempt, request.run_id, request.cycle_id)["requests"]
+                first = roles.count("W22") == 1
+                if not first:
+                    self.assertIn(technical_reply, request.prompt)
+                payload["patch_or_operations"] = {"kind": "no_op", "justification": "Only a technical review."}
+                payload["technical_reviews"] = {review["id"]: {
+                    "verdict": "reject" if first else "approve", "reason": "The scope of the note needs clarification."
+                    if first else "The author's clarification preserves the technical meaning.",
+                }}
             return InferenceResult(json.dumps(payload), 50, 10, 0, True, finish_reason="stop")
+
+        async def reply_while_waiting(_seconds):
+            self.assertEqual(roles, ["W11"])
+            self.assertFalse(list((attempt / "workspaces").glob("*/*/W11/agent-proposal.json")))
+            (returned,) = runner.pending_inputs(plan["attempt_id"])
+            self.assertEqual(returned["from_role"], "W11")
+            self.assertEqual(returned["reason"], return_reason)
+            runner.reply_to_input(plan["attempt_id"], returned["id"], operator_reply)
 
         deadline = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         with patch.object(runner, "_loopback_models", return_value=[
                  "producer-local", "juror-local", "producer-local:32k", "juror-local:32k"]), \
-             patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete):
+             patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete), \
+             patch("article_loop.prejury_feedback.asyncio.sleep", side_effect=reply_while_waiting):
             outcome = runner.run(plan["attempt_id"], human_authorized=True, deadline=deadline,
                                  synthetic_article=True)
         self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
         self.assertEqual(outcome["state"], "CYCLE_COMPLETE")
-        self.assertEqual(roles, ["W11", "W31", "W41", "W51", "W22"])
+        self.assertEqual(roles, ["W11", "W11", "W31", "W41", "W51", "W22", "W51", "W22"] if with_returns
+                         else ["W11", "W31", "W41", "W51", "W22"])
         self.assertEqual(len(jury.calls), 7)
-        self.assertEqual(outcome["audit"]["routed_inference"]["calls"], 12)
+        self.assertEqual(outcome["audit"]["routed_inference"]["calls"], len(roles) + 7)
+        if with_returns:
+            returned = attempt / "state/prejury-returns"
+            self.assertEqual(len(list(returned.glob("*/return.json"))), 2)
+            (reply_path,) = returned.glob("*/review-reply.json")
+            review_reply = json.loads(reply_path.read_text())
+            self.assertEqual(review_reply["reply"], technical_reply)
+            self.assertEqual(review_reply["reviewer"], "W22")
+            self.assertTrue(review_reply["reply_receipt_sha256"])
+            from article_loop.amkl.verification import canonical
+            from article_loop.delivery import DeliveryError, verify_delivery
+
+            review_reply["reply"] = "A different reply"
+            reply_path.write_bytes(canonical(review_reply))
+            with self.assertRaisesRegex(DeliveryError, "pre-jury feedback evidence differs"):
+                verify_delivery(attempt, outcome["run_id"])
 
     def test_same_attempt_recovers_a_reconciled_m8_output_ceiling_failure(self):
         from article_loop.inference import InferenceResult

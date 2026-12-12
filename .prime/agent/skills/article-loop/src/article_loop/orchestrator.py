@@ -802,6 +802,8 @@ class Orchestrator:
             try: document=json.loads(data); validate_output(self.root,schema,document)
             except (json.JSONDecodeError,PromptContractError) as error: raise OrchestrationError("receipt schema invalid") from error
             if sender_role.startswith("W"):
+                if document.get("input_return") is not None:
+                    raise OrchestrationError("returned input cannot become a worker delivery")
                 good=document.get("role_id")==sender_role and document.get("cycle_id")==state["cycle_id"] and document.get("base_hash")==state["base_hash"]
             else: good=document.get("department_id")==sender_role and document.get("run_id")==run and document.get("cycle_id")==state["cycle_id"] and document.get("base_hash")==state["base_hash"]
             if not good: raise OrchestrationError("receipt identity differs")

@@ -199,16 +199,36 @@ def _technical_rejections(root, packets, proposals, hashes):
         if unapproved != set(packet.get("unapproved_technical_proposal_ids", [])):
             raise SynthesisError("department dispositions disagree with technical approvals")
         excluded.update(dict.fromkeys(unapproved, "technical proposal has no compatible S20 approval"))
-    while True:
+    return excluded
+
+
+def _proposal_order(proposals: Mapping[str, Mapping[str, Any]], rejections: dict[str, str]) -> list[str]:
+    """Order applicable proposals and record invalid dependency chains (ADR-105)."""
+    dependencies = {proposal_id: set(proposal["dependencies"]) for proposal_id, proposal in proposals.items()}
+    for proposal_id, required in dependencies.items():
+        missing = sorted(required - proposals.keys())
+        if missing:
+            rejections.setdefault(proposal_id, "unknown proposal dependency " + missing[0])
+
+    remaining = set(proposals) - rejections.keys()
+    order = []
+    while remaining:
         dependent = {}
-        for proposal_id, proposal in proposals.items():
-            if proposal_id not in excluded:
-                blocked = sorted(excluded.keys() & set(proposal["dependencies"]))
-                if blocked:
-                    dependent[proposal_id] = "depends on rejected proposal " + blocked[0]
-        if not dependent:
-            return excluded
-        excluded.update(dependent)
+        for proposal_id in remaining:
+            blocked = sorted(dependencies[proposal_id] & rejections.keys())
+            if blocked:
+                dependent[proposal_id] = "depends on rejected proposal " + blocked[0]
+        if dependent:
+            rejections.update(dependent)
+            remaining.difference_update(dependent)
+            continue
+        ready = sorted(proposal_id for proposal_id in remaining if not dependencies[proposal_id] & remaining)
+        if not ready:
+            rejections.update(dict.fromkeys(remaining, "cyclic proposal dependency or dependency on a cycle"))
+            break
+        order.extend(ready)
+        remaining.difference_update(ready)
+    return order
 
 
 class M7Pipeline:
@@ -241,8 +261,8 @@ class M7Pipeline:
     def synthesize(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str,rejections: Mapping[str,str]|None=None):
         """Derive packets and proposals solely from the M6 receipt registry.
 
-        ADR-067: ``rejections`` maps proposal ids to the reason the proposal was
-        refused by :meth:`screen_proposals`.  A rejected proposal stays in the
+        ADRs 067 and 105: ``rejections`` records screening results. Synthesis also
+        excludes proposals with invalid dependencies. A rejected proposal stays in the
         frozen evidence (receipt and hash) but is excluded from the order of
         application; it is never corrected or reinterpreted."""
         rejections=dict(rejections or {})
@@ -268,15 +288,9 @@ class M7Pipeline:
         if set(proposals)!=set(accepted): raise SynthesisError("accepted proposals are not exactly M6 receipts")
         for proposal in proposals.values():
             if proposal["cycle_id"]!=cycle_id or proposal["base_hash"]!=base_hash or proposal["schema_version"]!=schema_version: raise SynthesisError("proposal identity differs")
-            if any(dep not in proposals for dep in proposal["dependencies"]): raise SynthesisError("proposal dependency is absent")
         if set(rejections)-set(proposals) or any(not isinstance(r,str) or not r for r in rejections.values()): raise SynthesisError("rejection names an unknown proposal or lacks a reason")
         rejections.update(_technical_rejections(self.root, packets, proposals, hashes))
-        if any(dep in rejections for item,p in proposals.items() if item not in rejections for dep in p["dependencies"]): raise SynthesisError("accepted proposal depends on a rejected proposal")
-        todo=set(proposals)-set(rejections); order=[]
-        while todo:
-            ready=sorted(item for item in todo if not(set(proposals[item]["dependencies"])&todo))
-            if not ready: raise SynthesisError("cyclic proposal dependencies")
-            order.extend(ready); todo.difference_update(ready)
+        order = _proposal_order(proposals, rejections)
         decision={"accepted":order,"rejected":[{"proposal_id":x,"reason":rejections[x]} for x in sorted(rejections)],"deferred":[],"conflicts":[],"justifications":{**{x:"accepted departmental proposal" for x in order},**{x:"rejected before admission: "+rejections[x] for x in sorted(rejections)}},"packet_hashes":packet_hashes,"packet_receipts":packet_receipts,"proposal_hashes":hashes,"proposal_receipts":proposal_receipts,"application_order":order,"dependencies":{x:proposals[x]["dependencies"] for x in order},"validations":{x:proposals[x]["requested_validations"] for x in order},"obsolete_claims":[],"effective_operation_count":sum(len(proposals[x]["patch_or_operations"].get("operations",[])) for x in order if proposals[x]["patch_or_operations"].get("kind")=="operations")}
         body={"schema_version":"1.1.0","run_id":run_id,"cycle_id":cycle_id,"base_hash":base_hash,"packets":packets,"packet_hashes":packet_hashes,"decision":decision}; raw=_json(body)
         return {**body,"synthesis_hash":_sha(raw),"frozen_bytes":raw}

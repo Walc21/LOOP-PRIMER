@@ -1171,7 +1171,7 @@ def agent_proposal_payload_schema(
     fields = set(properties)
     base = _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS
     # Frozen attempts carry the earlier schema, which has no proof field.
-    optional = {_LEAN_PROOF_FIELD, "scope_reviews", "technical_reviews"}
+    optional = {_LEAN_PROOF_FIELD, "scope_reviews", "technical_reviews", "input_return"}
     if fields - optional != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
         raise InferenceIntegrityError("AgentProposal field ownership is incomplete")
     if any(not isinstance(properties[field], dict) or "$ref" in properties[field]
@@ -1296,11 +1296,12 @@ def _run_claims(root: str | Path, run_id: str | None) -> list[str]:
 
 def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
                    cycle_id: int | None = None) -> dict[str, Any]:
-    """Fields the protocol fills under the scientific profile (ADR-075).
+    """Fields the protocol fills in a worker's proposal (ADRs 075 and 105).
 
-    `dependencies` name other proposals of the cycle, whose identifiers no role can know.
+    Workers do not receive the identifiers of other proposals in the cycle.
     Only W22 may raise the canonical verification request, which approves nothing.
     """
+    owned: dict[str, Any] = {"dependencies": []}
     if not _scientific(root):
         from . import albert
         from .technical_review import request_view
@@ -1309,9 +1310,9 @@ def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
                 and (request_view(root, run_id, cycle_id) or {}).get("requests")):
             view = _review_view(root, role_id, run_id, cycle_id)
             if view and view["claims"]:
-                return {"affected_claims": view["claims"], "requested_validations": ["correctness_math"]}
-        return {}
-    owned: dict[str, Any] = {"dependencies": [], "requested_validations": []}
+                owned.update(affected_claims=view["claims"], requested_validations=["correctness_math"])
+        return owned
+    owned["requested_validations"] = []
     view = _review_view(root, role_id, run_id, cycle_id)
     # The cycle's claims; a view without any falls back to the claims of the run's board.
     claims = list(view["claims"]) or _run_claims(root, run_id) if view is not None else []
@@ -1327,6 +1328,7 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
                                 cycle_id: int | None = None) -> dict[str, Any]:
     """The payload schema the validator applies to a role's model output."""
     from . import albert
+    from .prejury_feedback import enabled
     from .technical_review import REVIEWERS, request_view
 
     canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
@@ -1340,11 +1342,16 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
         canonical, lean_proofs=proof_role and amkl and albert.configured(Path(root)) is None,
         no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
     )
-    if not scientific and not technical_ids:
-        return schema
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
         properties.pop(name, None)
+    if enabled(Path(root)):
+        properties["input_return"] = {
+            "anyOf": [deepcopy(canonical["properties"]["input_return"]), {"type": "null"}],
+        }
+    if not scientific and not technical_ids:
+        schema["required"] = sorted(properties)
+        return schema
     claims = _run_claims(root, run_id)
     if claims and "affected_claims" in properties:
         properties["affected_claims"]["items"] = {"type": "string", "enum": claims}
@@ -1352,7 +1359,8 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
     scope_ids = [item["id"] for item in view["extracts"]] if scientific and view else []
     decision = {"type": "object", "additionalProperties": False, "required": ["verdict", "reason"],
                 "properties": {"verdict": {"type": "string", "enum": list(_VERDICTS)},
-                               "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}
+                               "reason": {"type": "string", "minLength": 1, "maxLength": 1024,
+                                          "pattern": r"\S"}}}
     for name, identifiers in ((_SCOPE_FIELD, scope_ids), ("technical_reviews", technical_ids)):
         if identifiers and name in canonical.get("properties", {}):
             properties[name] = {
@@ -1458,10 +1466,23 @@ def compose_agent_proposal(
                 raise InferenceOutputError("model payload names an unknown claim")
         elif supplied != value:
             raise InferenceOutputError("model payload sets a protocol-owned field")
+    schema = model_output_schema(root, request)
+    if "input_return" in schema["properties"]:
+        payload.setdefault("input_return", None)
     try:
-        validator(model_output_schema(root, request)).validate(payload)
+        validator(schema).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
+    if payload.get("input_return") is None:
+        payload.pop("input_return", None)
+    else:
+        returned = payload["input_return"]
+        if (not all(value.strip() for value in returned.values())
+                or payload["patch_or_operations"]["kind"] != "no_op"
+                or payload.get("lean_proofs")
+                or any(item["verdict"] != "abstain" for field in ("scope_reviews", "technical_reviews")
+                       for item in payload.get(field, {}).values())):
+            raise InferenceOutputError("a returned input requires a reason and question, without changes or verdicts")
     if payload.get("lean_proofs"):
         from .amkl.proof_support import PROOF_SUPPORT, load_proof_support, proof_prelude
 
@@ -2105,6 +2126,8 @@ class InferenceStore:
         if filename is None:
             raise InferenceIntegrityError("inference format has no M6 workspace destination")
         loaded = self.output_for_receipt(receipt)
+        if loaded["document"].get("input_return") is not None:
+            raise InferenceIntegrityError("a returned input cannot become an M6 delivery")
         if request is not None and (
             (receipt["run_id"], receipt["task_id"], schema_name)
             != (request.run_id, request.task_id, request.requested_output_schema)

@@ -107,6 +107,26 @@ Se o catálogo ou o despacho recusar a chave ou um modelo, a interface volta
 ao campo correspondente. A tentativa anterior é preservada. Para iniciar a
 tentativa corrigida, confirme novamente com `INICIAR`.
 
+Antes do júri, se um worker devolver a tarefa, o terminal mostra o motivo
+e o que precisa de esclarecimento. Enter envia a resposta ao mesmo papel
+dentro da rota autorizada. Esc encerra a contribuição desse worker no
+ciclo. A resposta esclarece o material já admitido. Para substituir a
+fonte, prepare outra tentativa. Use PgUp e PgDn para ler justificativas
+longas.
+
+Ao executar diretamente pelo runner, liste as devoluções pendentes com
+`.venv/bin/python scripts/local_loopback_full_cycle.py input-returns --attempt-id ID`.
+Envie o esclarecimento pela entrada padrão de
+`.venv/bin/python scripts/local_loopback_full_cycle.py reply-input --attempt-id ID --return-id HASH`.
+Use `--decline` para dispensar a contribuição. Os comandos de resposta
+operam localmente. O runner já em execução recebe a resposta e decide o
+próximo despacho.
+
+W21 e W22 devolvem rejeições de operações técnicas e de escopo ao worker
+autor para esclarecimento. A réplica e a reavaliação ficam vinculadas à
+proposta original. O júri recebe somente a candidata que passar pelos
+gates canônicos.
+
 O progresso também pode ser consultado pelo comando
 `.venv/bin/python scripts/local_loopback_full_cycle.py cycle-status --attempt-id ID`.
 O status é uma projeção da última finalização auditada da tentativa.

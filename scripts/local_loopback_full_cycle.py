@@ -63,6 +63,7 @@ from article_loop.delivery import verify_delivery
 from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
+from article_loop.prejury_feedback import PreJuryFeedback, pending as pending_prejury_returns, submit_reply
 from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group
 from article_loop.inference import (
@@ -180,7 +181,7 @@ def _synthetic_worker_prompt(request: Any, claim_id: str, *, formal: bool = Fals
                           else " and requested_validations to []."))
     prompt = request.prompt + (
         f"\n# Synthetic article scope for {role}\n"
-        f"Return only a proposal in the supplied JSON Schema. Set scope to [\"role:{role}\"], "
+        f"For ordinary production, return only a proposal in the supplied JSON Schema. Set scope to [\"role:{role}\"], "
         f'{evidence}, dependencies to [], and risk.technical_effect_possible '
         f"to false. Set patch_or_operations.kind to operations. {operation} {math_fields}\n"
     )
@@ -975,6 +976,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         if cycle_policy is not None:
             plan["cycle_policy"] = asdict(cycle_policy)
             plan["limits"]["max_calls"] = cycle_limits["max_calls"]
+        plan["prejury_returns"] = True
         if selection is not None:
             plan["implementation_sha256"] = _implementation_sha256()
         if settings is not None:
@@ -2029,7 +2031,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         if configured and not all(item["ready"] for item in runtime_preflight["targets"].values()):
             raise LocalCycleError("configured inference targets are unavailable")
         _atomic_json(attempt / "runtime-preflight.json", runtime_preflight)
-        controller = DualExecutionController(attempt, policy, registry)
+        feedback = PreJuryFeedback(attempt, guard) if plan.get("prejury_returns") is True else None
+        controller = DualExecutionController(attempt, policy, registry, feedback=feedback)
         cycle_ceiling = plan["limits"]["max_cycles"] if settings else 1
         for cycle in (count() if cycle_ceiling is None else range(cycle_ceiling)):
             guard()
@@ -2355,6 +2358,20 @@ def cycle_status(attempt_id: str) -> dict[str, Any]:
     return progress
 
 
+def pending_inputs(attempt_id: str) -> list[dict]:
+    attempt = _attempt_dir(attempt_id)
+    return [] if _contained(attempt, Path("outcome.json")).exists() else pending_prejury_returns(attempt)
+
+
+def reply_to_input(attempt_id: str, identifier: str, message: str | None) -> None:
+    try:
+        submit_reply(_attempt_dir(attempt_id), identifier, message)
+    except ValueError as error:
+        raise LocalCycleError(str(error)) from error
+    except OSError as error:
+        raise LocalCycleError("devolução indisponível") from error
+
+
 def _positive_cycle_count(value):
     if not re.fullmatch(r"[0-9]{1,10}", value) or not 1 <= int(value) <= 2**31 - 1:
         raise argparse.ArgumentTypeError("expected a positive cycle count")
@@ -2432,7 +2449,7 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--w31-proof-support", type=Path)
     prepared.add_argument("--w32-proof-support", type=Path)
     prepared.add_argument("--w33-proof-support", type=Path)
-    for name in ("preflight", "run", "recover", "reconcile", "status", "cycle-status"):
+    for name in ("preflight", "run", "recover", "reconcile", "status", "cycle-status", "input-returns", "reply-input"):
         command = commands.add_parser(name)
         command.add_argument("--attempt-id", required=True)
         if name == "run":
@@ -2444,6 +2461,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--synthetic-article", action="store_true")
         elif name == "recover":
             command.add_argument("--human-authorized", action="store_true")
+        elif name == "reply-input":
+            command.add_argument("--return-id", required=True)
+            command.add_argument("--decline", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.command == "inspect-luna":
@@ -2488,6 +2508,11 @@ def main(argv: list[str] | None = None) -> int:
             value = reconcile(args.attempt_id)
         elif args.command == "cycle-status":
             value = cycle_status(args.attempt_id)
+        elif args.command == "input-returns":
+            value = {"pending": pending_inputs(args.attempt_id)}
+        elif args.command == "reply-input":
+            reply_to_input(args.attempt_id, args.return_id, None if args.decline else sys.stdin.read(4097))
+            value = {"status": "received"}
         else:
             value = status(args.attempt_id)
     except (LocalCycleError, InferenceError, BudgetError, albert.AlbertError) as error:

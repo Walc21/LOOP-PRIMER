@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import textwrap
 import time
 from zipfile import ZipFile
 
@@ -60,16 +61,17 @@ def draw(screen, title, lines, footer=""):
     screen.refresh()
 
 
-def field(screen, title, label, *, lines=(), secret=False, hint="", initial=""):
+def field(screen, title, label, *, lines=(), secret=False, hint="", initial="", scroll_lines=False):
     buffer = list(initial)
     cursor = len(buffer)
+    line_offset = 0
     while True:
         width = screen.getmaxyx()[1]
         value = "*" * len(buffer) if secret else "".join(buffer)
         if len(value) > max(1, width - 5):
             offset = max(0, cursor - max(1, width - 5))
             value = value[offset:]
-        draw(screen, title, [label, "> " + value, *lines], hint or "Enter confirma · Esc sai")
+        draw(screen, title, [label, "> " + value, *lines[line_offset:]], hint or "Enter confirma · Esc sai")
         key = screen.get_wch()
         if key in ("\n", "\r", curses.KEY_ENTER):
             return "".join(buffer)
@@ -91,6 +93,10 @@ def field(screen, title, label, *, lines=(), secret=False, hint="", initial=""):
             cursor = 0
         elif key == curses.KEY_END:
             cursor = len(buffer)
+        elif scroll_lines and key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+            page = max(1, screen.getmaxyx()[0] - 7)
+            movement = page if key == curses.KEY_NPAGE else -page
+            line_offset = min(max(0, len(lines) - page), max(0, line_offset + movement))
         elif isinstance(key, str) and key.isprintable() and len(buffer) < 4096:
             buffer.insert(cursor, key)
             cursor += 1
@@ -298,6 +304,23 @@ def show_progress(attempt, elapsed):
     return lines
 
 
+def reply_to_return(screen, attempt, request, api_key):
+    width = max(1, screen.getmaxyx()[1] - 2)
+    lines = []
+    for label, name in (("Motivo", "reason"), ("Pedido", "question")):
+        safe = "".join(char if char.isprintable() else " " for char in request[name])
+        sanitized = " ".join(safe.replace(api_key, "[oculto]").split())
+        lines.extend(textwrap.wrap(f"{label} — {sanitized}", width))
+    try:
+        answer = field(screen, "06  Entrada devolvida",
+                       f"{request['from_role']} aguarda esclarecimento",
+                       lines=lines, scroll_lines=True, hint="Enter envia · PgUp/PgDn rola · Esc dispensa").strip()
+    except Cancelled:
+        answer = None
+    if answer != "":
+        runner.reply_to_input(attempt, request["id"], answer)
+
+
 def run_child(screen, title, arguments, key, *, attempt=None):
     with child_command(arguments, key) as child, ThreadPoolExecutor(max_workers=1) as readers:
         pending = readers.submit(child.communicate)
@@ -305,6 +328,13 @@ def run_child(screen, title, arguments, key, *, attempt=None):
         while not pending.done():
             elapsed = int(time.monotonic() - started)
             try:
+                if attempt and (returns := runner.pending_inputs(attempt)):
+                    try:
+                        reply_to_return(screen, attempt, returns[0], key)
+                    except runner.LocalCycleError as error:
+                        if not pending.done():
+                            notice(screen, title, [str(error)])
+                    continue
                 lines = show_progress(attempt, elapsed) if attempt else ["Verificando entradas e congelando o plano."]
                 draw(screen, title, lines, "Ctrl+C solicita interrupção")
                 time.sleep(0.35)

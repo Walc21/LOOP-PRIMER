@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
-- Baseline da última sessão: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
-- Inventário: 484 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (822558 bytes; SHA-256 `277b4b818d57486f`).
+- Fingerprint atual das fontes: `b5d8d83c4e1fc0221057fa1f9bc4e4c1331b721b44e7e4af0979d3b8ea9e7721`
+- Baseline da última sessão: `b5d8d83c4e1fc0221057fa1f9bc4e4c1331b721b44e7e4af0979d3b8ea9e7721`
+- Inventário: 485 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (830523 bytes; SHA-256 `d3767bc307023d7b`).
 
 ## Estado e limites atuais
 
@@ -30,15 +30,16 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 196.
-- `session-7d61700a179a0eb96774` — Ciclo real OmniRoute sem ALBERT com o novo fechamento coletivo de M6.
-  - decisão: Verificar separadamente os dois modelos e preparar despacho direto após o catálogo exceder o teto de 1 MiB. Preservar o plano anterior sem despacho.
-- `session-f2707bb56e14674f9bc5` — Dimensionar inferência pela janela de contexto no terminal e descartar resultados recusados por ciclo.
-  - mudança: Adicionar perfil context-only para novas tentativas, sem cotas agregadas de tokens, gasto, chamadas, tentativas ou tempo total, com contabilidade e gates preservados.
-  - decisão: Uma resposta recusada conciliada é descartada. O W volta a ser elegível no ciclo seguinte. Reservas incertas mantêm bloqueio.
-  - risco: O ciclo vivo não produziu worker recusado. A API de gateway registra o limite observado localmente e mantém seus próprios limites upstream.
-- `session-963ca2804bbec3376c44` — Registrar o relatório da execução real do perfil context-only com OmniRoute e Lean local, sem ALBERT.
-  - mudança: Adicionar docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md com o plano, a ordem M6, duas rodadas do júri, consumo observado e auditoria da promoção.
+- Sessões estruturadas registradas: 199.
+- `session-6d5f794ad8c48ada21d8` — Executar uma tentativa de um ciclo com OmniRoute e ALBERT sobre uma fonte aritmética compatível.
+  - risco: A síntese bloqueou antes da candidata e do gate ALBERT porque W11 declarou S20 no campo dependencies, que exige IDs de propostas. O runner registrou zero ciclos completos e preservou a tentativa como não recuperável.
+- `session-757b65b8f51b71ff1c31` — ADR-105 separa encaminhamento a S20 e dependências entre propostas
+  - mudança: O schema de inferência dos 15 workers passou a omitir dependencies. O LOOP preenche a lista vazia na proposta canônica e as instruções indicam risk.technical_effect_possible para encaminhar mudanças técnicas a S20.
+  - risco: A tentativa terminou em CANDIDATE_BUILT com gates_failed, sem ciclo completo ou promoção.
+- `session-adb623b4b7122893a2eb` — ADR-106 implementa devolução justificada antes do júri
+  - mudança: O worker pode devolver a tarefa com motivo e pergunta. A CLI apresenta o pedido ao operador e o despacho aguarda esclarecimento ou dispensa da contribuição.
+  - decisão: M00 e departamentos continuam coordenadores locais no runner. O fluxo de devolução é anterior ao júri e conserva as guardas de origem, contexto e reconciliação.
+  - risco: Nenhuma tentativa real com OmniRoute foi iniciada nesta alteração.
 
 ## Roteamento obrigatório por escopo
 

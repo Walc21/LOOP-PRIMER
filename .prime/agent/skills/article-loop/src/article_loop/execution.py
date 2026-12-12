@@ -31,6 +31,7 @@ from .inference import (
     canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
+from .prejury_feedback import INPUT_CONTRACT, PreJuryFeedback
 from .prompts import PromptRegistry
 
 
@@ -585,11 +586,13 @@ class DualExecutionAdapter(M6OperationalAdapter):
 class DualExecutionController:
     """Bridge routed Wxx output back into the unchanged M6 receipt flow."""
 
-    def __init__(self, root: str | Path, policy: ExecutionPolicy, registry: ModelRegistry):
+    def __init__(self, root: str | Path, policy: ExecutionPolicy, registry: ModelRegistry,
+                 *, feedback: PreJuryFeedback | None = None):
         self.root = Path(root).resolve()
         self.policy = policy
         self.registry = registry
         self.materializer = ContextMaterializer(self.root)
+        self.feedback = feedback
 
     def _workspace_inputs(
         self, run_id: str, role: str, child: Mapping[str, Any],
@@ -750,6 +753,8 @@ class DualExecutionController:
                     "no change to the article, set patch_or_operations to kind no_op "
                     "with a justification; never invent an edit.\n"
                 )
+                if self.feedback is not None:
+                    output_instruction += "\n" + INPUT_CONTRACT + "\n"
                 if system_prompt is None:
                     prompt += output_instruction
                 else:
@@ -786,11 +791,20 @@ class DualExecutionController:
                 target = self.registry.target(str(decision.target_id))
             self.materializer.enforce_remote_policy(context, target_local=target.local)
             try:
-                outcome = runtime.execute(
-                    request, live=live, allow_test_doubles=allow_test_doubles,
-                )
-                if refine_output is not None:
-                    outcome = refine_output(state, request, outcome)
+                options = {"live": live, "allow_test_doubles": allow_test_doubles}
+                outcome = runtime.execute(request, **options)
+                if self.feedback is not None:
+                    request, outcome = await self.feedback.clarify_input(runtime, request, outcome, options)
+                if outcome is not None and refine_output is not None:
+                    refined = refine_output(state, request, outcome)
+                    if self.feedback is not None and refined is not outcome:
+                        request, refined = await self.feedback.clarify_input(runtime, request, refined, options)
+                    outcome = refined
+                if outcome is not None and self.feedback is not None:
+                    request, outcome = await self.feedback.clarify_reviews(runtime, state, request, outcome, options)
+                if outcome is None:
+                    state = await orchestrator.mark_failed(run_id, role, "operator_declined_input_clarification")
+                    continue
             except InferenceContextExceeded:
                 state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
                 continue
@@ -812,6 +826,8 @@ class DualExecutionController:
                 path=published["path"], sha256=published["sha256"],
                 schema_version=M6_SCHEMA_VERSION,
             )
+            if self.feedback is not None:
+                self.feedback.remember_delivery(request, outcome)
         if consolidate:
             return await orchestrator.consolidate_department(run_id, department, adapter=adapter)
         return state

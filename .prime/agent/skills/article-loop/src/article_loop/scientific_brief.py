@@ -178,7 +178,7 @@ def _payload_contract(root: Path, role_id: str, run_id: str | None = None, cycle
         canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
         # Fields come from the validator's payload schema; each field's bounds come from
         # the canonical schema, which also applies (the payload view omits large bounds).
-        typed = {"scope_reviews", "affected_claims"}  # their cycle-specific form is the binding one
+        typed = {"scope_reviews", "technical_reviews", "affected_claims", "input_return"}
         schema = {**payload, "properties": {
             name: payload["properties"][name] if name in typed else canonical["properties"][name]
             for name in payload["properties"]}}
