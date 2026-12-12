@@ -230,7 +230,7 @@ class _CumulativeScenario:
                     stack.enter_context(patch.object(runner, "_loopback_models", return_value=list(selection.values())))
                     stack.enter_context(patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete))
                 plan = runner.prepare(
-                    attempt_id=attempt.name, amkl_config=out / "amkl.json", amkl_cycles=2,
+                    _legacy_pdf=True, attempt_id=attempt.name, amkl_config=out / "amkl.json", amkl_cycles=2,
                     math_policy=out / "math-policy.json", source_dir=out / "source", **selection,
                 )
                 if modality:

@@ -62,7 +62,7 @@ class ProfileTests(TestCase):
               mock.patch("article_loop.inference_backends.gateway_network_isolated", return_value=False),
               mock.patch.object(runner, "_source_pdf") as read_source,
               self.assertRaisesRegex(runner.LocalCycleError, "gateway_namespace_required")):
-            runner.prepare(inference_config=PROFILE, amkl_config=PROFILE, amkl_cycles=3,
+            runner.prepare(_legacy_pdf=True, inference_config=PROFILE, amkl_config=PROFILE, amkl_cycles=3,
                            math_policy=PROFILE)
         read_source.assert_not_called()
 

@@ -105,7 +105,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("command", choices=COMMANDS + ("check",))
     parser.add_argument("--root", default=None, help="project root (default: this checkout)")
     parser.add_argument("--input", default=None, help="JSON file or '-' for stdin")
-    parser.add_argument("--pdf", default=None, help="regular PDF path for bootstrap")
+    parser.add_argument("--tex", default=None, help="regular LaTeX source path for bootstrap")
     parser.add_argument("--run-id", default=None)
     parser.add_argument("--cycle-id", type=int, default=None)
     mode = parser.add_mutually_exclusive_group()
@@ -151,7 +151,7 @@ def _cycle(value: Any) -> int | None:
 def _merge_parameters(command: str, args: argparse.Namespace) -> dict[str, Any]:
     incoming = _read_json_input(args.input)
     allowed = {
-        "bootstrap": {"root", "pdf"},
+        "bootstrap": {"root", "tex"},
         "preflight": {"root"},
         "run": {"root", "run_id", "cycle_id", "dry_run"},
         "status": {"root", "run_id", "cycle_id"},
@@ -172,7 +172,7 @@ def _merge_parameters(command: str, args: argparse.Namespace) -> dict[str, Any]:
 
     cli_values = {
         "root": args.root,
-        "pdf": args.pdf,
+        "tex": args.tex,
         "run_id": args.run_id,
         "cycle_id": args.cycle_id,
         "dry_run": args.dry_run,
@@ -189,13 +189,12 @@ def _merge_parameters(command: str, args: argparse.Namespace) -> dict[str, Any]:
 
     incoming["root"] = _safe_root(incoming.get("root", str(ROOT)))
     if command == "bootstrap":
-        pdf = incoming.get("pdf")
-        if not isinstance(pdf, str) or not pdf.strip():
-            raise CommandInputError("bootstrap requires one PDF path")
-        pdf_path = Path(pdf)
-        if pdf_path.is_symlink() or not pdf_path.is_file():
-            raise CommandInputError("bootstrap PDF must be a regular, non-symlink file")
-        incoming["pdf"] = pdf
+        tex = incoming.get("tex")
+        if not isinstance(tex, str) or not tex.strip():
+            raise CommandInputError("bootstrap requires one .tex path")
+        tex_path = Path(tex)
+        if tex_path.suffix.lower() != ".tex" or tex_path.is_symlink() or not tex_path.is_file():
+            raise CommandInputError("bootstrap LaTeX must be a regular, non-symlink .tex file")
     if "run_id" in incoming and incoming["run_id"] is not None:
         incoming["run_id"] = _safe_id(incoming["run_id"], "run_id")
     if "cycle_id" in incoming:
@@ -447,7 +446,7 @@ def _run_command(command: str, params: Mapping[str, Any]) -> Any:
     run_id = params.get("run_id")
     cycle_id = params.get("cycle_id")
     if command == "bootstrap":
-        return asyncio.run(bootstrap(params["pdf"], root=root))
+        return asyncio.run(bootstrap(params["tex"], root=root))
     if command == "preflight":
         result = asyncio.run(preflight(root=root))
         return {

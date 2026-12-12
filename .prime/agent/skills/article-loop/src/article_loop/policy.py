@@ -249,7 +249,7 @@ def _artifact_bytes(root: Path, value: Mapping[str, Any], *, expected_locator: s
 def _verify_final_report(
     root: Path, reference: Mapping[str, Any], *, run_id: str, cycle_id: int,
     candidate_id: str, candidate_content_hash: str, gate_report_id: str,
-    required_roles: list[str], manifest_hash: str, rendered_pdf_hash: str,
+    required_roles: list[str], manifest_hash: str, artifact_hash_key: str, artifact_hash: str,
 ) -> None:
     _, raw = _artifact_bytes(
         root, reference,
@@ -272,7 +272,7 @@ def _verify_final_report(
         or report.get("gate_report_id") != gate_report_id
         or report.get("required_roles") != sorted(required_roles)
         or report.get("candidate_manifest_hash") != manifest_hash
-        or report.get("rendered_pdf_hash") != rendered_pdf_hash
+        or report.get(artifact_hash_key) != artifact_hash
         or report.get("overall_pass") is not True
     ):
         raise PolicyError("final report binding differs")
@@ -303,6 +303,12 @@ def verify_finalization_evidence(
     artifact_bindings: tuple[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]] | None = None
     gate_id_by_role = dict(_FINAL_ROLE_GATES)
     gate_results = {gate.get("gate_id"): gate for gate in record.gate_report.get("gates", []) if isinstance(gate, Mapping)}
+    from .latex_source import MODE
+
+    version = f"versions/challengers/{record.candidate_id}"
+    provenance_path = _contained(root_path, f"{version}/ingestion-manifest.json")
+    # M3 writes non-canonical formatting and its bytes are in the bound candidate manifest.
+    latex = provenance_path.is_file() and json.loads(provenance_path.read_bytes()).get("source_mode") == MODE
     for path in sorted(base.glob("*.json")):
         if stat.S_IMODE(path.lstat().st_mode) & 0o222:
             raise PolicyError("final gate report is not immutable")
@@ -325,28 +331,34 @@ def verify_finalization_evidence(
         if not isinstance(gate, Mapping) or gate.get("passed") is not True:
             raise PolicyError("required final gate is not currently passing")
         manifest_reference = report["candidate_manifest"]
-        rendered_reference = report["rendered_pdf"]
+        artifact_key = "source_tex" if latex else "rendered_pdf"
+        reference = report.get(artifact_key)
+        if reference is None:
+            raise PolicyError("final evidence format differs from the source")
         final_reference = report["final_report"]
         _, manifest_raw = _artifact_bytes(
             root_path, manifest_reference,
             expected_locator=f"versions/challengers/{record.candidate_id}/manifest.json",
             label="candidate manifest",
         )
-        pdf_path, pdf_raw = _artifact_bytes(
-            root_path, rendered_reference,
-            required_prefix=f"artifacts/rendered/{run_id}/c{cycle_id:04d}/", suffix=".pdf",
-            label="rendered PDF",
-        )
-        if not pdf_raw.startswith(b"%PDF-") or pdf_path.stat().st_size == 0:
-            raise PolicyError("rendered PDF is invalid")
+        if latex:
+            _, artifact_raw = _artifact_bytes(root_path, reference,
+                                              expected_locator=f"{version}/latex-source/paper.tex", label="final TeX")
+        else:
+            _, artifact_raw = _artifact_bytes(root_path, reference,
+                                              required_prefix=f"artifacts/rendered/{run_id}/c{cycle_id:04d}/",
+                                              suffix=".pdf", label="rendered PDF")
+            if not artifact_raw.startswith(b"%PDF-"):
+                raise PolicyError("rendered PDF is invalid")
         _verify_final_report(
             root_path, final_reference, run_id=run_id, cycle_id=cycle_id,
             candidate_id=record.candidate_id,
             candidate_content_hash=record.candidate_content_hash,
             gate_report_id=record.gate_report["report_id"], required_roles=required_roles,
-            manifest_hash=_sha(manifest_raw), rendered_pdf_hash=_sha(pdf_raw),
+            manifest_hash=_sha(manifest_raw), artifact_hash_key=f"{artifact_key}_hash",
+            artifact_hash=_sha(artifact_raw),
         )
-        binding = (dict(manifest_reference), dict(rendered_reference), dict(final_reference))
+        binding = (dict(manifest_reference), dict(reference), dict(final_reference))
         if artifact_bindings is None:
             artifact_bindings = binding
         elif artifact_bindings != binding:

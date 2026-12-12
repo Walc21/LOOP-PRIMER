@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `b5d8d83c4e1fc0221057fa1f9bc4e4c1331b721b44e7e4af0979d3b8ea9e7721`
-- Baseline da última sessão: `b5d8d83c4e1fc0221057fa1f9bc4e4c1331b721b44e7e4af0979d3b8ea9e7721`
-- Inventário: 485 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (830523 bytes; SHA-256 `d3767bc307023d7b`).
+- Fingerprint atual das fontes: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
+- Baseline da última sessão: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
+- Inventário: 491 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (839553 bytes; SHA-256 `a2f3f04a32135272`).
 
 ## Estado e limites atuais
 
@@ -30,16 +30,16 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 199.
-- `session-6d5f794ad8c48ada21d8` — Executar uma tentativa de um ciclo com OmniRoute e ALBERT sobre uma fonte aritmética compatível.
-  - risco: A síntese bloqueou antes da candidata e do gate ALBERT porque W11 declarou S20 no campo dependencies, que exige IDs de propostas. O runner registrou zero ciclos completos e preservou a tentativa como não recuperável.
-- `session-757b65b8f51b71ff1c31` — ADR-105 separa encaminhamento a S20 e dependências entre propostas
-  - mudança: O schema de inferência dos 15 workers passou a omitir dependencies. O LOOP preenche a lista vazia na proposta canônica e as instruções indicam risk.technical_effect_possible para encaminhar mudanças técnicas a S20.
-  - risco: A tentativa terminou em CANDIDATE_BUILT com gates_failed, sem ciclo completo ou promoção.
-- `session-adb623b4b7122893a2eb` — ADR-106 implementa devolução justificada antes do júri
-  - mudança: O worker pode devolver a tarefa com motivo e pergunta. A CLI apresenta o pedido ao operador e o despacho aguarda esclarecimento ou dispensa da contribuição.
-  - decisão: M00 e departamentos continuam coordenadores locais no runner. O fluxo de devolução é anterior ao júri e conserva as guardas de origem, contexto e reconciliação.
-  - risco: Nenhuma tentativa real com OmniRoute foi iniciada nesta alteração.
+- Sessões estruturadas registradas: 202.
+- `session-69bf8b8a240f3537b228` — ADR-107 adiciona agente Terra de manutenção para paradas registradas
+  - mudança: O runner registra uma janela móvel de cinco minutos. O plano do terminal pode autorizar um diagnóstico via OmniRoute isolado com chatgpt/gpt-6.1-terra. O incidente e a disposição são preservados em state/maintenance.
+  - decisão: Usar a referência de monitoramento do ZIP. O agente opera sobre metadados estruturados, sem edição de código ou retomada da tentativa congelada.
+  - risco: A atribuição automática está ligada à alteração estrutural comprovada do TeX principal. Término abrupto do processo sem registro não aciona o monitor. O transporte remoto não foi exercitado ao vivo.
+- `session-505bda6eb9089e2760d1` — Execução real de limites_matematica com manutenção Terra e teto de dez ciclos
+  - decisão: Usar o PDF e o TeX de Downloads cujos hashes coincidem com o ensaio anterior. Usar OmniRoute com a seleção do repositório, ALBERT, manutenção habilitada e sem limite por sequência sem champion.
+- `session-21186ec477109f9ec78a` — ADR-108 usa LaTeX como fonte operacional com três cópias vinculadas
+  - mudança: A CLI e o runner operacionais recebem paper.tex. O plano e os eventos registram backup, contexto e base para edição com caminhos e SHA-256 próprios.
+  - decisão: O PDF permanece como derivado da verificação de apresentação. As tentativas históricas em PDF mantêm o contrato de auditoria original.
 
 ## Roteamento obrigatório por escopo
 

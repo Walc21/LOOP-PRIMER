@@ -94,6 +94,23 @@ integração Prime Agent continua sendo `docs/compatibility.md`.
 - Vincular devoluções e respostas aos recibos, manter o contexto autorizado
   e testar o fluxo com backend simulado. Preservar o júri e as etapas seguintes.
 
+## ADR-107 — Agente de manutenção após parada
+
+- Instrumentar o ciclo com uma janela móvel de cinco minutos de eventos
+  operacionais estruturados. Preservar o resultado canônico da parada.
+- Usar um único agente `chatgpt/gpt-6.1-terra` no OmniRoute isolado para
+  diagnosticar paradas inesperadas em etapas locais ou a partir do júri.
+- Vincular atribuições e devoluções à evidência do ciclo interrompido.
+  Validar a integração offline com transporte simulado.
+
+## ADR-108 — Fonte LaTeX e cópias vinculadas
+
+- Trocar a entrada operacional para um único TeX. Identificar e verificar
+  no início o original congelado, a cópia de contexto e a cópia de edição.
+- Extrair as evidências diretamente do TeX por linhas e manter a compilação
+  local como gate de apresentação. Manter os destinos canônicos para o TeX.
+- Preservar leitura das evidências PDF antigas e testar o novo ciclo offline.
+
 ## Piloto operacional P02 — custódia local de respostas
 
 - Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob

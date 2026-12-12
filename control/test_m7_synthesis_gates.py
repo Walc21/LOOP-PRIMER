@@ -16,7 +16,8 @@ import jsonschema
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 
-from article_loop import FakeRLMAdapter, Orchestrator, ingest
+from article_loop.ingestion import ingest_legacy_pdf as ingest
+from article_loop import FakeRLMAdapter, Orchestrator
 from article_loop.activation import ActivationPlanner
 from article_loop.blackboard import Blackboard, Impact
 from article_loop import gates

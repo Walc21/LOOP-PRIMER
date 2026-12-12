@@ -37,16 +37,15 @@ materializado no Marco 1. Diretórios de runtime contêm somente sentinelas
 
 ## Entrada, fontes e preservação
 
-A entrada principal é `input/inbox/artigo.pdf`. Antes de qualquer extração,
-reconstrução ou compilação futura, o sistema registra caminho, tamanho e
-SHA-256 e conserva o PDF sem sobrescrita, anotação, recompressão ou
-substituição.
+A entrada operacional é `input/inbox/paper.tex`. Antes do despacho, M3 vincula
+os caminhos, tamanhos e SHA-256 do backup, da cópia de leitura e da base
+para edição. As linhas e evidências vêm do TeX. Os modelos leem a cópia
+congelada e o merge aplica operações em outra árvore. O PDF usado pelos
+gates de apresentação vem da compilação local da candidata.
 
-Se `input/inbox/source.zip` estiver presente, ele é a fonte preferencial após
-inspeção segura de conteúdo, licença e integridade. Sem fonte aceita, a execução
-opera no regime `PDF_ONLY_RECONSTRUCTION`: ele é modo de ingestão, não estado
-canônico. O baseline editável reconstruído deve passar por validação antes de
-permitir `SOURCE_READY`; nenhuma melhoria começa antes de `SOURCE_READY`.
+Os modos `SOURCE_ZIP` e `PDF_ONLY_RECONSTRUCTION` descrevem tentativas
+históricas e seus validadores de evidência. `SOURCE_READY` continua sendo
+pré-condição para iniciar trabalho.
 
 ## Catálogo exato de 21 papéis
 
@@ -313,8 +312,9 @@ e CAS de `versions/champion/current.json` antes de publicar o receipt.
 diagnóstico, candidato e policy hash, exige três `FinalGateReport` imutáveis,
 um por W22, W51 e W53. Eles atestam respectivamente `correctness_math`,
 `manifest_integrity` e `pdf_valid`, e todos apontam pelos hashes SHA-256 ao
-mesmo manifesto de challenger, PDF em `artifacts/rendered/` e `FinalReport`
-canônico. A política e o finalizador revalidam esse pacote; evidência ausente,
+mesmo manifesto de challenger, TeX canônico da candidata e `FinalReport`.
+O PDF renderizado continua aceito na auditoria das tentativas históricas.
+A política e o finalizador revalidam esse pacote. Evidência ausente,
 mutável, não canônica ou divergente bloqueia a finalização. Depois de um crash
 após o receipt e antes do evento, a retomada rederiva o mesmo receipt e só
 publica evento/checkpoint pendentes, sem reaplicar o efeito.

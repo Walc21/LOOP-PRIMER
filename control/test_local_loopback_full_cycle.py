@@ -242,7 +242,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 "juror_context_32k": "juror-local:32k",
             }
         return runner.prepare(
-            producer_model="producer-local",
+            _legacy_pdf=True, producer_model="producer-local",
             juror_model="juror-local",
             attempt_id="attempt-" + str(uuid4()),
             **kwargs,
@@ -309,7 +309,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
             patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}) as catalog,
         ):
-            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=policy)
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=policy)
             selection.write_text("{}", encoding="utf-8")
             result = runner.preflight(plan["attempt_id"])
         self.assertTrue(result["configuration_ready"])
@@ -332,8 +332,9 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
             patch.object(runner, "_run", return_value={"status": "simulated"}) as execute,
         ):
-            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=policy,
-                                  skip_luna_catalog=True, context_only=True)
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=policy,
+                                  skip_luna_catalog=True, context_only=True, maintenance=True)
+            self.assertTrue(runner.maintenance_harness.authorized(plan))
             for field in ("max_calls", "max_retries", "max_tokens", "max_wall_seconds",
                           "external_cost_microunits"):
                 self.assertIsNone(plan["limits"][field])
@@ -378,7 +379,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         ):
             for ceiling, calls, seconds in ((None, 66, 23_400), (4, 88, 46_800)):
                 with self.subTest(ceiling=ceiling):
-                    plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=math,
+                    plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=math,
                                           cycle_policy=runner.CyclePolicy(ceiling, 2))
                     self.assertEqual(plan["cycle_policy"], {"max_completed_cycles": ceiling,
                                                           "max_cycles_without_champion": 2})
@@ -408,7 +409,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             patch.object(runner, "inspect_luna_catalog") as catalog,
             patch.object(runner, "_run") as dispatch,
         ):
-            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=math,
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=math,
                                   cycle_policy=runner.CyclePolicy(1))
             missing = "chatgpt/gpt-5.6-luna"
             for report, field, models in (
@@ -438,7 +439,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
               patch.object(runner, "_implementation_sha256", return_value="b" * 64),
               patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
               patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"})):
-            plan = runner.prepare(luna_models=selection, albert_root=self.root)
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, albert_root=self.root)
             attempt = runner._attempt_dir(plan["attempt_id"])
             self.assertFalse((attempt / runner.MATH_POLICY_PATH).exists())
             self.assertEqual(runner._amkl_settings(attempt, plan).source_claim["text"], runner.albert.SOURCE_CLAIM)
@@ -455,7 +456,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
     def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
         settings_path, policy_path = self._amkl_inputs()
         with patch.object(runner.RunSettings, "verifier", lambda self: None):
-            plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
+            plan = runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                                   attempt_id="attempt-" + str(uuid4()),
                                   amkl_config=settings_path, math_policy=policy_path)
             attempt = self.root / "runtime/local-full-cycle" / plan["attempt_id"]
@@ -478,12 +479,12 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 settings_path, policy_path = self._amkl_inputs(environment=environment, mode=mode)
                 with patch.object(runner.RunSettings, "verifier", lambda self: None):
                     with self.assertRaises(runner.LocalCycleError):
-                        runner.prepare(producer_model="producer-local", juror_model="juror-local",
+                        runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                                        attempt_id="attempt-" + str(uuid4()),
                                        amkl_config=settings_path, math_policy=policy_path)
         _, policy_path = self._amkl_inputs()
         with self.assertRaises(runner.LocalCycleError):
-            runner.prepare(producer_model="producer-local", juror_model="juror-local",
+            runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                            attempt_id="attempt-" + str(uuid4()), math_policy=policy_path)
         parent = self.root / "runtime/local-full-cycle"
         self.assertFalse(parent.exists() and any(parent.iterdir()))
@@ -505,7 +506,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
 
     def test_one_model_is_rejected_before_writing_an_attempt(self):
         with self.assertRaises(runner.LocalCycleError):
-            runner.prepare(producer_model="same", juror_model="same", attempt_id="attempt-" + str(uuid4()))
+            runner.prepare(_legacy_pdf=True, producer_model="same", juror_model="same", attempt_id="attempt-" + str(uuid4()))
 
     def test_run_command_admits_a_new_plan_without_additional_approval(self):
         plan = self.prepare()

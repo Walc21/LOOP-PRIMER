@@ -4174,3 +4174,45 @@ anteriores conciliadas. O estado registra o motivo da devolução, o
 destinatário e o vínculo com o retorno. Formato inválido, erro operacional
 e consumo incerto mantêm o tratamento da rota e do ledger. Gates locais,
 júri, meta-revisão, diagnóstico e finalização mantêm seus contratos.
+
+## ADR-107 — Agente de manutenção após parada
+
+O runner pode autorizar no plano até um diagnóstico operacional separado
+por tentativa. O agente usa `chatgpt/gpt-6.1-terra` no OmniRoute isolado
+e recebe os marcos estruturados dos cinco minutos anteriores à parada.
+O monitor é iniciado com o ciclo e grava um snapshot da janela no
+incidente. A projeção contém metadados operacionais e evidência
+reproduzível de autoria. A fonte, as respostas brutas, o material cego e
+as credenciais ficam fora dessa projeção.
+
+Uma parada inesperada em etapa determinística ou um bloqueio durante ou
+depois do júri ativa a manutenção. Término normal e ordens do operador
+conservam o fluxo existente. O STOP, prazos e reservas abertas ou incertas
+impedem novo despacho. O registro local é publicado antes de enviar e
+conserva o resultado e uso reportado sem repetir a chamada.
+
+O agente escolhe entre devolver, descartar a contribuição apontada ou
+registrar diagnóstico inconclusivo. Um vínculo determinístico entre
+artefato, proposta e autor é condição para atribuir a interrupção ao
+worker. A devolução constitui um recado com motivo para uma nova
+tentativa autorizada com a mesma fonte. O descarte refere-se à
+contribuição que causou a interrupção. O agente não altera código,
+júri, gates ou estado científico congelado e não reinicia a tentativa.
+
+## ADR-108 — Fonte LaTeX e cópias vinculadas
+
+Novas tentativas operacionais recebem um único `paper.tex` UTF-8. A extensão
+do arquivo selecionado no terminal é `.tex`. O plano e os eventos M3 vinculam
+três destinos com nomes, tamanhos e SHA-256 próprios: `original` é o backup
+congelado, `context` é a cópia somente para leitura e `editable` é a fonte
+inicial sob `latex-source/paper.tex` do champion `v0000`. Os hashes iniciais
+coincidem porque as cópias começam com os mesmos bytes. O merge cria outra
+árvore para aplicar as operações e vincula o TeX resultante pelo inventário
+da candidata. Promoção, Pareto e rejeição conservam os destinos existentes.
+
+M3 extrai linhas e identifica elementos diretamente no LaTeX. Os workers
+recebem a cópia de contexto, com seu hash verificado antes de materializar
+o prompt. A compilação e verificação visual continuam locais. Qualquer PDF
+de verificação é um derivado, fora da identidade da fonte. O ALBERT continua
+verificando a cópia exata da candidata. Evidências históricas em PDF
+continuam verificáveis pelo contrato antigo.

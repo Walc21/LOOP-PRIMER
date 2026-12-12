@@ -277,7 +277,7 @@ class MaterialStudyTests(unittest.TestCase):
         inputs.mkdir()
         for name, document in (("amkl.json", settings), ("math.json", math), ("local.json", self.selection)):
             (inputs / name).write_bytes(canonical(document))
-        plan = runner.prepare(amkl_config=inputs / "amkl.json", math_policy=inputs / "math.json",
+        plan = runner.prepare(_legacy_pdf=True, amkl_config=inputs / "amkl.json", math_policy=inputs / "math.json",
                               inference_config=inputs / "local.json", source_dir=self.out / "sources/P01",
                               capture_raw_responses=True)
         self.assertTrue(plan["capture_raw_responses"])
@@ -322,7 +322,7 @@ class MaterialStudyTests(unittest.TestCase):
             path = self.base / name
             path.write_bytes(canonical(document))
             paths.append(path)
-        plan = runner.prepare(amkl_config=paths[0], math_policy=paths[1], inference_config=paths[2],
+        plan = runner.prepare(_legacy_pdf=True, amkl_config=paths[0], math_policy=paths[1], inference_config=paths[2],
                               source_dir=self.out / "sources/P01")
         attempt = self.attempts / plan["attempt_id"]
         outcome = self.run_fixture(attempt, plan["plan_sha256"], "P01", standalone=True)

@@ -169,6 +169,15 @@ class Orchestrator:
         if kind == "CANCELLED":
             if not keys.issubset({"role_id", "pending_owner"}) or "role_id" not in keys:
                 raise OrchestrationError("invalid CANCELLED payload")
+        elif kind == "BOOTSTRAPPED" and keys == {"run_id", "source_path", "source_sha256", "base_hash", "source_copies"}:
+            from .latex_source import copies
+
+            try:
+                if payload["source_copies"] != copies(payload["source_sha256"],
+                                                      payload["source_copies"]["original"]["size_bytes"]):
+                    raise ValueError("source copies differ")
+            except (KeyError, TypeError, ValueError) as error:
+                raise OrchestrationError("invalid LaTeX bootstrap identity") from error
         elif kind == "PLAN" and keys in (
                 required[kind] | {"amkl_plan_sha256", "base_hash"},
                 required[kind] | {"champion", "base_hash"}):
@@ -282,27 +291,34 @@ class Orchestrator:
             if current.is_symlink(): raise OrchestrationError("symlinked receipt or workspace")
         if not path.is_file() or path.is_symlink(): raise OrchestrationError("receipt must be a regular file")
 
-    async def bootstrap(self, pdf_path: str | Path) -> dict[str, Any]:
-        source = Path(pdf_path)
+    async def bootstrap(self, source_path: str | Path) -> dict[str, Any]:
+        source = Path(source_path)
         if source.is_symlink() or not source.is_file():
-            raise OrchestrationError("pdf must be a regular file")
+            raise OrchestrationError("source must be a regular file")
         try:
             source = source.resolve(strict=True)
             with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as pdf:
                 if not stat.S_ISREG(os.fstat(pdf.fileno()).st_mode):
-                    raise OrchestrationError("pdf must be a regular file")
+                    raise OrchestrationError("source must be a regular file")
                 digest = hashlib.file_digest(pdf, "sha256").hexdigest()
         except OSError as error:
-            raise OrchestrationError("pdf could not be opened safely") from error
+            raise OrchestrationError("source could not be opened safely") from error
         run = self._run("ingest-" + digest)
         try:
             binding = validate_source_ready(self.root, run)
         except Exception as error:
             if isinstance(error, OrchestrationError): raise
-            raise OrchestrationError("PDF, M3 artifacts, champion or manifest diverges") from error
+            raise OrchestrationError("source, M3 artifacts, champion or manifest diverges") from error
+        if "source_sha256" in binding:
+            if source != Path(binding["source_path"]):
+                raise OrchestrationError("bootstrap requires the canonical LaTeX inbox path")
+            identity = {"source_path": str(source), "source_sha256": digest,
+                        "source_copies": binding["source_identity"]["source_copies"]}
+        else:
+            identity = {"pdf_path": str(source), "pdf_sha256": digest}
         with self._lock(run):
             if self._events(run): return self._snapshot(run)
-            self._append(run, "BOOTSTRAPPED", f"{run}:bootstrap", {"run_id":run, "pdf_path":str(source), "pdf_sha256":digest, "base_hash":binding["base_hash"]})
+            self._append(run, "BOOTSTRAPPED", f"{run}:bootstrap", {"run_id": run, "base_hash": binding["base_hash"], **identity})
             return self._save_snapshot(run)
 
     async def preflight(self) -> Mapping[str, Any]:
@@ -649,13 +665,18 @@ class Orchestrator:
         if amkl is not None and _hash(_bytes(amkl)) != state.get("amkl_plan_sha256"):
             raise OrchestrationError("AMKL plan differs from the admitted task context")
         champion=self.root / "versions" / "champion" / (amkl["champion"] if amkl else state.get("champion", "v0000"))
-        extracted=self.root / "artifacts" / "extracted" / str(state["pdf_sha256"])
-        rendered=self.root / "artifacts" / "rendered" / str(state["pdf_sha256"])
         rubric=self.root / "config" / "rubrics" / "evaluation.yaml"
         plan_inputs=state["plans_by_cycle"][str(state["cycle_id"])]["roles"]
         entry=next(item for item in plan_inputs if item["role_id"] == role)
         scope=sorted(set([f"role:{role}", *entry["inputs"]]))
-        inputs=[f"readonly:{champion / 'baseline.pdf'}", f"readonly:{champion / 'manifest.json'}", f"readonly:{extracted}", f"readonly:{rendered}", f"readonly:{rubric}", *[f"blackboard:{item}" for item in entry["inputs"]]]
+        if state.get("source_copies"):
+            context = self.root / state["source_copies"]["context"]["relative_path"]
+            source_inputs = [f"readonly:{context}"]
+        else:
+            extracted = self.root / "artifacts/extracted" / state["pdf_sha256"]
+            rendered = self.root / "artifacts/rendered" / state["pdf_sha256"]
+            source_inputs = [f"readonly:{champion / 'baseline.pdf'}", f"readonly:{extracted}", f"readonly:{rendered}"]
+        inputs=[*source_inputs, f"readonly:{champion / 'manifest.json'}", f"readonly:{rubric}", *[f"blackboard:{item}" for item in entry["inputs"]]]
         if role.startswith("W"):
             # A specialist sees only the immutable source context and its own
             # local blackboard slice; its output workspace is deliberately not

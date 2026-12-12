@@ -64,12 +64,12 @@ class NormalizedInputTests(unittest.TestCase):
         for name in ("artigo.pdf", "source.zip"):
             shutil.copy2(NORMALIZED / name, project / "input/inbox" / name)
         with patch.object(runner, "ROOT", project):
-            plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
+            plan = runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                                   attempt_id="attempt-" + str(uuid4()),
                                   amkl_config=CONFIG / "amkl-adr070.json", amkl_cycles=3,
                                   math_policy=CONFIG / "math-policy-adr070.json")
             attempt = project / runner.RUNTIME_RELATIVE / plan["attempt_id"]
-            runner.ingest(attempt)
+            runner.ingest_legacy_pdf(attempt)
         candidate = attempt / "versions/champion/v0000"
         anchor = json.loads((CONFIG / "math-policy-adr070.json").read_text(encoding="utf-8"))[
             "formalizations"][0]["source_anchor"]

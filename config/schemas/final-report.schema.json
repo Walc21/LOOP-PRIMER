@@ -4,7 +4,8 @@
   "title": "FinalReport",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "final_report_id", "run_id", "cycle_id", "candidate_id", "candidate_content_hash", "gate_report_id", "required_roles", "candidate_manifest_hash", "rendered_pdf_hash", "overall_pass"],
+  "required": ["schema_version", "final_report_id", "run_id", "cycle_id", "candidate_id", "candidate_content_hash", "gate_report_id", "required_roles", "candidate_manifest_hash", "overall_pass"],
+  "oneOf": [{"required": ["rendered_pdf_hash"]}, {"required": ["source_tex_hash"]}],
   "properties": {
     "schema_version": {"const": "1.0.0"},
     "final_report_id": {"type": "string", "pattern": "^fr-[a-f0-9]{32}$"},
@@ -16,6 +17,7 @@
     "required_roles": {"type": "array", "minItems": 3, "uniqueItems": true, "items": {"enum": ["W22", "W51", "W53"]}},
     "candidate_manifest_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "rendered_pdf_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "source_tex_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "overall_pass": {"const": true}
   }
 }

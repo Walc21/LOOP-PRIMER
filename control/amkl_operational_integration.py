@@ -680,7 +680,7 @@ class OperationalAMKLIntegration(unittest.TestCase):
                 runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete):
             variant = {} if synthetic_article else {"producer_context_32k": "producer-local-32k",
                                                      "juror_context_32k": "juror-local-32k"}
-            plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
+            plan = runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                                   attempt_id="attempt-" + str(uuid4()), amkl_config=config,
                                   amkl_cycles=2 if synthetic_article else 1, **variant)
             attempt = root / runner.RUNTIME_RELATIVE / plan["attempt_id"]

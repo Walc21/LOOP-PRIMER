@@ -14,10 +14,10 @@ para abrir o módulo, schema, teste e referência necessários.
 
 - O estado durável pertence ao repositório. O log encadeado e seus hashes são a
   fonte de verdade; não reparar, sobrescrever ou reexecutar evidência existente.
-- PDF original e artefatos de uma tentativa são imutáveis. A ingestão M3 congela
-  `input/inbox/artigo.pdf` por SHA-256 e só avança de `INGESTED` para
-  `SOURCE_READY` após os gates locais. Um novo trabalho autorizado usa run e
-  raiz isolados novos.
+- A fonte original e os artefatos publicados são imutáveis. M3 vincula os
+  três SHA-256 de `input/inbox/paper.tex`: o backup, a cópia de contexto e
+  a base para edição. O estado só avança após `SOURCE_READY`. Um novo
+  trabalho autorizado usa uma raiz isolada.
 - A sequência de inferência é `route -> reserve -> admit -> backend -> receipt
   -> reconcile`. Após admissão sem resultado comprovado, o estado é
   `UNCERTAIN`: não reutilize, não devolva saldo por suposição e não faça retry.

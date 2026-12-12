@@ -82,6 +82,15 @@ def _verify_input(root, events, run_id):
     identity = ingested["payload"]["source_identity"]
     digest = identity["input_sha256"]
     _require(run_id == f"ingest-{digest}" and ready["payload"]["source_identity"] == identity, "input event identity differs")
+    from .latex_source import MODE, verify
+
+    if identity["source_mode"] == MODE:
+        evidence = verify(root, run_id, events)
+        baseline = json.loads((Path(evidence["champion_path"]) / "manifest.json").read_bytes())
+        _validate_schema(root, "candidate-manifest.schema.json", baseline)
+        source_copies = evidence["source_identity"]["source_copies"]
+        return {"kind": "latex", **source_copies["original"], "unchanged": True,
+                "copies": source_copies}, baseline
     pdf = _contained(root, "input/inbox/artigo.pdf", exists=True)
     _require(_hash(pdf) == digest and pdf.stat().st_size == ingested["payload"]["input_size_bytes"], "original PDF was modified")
     original_locator = f"artifacts/original/{digest}/document.pdf"
@@ -608,7 +617,7 @@ def verify_amkl_gate_checkpoint(root: str | Path, run_id: str, *, cycle_id: int 
         return {
             "schema_version": "1.0.0", "milestone": "M13", "scope": "amkl_gate_checkpoint",
             "status": "pass", "run_id": run_id, "cycle_id": cycle_id,
-            "original_pdf": input_identity,
+            ("original_tex" if input_identity.get("kind") == "latex" else "original_pdf"): input_identity,
             "baseline": {"candidate_id": baseline["candidate_id"], "content_hash": baseline["content_hash"]},
             "candidate": {"candidate_id": manifest["candidate_id"], "content_hash": manifest["content_hash"],
                           "manifest_sha256": _hash(candidate / "manifest.json")},
@@ -724,13 +733,18 @@ def _verify_completed_cycle(root: str | Path, run_id: str, *, cycle_id: int, jud
         else:
             # An operational checkpoint is not a scientific deliverable.
             raise DeliveryError("delivery audit supports PROMOTE, ARCHIVE_PARETO, REJECT and explicit continuation")
+        if input_identity.get("kind") == "latex":
+            manuscript_root = root / destination if decision["action"] == "PROMOTE" else candidate
+            manuscript = _contained(root, (manuscript_root / "latex-source/paper.tex").relative_to(root).as_posix(),
+                                    exists=True)
+            artifact["tex"] = {"locator": manuscript.relative_to(root).as_posix(), "sha256": _hash(manuscript)}
         routed = _verify_routed(root, run_id, synthesis, record, events)
         _require(finalizer.store.read_events(run_id) == events, "event log changed during delivery audit")
         return {
             "schema_version": "1.0.0", "milestone": "M13", "status": "pass",
             **({"scope": "extra_judgment_checkpoint"} if judgment_checkpoint else {}),
             "run_id": run_id, "cycle_id": cycle_id,
-            "original_pdf": input_identity,
+            ("original_tex" if input_identity.get("kind") == "latex" else "original_pdf"): input_identity,
             "baseline": {
                 "candidate_id": baseline["candidate_id"],
                 "content_hash": baseline["content_hash"],

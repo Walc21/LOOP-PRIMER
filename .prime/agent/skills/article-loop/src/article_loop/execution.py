@@ -226,7 +226,11 @@ class ContextMaterializer:
             return result, False
         text = self._read_text(path, maximum_bytes=maximum_bytes)
         source = str(path.relative_to(self.root))
-        return [ContextItem(locator, source, sha256(text.encode("utf-8")), text)], False
+        digest = sha256(text.encode("utf-8"))
+        if path.name == "context.tex" and path.parent.parent == self.root / "artifacts/extracted":
+            if digest != path.parent.name or path.stat().st_mode & 0o222:
+                raise ExecutionError("LaTeX context copy differs from its frozen SHA-256")
+        return [ContextItem(locator, source, digest, text)], False
 
     def _blackboard_item(
         self, run_id: str, locator: str, view: Mapping[str, Any], *, maximum_bytes: int,
@@ -587,12 +591,13 @@ class DualExecutionController:
     """Bridge routed Wxx output back into the unchanged M6 receipt flow."""
 
     def __init__(self, root: str | Path, policy: ExecutionPolicy, registry: ModelRegistry,
-                 *, feedback: PreJuryFeedback | None = None):
+                 *, feedback: PreJuryFeedback | None = None, maintenance_handoff=None):
         self.root = Path(root).resolve()
         self.policy = policy
         self.registry = registry
         self.materializer = ContextMaterializer(self.root)
         self.feedback = feedback
+        self.maintenance_handoff = maintenance_handoff
 
     def _workspace_inputs(
         self, run_id: str, role: str, child: Mapping[str, Any],
@@ -743,6 +748,13 @@ class DualExecutionController:
                     raise ExecutionError("compiled worker prompt differs from its immutable instructions")
                 compiled_prompt = compiled_prompt[len(prefix):]
             prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
+            if state.get("source_copies"):
+                prompt += (
+                    "\n\n# LaTeX source\n"
+                    "The frozen context.tex supplies the original source. Cite its physical lines "
+                    "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
+                    "in the current base. The context copy is read-only.\n"
+                )
             if task["requested_output_schema"] == "agent-proposal.schema.json":
                 output_instruction = (
                     "\n\n# Routed model output contract\n"
@@ -761,6 +773,13 @@ class DualExecutionController:
                     system_prompt += output_instruction
                 prompt += compile_brief(self.root, task)
             context_hash = context.context_hash
+            if self.maintenance_handoff is not None:
+                from .maintenance_harness import worker_context
+
+                handoff = worker_context(self.root, self.maintenance_handoff, task)
+                if handoff:
+                    prompt += "\n\n" + handoff
+                    context_hash = sha256(canonical_bytes([context_hash, handoff]))
             try:
                 supplement = extra_context(state, role) if extra_context is not None else ""
             except WorkerPrerequisiteDiscarded as error:
