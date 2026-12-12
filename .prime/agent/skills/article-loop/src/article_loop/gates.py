@@ -15,6 +15,7 @@ from typing import Any, Mapping
 
 import yaml
 
+from . import albert
 from .blackboard import Blackboard
 from .ingestion import _directory_hash
 from .math_attestation import (
@@ -372,10 +373,22 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
     return body
 
 
-def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any], proposals: Mapping[str, Mapping[str, Any]]) -> list[str]:
+def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any],
+                    proposals: Mapping[str, Mapping[str, Any]], *, albert_timeout: float | None = None) -> list[str]:
     requests = _math_requests(proposals)
     policy = load_evidence_policy(root)
     claims = Blackboard(root).claims(manifest["run_id"])
+    if albert.configured(root) is not None:
+        _, affected = _claims(root, manifest, proposals)
+        covered = {key for _, key in requests}
+        if (len(covered) != 1 or set(affected) != covered or any(
+            claims[key].get("text") != albert.SOURCE_CLAIM or claims[key].get("type") != "provenance"
+            or claims[key].get("dependencies") for key in covered
+        )):
+            raise IntegrityError("ALBERT requires a canonical W22 request for the manuscript source")
+        candidate = _contained(root, f"versions/challengers/{manifest['candidate_id']}", True)
+        return albert.verify_candidate(root, candidate, manifest, publish=albert_timeout is not None,
+                                       timeout=albert_timeout if albert_timeout is not None else albert.TIMEOUT)
     directory = root / "state/math-verifications" / manifest["candidate_id"]
     if not directory.is_dir():
         raise IntegrityError("mathematical requests have no independent approvals")
@@ -568,7 +581,8 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
         _manifest(root, candidate)
         return True, "technical", "manifest, inventory, modes, and publication hash verified", 0, ["manifest.json"], 0
     if gate == "correctness_math":
-        evidence = _math_approvals(root, manifest, context["synthesis"], context["proposals"])
+        evidence = _math_approvals(root, manifest, context["synthesis"], context["proposals"],
+                                   albert_timeout=min(timeout, context.get("albert_timeout", timeout)))
         return True, "scientific", "independent claim-bound mathematical approvals verified", 0, evidence, 0
     raise IntegrityError("unknown local verifier")
 
@@ -640,7 +654,7 @@ def verify_gate_report(root: str | Path, report_locator: str | Path, *,
 
 
 def run_gates(candidate: str | Path, *, adapter: Any | None = None,
-              required=REQUIRED_GATES) -> dict[str, Any]:
+              required=REQUIRED_GATES, albert_timeout: float = albert.TIMEOUT) -> dict[str, Any]:
     """Execute the exact local set. Adapters may schedule, never decide."""
     candidate = Path(candidate).resolve()
     root = candidate.parents[2]
@@ -651,7 +665,7 @@ def run_gates(candidate: str | Path, *, adapter: Any | None = None,
     config = _config(root)
     manifest = _manifest(root, candidate)
     frozen = tree_hash(candidate)
-    context: dict[str, Any] = {}
+    context: dict[str, Any] = {"albert_timeout": albert_timeout}
     gates: list[dict[str, Any]] = []
     try:
         for gate_id in REQUIRED_GATES:

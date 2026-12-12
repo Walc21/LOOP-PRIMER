@@ -2,7 +2,9 @@
 
 ## Novas tentativas
 
-Use a [seleção v6](examples/amkl-inference-omniroute-luna-direct.yaml) do
+Escolha os IDs exatos no [JSON de modelos por papel](examples/luna-models.json)
+conforme o [ADR-099](decisions.md#adr-099--seleção-de-modelos-luna-por-papel).
+O runner aplica o perfil de início direto do
 [ADR-079](decisions.md#adr-079--início-direto-e-remoção-dos-tetos-financeiros).
 A rota usa identidade reportada, com cobrança registrada como desconhecida
 quando não há valor confirmado. Autenticação, isolamento, STOP e os limites

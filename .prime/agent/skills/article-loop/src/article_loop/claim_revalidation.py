@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 from typing import Any, Mapping
 
+from . import albert
 from .blackboard import Blackboard
 from .claim_source import anchor_present, version_pair
 from .state_machine import State
@@ -118,7 +119,11 @@ def _promotion(root: Path, run_id: str, cycle_id: int, champion: str, content_ha
     proposals = _proposals(root, manifest, synthesis)
     approved: dict[str, list[tuple[str, dict[str, Any]]]] = {}
     mathematics = next(gate for gate in report["gates"] if gate["gate_id"] == "correctness_math")
+    albert_approvals = []
     for locator in mathematics["evidence_locators"]:
+        if locator == f"state/albert/{manifest['candidate_id']}/receipt.json":
+            albert_approvals.append(locator)
+            continue
         if not locator.startswith("state/math-verifications/"):
             continue
         approval = _read(_contained(root, locator, True))
@@ -130,6 +135,7 @@ def _promotion(root: Path, run_id: str, cycle_id: int, champion: str, content_ha
         "challenger_id": manifest["candidate_id"], "previous_hash": manifest["base_hash"],
         "gate_report_hash": report["report_hash"], "affected": affected,
         "approved": approved, "obsolete": synthesis["decision"].get("obsolete_claims", []),
+        "albert_approvals": albert_approvals,
         "versions": version_pair(root, manifest),
     }
 
@@ -162,6 +168,11 @@ def _plan(root: Path, run_id: str, cycle_id: int, *, live: bool) -> tuple[dict[s
     for key, value in stale.items():
         if key in evidence["obsolete"]:
             status[key] = {"status": "blocked", "reason": "obsolete"}
+            continue
+        if (evidence.get("albert_approvals") and value["type"] == "provenance"
+                and value["text"] == albert.SOURCE_CLAIM and not value.get("dependencies")):
+            status[key] = {"status": "revalidated", "reason": "albert_source_rechecked",
+                           "approvals": evidence["albert_approvals"]}
             continue
         anchor = value["location"].get("source_anchor")
         if not anchor_present(previous, anchor):
@@ -205,7 +216,7 @@ def _plan(root: Path, run_id: str, cycle_id: int, *, live: bool) -> tuple[dict[s
             continue
         value = {field: item for field, item in stale[key].items() if field != "claim_id"}
         entry = status[key]
-        if entry["source_anchor"] != value["location"]["source_anchor"]:
+        if "source_anchor" in entry and entry["source_anchor"] != value["location"]["source_anchor"]:
             value["location"] = {"source_anchor": entry["source_anchor"]}
         if entry["status"] == "revalidated":
             value["evidence"] = entry["approvals"]

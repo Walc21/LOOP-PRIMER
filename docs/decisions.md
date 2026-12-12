@@ -3976,3 +3976,98 @@ ativos. A Central identifica o checkout pela raiz e pela configuração
 canônica, sem exigir o plano histórico. As ferramentas de manutenção
 continuam publicando o contexto e o inventário no acervo. Uma cópia do
 projeto sem acervo deve passar pelo preflight e concluir um ciclo offline.
+
+## ADR-099 — Seleção de modelos Luna por papel
+
+Uma nova tentativa Luna pode receber um JSON com um ID exato `chatgpt/<modelo>`
+por worker, jurado e meta-revisor. O runner compila os 19 campos no perfil de
+início direto, valida o plano de geração e congela as rotas no preparo. O JSON
+é entrada de preparação e não é consultado novamente no início da tentativa.
+As seleções YAML anteriores continuam aceitas.
+
+A seleção autoriza somente o modelo do papel no plano. O catálogo autenticado
+confere os IDs selecionados. Quando exigida, a política assinada confirma o
+conjunto congelado de modelos, e o recibo confirma o modelo exato do despacho.
+Os grupos de independência derivam do ID, agrupando variantes que diferem
+somente no sufixo de esforço. Produção e avaliação devem ser disjuntas em
+todos os papéis. O roteador valida a referência de avaliação contra o conjunto
+inteiro de produtores quando a tentativa usa vários alvos de produção.
+
+A fronteira continua sendo o gateway isolado em loopback, com upstream
+ChatGPT, saída estruturada, identidade, privacidade, orçamento, STOP e
+reconciliação do perfil. Seleções editadas durante a execução só podem ser
+usadas na preparação de uma nova tentativa.
+
+## ADR-100 — Terminal interativo e parada ao concluir ciclos
+
+`loop-primer` usa a mesma tentativa isolada do runner. A chave digitada com
+eco desativado fica no processo e no ambiente dos filhos do gateway; não entra
+em argumentos, configuração ou artefatos. A confirmação `INICIAR`, depois do
+resumo do plano preparado, inicia `run` com o SHA-256 desse plano. O catálogo
+autenticado e as demais pré-condições são os do ADR-099. O terminal usa os IDs
+do catálogo de seleção local como opções e mantém os 19 papéis configuráveis.
+
+O `cycle_policy` congelado define um limite opcional de ciclos completos e um
+limite opcional de ciclos consecutivos sem `PROMOTE`. M13 valida o ciclo antes
+de incrementar a contagem. A promoção zera a sequência. Um ciclo bloqueado,
+interrompido ou sem conclusão auditada não incrementa as métricas. O runner
+publica uma projeção atômica vinculada ao plano e ao evento M10 e só então
+decide se pode planejar o próximo ciclo. A interface acompanha essa projeção.
+
+Limite em branco remove o teto por contagem, mantendo o orçamento técnico de
+uma janela do perfil v6. Para uma contagem finita maior que três, os limites
+cumulativos de tokens, chamadas e tempo crescem em blocos explícitos de três
+ciclos. O teto por ciclo, a concorrência, os retries e os demais controles
+continuam aplicáveis. O resumo exibe o envelope técnico antes do início.
+Esgotar a janela técnica ou obter um bloqueio científico encerra a tentativa
+pelas regras existentes. A execução não renova orçamento, não retoma uma
+tentativa e não inicia outra automaticamente. Planos antigos mantêm seus
+limites e seu formato.
+
+O terminal pode reaproveitar `OMNIROUTE_API_KEY` do ambiente ou uma declaração
+literal do `.env` local, com escolha explícita. O terminal grava somente os
+modelos e os limites de ciclos no preset local. Diagnósticos estruturados de
+credencial ou modelo devolvem a interface à seleção correspondente. Uma
+recusa após o POST continua sujeita à contabilização `UNCERTAIN` do runner.
+Corrigir o campo prepara outra tentativa, com novo plano e nova confirmação
+`INICIAR`. Nenhum erro científico, de integridade ou transporte é tratado
+como autorização para reexecutar.
+
+## ADR-101 — Formalização pelo ALBERT
+
+O modo ALBERT usa uma instalação local e fixa o SHA-256 do conversor, do
+executável Leanify e do ambiente Lean no plano. Em `loop-primer`, esse modo
+prepara a configuração AMKL baseline automaticamente e usa a fonte `.tex`
+canônica da candidata. O fluxo manual continua disponível para tentativas
+com alvos AMKL, formalizações atestadas e cooperação formal.
+
+O adaptador usa o compilador Leanify do ALBERT em uma cópia de um `.tex`
+autônomo e preserva seus bytes. A tradução Opus e a inserção automática de
+convenções ficam fora da verificação de fidelidade. A gramática que o
+Leanify aceita estabelece a leitura formal. O kernel confere a compilação
+e as obrigações que as táticas locais fecham no ambiente fixado. Falha de
+cobertura, hipótese aberta, resultado refutado, obrigação aberta ou axioma
+fora da política bloqueia o gate antes do júri. A geração de `.lean` é
+registrada mesmo quando a certificação fica incompleta.
+
+O modo ALBERT usa um gate com escopo da fonte inteira e exige a solicitação
+canônica de W22 sobre a fonte registrada da candidata. O plano AMKL fixa
+essa reivindicação no ciclo e a inclui na visão de W22, inclusive quando
+não há extratos e o pedido é registrado pelo resultado local de revisão.
+O esquema de saída dos autores usa propostas sobre o manuscrito no modo
+ALBERT, que gera a formalização após o merge. O relatório e os artefatos
+ficam em `state/albert/`. A auditoria confere a ligação
+com o plano e a candidata e reproduz a certificação no ambiente fixado.
+As etapas posteriores do ciclo continuam usando os contratos existentes.
+
+A verificação mantém prazo limitado, um thread por processo Lean e teto
+interno de memória. A auditoria da compilação usa o teto interno de 3.072 MiB.
+A etapa de semântica e de provas usa 8.192 MiB no contador interno do Lean
+por causa da carga das bibliotecas. O adaptador soma as parcelas de memória
+residente proporcional anônima e compartilhada (`Pss_Anon` e `Pss_Shmem`)
+do processo e seus filhos. Ele encerra o grupo quando uma amostra alcança
+3 GiB. Os mapeamentos de arquivos da Mathlib ficam no cache recuperável do
+Linux e têm contagem própria.
+Os subprocessos do ALBERT têm core dumps desativados. O gate registra o
+estouro de prazo ou memória com diagnósticos padronizados. A compilação
+local das dependências pode rodar em um grupo com limites de RAM e swap.

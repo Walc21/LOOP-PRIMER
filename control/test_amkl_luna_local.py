@@ -17,7 +17,7 @@ from control import test_amkl_gateway_policy as signed_fixture
 from control.test_m125_inference_routing import M125Base, scientific_payload
 from article_loop.budget import BudgetExceeded, BudgetLedger, BudgetLimits, BudgetStateError
 from article_loop.gateway_evidence import (
-    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_MAX_RUN_COST_MICROUNITS, LUNA_UPSTREAM, digest,
+    LUNA_20128_ENDPOINT, LUNA_MAX_RUN_COST_MICROUNITS, LUNA_UPSTREAM, digest,
 )
 from article_loop.inference import (
     InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
@@ -27,6 +27,7 @@ from article_loop.inference import (
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
 from article_loop.routed_evaluation import META_PROMPT_VERSION
 from control.test_amkl_gateway_policy import INSTANCE, encoded, json_bytes, wire_headers
+from control.test_amkl_luna_20128 import LUNA_20128_MODELS
 from control.test_inference_providers import SECRET, _Response
 from article_loop.evaluation import DIMENSIONS
 from scripts import local_loopback_full_cycle as runner
@@ -65,7 +66,7 @@ class ProfileTests(TestCase):
                            math_policy=PROFILE)
         read_source.assert_not_called()
 
-    def test_only_exact_models_roles_subscription_endpoint_and_no_fallback(self):
+    def test_exact_model_groups_subscription_endpoint_and_no_fallback(self):
         document = yaml.safe_load(PROFILE.read_bytes())
         _, contract = load_generation_contract(runner.ROOT, luna_local=True)
         cases = (
@@ -76,7 +77,7 @@ class ProfileTests(TestCase):
             (("roles",), "juror-math", "producer"),
             (("operational_limits",), "max_retries", 1),
             (("operational_limits",), "max_concurrency", 2),
-            (("targets", "reviewer"), "model", LUNA_20128_MODELS[1] + "-low"),
+            (("targets", "reviewer"), "model", "chatgpt/other-reviewer-low"),
             (("targets", "reviewer"), "model", "openai/gpt-5.6-luna"),
             (("targets", "reviewer"), "fallback_target", "producer"),
             (("targets", "producer", "billing"), "max_extra_cost_per_call_microunits", LUNA_MAX_RUN_COST_MICROUNITS + 1),
@@ -147,12 +148,14 @@ class LocalLunaTransportTests(M125Base):
         self.status = 200
         self.evaluator = False
 
-    def configure(self, *, billing=None, run_cap=LUNA_MAX_RUN_COST_MICROUNITS, call_cap=CALL_RESERVE):
+    def configure(self, *, billing=None, run_cap=LUNA_MAX_RUN_COST_MICROUNITS, call_cap=CALL_RESERVE,
+                  models=LUNA_20128_MODELS, signed_models=None):
         if billing is None:
             billing = self.bounded_billing(cap=call_cap)
         self.manifest = json_bytes({
             "version": 3, "instance": INSTANCE, "endpoint": LUNA_20128_ENDPOINT,
-            "models": list(LUNA_20128_MODELS), "upstream": LUNA_UPSTREAM, "provider": "chatgpt",
+            "models": list(models if signed_models is None else signed_models),
+            "upstream": LUNA_UPSTREAM, "provider": "chatgpt",
             "fallback": False, "substitution": False, "retries": 0, "upstream_proxy": False,
             "upstream_identity": "response.model", "idempotency": "required",
             "build_sha256": "a" * 64, "output_token_limit": None,
@@ -160,6 +163,9 @@ class LocalLunaTransportTests(M125Base):
         })
         document = yaml.safe_load(PROFILE.read_bytes())
         document["max_run_cost_microunits"] = run_cap
+        self.models = models
+        for target_id, model in zip(("producer", "reviewer"), models):
+            document["targets"][target_id].update(model=model, independence_group=model.removeprefix("chatgpt/"))
         for target in document["targets"].values():
             target["billing"]["max_extra_cost_per_call_microunits"] = call_cap
         document["gateway_policy"] = {"instance": INSTANCE, "sha256": digest(self.manifest),
@@ -213,7 +219,7 @@ class LocalLunaTransportTests(M125Base):
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.get_header("X-omniroute-amkl-policy"), digest(self.manifest))
         self.assertEqual(request.get_header("Authorization"), "Bearer " + SECRET)
-        model = LUNA_20128_MODELS[self.evaluator]
+        model = self.models[self.evaluator]
         native = model.removeprefix("chatgpt/")
         accepted = self.status == 200
         if self.evaluator:
@@ -284,6 +290,22 @@ class LocalLunaTransportTests(M125Base):
             self.verify_m13(forged)
         self.assertTrue(self.runtime.execute(self.request_value, live=True)["replayed"])
         self.assertEqual(len(self.posts), 1)
+
+    def test_signed_luna_route_uses_the_frozen_model_selection(self):
+        models = ("chatgpt/fixture-production", "chatgpt/fixture-review")
+        self.configure(models=models)
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        self.assertEqual(receipt["model"], models[0])
+        self.assertEqual(self.posts[0]["model"], models[0])
+        self.verify_m13(receipt)
+
+    def test_signed_luna_route_rejects_a_different_model_set(self):
+        models = ("chatgpt/fixture-production", "chatgpt/fixture-review")
+        self.configure(models=models, signed_models=LUNA_20128_MODELS)
+        with self.assertRaisesRegex(InferenceBackendError, "preflight blocked"):
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(self.posts, [])
+        self.assertEqual(self.runtime.ledger.status()["reservations"], [])
 
     def test_evaluator_receipt_binds_the_reviewer_without_a_reasoning_alias(self):
         self.configure()

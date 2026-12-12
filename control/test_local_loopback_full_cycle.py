@@ -233,6 +233,121 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         policy_path.write_text(json.dumps(policy), encoding="utf-8")
         return settings_path, policy_path
 
+    def test_prepare_and_preflight_use_the_frozen_luna_json_selection(self):
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        choices = json.loads((REPOSITORY / runner.LUNA_MODELS_FILE).read_bytes())
+        choices.update(W31="chatgpt/fixture-formal", **{"juror-math": "chatgpt/fixture-juror"})
+        selection = self.root / "selection.json"
+        selection.write_text(json.dumps(choices), encoding="utf-8")
+        settings, policy = self._amkl_inputs()
+        with (
+            patch.object(runner.RunSettings, "verifier", return_value=None),
+            patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+            patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+            patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}) as catalog,
+        ):
+            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=policy)
+            selection.write_text("{}", encoding="utf-8")
+            result = runner.preflight(plan["attempt_id"])
+        self.assertTrue(result["configuration_ready"])
+        self.assertEqual(result["plan_sha256"], plan["plan_sha256"])
+        for role, target_id in result["inference_selection"]["roles"].items():
+            self.assertEqual(plan["models"][target_id], choices[role])
+        catalog.assert_called_once_with(tuple(sorted(set(choices.values()))))
+
+    def test_terminal_policy_binds_an_open_or_extended_technical_window(self):
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        settings, math = self._amkl_inputs()
+        with (
+            patch.object(runner.RunSettings, "verifier", return_value=None),
+            patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+            patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+            patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
+        ):
+            for ceiling, calls, seconds in ((None, 66, 23_400), (4, 88, 46_800)):
+                with self.subTest(ceiling=ceiling):
+                    plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=math,
+                                          cycle_policy=runner.CyclePolicy(ceiling, 2))
+                    self.assertEqual(plan["cycle_policy"], {"max_completed_cycles": ceiling,
+                                                          "max_cycles_without_champion": 2})
+                    limits = plan["limits"]
+                    self.assertEqual((limits["max_cycles"], limits["max_calls"], limits["max_wall_seconds"]),
+                                     (ceiling, calls, seconds))
+                    budget = runner.BudgetLedger.from_project(runner._attempt_dir(plan["attempt_id"]),
+                                                             "test-run", profile=runner.PROFILE)
+                    self.assertEqual((budget.limits.max_cycles, budget.limits.max_calls), (ceiling, calls))
+                    result = runner.preflight(plan["attempt_id"])
+                    self.assertTrue(result["configuration_ready"])
+                    self.assertEqual(result["generation_schedule"]["cycles"], ceiling)
+                    self.assertEqual(runner.cycle_status(plan["attempt_id"]), {})
+
+    def test_terminal_catalog_rejections_report_which_field_to_correct_before_start(self):
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        settings, math = self._amkl_inputs()
+        with (
+            patch.object(runner.RunSettings, "verifier", return_value=None),
+            patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+            patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+            patch.object(runner, "inspect_luna_catalog") as catalog,
+            patch.object(runner, "_run") as dispatch,
+        ):
+            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=math,
+                                  cycle_policy=runner.CyclePolicy(1))
+            missing = "chatgpt/gpt-5.6-luna"
+            for report, field, models in (
+                ({"catalog_status": "http_error", "http_status": 401}, "credential", []),
+                ({"catalog_status": "missing_or_ambiguous_model", "listed_models": ["chatgpt/gpt-6-luna"]},
+                 "models", [missing]),
+            ):
+                catalog.return_value = report
+                with self.assertRaises(runner.TerminalInputRejected) as rejected:
+                    runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
+                self.assertEqual(rejected.exception.correction, {"field": field, "models": models, "after_dispatch": False})
+            dispatch.assert_not_called()
+            self.assertFalse((runner._attempt_dir(plan["attempt_id"]) / "execution-started.json").exists())
+
+    def test_albert_prepares_without_manual_json_and_binds_its_gate(self):
+        from article_loop.inference import agent_proposal_model_schema
+
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        installation = {"root": str(self.root), "toolchain": str(self.root)}
+        with (patch.object(runner.albert, "installation", return_value=installation),
+              patch.object(runner, "audit_verifier", return_value=SimpleNamespace(context_id="a" * 64)),
+              patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+              patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+              patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"})):
+            plan = runner.prepare(luna_models=selection, albert_root=self.root)
+            attempt = runner._attempt_dir(plan["attempt_id"])
+            self.assertFalse((attempt / runner.MATH_POLICY_PATH).exists())
+            self.assertEqual(runner._amkl_settings(attempt, plan).source_claim["text"], runner.albert.SOURCE_CLAIM)
+            self.assertEqual(runner.albert.configured(attempt), installation)
+            model_schema = agent_proposal_model_schema(attempt, "W31")
+            self.assertNotIn("lean_proofs", model_schema["properties"])
+            self.assertIn("oneOf", model_schema["properties"]["patch_or_operations"])
+            self.assertTrue(runner.preflight(plan["attempt_id"])["configuration_ready"])
+            gate_config = attempt / "config/gates.yaml"
+            gate_config.write_bytes(gate_config.read_bytes() + b"\n# altered\n")
+            with self.assertRaisesRegex(runner.albert.AlbertError, "frozen plan"):
+                runner.preflight(plan["attempt_id"])
+
     def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
         settings_path, policy_path = self._amkl_inputs()
         with patch.object(runner.RunSettings, "verifier", lambda self: None):

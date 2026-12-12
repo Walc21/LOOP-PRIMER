@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
-- Registrado em: `2026-12-12T03:35:33Z`
-- Git: branch `main`, HEAD `e38af36017cc`
-- Arquivos relevantes: 472
+- Fingerprint das fontes: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
+- Registrado em: `2026-12-12T10:36:58Z`
+- Git: branch `liberdade-de-modelos`, HEAD `feb3d4b6aa87`
+- Arquivos relevantes: 482
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-12 | 195 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-12 | 196 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -334,6 +334,7 @@
 | `b89d6b8cb` | 2026-12-11 | sem marco explícito | Implementa ADR-094 e ADR-095: diagnósticos S30, tolerância Pareto e julgamento extra | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py, .prime/agent/skills/article-… |
 | `6778e0d1b` | 2026-12-11 | sem marco explícito | Consolida as três promoções e registra os ajustes do ciclo | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_… |
 | `e38af3601` | 2026-12-12 | sem marco explícito | Organiza acervo histórico e valida operação independente | .github/copilot-instructions.md, .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/skills/article-loop/SKILL.md, .prime/handoffs/02_para_03.md, .prime/handoffs/03_para_04.md |
+| `feb3d4b6a` | 2026-12-12 | sem marco explícito | Registra aceitação offline da versão integrada | arquivo-historico/README.md, arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
 
 ## Decisões arquiteturais
 
@@ -434,6 +435,9 @@
 - ADR-095 — Tolerância de apresentação na promoção e julgamento adicional auditável
 - ADR-097 — Acervo histórico local
 - ADR-098 — Operação independente do acervo
+- ADR-099 — Seleção de modelos Luna por papel
+- ADR-100 — Terminal interativo e parada ao concluir ciclos
+- ADR-101 — Formalização pelo ALBERT
 
 ## Atualizações de sessão
 
@@ -9253,3 +9257,255 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | modified | `arquivo-historico/README.md` | `8cc08a46336b` | `2e0b2f764fe4` |
+
+### 2026-12-12T05:03:15Z — Seleciona os 19 modelos Luna por papel em JSON e congela as rotas no preparo da tentativa.
+
+- Session ID: `session-73a59ae1c7be11bef93f`
+- Fingerprint final: `01d25ac4e09664ad4df3a9aeab76be6b22ef44a538262932c40861b53e8ec9ca`
+- Git final: `feb3d4b6aa87`; status relevante: 19 item(ns)
+- Delta factual: 1 adicionados, 18 modificados, 0 removidos
+
+**Mudanças**
+
+- Integra validate-luna-models e prepare --luna-models ao runner do ciclo completo.
+
+**Decisões**
+
+- ADR-099 aplica catálogo, identidade e independência à seleção congelada e conserva os limites do perfil Luna.
+
+**Validações**
+
+- 228 testes direcionados passaram. Passaram também a validação do JSON para três ciclos, o teste da rota de júri com múltiplos produtores e bin/check.sh.
+
+**Riscos/limites**
+
+- Disponibilidade de modelos e respostas no gateway real não verificadas. A validação do transporte usou fixtures offline.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/examples/luna-models.json` | `-` | `66283146842d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `f3660ac829f3` | `b1893a1557f0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `8fea1edd2a3a` | `19c578988e7a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `05c0d9904a01` | `44b523925aec` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `719c6ff8564b` | `b2cf2ee8fed5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py` | `7c79e0413737` | `8d811bb467c7` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `568daabff080` | `29ec40a555a4` |
+| modified | `control/test_adr072_gateway_availability.py` | `45e503409925` | `4a1435f8a014` |
+| modified | `control/test_amkl_gateway.py` | `0629fd2f37b8` | `e4b2c6362890` |
+| modified | `control/test_amkl_luna_20128.py` | `410bb931fb39` | `bf1a26cbc948` |
+| modified | `control/test_amkl_luna_exploratory.py` | `ebb657a36db9` | `1546c8da3b2c` |
+| modified | `control/test_amkl_luna_local.py` | `703403a2cde7` | `ebeb72b17842` |
+| modified | `control/test_local_loopback_full_cycle.py` | `36cac8859420` | `f0c2ec9a7a68` |
+| modified | `docs/amkl-omniroute-luna-local.md` | `bf97f423d499` | `2eea744df550` |
+| modified | `docs/decisions.md` | `2378934331b6` | `7b7141881016` |
+| modified | `docs/runbook.md` | `f3a6ed39adff` | `0a0686ae4f2a` |
+| modified | `docs/templates-entrada.md` | `91247cdf23db` | `5e4173b2ac4b` |
+| modified | `scripts/ai_context.py` | `e713e2884c97` | `b872aed9b1b0` |
+| modified | `scripts/local_loopback_full_cycle.py` | `846c56baa640` | `6380be45a89b` |
+
+### 2026-12-12T05:59:39Z — Instala loop-primer como interface no terminal para preparar, iniciar explicitamente e acompanhar uma tentativa OmniRoute.
+
+- Session ID: `session-dcb24f3b9f2557b3dbb3`
+- Fingerprint final: `7db4913512258d8f14d10194ce5550e9c295b87d39f95762475a8de45c401406`
+- Git final: `feb3d4b6aa87`; status relevante: 25 item(ns)
+- Delta factual: 6 adicionados, 5 modificados, 0 removidos
+
+**Mudanças**
+
+- Adiciona seleção de modelos por papel, montagem de entradas e política de parada após finalização auditada.
+
+**Decisões**
+
+- ADR-100 vincula critérios e limites técnicos ao plano. Sem teto de contagem, a janela técnica permanece finita e não é renovada automaticamente.
+
+**Validações**
+
+- 82 testes direcionados passaram. bin/check.sh passou. O exercício em pseudoterminal verificou a navegação, a ocultação da chave sintética e o fluxo com runner simulado. O launcher instalado abriu a tela pelo PATH.
+
+**Riscos/limites**
+
+- Nenhuma tentativa real ou inferência externa foi iniciada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/cycle_progress.py` | `-` | `431b5079ccb9` |
+| added | `bin/install-loop-primer.sh` | `-` | `1b12a6569e75` |
+| added | `bin/loop-primer` | `-` | `518d1db78bcd` |
+| added | `control/test_loop_primer_terminal.py` | `-` | `a44a4631f95d` |
+| added | `docs/examples/omniroute-terminal-models.json` | `-` | `e016fded080d` |
+| added | `scripts/loop_primer_terminal.py` | `-` | `b4fc6772c8a2` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `29ec40a555a4` | `2519b8dd483e` |
+| modified | `control/test_local_loopback_full_cycle.py` | `f0c2ec9a7a68` | `e13b90f3672b` |
+| modified | `docs/decisions.md` | `7b7141881016` | `fe8aa77d7f78` |
+| modified | `docs/runbook.md` | `0a0686ae4f2a` | `1e7e3c27a771` |
+| modified | `scripts/local_loopback_full_cycle.py` | `6380be45a89b` | `2bee3806a6cd` |
+
+### 2026-12-12T06:11:34Z — Reutiliza a chave configurada no terminal, lembra o preset e permite corrigir recusas de chave ou modelo.
+
+- Session ID: `session-b4922319b72e88f35478`
+- Fingerprint final: `23d5743dce88f295d434bdfab3dcb8be0d6c1a8034a27c265f482ee067c28cb1`
+- Git final: `feb3d4b6aa87`; status relevante: 25 item(ns)
+- Delta factual: 0 adicionados, 10 modificados, 0 removidos
+
+**Mudanças**
+
+- O runner comunica o campo recusado por diagnóstico estruturado. O terminal mantém as entradas em sessão, prepara novo plano e exige nova confirmação.
+- A projeção de progresso passa a aceitar atualização atômica no segundo ciclo e nos seguintes.
+
+**Decisões**
+
+- ADR-100 conserva a tentativa anterior e a contabilização UNCERTAIN após despacho. O preset não contém chave nem caminhos de entrada.
+
+**Validações**
+
+- 122 testes direcionados e bin/check.sh passaram. O launcher instalado manteve uma chave sintética oculta em pseudoterminal.
+
+**Riscos/limites**
+
+- As recusas do gateway foram simuladas offline, sem inferência real.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `19c578988e7a` | `f9acee12afd2` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `44b523925aec` | `04bcc3613e5a` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `2519b8dd483e` | `14e71c9155fd` |
+| modified | `control/test_amkl_luna_exploratory.py` | `1546c8da3b2c` | `cc8cad05d897` |
+| modified | `control/test_local_loopback_full_cycle.py` | `e13b90f3672b` | `47e2faabeadc` |
+| modified | `control/test_loop_primer_terminal.py` | `a44a4631f95d` | `9fd0a3de7243` |
+| modified | `docs/decisions.md` | `fe8aa77d7f78` | `963192e15b8e` |
+| modified | `docs/runbook.md` | `1e7e3c27a771` | `03443151c8ad` |
+| modified | `scripts/local_loopback_full_cycle.py` | `2bee3806a6cd` | `68e5e43a80f4` |
+| modified | `scripts/loop_primer_terminal.py` | `b4fc6772c8a2` | `3bddbfd82579` |
+
+### 2026-12-12T08:33:42Z — Integração local do ALBERT ao gate matemático do LOOP-PRIMER
+
+- Session ID: `session-231b6dba811f2bd90312`
+- Fingerprint final: `7a5e2a77559f9f1b0a52f3a9b3e8933b9aeff212eeab3edcabb2278ba2c98026`
+- Git final: `feb3d4b6aa87`; status relevante: 29 item(ns)
+- Delta factual: 2 adicionados, 10 modificados, 0 removidos
+
+**Mudanças**
+
+- O terminal usa o modo ALBERT por padrão e o runner prepara AMKL baseline sem os dois JSONs manuais.
+- A candidata é compilada e verificada a partir dos bytes exatos do TeX, com evidência ligada ao plano e revalidada no fluxo M7 e M10.
+
+**Decisões**
+
+- ADR-101 usa check e init do ALBERT e a certificação Leanify sem tradução Opus, com cobertura e axiomas conferidos localmente.
+
+**Validações**
+
+- bin/check.sh e 67 testes offline aprovados, incluindo promoção com resposta do kernel simulada.
+- O ALBERT real gerou quatro fontes Lean de uma entrada mínima; cmp confirmou a cópia e Lean conferiu Compiled.lean com leanify.kernel.
+
+**Riscos/limites**
+
+- A preparação automática bloqueia antes do despacho enquanto a instalação local não tiver Leanify.Certify e as bibliotecas Mathlib compiladas; a compilação offline parcial não fechou as dependências.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/albert.py` | `-` | `2d8a7743f3ac` |
+| added | `control/test_albert.py` | `-` | `b77903db6746` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py` | `f9290edb7b67` | `b02b8c5939e5` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `f421192a5bba` | `1c0a283ee0fe` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `14e71c9155fd` | `2ae6dde566f7` |
+| modified | `control/test_local_loopback_full_cycle.py` | `47e2faabeadc` | `352b7ca12435` |
+| modified | `control/test_loop_primer_terminal.py` | `9fd0a3de7243` | `e8560f047e9a` |
+| modified | `docs/decisions.md` | `963192e15b8e` | `9803307787d1` |
+| modified | `docs/runbook.md` | `03443151c8ad` | `a3c4f0a538c7` |
+| modified | `docs/templates-entrada.md` | `5e4173b2ac4b` | `457922b85ee5` |
+| modified | `scripts/local_loopback_full_cycle.py` | `68e5e43a80f4` | `baee3af33702` |
+| modified | `scripts/loop_primer_terminal.py` | `3bddbfd82579` | `a90152a15489` |
+
+### 2026-12-12T09:53:49Z — Dependências do ALBERT compiladas e ciclo de certificação verificado com Lean real
+
+- Session ID: `session-303a9c479ec46ecb29a7`
+- Fingerprint final: `528b7c357cb6d87df3693165ace98919a3289acbb00c3d9f7db6759ded82644d`
+- Git final: `feb3d4b6aa87`; status relevante: 30 item(ns)
+- Delta factual: 0 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Corrigido o pedido local de W22 quando a revisão AMKL está sem extratos e removida a exigência de lean_proofs no esquema de saída dos autores quando ALBERT formaliza a candidata.
+- O gate distingue falha de prova, memória e prazo, desativa core dumps e limita a memória anônima e compartilhada residente do grupo. O analisador semântico usa um teto interno próprio do Lean.
+
+**Decisões**
+
+- O teste de 05h04 do Demo acionou diretamente a auditoria kernel de Compiled.lean sem teto de memória. A amostra de 05h06 mostrou 6281560 KiB RSS e o journal registrou pressão de memória. Na reprodução isolada o erro ocorreu na auditoria kernel do Demo.
+
+**Validações**
+
+- Lake, 2846 jobs, pico de 3,1 GiB no grupo e zero swap. Leanify.Certify.olean e suas dependências instaladas localmente.
+- Ciclo real de ALBERT e Lean no mesmo runner do terminal com transporte sintético, certificado ligado ao TeX exato, três jurados nos dois ordenamentos, meta-revisão e CYCLE_COMPLETE auditado. Pico de 541,5 MiB no grupo e zero swap.
+- bin/check.sh, git diff --check e 22 testes offline da última revisão passaram.
+
+**Riscos/limites**
+
+- A auditoria adicional do compilador pode alcançar a memória ou o prazo com o vocabulário math que carrega todos os campos. O ensaio aprovado declarou vocab=core para a aritmética.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/albert.py` | `2d8a7743f3ac` | `7916f5df52e9` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `29f924afc662` | `cfa73c94830d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `f9acee12afd2` | `3e153f1e2c69` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `2ae6dde566f7` | `45f36156d1a4` |
+| modified | `control/test_albert.py` | `b77903db6746` | `aa4fd22fb1b6` |
+| modified | `control/test_local_loopback_full_cycle.py` | `352b7ca12435` | `43aaf4be680a` |
+| modified | `docs/decisions.md` | `9803307787d1` | `925bba66a997` |
+| modified | `docs/runbook.md` | `a3c4f0a538c7` | `fb7637f2cce5` |
+
+### 2026-12-12T10:19:42Z — Execução de um ciclo de limites_matematica pelo terminal com OmniRoute e ALBERT
+
+- Session ID: `session-a84dbf05c41a97ec495c`
+- Fingerprint final: `528b7c357cb6d87df3693165ace98919a3289acbb00c3d9f7db6759ded82644d`
+- Git final: `feb3d4b6aa87`; status relevante: 30 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Decisões**
+
+- Uma nova tentativa usou o perfil de entrada de 49.152 pelo launcher do terminal, com as mesmas fontes, modelos e tetos de um ciclo, 22 chamadas e zero retries.
+
+**Validações**
+
+- Os arquivos PDF e TeX de Downloads foram preservados byte a byte. A tentativa attempt-4ae4eff4-56e3-45e2-bd1b-7199b64342ff parou em W31 com contexto acima de 32.768, antes de reserva ou chamada.
+- A tentativa attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474 consolidou quatro chamadas reconciliadas, com 49.705 tokens reportados e custos indeterminados. S10 bloqueou a síntese por proposta técnica de W11 sem aprovação de S20.
+
+**Riscos/limites**
+
+- O TeX canônico estava no campeão base, mas não estava na visão de W11. A tentativa real terminou antes da publicação de candidata, do ALBERT e do júri. As duas tentativas foram preservadas.
+
+### 2026-12-12T10:36:58Z — Relatório da execução de limites_matematica e checkpoint local da branch liberdade-de-modelos
+
+- Session ID: `session-1dbcb68fe29e965abc91`
+- Fingerprint final: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
+- Git final: `feb3d4b6aa87`; status relevante: 31 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Registra as duas tentativas, os hashes das fontes, o bloqueio de S10 e os quatro recibos conciliados em docs/execucoes/relatorio-limites-matematica-2026-12-12.md.
+
+**Decisões**
+
+- Versionar o relatório e o código atual, mantendo os planos, os manuscritos e os recibos nas raízes operacionais locais.
+
+**Validações**
+
+- Conferidos caminhos do relatório, SHA-256 do PDF e do TeX, identidade da implementação, datas, ordem dos recibos e totais de uso.
+- bin/check.sh, git diff --check e 177 testes offline passaram.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/execucoes/relatorio-limites-matematica-2026-12-12.md` | `-` | `b7f299400ae4` |

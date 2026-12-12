@@ -15,9 +15,6 @@ import time
 HYDROGEN = "agy/gemini-4-hydrogen-low"
 SONNET = "agy/claude-sonnet-5-5-low"
 GATEWAY_MODELS = (SONNET, HYDROGEN)
-CHATGPT_LUNA_PRODUCER = "chatgpt/gpt-6-luna"
-CHATGPT_LUNA_REVIEWER = "chatgpt/gpt-5.6-luna-low"  # ADR-062 v2 identity
-LUNA_20128_MODELS = (CHATGPT_LUNA_PRODUCER, "chatgpt/gpt-5.6-luna")
 LUNA_LOCAL_CONTROL = "luna_local_acceptance"
 LUNA_EXPLORATORY_CONTROL = "luna_exploratory_unattested"
 LUNA_CONTROLS = (LUNA_LOCAL_CONTROL, LUNA_EXPLORATORY_CONTROL)
@@ -34,7 +31,6 @@ _DECLARATION_FIELDS = {"credit_balance_zero", "additional_credits_enabled", "usa
 LUNA_MAX_RUN_COST_MICROUNITS = 10_000_000
 LUNA_UPSTREAM = "https://chatgpt.com/backend-api/codex/responses"
 LUNA_20128_ENDPOINT = "http://localhost:20128/v1/chat/completions"
-CHATGPT_LUNA_MODELS = (CHATGPT_LUNA_PRODUCER, CHATGPT_LUNA_REVIEWER)
 _DECLARABLE_MODELS = frozenset((*GATEWAY_MODELS, SONNET[4:], HYDROGEN[4:]))
 GATEWAY_UPSTREAM = "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse"
 GATEWAY_ENDPOINT = "http://127.0.0.1:20128/v1/chat/completions"
@@ -44,6 +40,18 @@ RECEIPT_HEADER = "X-OmniRoute-AMKL-Signed-Receipt"
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _INSTANCE = re.compile(r"[A-Za-z0-9_-]{16,64}\Z")
 _ED25519_DER = bytes.fromhex("302a300506032b6570032100")
+_LUNA_MODEL = re.compile(r"chatgpt/[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\Z")
+_LUNA_EFFORT = re.compile(r"-(?:none|minimal|low|medium|high|xhigh)\Z")
+
+
+def luna_model_group(model):
+    """Identify the explicit ChatGPT model, grouping effort variants together."""
+    if not isinstance(model, str) or not _LUNA_MODEL.fullmatch(model):
+        raise ValueError("Luna requires an explicit chatgpt/<model> ID")
+    group = _LUNA_EFFORT.sub("", model.removeprefix("chatgpt/").lower())
+    if group in {"auto", "default", "latest"}:
+        raise ValueError("Luna rejects dynamic model aliases")
+    return group
 
 
 def digest(data: bytes) -> str:
@@ -140,7 +148,8 @@ def _luna_charge_ceiling(billing):
     return None
 
 
-def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local=False):
+def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local=False,
+                  luna_models=()):
     if not 0 < len(raw) <= 12288:
         raise ValueError("missing or oversized gateway policy proof")
     proof = _verified(_object(raw), pin)
@@ -167,7 +176,12 @@ def verify_policy(raw, pin, challenge, *, require_output_limit=False, luna_local
     if version == 2:
         expected["output_token_limit"] = GATEWAY_OUTPUT_LIMIT_FIELD
     if luna_local:
-        expected.update(endpoint=LUNA_20128_ENDPOINT, models=list(LUNA_20128_MODELS),
+        models = policy.get("models")
+        if (not luna_models or not isinstance(models, list) or len(models) != len(luna_models)
+                or any(not isinstance(model, str) for model in models)
+                or set(models) != set(luna_models)):
+            raise ValueError("signed Luna model set differs from the frozen routes")
+        expected.update(endpoint=LUNA_20128_ENDPOINT, models=models,
                         upstream=LUNA_UPSTREAM, provider="chatgpt", upstream_identity="response.model",
                         output_token_limit=None, usage_source="upstream_reported_only")
     billing = policy.pop("billing", None) if luna_local else None
@@ -217,7 +231,8 @@ def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
                 or type(cost) is not int or not 0 <= cost <= 2**63 - 1):
             raise ValueError("signed Luna output or charge evidence is invalid")
     native = model.removeprefix("chatgpt/" if luna_local else "agy/")
-    models = LUNA_20128_MODELS if luna_local else GATEWAY_MODELS
+    if luna_local:
+        luna_model_group(model)
     declarable = (model, native) if luna_local else _DECLARABLE_MODELS
     status = record.get("gateway_http_status")
     success = type(status) is int and 200 <= status < 300
@@ -225,7 +240,7 @@ def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
             or record["instance"] != pin["instance"] or record["policy_sha256"] != pin["sha256"]
             or record["upstream_destination"] != (LUNA_UPSTREAM if luna_local else GATEWAY_UPSTREAM)
             or record["request_key_sha256"] != digest(request_key.encode("ascii"))
-            or model not in models or record["requested_model"] != model
+            or (not luna_local and model not in GATEWAY_MODELS) or record["requested_model"] != model
             or record["transport_model"] != native or record["provider"] != ("chatgpt" if luna_local else "antigravity")
             or type(status) is not int or not 200 <= status <= 599
             or (http_status is not None and status != http_status)

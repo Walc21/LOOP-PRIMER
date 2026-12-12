@@ -5,8 +5,8 @@ import os
 from unittest import TestCase, mock
 
 from article_loop import inference_backends as backends
-from article_loop.gateway_evidence import LUNA_20128_MODELS
 from article_loop.inference import InferenceBackendError, InferenceConfigError
+from control.test_amkl_luna_20128 import LUNA_20128_MODELS
 from control.test_amkl_luna_exploratory import ExploratoryTransportTests
 from control.test_inference_providers import SECRET
 
@@ -70,7 +70,7 @@ class CatalogCheckTests(TestCase):
     def check(self, **kwargs):
         connection, seen = _connection(**kwargs)
         with mock.patch.object(backends.http.client, "HTTPConnection", connection):
-            return backends.inspect_luna_catalog(), seen
+            return backends.inspect_luna_catalog(LUNA_20128_MODELS), seen
 
     def test_available_gateway_lists_both_pinned_models_with_an_authenticated_get(self):
         result, seen = self.check(response=_Response(200, _catalog()))
@@ -115,7 +115,7 @@ class CatalogCheckTests(TestCase):
         connection, seen = _connection(response=_Response(200, _catalog()))
         with (mock.patch.dict(os.environ, {}, clear=True),
               mock.patch.object(backends.http.client, "HTTPConnection", connection)):
-            result = backends.inspect_luna_catalog()
+            result = backends.inspect_luna_catalog(LUNA_20128_MODELS)
         self.assertEqual(result["catalog_status"], "credential_missing")
         self.assertEqual(seen["requests"], [])
 
@@ -133,7 +133,7 @@ class PreDispatchTests(_NoInferenceTests):
         super().setUp()
         self.statuses = []
         patch = mock.patch.object(backends, "inspect_luna_catalog",
-                                  side_effect=lambda: {"catalog_status": self.statuses.pop(0)})
+                                  side_effect=lambda models: {"catalog_status": self.statuses.pop(0)})
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -182,7 +182,7 @@ class PreDispatchTests(_NoInferenceTests):
     def test_gateway_that_drops_between_preflight_and_dispatch_reserves_nothing(self):
         # The preflight (first answer) saw the gateway; the pre-dispatch check (second) does not.
         self.statuses = ["listed", "unreachable"]
-        preflight = backends.inspect_luna_catalog()
+        preflight = backends.inspect_luna_catalog(LUNA_20128_MODELS)
         self.assertEqual(preflight["catalog_status"], "listed")
         self.configure()
         with self.assertRaises(InferenceBackendError):
@@ -205,4 +205,4 @@ class PreflightGateTests(TestCase):
         from scripts import local_loopback_full_cycle as runner
         source = inspect.getsource(runner.preflight)
         self.assertIn('gateway["catalog_status"] == "listed"', source)
-        self.assertIn("inspect_luna_catalog()", source)
+        self.assertIn("inspect_luna_catalog(_luna_models(registry))", source)

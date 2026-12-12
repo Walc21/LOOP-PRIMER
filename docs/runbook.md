@@ -28,8 +28,93 @@ launcher falha fechado enquanto essa condição permanecer.
 
 ## Ciclo completo com OmniRoute Luna
 
-Para uma nova tentativa, use a [seleção Luna v6](examples/amkl-inference-omniroute-luna-direct.yaml)
-em um host Linux com OmniRoute em `127.0.0.1:20128`, Poppler, o ambiente Lean
+### Interface no terminal
+
+Instale o comando uma vez com `bash bin/install-loop-primer.sh`. O destino
+padrão é `~/.local/bin`, que precisa estar no `PATH`. Execute `loop-primer`
+em um terminal interativo. A tela pede a chave sem exibi-la, oferece os IDs
+do [catálogo da interface](examples/omniroute-terminal-models.json) e permite
+alterar os 15 workers, os três jurados e o meta-revisor separadamente.
+Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no
+`.env` local, Enter conserva a chave. O preset em `runtime/loop-primer-preset.json`
+lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
+
+Informe o PDF, o ZIP de fontes se tiver um, e opcionalmente o `.tex` principal.
+Se o ZIP não contiver `paper.tex`, a interface adiciona o `.tex` como
+`paper.tex` à cópia preparada. Um `paper.tex` já presente deve ter os mesmos
+bytes que o `.tex` selecionado.
+
+O terminal usa a instalação local do ALBERT por padrão. O runner gera a
+configuração AMKL baseline e envia ao ALBERT o `.tex` canônico de cada candidata
+no gate matemático. O modo automático admite um `.tex` autônomo em UTF-8,
+com os enunciados e as provas na gramática do Leanify. O verificador preserva
+os bytes de entrada. Uma leitura incompleta ou uma prova aberta impede a
+aprovação. Os arquivos gerados ficam em `state/albert/<id-da-candidata>/`
+na tentativa. Para fornecer seus próprios JSONs, use `loop-primer --manual-lean`.
+Use `--formal-cooperation` para o perfil de apêndice certificado em um ciclo.
+
+Sem opção `vocab`, o Leanify usa `math`, que carrega o vocabulário de todos os
+campos e pode atingir o limite de memória da auditoria. Declare no `.tex` os
+campos que o artigo usa. O exemplo de aritmética usa
+`\usepackage[vocab=core]{leanify}` e inclui `leanify.sty` no ZIP para a
+compilação do PDF. O gate distingue `memory_limit` de prova aberta.
+Durante a verificação, o adaptador acompanha a memória residente anônima e
+compartilhada do grupo de processos e o encerra ao medir 3 GiB nessa contagem.
+
+A instalação padrão é `/home/victor/Projetos/ALBERT`. Use `--albert-root`
+para outra instalação local. A certificação requer a toolchain fixada pelo
+Leanify e os módulos Leanify e Mathlib já compilados. O runner usa esse
+ambiente local e bloqueia a preparação se os módulos essenciais faltarem.
+Em uma instalação com as fontes das dependências disponíveis, o alvo
+`lake --no-cache build +Leanify.Certify:olean` na pasta `ALBERT/leanify`
+prepara esses módulos. A primeira compilação pode ser demorada.
+Em Linux com systemd de usuário, um exemplo com teto de 6 GiB no grupo de
+compilação, swap limitado e rede IP desabilitada é:
+
+```bash
+systemd-run --user --wait --pipe --collect --working-directory="$PWD" \
+  -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=256M -p CPUQuota=450% \
+  -p NoNewPrivileges=yes -p RestrictAddressFamilies=AF_UNIX -p LimitCORE=0 \
+  env LEAN_NUM_THREADS=4 "$(command -v lake)" --no-cache build +Leanify.Certify:olean
+```
+
+Para testar a geração do Lean sem preparar ou iniciar uma tentativa, execute
+a partir da raiz do checkout:
+
+```bash
+.venv/bin/python scripts/local_loopback_full_cycle.py formalize-albert \
+  --tex /caminho/paper.tex --output /caminho/saida-nova
+```
+
+`--certify` acrescenta a tentativa de certificação pelo kernel. A prévia sem
+essa opção produz os `.lean` e o relatório de leitura do Leanify.
+Com os módulos compilados, o teste abaixo percorre um ciclo a partir dos
+arquivos de entrada do terminal, usando ALBERT e Lean reais com respostas
+sintéticas de modelos:
+
+```bash
+LOOP_PRIMER_TEST_ALBERT_ROOT=/home/victor/Projetos/ALBERT \
+  .venv/bin/python -m unittest control.test_albert.AlbertFullCycleTests
+```
+
+Deixe o total em branco para rodar sem teto por contagem. A tentativa conserva
+a janela técnica de chamadas, tokens e tempo. O segundo limite conta ciclos
+completos consecutivos sem promoção. Revise o envelope e digite `INICIAR`
+para autorizar o despacho. A interface acompanha a finalização de cada ciclo.
+Ao atingir um dos limites, o runner encerra antes de abrir outro ciclo.
+Se o catálogo ou o despacho recusar a chave ou um modelo, a interface volta
+ao campo correspondente. A tentativa anterior é preservada. Para iniciar a
+tentativa corrigida, confirme novamente com `INICIAR`.
+
+O progresso também pode ser consultado pelo comando
+`.venv/bin/python scripts/local_loopback_full_cycle.py cycle-status --attempt-id ID`.
+O status é uma projeção da última finalização auditada da tentativa.
+
+### Preparação por argumentos
+
+Para uma nova tentativa, preencha o [JSON de modelos Luna](examples/luna-models.json)
+com um ID `chatgpt/<modelo>` para cada um dos 19 papéis. Use um host Linux
+com OmniRoute em `127.0.0.1:20128`, Poppler, o ambiente Lean
 fixado na configuração AMKL e os comandos `unshare`, `ip` e `setpriv`.
 Forneça `OMNIROUTE_API_KEY` no ambiente do processo pelo seu meio local de
 credenciais. Execute a partir da raiz do checkout.
@@ -40,6 +125,8 @@ dois JSON da tentativa. A política matemática atestada precisa identificar
 uma formalização e o mesmo ambiente Lean da configuração AMKL. Os
 [templates de entrada](templates-entrada.md#entradas-fornecidas-pelo-operador)
 detalham os campos, hashes e vínculos com o artigo.
+Para usar o modo ALBERT pela linha de comando, passe `--albert-root` ao
+`prepare` no lugar de `--amkl-config` e `--math-policy`.
 
 Obtenha o `environment_sha256` a partir da toolchain instalada, indicada
 por `LEAN_TOOLCHAIN`. Se a configuração usar imports ou raízes adicionais,
@@ -56,14 +143,19 @@ luna() {
         .venv/bin/python scripts/local_loopback_full_cycle.py "$@"
 }
 
-INFERENCE_CONFIG=docs/examples/amkl-inference-omniroute-luna-direct.yaml
-luna inspect-luna --inference-config "$INFERENCE_CONFIG"
-luna prepare --inference-config "$INFERENCE_CONFIG" \
+LUNA_MODELS=docs/examples/luna-models.json
+.venv/bin/python scripts/local_loopback_full_cycle.py validate-luna-models \
+    --luna-models "$LUNA_MODELS" --amkl-cycles 1
+luna prepare --luna-models "$LUNA_MODELS" \
     --source-dir "$SOURCE_DIR" --amkl-config "$AMKL_CONFIG" \
     --math-policy "$MATH_POLICY" --amkl-cycles 1
 ```
 
 Copie o `attempt_id` devolvido por `prepare` para `ATTEMPT_ID`.
+`validate-luna-models` verifica o JSON, a independência e o orçamento de
+geração offline. `prepare` congela as rotas no plano. Para declarar toda a
+política em YAML, passe o [perfil Luna v6](examples/amkl-inference-omniroute-luna-direct.yaml)
+a `--inference-config` em vez de `--luna-models`.
 `preflight` verifica a admissão e pode consultar o catálogo do gateway.
 Se a rota declarada deve chamar diretamente os modelos configurados,
 inclua `--skip-luna-catalog` no `prepare`. O plano congela essa escolha.

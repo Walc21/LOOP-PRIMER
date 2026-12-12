@@ -219,7 +219,7 @@ def compose_judgment(root, request, payload):
 class _RoutedReview:
     is_test_double = False
 
-    def __init__(self, root, runtime, *, run_id, cycle_id, producer_target,
+    def __init__(self, root, runtime, *, run_id, cycle_id, producer_target=None, producer_targets=(),
                  routing_role_id="M00", privacy_mode="deny_remote", max_output_tokens=1000,
                  live=False, allow_test_doubles=False, prepare_request=None,
                  extra_judgment=False, extra_judgment_first_only=False):
@@ -234,7 +234,10 @@ class _RoutedReview:
             raise InferenceConfigError("review/runtime project or run differs")
         self.runtime, self.run_id, self.cycle_id = runtime, run_id, cycle_id
         self.routing_role_id, self.privacy_mode = routing_role_id, privacy_mode
-        self.producer = runtime.registry.target(producer_target)
+        if (producer_target is None) == (not producer_targets):
+            raise InferenceConfigError("review requires a producer target or a set of producer targets")
+        self.producer = runtime.registry.target(producer_target) if producer_target is not None else None
+        self.producer_targets = producer_targets
         self.max_output_tokens = max_output_tokens
         self.live, self.allow_test_doubles = live, allow_test_doubles
         self.prepare_request = prepare_request
@@ -286,8 +289,10 @@ class _RoutedReview:
             estimate_tokens=len(prompt.encode()) + len((system_prompt or "").encode()),
             max_output_tokens=self.max_output_tokens,
             attempt=0, extra_judgment=mark_extra, jury=True,
-            producer_target=self.producer.target_id, producer_group=self.producer.independence_group,
-            producer_model=self.producer.model, prompt=prompt, context_hash=sha256(data_json.encode()),
+            producer_target=self.producer.target_id if self.producer else None,
+            producer_group=self.producer.independence_group if self.producer else None,
+            producer_model=self.producer.model if self.producer else None, producer_targets=self.producer_targets,
+            prompt=prompt, context_hash=sha256(data_json.encode()),
             privacy_mode=self.privacy_mode, judgment_context=trusted,
             routing_role_id=self.routing_role_id, actor_kind="evaluator", actor_id=actor_id,
             system_prompt=system_prompt,

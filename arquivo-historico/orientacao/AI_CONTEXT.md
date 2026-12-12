@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
-- Baseline da última sessão: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
-- Inventário: 472 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (798067 bytes; SHA-256 `69087b970b1f0551`).
+- Fingerprint atual das fontes: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
+- Baseline da última sessão: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
+- Inventário: 482 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (812523 bytes; SHA-256 `06c6f2b98a8cc939`).
 
 ## Estado e limites atuais
 
@@ -30,24 +30,23 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 184.
-- `session-acda9f7b24fb74a40a42` — Organizado o acervo histórico do LOOP-PRIMER e verificada a execução offline.
-  - mudança: Criado arquivo-historico/ com README, índice, 35 lotes locais e quatro grupos de evidências publicadas. Foram transferidos 3482 arquivos e atualizados os links documentais afetados.
-  - decisão: Mantidas as raízes canônicas de 60 tentativas indexadas do runner e dos replays P2520, a custódia M3/M6 e três checkouts diagnósticos vinculados. A pasta arquivo-historico/local/ fica fora do Git. Código, contratos, entradas, fixtures e diretórios operacionai…
-- `session-1e8b465dac91799788dd` — ADR-098: documentação de operação independente do acervo e aceitação offline em cópia limpa
-  - mudança: Transferidos 29 arquivos de planejamento, checkpoint, handoffs e relatórios para arquivo-historico.
-  - decisão: Manter contratos, configurações, exemplos, guias de operação, histórico de sessões e raízes canônicas das tentativas nos caminhos operacionais.
-  - risco: Validação de execução com inferência simulada em namespace sem acesso externo.
-- `session-b18b1f96dfdd146a8808` — Aceitação pós-merge da versão operada por CLI
-  - mudança: Integrada a reorganização por fast-forward na main local e registrada a aceitação no README do acervo.
-  - decisão: Validar o fluxo científico pela CLI, com o Centro de Controle fora da execução.
-  - risco: A nova aceitação executou offline com inferência simulada. Runs reais requerem gateway e modelos disponíveis, credencial do operador e entradas validadas.
+- Sessões estruturadas registradas: 191.
+- `session-303a9c479ec46ecb29a7` — Dependências do ALBERT compiladas e ciclo de certificação verificado com Lean real
+  - mudança: Corrigido o pedido local de W22 quando a revisão AMKL está sem extratos e removida a exigência de lean_proofs no esquema de saída dos autores quando ALBERT formaliza a candidata.
+  - decisão: O teste de 05h04 do Demo acionou diretamente a auditoria kernel de Compiled.lean sem teto de memória. A amostra de 05h06 mostrou 6281560 KiB RSS e o journal registrou pressão de memória. Na reprodução isolada o erro ocorreu na auditoria kernel do Demo.
+  - risco: A auditoria adicional do compilador pode alcançar a memória ou o prazo com o vocabulário math que carrega todos os campos. O ensaio aprovado declarou vocab=core para a aritmética.
+- `session-a84dbf05c41a97ec495c` — Execução de um ciclo de limites_matematica pelo terminal com OmniRoute e ALBERT
+  - decisão: Uma nova tentativa usou o perfil de entrada de 49.152 pelo launcher do terminal, com as mesmas fontes, modelos e tetos de um ciclo, 22 chamadas e zero retries.
+  - risco: O TeX canônico estava no campeão base, mas não estava na visão de W11. A tentativa real terminou antes da publicação de candidata, do ALBERT e do júri. As duas tentativas foram preservadas.
+- `session-1dbcb68fe29e965abc91` — Relatório da execução de limites_matematica e checkpoint local da branch liberdade-de-modelos
+  - mudança: Registra as duas tentativas, os hashes das fontes, o bloqueio de S10 e os quatro recibos conciliados em docs/execucoes/relatorio-limites-matematica-2026-12-12.md.
+  - decisão: Versionar o relatório e o código atual, mantendo os planos, os manuscritos e os recibos nas raízes operacionais locais.
 
 ## Roteamento obrigatório por escopo
 
 - Operação: consulte `docs/runbook.md`, `docs/templates-entrada.md` e o guia de transporte aplicável.
-- Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Use `chatgpt/gpt-6-luna` para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão.
-- Novas execuções usam o início direto do ADR-079. Para OmniRoute, inspecione com `bin/run-omniroute-luna.sh inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-direct.yaml`. O perfil v6 usa identidade reportada e custo não atestado. Consulte `docs/amkl-omniroute-luna-local.md`.
+- Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Escolha um modelo por papel em `docs/examples/luna-models.json` (ADR-099).
+- Novas execuções usam o início direto do ADR-079. Valide a seleção offline com `.venv/bin/python scripts/local_loopback_full_cycle.py validate-luna-models`. O perfil v6 usa identidade reportada e custo não atestado. Consulte `docs/amkl-omniroute-luna-local.md`.
 - Política, segurança, autorização ou checkpoint: `AGENTS.md`, `arquivo-historico/orientacao/PLANS.md` e ADR aplicável em `docs/decisions.md`.
 - M2/M3: `state_machine.py`/`store.py` ou `ingestion.py`, schema aplicável e teste `control/test_m2_*` ou `control/test_m3_*`.
 - M4--M10: módulo do marco, schema, teste `control/test_mN_*` e handoff correspondente somente se necessário.

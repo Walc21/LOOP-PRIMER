@@ -29,8 +29,8 @@ from .raw_response import RawResponses, capture_call
 from .schema_validation import is_rfc3339_datetime, validator
 from .budget import BudgetLedger
 from .gateway_evidence import (
-    CHATGPT_LUNA_MODELS, GATEWAY_ENDPOINT, GATEWAY_MODELS,
-    LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
+    GATEWAY_ENDPOINT, GATEWAY_MODELS,
+    LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, luna_model_group,
     luna_run_cost_authorized, policy_pin, verify_receipt,
 )
 
@@ -501,21 +501,26 @@ class ModelRegistry:
             ):
                 raise InferenceConfigError("generation output limit exceeds its ceiling")
         self.luna_local_generation = any(target.luna_local_generation for target in self.targets.values())
+        self.luna_producer_targets: tuple[str, ...] = ()
         if self.luna_local_generation:
             from .inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES
 
-            roles = {**dict.fromkeys(AMKL_WORKER_ROLES, LUNA_20128_MODELS[0]),
-                     **dict.fromkeys(AMKL_REVIEW_ROLES.values(), LUNA_20128_MODELS[1])}
+            roles = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES.values()}
             if (self.generation is None or self.generation["max_output_tokens"] != MAX_OUTPUT_TOKENS
-                    or len(self.targets) != 2 or set(self.role_routes) != set(roles)
+                    or set(self.role_routes) != roles
                     or not all(target.enabled and target.luna_local_generation for target in self.targets.values())
                     or len({target.generation_control for target in self.targets.values()}) != 1
-                    or any(self.targets[self.role_routes[role]["targets"][0]].model != model
-                           for role, model in roles.items())
+                    or {route["targets"][0] for route in self.role_routes.values()} != set(self.targets)
                     or privacy_mode not in (None, "scoped_remote")
                     or independence.get("mode", "independence_group") != "independence_group"
                     or not independence["jury_must_differ_from_producer_group"]):
-                raise InferenceConfigError("local generation control requires the fixed Luna role and privacy scope")
+                raise InferenceConfigError("local generation control requires fixed Luna role routes and privacy scope")
+            producers = {self.role_routes[role]["targets"][0] for role in AMKL_WORKER_ROLES}
+            reviews = {self.role_routes[role]["targets"][0] for role in AMKL_REVIEW_ROLES.values()}
+            if ({self.targets[key].independence_group for key in producers}
+                    & {self.targets[key].independence_group for key in reviews}):
+                raise InferenceConfigError("Luna evaluator models must be independent of all producers")
+            self.luna_producer_targets = tuple(sorted(producers))
         self.max_route_attempts = escalation["max_route_attempts"]
         self.escalation_enabled = escalation["enabled"]
         self.jury_independence = independence["jury_must_differ_from_producer_group"]
@@ -621,21 +626,22 @@ class ModelRegistry:
             or (not unattested and not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits")))
         ):
             raise InferenceConfigError("local generation control requires the Luna subscription and an authorized call reserve")
-        if endpoint == LUNA_20128_ENDPOINT and (
-            provider != GATEWAY_PROVIDER or model not in LUNA_20128_MODELS
-            or env_name != "OMNIROUTE_API_KEY" or billing is None
-            or ("gateway_policy" not in raw and not unattested)
-        ):
-            raise InferenceConfigError("OmniRoute 20128 requires an authorized Luna model and credential reference")
+        chatgpt_gateway = provider == GATEWAY_PROVIDER and model.startswith("chatgpt/")
+        if endpoint == LUNA_20128_ENDPOINT or chatgpt_gateway:
+            try:
+                model_group = luna_model_group(model)
+            except ValueError as error:
+                raise InferenceConfigError(str(error)) from error
+            if (not chatgpt_gateway or group != model_group or env_name != "OMNIROUTE_API_KEY" or billing is None):
+                raise InferenceConfigError("OmniRoute 20128 requires a Luna model group and credential reference")
         if "billing" in raw or "gateway_policy" in raw:
-            allowed_gateway_models = (LUNA_20128_MODELS if endpoint == LUNA_20128_ENDPOINT
-                                      else (*GATEWAY_MODELS, *CHATGPT_LUNA_MODELS))
             billing_fields = {"regime", "currency"}
             if not unattested:
                 billing_fields.add("max_extra_cost_per_call_microunits")
                 if exploratory:
                     billing_fields.add("operator_declaration")
-            if (provider != GATEWAY_PROVIDER or model not in allowed_gateway_models or not raw["paid"]
+            if (provider != GATEWAY_PROVIDER or not raw["paid"]
+                    or (not chatgpt_gateway and model not in GATEWAY_MODELS)
                     or pricing is not None or fallback is not None or "serving" not in raw
                     or not isinstance(billing, Mapping)
                     or set(billing) != billing_fields
@@ -689,7 +695,8 @@ class ModelRegistry:
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
             elif provider == GATEWAY_PROVIDER and not raw["local"]:
                 if (digest is not None or upstream is not None
-                        or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)):
+                        or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)
+                        or (chatgpt_gateway and reported != "chatgpt")):
                     raise InferenceConfigError("the gateway requires the expected serving provider")
             elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
                 raise InferenceConfigError("serving identity is incompatible with the provider")
@@ -844,6 +851,7 @@ class InferenceRequest:
     requested_output_tokens: int | None = None
     department_task_created_at: str | None = None
     system_prompt: str | None = None
+    producer_targets: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         _safe_id(self.run_id, "request.run_id")
@@ -922,7 +930,15 @@ class InferenceRequest:
         if self.producer_model is not None:
             if not isinstance(self.producer_model, str) or not _MODEL_ID.fullmatch(self.producer_model):
                 raise InferenceConfigError("request.producer_model is invalid")
-        if self.jury and (self.producer_target is None or self.producer_group is None):
+        if self.producer_targets:
+            if (not isinstance(self.producer_targets, tuple) or not self.jury
+                    or any(value is not None for value in (self.producer_target, self.producer_group, self.producer_model))):
+                raise InferenceConfigError("jury producer target set is invalid")
+            for target_id in self.producer_targets:
+                _safe_id(target_id, "request.producer_targets")
+            if self.producer_targets != tuple(sorted(set(self.producer_targets))):
+                raise InferenceConfigError("jury producer targets must be unique and ordered")
+        elif self.jury and (self.producer_target is None or self.producer_group is None):
             raise InferenceConfigError("jury request requires producer identity metadata")
         if self.context_hash is not None and _SHA.fullmatch(self.context_hash) is None:
             raise InferenceConfigError("request context_hash is invalid")
@@ -1036,6 +1052,8 @@ class InferenceRequest:
                 "actor_kind": self.actor_kind,
                 "actor_id": self.actor_id,
             })
+        if self.producer_targets:
+            identity["producer_targets"] = list(self.producer_targets)
         if self.requested_output_tokens is not None:
             identity["requested_output_tokens"] = self.requested_output_tokens
         if self.department_task_created_at is not None:
@@ -1284,12 +1302,16 @@ def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
 def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | None = None,
                                 cycle_id: int | None = None) -> dict[str, Any]:
     """The payload schema the validator applies to a role's model output."""
+    from . import albert
+
     canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
     amkl = (Path(root) / "config/amkl.json").is_file()
+    proof_role = role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
     scientific = _scientific(root)
-    schema = agent_proposal_payload_schema(canonical, lean_proofs=(
-        role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {}) and amkl
-    ), no_op_only=scientific and role_id in _NO_OP_ONLY_ROLES)
+    schema = agent_proposal_payload_schema(
+        canonical, lean_proofs=proof_role and amkl and albert.configured(Path(root)) is None,
+        no_op_only=scientific and role_id in _NO_OP_ONLY_ROLES,
+    )
     if not scientific:
         return schema
     properties = schema["properties"]
@@ -1523,6 +1545,22 @@ class ModelRouter:
         route = self.registry.role_routes.get(request.effective_routing_role_id)
         if route is None:
             raise InferenceRoutingError("role has no inference route")
+        producer_ids = request.producer_targets
+        if self.registry.luna_local_generation:
+            from .inference_providers import AMKL_REVIEW_ROLES
+
+            role_id = request.effective_routing_role_id
+            if request.actor_kind == "evaluator":
+                if not request.jury or AMKL_REVIEW_ROLES[request.actor_id] != role_id:
+                    raise InferenceRoutingError("Luna evaluator differs from the frozen role route")
+                if (producer_ids or (request.producer_target,)) != self.registry.luna_producer_targets:
+                    raise InferenceRoutingError("Luna jury requires all frozen producer targets")
+                producer_ids = self.registry.luna_producer_targets
+            elif role_id in AMKL_REVIEW_ROLES.values():
+                raise InferenceRoutingError("Luna review route requires the declared evaluator")
+        producers = tuple(self.registry.target(target_id) for target_id in producer_ids)
+        producer_models = {target.model.casefold() for target in producers}
+        producer_groups = {target.independence_group.casefold() for target in producers}
         required = tuple(sorted(set(request.required_capabilities) | set(route["required_capabilities"])))
         eligible: list[InferenceTarget] = []
         for target_id in self._chain(route["targets"]):
@@ -1544,7 +1582,11 @@ class ModelRouter:
             if not set(required).issubset(target.capabilities):
                 continue
             if request.jury and self.registry.jury_independence:
-                if self.registry.jury_independence_mode == "model":
+                if producers:
+                    if (target.model.casefold() in producer_models
+                            or target.independence_group.casefold() in producer_groups):
+                        continue
+                elif self.registry.jury_independence_mode == "model":
                     if request.producer_model is None or request.producer_model == target.model:
                         continue
                 elif request.producer_group == target.independence_group:
@@ -2438,7 +2480,9 @@ class InferenceRuntime:
                     })
                     raise InferenceBackendError(
                         "BACKEND_FAILURE", "gateway_unavailable: " + catalog_status,
-                        sent=False, detail="gateway_unavailable",
+                        sent=False, detail=(catalog_status if catalog_status in {
+                            "credential_missing", "credential_rejected", "missing_or_ambiguous_model",
+                        } else "gateway_unavailable"),
                     )
             if target.provider == GATEWAY_PROVIDER and not target.luna_local_generation:
                 readiness = backend.preflight(target)
