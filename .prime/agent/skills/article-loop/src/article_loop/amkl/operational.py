@@ -13,6 +13,7 @@ import stat
 import time
 from typing import Any, Callable, Mapping, Sequence
 
+from .. import albert
 from ..activation import ActivationPlanner
 from ..blackboard import Blackboard, Impact
 from ..budget import BudgetLedger, BudgetStateError
@@ -334,6 +335,11 @@ def task_view(orchestrator, state, role, plan):
                        run, state["receipts"][role_id]))["affected_claims"]}),
             "verifier_rules": _rules(orchestrator.root),
         }
+        if role == "W22" and albert.configured(root) is not None:
+            manuscript_claim = plan.get("source_claim")
+            if not isinstance(manuscript_claim, str):
+                raise IntegrityError("ALBERT's manuscript scope is missing from the AMKL plan")
+            document["claims"] = [manuscript_claim]
         if (load_policy(root) or {}).get("certified_appendix"):
             document["purpose"] = "Review the base claim and the registered extensions independently."
             document["instructions"] = (
@@ -492,8 +498,9 @@ class OperationalAMKL:
             raise AMKLError("AMKL planning requires source ready or a completed prior cycle")
         champion, base_hash = _champion(self.root, run=self.run)
         source_claims = tuple(impact.claims)
-        needs_source = any(item["claim"] == "$source" for item in self.settings.targets) or any(
-            item.claim == "$source" for item in self.settings.reductions)
+        uses_albert = albert.configured(self.root) is not None
+        needs_source = (uses_albert or any(item["claim"] == "$source" for item in self.settings.targets)
+                        or any(item.claim == "$source" for item in self.settings.reductions))
         if needs_source and len(source_claims) != 1:
             raise AMKLError("the configured source selector requires exactly one input claim")
         targets = tuple({**item, "claim": source_claims[0] if item["claim"] == "$source" else item["claim"]}
@@ -502,6 +509,12 @@ class OperationalAMKL:
                            for item in self.settings.reductions)
         claims = Blackboard(self.root).claims(self.run)
         required_claims = {item["claim"] for item in targets} | {item.claim for item in reductions}
+        if uses_albert:
+            registered = claims.get(source_claims[0], {})
+            if (registered.get("text") != albert.SOURCE_CLAIM or registered.get("type") != "provenance"
+                    or registered.get("dependencies")):
+                raise IntegrityError("ALBERT's manuscript scope differs from the registered claim")
+            required_claims.add(source_claims[0])
         if any(claim not in claims or claims[claim]["source_hash"] != base_hash
                for claim in required_claims):
             raise AMKLError("AMKL targets must refer to claims in the current champion")

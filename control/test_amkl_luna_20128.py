@@ -14,10 +14,10 @@ import yaml
 
 from control.test_m125_inference_routing import M125Base
 from article_loop.budget import BudgetLedger, BudgetLimits
-from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, LUNA_20128_MODELS
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT
 from article_loop.inference import (
     GENERATION_CONTRACT, InferenceBackendError, InferenceConfigError,
-    InferenceIntegrityError, InferenceRuntime, ModelRegistry,
+    InferenceIntegrityError, InferenceRoutingError, InferenceRuntime, ModelRegistry, ModelRouter,
     load_generation_contract, transport_schema, validate_provider_receipt,
 )
 from article_loop.inference_backends import (
@@ -29,6 +29,7 @@ from scripts import local_loopback_full_cycle as runner
 
 
 EXAMPLE = runner.ROOT / "docs/examples/amkl-inference-omniroute-luna.yaml"
+LUNA_20128_MODELS = ("chatgpt/gpt-6-luna", "chatgpt/gpt-5.6-luna")
 FIXTURE_KEY = "synthetic-luna-catalog-only"
 
 
@@ -41,7 +42,56 @@ def compile_selection(config):
 
 
 class SelectionTests(TestCase):
-    def test_only_the_two_exact_models_at_the_exact_endpoint(self):
+    def test_json_accepts_a_distinct_exact_model_for_each_role(self):
+        roles = (*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES)
+        choices = {role: f"chatgpt/fixture-{role.lower()}" for role in roles}
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(choices), encoding="utf-8")
+            with mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")):
+                report = runner.validate_luna_models(path, 3)
+                policy, scope = runner._load_luna_models(path)
+            self.assertEqual(report["models"], choices)
+            self.assertEqual(report["generation_schedule"]["calls"], 66)
+            registry = ModelRegistry(policy, privacy_mode="scoped_remote")
+            self.assertEqual(len(registry.luna_producer_targets), 15)
+            for role, model in choices.items():
+                route = registry.role_routes[AMKL_REVIEW_ROLES.get(role, role)]["targets"]
+                self.assertEqual(route, (scope["roles"][role],))
+                self.assertEqual(registry.target(route[0]).model, model)
+
+    def test_json_rejects_duplicate_missing_and_overlapping_selections(self):
+        choices = json.loads((runner.ROOT / runner.LUNA_MODELS_FILE).read_bytes())
+        missing = {role: model for role, model in choices.items() if role != "W12"}
+        overlap = choices | {"W33": "chatgpt/fixture-same-low", "juror-clarity": "chatgpt/fixture-same-xhigh"}
+        duplicate = json.dumps(choices)[:-1] + ', "W12": "chatgpt/fixture-second-entry"}'
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            for invalid in (json.dumps(missing), json.dumps(overlap), duplicate):
+                with self.subTest(invalid=invalid), self.assertRaises(runner.LocalCycleError):
+                    path.write_text(invalid, encoding="utf-8")
+                    runner.validate_luna_models(path, 1)
+
+    def test_luna_jury_route_requires_every_frozen_producer_and_the_exact_juror(self):
+        choices = json.loads((runner.ROOT / runner.LUNA_MODELS_FILE).read_bytes())
+        choices.update(W31="chatgpt/fixture-formal", **{"juror-math": "chatgpt/fixture-math"})
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            path.write_text(json.dumps(choices), encoding="utf-8")
+            policy, scope = runner._load_luna_models(path)
+        registry = ModelRegistry(policy, privacy_mode="scoped_remote")
+        router = ModelRouter(registry)
+        request = replace(M125Base.evaluator_request(self), producer_target=None, producer_group=None,
+                          producer_model=None, producer_targets=registry.luna_producer_targets,
+                          requested_output_tokens=100, privacy_mode="scoped_remote")
+        decision = router.route(request)
+        self.assertEqual((decision.target_id, decision.model), (scope["roles"]["juror-math"], choices["juror-math"]))
+        with self.assertRaisesRegex(InferenceRoutingError, "all frozen producer targets"):
+            router.route(replace(request, producer_targets=registry.luna_producer_targets[:1]))
+        with self.assertRaisesRegex(InferenceRoutingError, "frozen role route"):
+            router.route(replace(request, actor_id="juror-clarity"))
+
+    def test_exact_endpoint_and_independent_model_families(self):
         routing, scope = compile_selection(document())
         registry = ModelRegistry(routing)
         self.assertEqual(scope["gateway_endpoint"], LUNA_20128_ENDPOINT)
@@ -62,7 +112,7 @@ class SelectionTests(TestCase):
         ):
             with self.subTest(change=change), self.assertRaises(InferenceConfigError):
                 compile_selection({**document(), **change})
-        for model in ("chatgpt/gpt-5.6-luna-low", "openai/gpt-5.6-luna", "auto/strong", LUNA_20128_MODELS[0]):
+        for model in ("chatgpt/auto", "openai/gpt-5.6-luna", "auto/strong", LUNA_20128_MODELS[0]):
             candidate = document()
             candidate["targets"]["reviewer"]["model"] = model
             with self.subTest(model=model), self.assertRaises(InferenceConfigError):
@@ -183,7 +233,7 @@ class CatalogTests(TestCase):
             response = conn.getresponse.return_value.__enter__.return_value
             response.status = status
             response.read.return_value = json.dumps({"data": rows}).encode()
-            report = inspect_luna_catalog()
+            report = inspect_luna_catalog(LUNA_20128_MODELS)
             if key:
                 factory.assert_called_once_with("localhost", 20128, timeout=4)
                 conn.close.assert_called_once_with()

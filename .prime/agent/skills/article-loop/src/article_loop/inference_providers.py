@@ -20,7 +20,7 @@ from .inference import (
 )
 from .inference_backends import structured_chat_path_allowed
 from .gateway_evidence import (
-    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, SONNET,
+    HYDROGEN, LUNA_20128_ENDPOINT, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, SONNET,
     luna_run_cost_authorized,
 )
 
@@ -123,8 +123,8 @@ def provider_target(
     }
 
 
-def _catalog_endpoint(selected: ProviderPreset, model: Any, requested: Any) -> str:
-    if selected.name == GATEWAY_PROVIDER and requested == LUNA_20128_ENDPOINT and model in LUNA_20128_MODELS:
+def _catalog_endpoint(selected: ProviderPreset, requested: Any) -> str:
+    if selected.name == GATEWAY_PROVIDER and requested == LUNA_20128_ENDPOINT:
         return LUNA_20128_ENDPOINT
     return selected.endpoint
 
@@ -145,7 +145,7 @@ def inference_policy(
     for item in by_id.values():
         selected = PROVIDERS.get(str(item.get("provider")))
         if (selected is None
-                or item.get("endpoint") != _catalog_endpoint(selected, item.get("model"), item.get("endpoint"))
+                or item.get("endpoint") != _catalog_endpoint(selected, item.get("endpoint"))
                 or item.get("api_key_env") != selected.api_key_env):
             raise InferenceConfigError("target was not produced by the closed provider catalog")
     remote = any(not item["local"] for item in by_id.values())
@@ -359,7 +359,6 @@ def _validate_gateway_scope(registry, scope, roles):
     operational = scope.get("operational_limits")
     luna_20128 = any(target.endpoint == LUNA_20128_ENDPOINT for target in registry.targets.values())
     if luna_20128 and (scope.get("gateway_endpoint") != LUNA_20128_ENDPOINT or registry.generation is None
-                      or len(registry.targets) != len(LUNA_20128_MODELS)
                       or any(target.endpoint != LUNA_20128_ENDPOINT for target in registry.targets.values())):
         raise InferenceConfigError("OmniRoute 20128 scope differs from its frozen generation route")
     control = next(iter(registry.targets.values())).generation_control if registry.luna_local_generation else None
@@ -376,9 +375,7 @@ def _validate_gateway_scope(registry, scope, roles):
             or not 1 <= operational["max_wall_seconds"] <= (2**31 - 1 if luna_20128 else 3_600)
             or operational["max_concurrency"] != 1 or operational["max_retries"] != 0):
         raise InferenceConfigError("AMKL gateway operational limits are invalid")
-    chatgpt_luna = luna_20128 or {target.model for target in registry.targets.values()} == set(CHATGPT_LUNA_MODELS)
-    producer, reviewer = (LUNA_20128_MODELS if luna_20128
-                          else CHATGPT_LUNA_MODELS if chatgpt_luna else (HYDROGEN, SONNET))
+    chatgpt_luna = all(target.model.startswith("chatgpt/") for target in registry.targets.values())
     upstream = "chatgpt" if chatgpt_luna else "antigravity"
     observed_families = {} if chatgpt_luna else {HYDROGEN: "family:gemini", SONNET: "family:claude"}
     quota = scope.get("quota")
@@ -390,15 +387,13 @@ def _validate_gateway_scope(registry, scope, roles):
     first = next(iter(registry.targets.values()))
     for role, target_id in roles.items():
         target = registry.targets[target_id]
-        expected = producer if role in AMKL_WORKER_ROLES else reviewer
-        if (target.model != expected or target.gateway_policy != first.gateway_policy
+        expected = HYDROGEN if role in AMKL_WORKER_ROLES else SONNET
+        if ((not chatgpt_luna and target.model != expected) or target.gateway_policy != first.gateway_policy
                 or target.billing is None or target.serving is None
                 or target.serving.reported_upstream != upstream
                 or target.timeout_seconds > operational["max_wall_seconds"]
                 or target.max_output_tokens >= operational["max_tokens"]):
             raise InferenceConfigError("AMKL gateway role, policy, or timeout differs from the authorized scope")
-        if chatgpt_luna and target.independence_group != expected.removeprefix("chatgpt/").removesuffix("-low"):
-            raise InferenceConfigError("AMKL Luna selection requires the declared model families")
 
 
 def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> None:
@@ -433,7 +428,7 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
         _validate_gateway_scope(registry, scope, roles)
     for target in registry.targets.values():
         expected = preset(target.provider)
-        expected_endpoint = _catalog_endpoint(expected, target.model, scope.get("gateway_endpoint"))
+        expected_endpoint = _catalog_endpoint(expected, scope.get("gateway_endpoint"))
         if (not target.enabled or target.serving is None or target.fallback_target is not None
                 or target.endpoint != expected_endpoint or target.api_key_env != expected.api_key_env
                 or target.backend_type != expected.backend_type or target.local != expected.local

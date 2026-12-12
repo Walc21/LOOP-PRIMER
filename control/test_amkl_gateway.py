@@ -9,7 +9,6 @@ from unittest import TestCase, mock
 
 import yaml
 
-from article_loop.gateway_evidence import CHATGPT_LUNA_PRODUCER, CHATGPT_LUNA_REVIEWER
 from article_loop.inference import (
     GATEWAY_ENDPOINT, InferenceBackendError, InferenceConfigError, InferenceOutputError, InferenceRuntime,
     ModelRegistry, validate_provider_receipt,
@@ -110,7 +109,7 @@ class GatewaySelectionTests(TestCase):
         policy, scope = amkl_inference_policy(document)
         registry = ModelRegistry(policy, privacy_mode=scope["privacy"])
         self.assertEqual(scope["quota"]["observed_families"], {})
-        for roles, model in ((AMKL_WORKER_ROLES, CHATGPT_LUNA_PRODUCER), (AMKL_REVIEW_ROLES, CHATGPT_LUNA_REVIEWER)):
+        for roles, model in ((AMKL_WORKER_ROLES, "chatgpt/gpt-6-luna"), (AMKL_REVIEW_ROLES, "chatgpt/gpt-5.6-luna-low")):
             self.assertEqual({registry.target(scope["roles"][role]).model for role in roles}, {model})
 
         backend = RemoteOpenAICompatibleBackend()
@@ -131,15 +130,15 @@ class GatewaySelectionTests(TestCase):
                     self.assertFalse(blocked.exception.sent)
             network.assert_not_called()
 
-    def test_luna_selection_rejects_swapped_models_and_invented_quota_families(self):
+    def test_luna_selection_rejects_overlapping_models_and_invented_quota_families(self):
         path = Path(__file__).resolve().parents[1] / "docs/examples/amkl-inference-omniroute-luna-v2.yaml"
         document = yaml.safe_load(path.read_text())
         roles = document["roles"]
-        document["roles"] = {role: "reviewer" if target == "producer" else "producer" for role, target in roles.items()}
-        with self.assertRaisesRegex(InferenceConfigError, "role, policy, or timeout"):
+        document["roles"] = {**roles, "W31": "reviewer"}
+        with self.assertRaisesRegex(InferenceConfigError, "evaluator models"):
             amkl_inference_policy(document)
         document["roles"] = roles
-        document["quota"]["observed_families"] = {CHATGPT_LUNA_PRODUCER: "family:gpt-6-luna"}
+        document["quota"]["observed_families"] = {"chatgpt/gpt-6-luna": "family:gpt-6-luna"}
         with self.assertRaisesRegex(InferenceConfigError, "quota metadata"):
             amkl_inference_policy(document)
 

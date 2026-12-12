@@ -1,0 +1,203 @@
+"""Offline acceptance of the terminal's source preparation and stop policy."""
+from pathlib import Path
+from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
+import json
+import os
+import shutil
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+from zipfile import ZipFile
+
+import yaml
+
+from control.test_local_loopback_full_cycle import REPOSITORY, runner
+from scripts import loop_primer_terminal as terminal
+
+
+def completed(action):
+    return {"status": "complete", "state": "CYCLE_COMPLETE", "action": action,
+            "audit": {"action": action, "event_tip_sha256": "a" * 64}}
+
+
+class CycleProgressTests(unittest.TestCase):
+    def test_both_limits_only_count_audited_cycles_and_promote_resets_streak(self):
+        progress = runner.CycleProgress(runner.CyclePolicy(4, 2))
+        first = progress.finish(0, completed("ARCHIVE_PARETO"))
+        self.assertEqual(first["cycles_without_champion"], 1)
+        promotion = progress.finish(1, completed("PROMOTE"))
+        self.assertEqual(promotion["cycles_without_champion"], 0)
+        self.assertEqual(promotion["champion_promotions"], 1)
+        with self.assertRaisesRegex(ValueError, "audited finalization"):
+            progress.finish(2, {"status": "blocked"})
+        after = progress.finish(2, completed("CONTINUE_UNCHANGED"))
+        self.assertEqual(after["stop_reasons"], [])
+        final = progress.finish(3, completed("REJECT"))
+        self.assertEqual(final["stop_reasons"], ["max_completed_cycles", "max_cycles_without_champion"])
+
+    def test_unlimited_total_can_stop_for_lack_of_champion(self):
+        progress = runner.CycleProgress(runner.CyclePolicy(None, 1))
+        for cycle_id in range(4):
+            self.assertEqual(progress.finish(cycle_id, completed("PROMOTE"))["stop_reasons"], [])
+        final = progress.finish(4, completed("REFOCUS_AND_CONTINUE"))
+        self.assertEqual(final["completed_cycles"], 5)
+        self.assertEqual(final["stop_reasons"], ["max_cycles_without_champion"])
+
+    def test_runner_publishes_the_threshold_and_does_not_dispatch_another_cycle(self):
+        source_hash = "c" * 64
+        run_id = "ingest-" + source_hash
+        plan = {"source": {"sha256": source_hash}, "authorization_reference": "fixture",
+                "inference_selection": {}, "limits": {"max_wall_seconds": 60, "max_cycles": None},
+                "cycle_policy": {"max_completed_cycles": None, "max_cycles_without_champion": 2}}
+        settings = SimpleNamespace(fingerprint="d" * 64, experiment=None, source_claim=None,
+                                   targets=(), reductions=())
+        orchestrator = SimpleNamespace(bootstrap=AsyncMock(), status=AsyncMock(return_value={"base_hash": "base"}))
+        formal = SimpleNamespace(prepare=Mock(return_value={"champion": "v0000", "base_hash": "base"}),
+                                 dispatch=AsyncMock(return_value=({"receipts": []}, {})))
+        claim = {"claim_id": "claim-fixture", "source_hash": "base"}
+        board = Mock()
+        board.claims.return_value = {claim["claim_id"]: claim}
+        pipeline = Mock()
+        pipeline.record_synthesis.return_value = {"event_hash": "a" * 64,
+                                                  "payload": {"amkl_publication_sha256": "b" * 64}}
+        pipeline.build.return_value = {"candidate_id": "candidate"}
+        runtime = Mock()
+        runtime.preflight.return_value = {"targets": {}}
+        ledger = SimpleNamespace(observe_cost_only=True, limits=SimpleNamespace(max_extra_judgments=0))
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            attempt = Path(directory) / "attempt"
+            attempt.mkdir()
+            mocks = {
+                "ROOT": Path(directory), "plan_digest": Mock(return_value="b" * 64),
+                "ingest": Mock(return_value={"run_id": run_id}), "ExecutionPolicy": Mock(),
+                "DualExecutionAdapter": Mock(), "Orchestrator": Mock(return_value=orchestrator),
+                "_activation_inputs": Mock(return_value=(claim, None, None)),
+                "BudgetLedger": SimpleNamespace(from_project=Mock(return_value=ledger)),
+                "_authorize": Mock(), "ModelRegistry": Mock(), "_backends": Mock(return_value={}),
+                "InferenceRuntime": Mock(return_value=runtime), "DualExecutionController": Mock(),
+                "OperationalAMKL": Mock(return_value=formal), "M7Pipeline": Mock(return_value=pipeline),
+                "DurableStore": Mock(return_value=SimpleNamespace(read_events=Mock(return_value=[]))),
+                "revalidate_claims": Mock(), "require_claims": Mock(return_value={"source": claim["claim_id"]}),
+                "Blackboard": Mock(return_value=board),
+                "run_gates": Mock(return_value={"report_locator": "gates"}),
+                "load_policy": Mock(return_value=None), "load_proof_support": Mock(return_value=None),
+                "_configured_review": Mock(return_value=({}, None, {})),
+                "_complete_cycle": Mock(side_effect=[completed("ARCHIVE_PARETO"), completed("ARCHIVE_PARETO")]),
+            }
+            for name, value in mocks.items():
+                stack.enter_context(patch.object(runner, name, value))
+            stack.enter_context(patch("article_loop.policy.load_policy", return_value=({"extra_judgment_limit": 0}, "")))
+            deadline = datetime.now(timezone.utc) + timedelta(seconds=60)
+            result = runner._run(attempt, plan, settings, deadline, deadline.isoformat(), False)
+            self.assertEqual(result["status"], "complete", result)
+            self.assertEqual(formal.dispatch.await_count, 2)
+            snapshot = json.loads((attempt / runner.CYCLE_PROGRESS).read_bytes())
+            self.assertEqual(snapshot, result["cycle_progress"])
+            self.assertEqual(snapshot["completed_cycles"], 2)
+            self.assertEqual(snapshot["stop_reasons"], ["max_cycles_without_champion"])
+
+
+class TerminalSettingsTests(unittest.TestCase):
+    def test_configured_key_can_be_kept_without_displaying_its_value(self):
+        token = "fixture-environment-credential"
+        with patch.dict(os.environ, {terminal.API_KEY_ENV: token}), patch.object(terminal, "field", return_value="") as field:
+            self.assertEqual(terminal.ask_key(Mock(), terminal.configured_key()), token)
+        self.assertNotIn(token, repr(field.call_args))
+        self.assertTrue(field.call_args.kwargs["secret"])
+
+    def test_literal_dotenv_key_is_supported_without_shell_expansion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            local = root / ".env"
+            with patch.dict(os.environ, clear=True), patch.object(terminal.runner, "ROOT", root):
+                local.write_text("export OMNIROUTE_API_KEY='fixture-literal-credential' # comment\n", encoding="utf-8")
+                local.chmod(0o600)
+                self.assertEqual(terminal.configured_key(), "fixture-literal-credential")
+                local.write_text("OMNIROUTE_API_KEY=$(echo unrelated)\n", encoding="utf-8")
+                self.assertIsNone(terminal.configured_key())
+
+    def test_preset_round_trips_only_models_and_limits(self):
+        choices = json.loads((REPOSITORY / runner.LUNA_MODELS_FILE).read_bytes())
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            terminal.save_preset(root, choices, 3, None)
+            terminal.save_preset(root, choices, None, 2)
+            path = root / terminal.PRESET
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(set(json.loads(path.read_bytes())), {"models", "cycle_policy"})
+            models, cycles = terminal.load_preset(root)
+            self.assertEqual(models, choices)
+            self.assertIsNone(cycles.max_completed_cycles)
+            self.assertEqual(cycles.max_cycles_without_champion, 2)
+
+    def test_rejections_reopen_only_the_affected_screen_and_require_a_new_start(self):
+        first_model = "chatgpt/gpt-6-luna"
+        other_model = "chatgpt/gpt-6.3-astra"
+        commands = []
+        screen = Mock()
+
+        def pick(_screen, _models, choices, *, rejected=()):
+            if rejected:
+                self.assertEqual(rejected, (first_model,))
+                choices.update(dict.fromkeys(runner.WORKER_ROLES, other_model))
+
+        def child(_screen, _title, arguments, key, *, attempt=None):
+            commands.append((arguments[0], key, attempt))
+            if arguments[0] == "prepare":
+                self.assertEqual(arguments[arguments.index("--cycle-limit") + 1], "4")
+                choices = json.loads(Path(arguments[arguments.index("--luna-models") + 1]).read_bytes())
+                self.assertEqual(choices["W11"], first_model if len(commands) == 1 else other_model)
+                return 0, {"attempt_id": f"attempt-{len(commands)}", "plan_sha256": "b" * 64,
+                           "limits": {"max_calls": 88, "max_tokens": 1000, "max_wall_seconds": 50}}
+            if attempt == "attempt-1":
+                return 2, {"terminal_correction": {"field": "models", "models": [first_model], "after_dispatch": True}}
+            if attempt == "attempt-3":
+                return 2, {"terminal_correction": {"field": "credential", "models": [], "after_dispatch": False}}
+            return 0, {"status": "complete"}
+
+        with (
+            patch.object(terminal.curses, "noecho"), patch.object(terminal.curses, "curs_set"),
+            patch.object(terminal, "configured_key", return_value="fixture-first-key"),
+            patch.object(terminal, "ask_key", side_effect=["fixture-first-key", "fixture-replacement-key"]) as ask_key,
+            patch.object(terminal, "load_preset", return_value=({}, runner.CyclePolicy(4, 2))),
+            patch.object(terminal, "save_preset"), patch.object(terminal, "stage_sources"),
+            patch.object(terminal, "ask_path", return_value=None),
+            patch.object(terminal, "ask_limit", side_effect=[4, 2]) as limits,
+            patch.object(terminal, "pick_models", side_effect=pick) as picker,
+            patch.object(terminal, "run_child", side_effect=child),
+            patch.object(terminal, "field", return_value="INICIAR") as confirm,
+            patch.object(terminal, "notice"), patch.object(terminal, "show_progress", return_value=[]),
+        ):
+            self.assertEqual(terminal.wizard(screen, SimpleNamespace(amkl_config=None, math_policy=None,
+                                                                     formal_cooperation=False, manual_lean=False,
+                                                                     albert_root=runner.albert.DEFAULT_ROOT)), 0)
+        self.assertEqual([call.kwargs["previous"] for call in limits.call_args_list], [4, 2])
+        self.assertEqual(picker.call_count, 2)
+        self.assertEqual(ask_key.call_count, 2)
+        self.assertEqual(confirm.call_count, 3)
+        self.assertEqual([attempt for action, _, attempt in commands if action == "run"],
+                         ["attempt-1", "attempt-3", "attempt-5"])
+        self.assertEqual(commands[-1][1], "fixture-replacement-key")
+
+
+class SourcePreparationTests(unittest.TestCase):
+    def test_preserves_pdf_and_zipped_assets_while_adding_the_selected_latex(self):
+        limits = yaml.safe_load((REPOSITORY / "config/gates.yaml").read_bytes())["source_ready"]
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            stage = root / "stage"
+            stage.mkdir()
+            pdf, latex, archive = (root / name for name in ("Input manuscript.pdf", "original.tex", "assets.zip"))
+            pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
+            shutil.copyfile(REPOSITORY / "control/fixtures/artigo-sintetico.tex", latex)
+            with ZipFile(archive, "w") as packed:
+                packed.writestr("bibliography.bib", "% synthetic fixture")
+            original = archive.read_bytes()
+            terminal.stage_sources(stage, pdf, archive, latex, limits)
+            self.assertEqual((stage / "artigo.pdf").read_bytes(), pdf.read_bytes())
+            self.assertEqual(archive.read_bytes(), original)
+            with ZipFile(stage / "source.zip") as packed:
+                self.assertEqual(packed.read("paper.tex"), latex.read_bytes())
+                self.assertIn("bibliography.bib", packed.namelist())

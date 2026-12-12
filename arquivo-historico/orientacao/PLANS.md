@@ -10,6 +10,43 @@ champion, challengers e arquivo Pareto.
 A fonte normativa de arquitetura é `docs/architecture.md`; a autoridade da
 integração Prime Agent continua sendo `docs/compatibility.md`.
 
+## ADR-099 — Seleção de modelos Luna por papel
+
+- Aceitar um JSON de 19 IDs explícitos no runner, validar a seleção offline e
+  usar os limites do perfil Luna de início direto na preparação da tentativa.
+- Aplicar a política de rota, catálogo, identidade e independência aos alvos
+  congelados. Conferir assinaturas, reservas, evidência e limites pelas
+  mesmas fronteiras do ciclo, mantendo a leitura dos formatos anteriores.
+- Exercitar seleção distinta por papel, recusas e despacho com transporte
+  simulado. Preparação e validação não iniciam o ciclo.
+
+## ADR-100 — Terminal interativo e parada ao concluir ciclos
+
+- Instalar um launcher de usuário para o checkout e conduzir seleção de chave,
+  modelos, fontes e configuração na mesma tela do terminal.
+- Congelar os critérios de parada e os limites técnicos revisados no plano;
+  acionar a parada entre ciclos a partir da conclusão auditada M13.
+- Exibir o progresso pelo checkpoint de ciclo, sem usar a interface como
+  autoridade de parada. Validar a interface, o preparo e as transições offline.
+- Reaproveitar a credencial configurada por escolha do operador, lembrar somente
+  modelos e limites, e devolver o foco ao campo recusado sem retomar a tentativa.
+
+## ADR-101 — Formalização pelo ALBERT
+
+- Integrar o compilador local do ALBERT à verificação matemática da candidata.
+- Fixar a instalação e o ambiente, gerar artefatos em área isolada e vincular
+  a evidência ao mesmo `.tex` que o ciclo avalia.
+- Exigir cobertura e certificação Lean antes da aprovação. Validar a geração
+  real offline e a rejeição de resultados incompletos ou adulterados.
+- Compilar as dependências localmente em um grupo com memória e CPU limitadas.
+  Testar o ciclo com o ALBERT e o kernel reais, com transporte de modelos simulado.
+  Registrar separadamente falhas de memória, prazo e prova sem expor a saída bruta.
+  Monitorar a RAM residente separadamente do contador interno usado pelo Lean
+  na carga e elaboração das bibliotecas de semântica e provas.
+- Vincular o escopo ALBERT ao pedido canônico de W22 quando o AMKL registra
+  localmente a conclusão de uma revisão sem extratos. Usar o esquema de
+  propostas sobre o manuscrito para os autores no modo ALBERT.
+
 ## Piloto operacional P02 — custódia local de respostas
 
 - Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob

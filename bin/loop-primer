@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+LAUNCHER=$(realpath -- "$0")
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$LAUNCHER")/.." && pwd -P)
+"$ROOT/bin/python-runtime.sh" "$ROOT"
+exec "$ROOT/.venv/bin/python" "$ROOT/scripts/loop_primer_terminal.py" "$@"

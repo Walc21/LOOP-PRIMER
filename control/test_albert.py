@@ -1,0 +1,225 @@
+"""Check source coverage, trust boundaries, and the ALBERT evidence replay."""
+from copy import deepcopy
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+import time
+from unittest import TestCase, mock, skipUnless
+from zipfile import ZipFile
+
+import yaml
+
+from control.m13_fixture import SyntheticCycle, remove_fixture, synthetic_pdf
+from control.test_local_loopback_full_cycle import REPOSITORY, runner
+from control.test_m131_routed_evaluation import JudgmentBackend
+from article_loop.blackboard import Blackboard
+from article_loop.claim_revalidation import require_claims, revalidate_claims
+from article_loop.inference import InferenceResult, generation_parameter
+from scripts.loop_primer_terminal import stage_sources
+
+albert = runner.albert
+REAL_ALBERT_ROOT = os.environ.get("LOOP_PRIMER_TEST_ALBERT_ROOT")
+
+
+class AlbertVerificationTests(TestCase):
+    def test_vocab_is_read_from_the_source_without_rewriting_it(self):
+        self.assertEqual(albert._vocabulary(r"\usepackage[vocab={analysis,numbers}]{leanify}"), "analysis,numbers")
+        self.assertIsNone(albert._vocabulary(r"%\usepackage[vocab=core]{leanify}"))
+
+    def test_kernel_report_requires_coverage_proofs_and_the_same_source(self):
+        source = b"The exact manuscript text.\n"
+        report = {
+            "sourceHash": albert._source_pin(source), "namespace": albert.NAMESPACE,
+            "axioms": ["propext"], "notDefined": [], "verified": [0], "definitions": [],
+            "claims": [{"index": 0, "role": "statement", "status": "text", "rests": [], "after": [], "hypotheses": "shown"}],
+        }
+        self.assertTrue(albert._certified(report, source))
+        self.assertFalse(albert._certified(report, source + b"Changed."))
+        for changes in ({"status": "unverified"}, {"status": "companion"}, {"status": "refuted"},
+                        {"after": [5]}, {"rests": [1]}, {"hypotheses": "open"}):
+            altered = deepcopy(report)
+            altered["claims"][0].update(changes)
+            self.assertFalse(albert._certified(altered, source), changes)
+        self.assertFalse(albert._certified({**report, "axioms": ["sorryAx"]}, source))
+
+    def test_external_inputs_are_refused_before_launching_the_converter(self):
+        with mock.patch.object(albert, "_run") as launch:
+            with self.assertRaisesRegex(albert.AlbertError, "standalone"):
+                albert._produce(br"\input{/outside/example}", {}, certify=False, timeout=1)
+        launch.assert_not_called()
+
+    def test_lean_memory_failure_is_distinguished_from_unproved_claims(self):
+        with TemporaryDirectory() as workspace:
+            code = "raise SystemExit('excessive memory consumption detected')"
+            with self.assertRaisesRegex(albert.AlbertError, "memory_limit"):
+                albert._run([sys.executable, "-c", code], Path(workspace), {}, time.monotonic() + 5)
+
+    def test_deadline_failure_is_distinguished_from_unproved_claims(self):
+        with self.assertRaisesRegex(albert.AlbertError, "verification_timeout"):
+            albert._run([sys.executable], Path("."), {}, time.monotonic() - 1)
+
+    def test_resident_memory_limit_stops_a_running_process(self):
+        with (TemporaryDirectory() as workspace,
+              mock.patch.object(albert, "_working_resident_bytes", return_value=albert._MAX_WORKING_RESIDENT_BYTES)):
+            with self.assertRaisesRegex(albert.AlbertError, "memory_limit"):
+                albert._run([sys.executable, "-c", "import time; time.sleep(30)"],
+                            Path(workspace), {}, time.monotonic() + 5)
+
+    def test_evidence_is_bound_to_candidate_bytes_and_checked_on_replay(self):
+        with TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            candidate = root / "versions/challengers/candidate"
+            source = candidate / "latex-source/paper.tex"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"exact .tex")
+            manifest = {"candidate_id": candidate.name, "content_hash": "a" * 64}
+            artifacts = {"paper.tex": source.read_bytes(), "reading.json": b"checked reading"}
+            with (mock.patch.object(albert, "configured", return_value={"root": str(root)}),
+                  mock.patch.object(albert, "_verify_source", return_value=(artifacts, "verified")) as verify):
+                locators = albert.verify_candidate(root, candidate, manifest, publish=True)
+                self.assertEqual(albert.verify_candidate(root, candidate, manifest, publish=False), locators)
+                verify.assert_called_with(source.read_bytes(), albert._json({"root": str(root)}))
+                self.assertEqual(verify.call_count, 2)
+                source.write_bytes(b"different .tex")
+                with self.assertRaisesRegex(albert.AlbertError, "differs"):
+                    albert.verify_candidate(root, candidate, manifest, publish=False)
+
+    def test_open_proofs_publish_diagnostics_without_approving_the_gate(self):
+        with TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            source = root / "candidate/latex-source/paper.tex"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"exact .tex")
+            manifest = {"candidate_id": "candidate", "content_hash": "a" * 64}
+            with (mock.patch.object(albert, "configured", return_value={"root": str(root)}),
+                  mock.patch.object(albert, "_verify_source", return_value=({"reading.json": b"reading"}, "incomplete_reading"))):
+                with self.assertRaisesRegex(albert.AlbertError, "incomplete_reading"):
+                    albert.verify_candidate(root, source.parents[1], manifest, publish=True)
+            self.assertTrue((root / "state/albert/candidate/receipt.json").is_file())
+
+    def test_audited_gate_allows_promotion_and_rebinds_only_the_source_scope(self):
+        workspace = TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        fixture = SyntheticCycle(Path(workspace.name) / "run")
+        self.addCleanup(remove_fixture, fixture.root)
+        original_claim = fixture.claim_id
+        claim = Blackboard(fixture.root).append(fixture.run_id, "claims", {
+            "text": albert.SOURCE_CLAIM, "type": "provenance", "location": {"page": 1, "section": "source"},
+            "dependencies": [], "evidence": ["page:1"], "status": "active", "severity": 10,
+            "source_hash": fixture.base_hash, "last_validated_cycle": 0,
+        })
+        fixture.claim_id = claim["claim_id"]
+        fixture.candidate(approve_math=False)
+        config = albert._json({"root": str(fixture.root)})
+        (fixture.root / albert.CONFIG).write_bytes(config)
+        (fixture.root / "run-plan.json").write_bytes(albert._json({
+            "albert_sha256": albert._digest(config),
+            "albert_gates_sha256": albert._digest((fixture.root / "config/gates.yaml").read_bytes()),
+        }))
+
+        def kernel_result(source, *_args, **_kwargs):
+            return {"paper.tex": source, "certificate.json": b"synthetic kernel result"}, "verified"
+
+        with (mock.patch.object(albert, "convert", side_effect=kernel_result),
+              mock.patch.object(albert, "_verify_source", side_effect=kernel_result)):
+            self.assertTrue(fixture.gates()["correctness_math_pass"])
+            fixture.evaluate()
+            fixture.diagnose()
+            fixture.decide()
+            self.assertEqual(fixture.finalize()["action"], "PROMOTE")
+            record = revalidate_claims(fixture.root, fixture.run_id, 1)
+            renewed = require_claims(record, [fixture.claim_id])[fixture.claim_id]
+            self.assertEqual(Blackboard(fixture.root).claims(fixture.run_id)[renewed]["type"], "provenance")
+            self.assertEqual(record["claims"][original_claim]["status"], "blocked")
+
+
+@skipUnless(REAL_ALBERT_ROOT, "set LOOP_PRIMER_TEST_ALBERT_ROOT to run with the local Leanifier")
+class AlbertFullCycleTests(TestCase):
+    def test_terminal_cycle_with_real_converter_and_kernel(self):
+        workspace = TemporaryDirectory(prefix="loop-primer-albert-smoke-")
+        self.addCleanup(workspace.cleanup)
+        root = Path(workspace.name) / "project"
+        root.mkdir()
+        self.addCleanup(remove_fixture, root)
+        for directory in ("config", "prompts"):
+            shutil.copytree(REPOSITORY / directory, root / directory)
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, path)
+        selection = root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        source = r"""\documentclass{article}
+\usepackage{amsthm}
+\usepackage[vocab=core]{leanify}
+\newtheorem{theorem}{Theorem}
+\begin{document}
+\begin{theorem}
+$1+1=2$.
+\end{theorem}
+\begin{proof}
+$1+1=2$.
+\end{proof}
+\end{document}
+"""
+        revision = source.replace(r"\begin{theorem}", "An arithmetic identity.\n" + r"\begin{theorem}")
+        pdf, latex, archive, stage = (root / name for name in ("fixture.pdf", "fixture.tex", "assets.zip", "input-stage"))
+        pdf.write_bytes(synthetic_pdf())
+        latex.write_text(source, encoding="utf-8")
+        with ZipFile(archive, "x") as assets:
+            assets.write(Path(REAL_ALBERT_ROOT) / "leanify/tex/leanify.sty", "leanify.sty")
+        stage.mkdir()
+        limits = yaml.safe_load((root / "config/gates.yaml").read_bytes())["source_ready"]
+        stage_sources(stage, pdf, archive, latex, limits)
+        jury = JudgmentBackend()
+
+        def complete(request, target):
+            if request.actor_kind == "evaluator":
+                result = jury.complete(request, target)
+            else:
+                role = request.role_id
+                self.assertNotEqual(role, "W22", "W22's request should be generated locally without AMKL extracts")
+                if role == "W41":
+                    operation = {"op": "replace", "target": "latex-source/paper.tex", "value": revision}
+                else:
+                    operation = {"op": "add", "target": f"evidence/{role.lower()}.txt", "value": "Source reviewed.\n"}
+                proposal = {
+                    "scope": ["source"], "evidence_locators": ["page:1"],
+                    "patch_or_operations": {"kind": "operations", "operations": [operation]},
+                    "affected_claims": [], "dependencies": [],
+                    "risk": {"level": "low", "factors": [], "technical_effect_possible": False}, "confidence": 1,
+                    "requested_validations": [],
+                }
+                result = InferenceResult(json.dumps(proposal), 50, 10, 0, True, finish_reason="stop")
+            return replace(result, served_model=target.model.removeprefix("chatgpt/"), provider_cost="0",
+                           provider_currency="USD", wire_output_parameter=generation_parameter(target))
+
+        ready = {"ready": True, "blockers": []}
+        implementation = runner._implementation_sha256()
+        with (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
+              mock.patch.object(runner, "ROOT", root),
+              mock.patch.object(runner, "_implementation_sha256", return_value=implementation),
+              mock.patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
+              mock.patch.object(runner.RemoteOpenAICompatibleBackend, "preflight", return_value=ready),
+              mock.patch.object(runner.RemoteOpenAICompatibleBackend, "gateway_status", return_value="listed"),
+              mock.patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete)):
+            plan = runner.prepare(luna_models=selection, source_dir=stage, albert_root=Path(REAL_ALBERT_ROOT),
+                                  cycle_policy=runner.CyclePolicy(1))
+            attempt = runner._attempt_dir(plan["attempt_id"])
+            result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
+
+        self.assertEqual(result["status"], "complete", result.get("cause"))
+        self.assertEqual(result["audit"]["state"], "CYCLE_COMPLETE")
+        self.assertEqual(result["cycle_progress"]["completed_cycles"], 1)
+        self.assertEqual(len(jury.calls), 7)
+        dossier, = (attempt / "state/albert").iterdir()
+        candidate = attempt / "versions/challengers" / dossier.name / "latex-source/paper.tex"
+        self.assertEqual(candidate.read_bytes(), (dossier / "paper.tex").read_bytes())
+        self.assertIn(b"An arithmetic identity.", candidate.read_bytes())
+        self.assertEqual(json.loads((dossier / "receipt.json").read_bytes())["outcome"], "verified")
+        certificate = json.loads((dossier / "certificate.json").read_bytes())
+        self.assertTrue(albert._certified(certificate, candidate.read_bytes()))

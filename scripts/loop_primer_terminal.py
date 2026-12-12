@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Configure and monitor an explicitly authorized article-loop attempt in a TTY."""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import curses
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import stat
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+from zipfile import ZipFile
+
+import yaml
+
+if __package__:
+    from . import local_loopback_full_cycle as runner
+else:
+    import local_loopback_full_cycle as runner
+from article_loop.gateway_evidence import luna_model_group
+from article_loop.inference import credential_usable
+from article_loop.ingestion import IngestionError, _latex_structurally_valid, _zip_info
+
+
+ROLE_IDS = (*runner.WORKER_ROLES, *runner.AMKL_REVIEW_ROLES)
+CATALOG = Path("docs/examples/omniroute-terminal-models.json")
+PRESET = Path("runtime/loop-primer-preset.json")
+API_KEY_ENV = "OMNIROUTE_API_KEY"
+_DOTENV_KEY = re.compile(r"^\s*(?:export[ \t]+)?OMNIROUTE_API_KEY[ \t]*=(.*)$")
+STOP_LABELS = {
+    "max_completed_cycles": "limite total de ciclos",
+    "max_cycles_without_champion": "limite de ciclos sem champion",
+}
+
+
+class TerminalError(RuntimeError):
+    pass
+
+
+class Cancelled(TerminalError):
+    pass
+
+
+def draw(screen, title, lines, footer=""):
+    screen.erase()
+    height, width = screen.getmaxyx()
+    if height < 5 or width < 3:
+        return
+    screen.addnstr(0, 0, "LOOP-PRIMER", width - 1, curses.A_BOLD)
+    screen.addnstr(2, 0, title, width - 1, curses.A_BOLD)
+    for row, line in enumerate(lines[:height - 5], start=3):
+        screen.addnstr(row, 0, line, width - 1)
+    screen.addnstr(height - 1, 0, footer, width - 1, curses.A_DIM)
+    screen.refresh()
+
+
+def field(screen, title, label, *, lines=(), secret=False, hint="", initial=""):
+    buffer = list(initial)
+    cursor = len(buffer)
+    while True:
+        width = screen.getmaxyx()[1]
+        value = "*" * len(buffer) if secret else "".join(buffer)
+        if len(value) > max(1, width - 5):
+            offset = max(0, cursor - max(1, width - 5))
+            value = value[offset:]
+        draw(screen, title, [label, "> " + value, *lines], hint or "Enter confirma · Esc sai")
+        key = screen.get_wch()
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            return "".join(buffer)
+        if key == "\x1b":
+            raise Cancelled()
+        if key == "\x15":
+            buffer.clear()
+            cursor = 0
+        elif key in (curses.KEY_BACKSPACE, "\x7f", "\b") and cursor:
+            cursor -= 1
+            del buffer[cursor]
+        elif key == curses.KEY_DC and cursor < len(buffer):
+            del buffer[cursor]
+        elif key == curses.KEY_LEFT:
+            cursor = max(0, cursor - 1)
+        elif key == curses.KEY_RIGHT:
+            cursor = min(len(buffer), cursor + 1)
+        elif key == curses.KEY_HOME:
+            cursor = 0
+        elif key == curses.KEY_END:
+            cursor = len(buffer)
+        elif isinstance(key, str) and key.isprintable() and len(buffer) < 4096:
+            buffer.insert(cursor, key)
+            cursor += 1
+
+
+def notice(screen, title, lines):
+    draw(screen, title, lines, "Pressione Enter para continuar")
+    while screen.get_wch() not in ("\n", "\r", curses.KEY_ENTER):
+        pass
+
+
+def _read_private_input(path: Path, maximum: int) -> str:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_mode & 0o022 or info.st_size > maximum):
+            raise ValueError("expected a bounded local configuration file")
+        data = stream.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("local configuration exceeds its file limit")
+    return data.decode("utf-8")
+
+
+def configured_key():
+    inherited = os.environ.get(API_KEY_ENV)
+    if credential_usable(inherited):
+        return inherited
+    key = None
+    try:
+        text = _read_private_input(runner.ROOT / ".env", 65_536)
+        for line in text.splitlines():
+            if assignment := _DOTENV_KEY.fullmatch(line):
+                parts = shlex.split(assignment[1], comments=True)
+                key = parts[0] if len(parts) == 1 and credential_usable(parts[0]) else None
+    except (OSError, ValueError):
+        return None
+    return key
+
+
+def ask_key(screen, existing=None):
+    label = ("Chave de API configurada. Enter mantém a atual ou digite outra"
+             if existing else "Chave de API do OmniRoute")
+    while True:
+        value = field(screen, "01  OmniRoute", label, secret=True)
+        if value == "" and existing:
+            return existing
+        if credential_usable(value):
+            return value
+        notice(screen, "01  OmniRoute", ["Digite uma chave válida, sem espaços."])
+
+
+def load_preset(root):
+    try:
+        path = runner._contained(root, PRESET)
+        preset = json.loads(_read_private_input(path, 4096))
+        if (not isinstance(preset, dict) or set(preset) != {"models", "cycle_policy"}
+                or not isinstance(preset["models"], dict) or set(preset["models"]) != set(ROLE_IDS)):
+            raise ValueError("invalid preset")
+        for model in preset["models"].values():
+            luna_model_group(model)
+        return preset["models"], runner.CyclePolicy.from_document(preset["cycle_policy"])
+    except (OSError, ValueError, runner.LocalCycleError):
+        return {}, runner.CyclePolicy()
+
+
+def save_preset(root, choices, total, without):
+    path = runner._contained(root, PRESET)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    preset = {"models": choices, "cycle_policy": {"max_completed_cycles": total,
+                                                  "max_cycles_without_champion": without}}
+    runner._atomic_config(path, runner._canonical(preset) + b"\n")
+
+
+def pick_models(screen, models, choices, *, rejected=()):
+    active = next((i for i, role in enumerate(ROLE_IDS) if choices[role] in rejected), 0)
+    problem = ""
+    while True:
+        if screen.getmaxyx()[0] < 9:
+            draw(screen, "02  Modelos por papel", ["Aumente a altura do terminal."])
+        else:
+            visible = screen.getmaxyx()[0] - 7
+            offset = min(max(0, active - visible + 1), max(0, len(ROLE_IDS) - visible))
+            rows = [f"{'>' if i == active else ' '} {role:<16} {choices[role]}"
+                    + ("  [recusado]" if choices[role] in rejected else "")
+                    for i, role in enumerate(ROLE_IDS) if offset <= i < offset + visible]
+            draw(screen, "02  Modelos por papel", [f"Papel {active + 1}/{len(ROLE_IDS)}", *rows, problem],
+                 "↑↓ Papel  ←→ Modelo  P Todos os workers  A Toda a avaliação  Enter Avançar  Esc Sair")
+        key = screen.get_wch()
+        if key == "\x1b":
+            raise Cancelled()
+        role = ROLE_IDS[active]
+        if key in (curses.KEY_UP, curses.KEY_DOWN):
+            active = (active + (1 if key == curses.KEY_DOWN else -1)) % len(ROLE_IDS)
+        elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+            direction = 1 if key == curses.KEY_RIGHT else -1
+            choices[role] = models[(models.index(choices[role]) + direction) % len(models)]
+        elif key in ("p", "P", "a", "A"):
+            group = runner.WORKER_ROLES if key.lower() == "p" else runner.AMKL_REVIEW_ROLES
+            choices.update(dict.fromkeys(group, choices[role]))
+        elif key in ("\n", "\r", curses.KEY_ENTER):
+            production = {luna_model_group(choices[item]) for item in runner.WORKER_ROLES}
+            review = {luna_model_group(choices[item]) for item in runner.AMKL_REVIEW_ROLES}
+            if any(model in rejected for model in choices.values()):
+                problem = "Troque os modelos marcados como recusados."
+            elif not production & review:
+                return choices
+            else:
+                problem = "Escolha famílias distintas para produção e avaliação."
+
+
+def selected_file(value):
+    if not value:
+        return None
+    try:
+        path = Path(os.path.abspath(Path(value).expanduser()))
+        if path.resolve(strict=True) == path and path.is_file():
+            return path
+    except (OSError, RuntimeError, ValueError):
+        pass
+    raise TerminalError("Selecione um arquivo regular sem links simbólicos.")
+
+
+def ask_path(screen, title, label, *, optional=False):
+    while True:
+        value = field(screen, title, label)
+        if value or optional:
+            try:
+                return selected_file(value)
+            except TerminalError as error:
+                notice(screen, title, [str(error)])
+
+
+def stage_file(source, destination, maximum):
+    source = selected_file(str(source))
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= maximum:
+            raise TerminalError(f"Arquivo vazio ou fora do limite de tamanho: {source.name}")
+        data = stream.read(maximum + 1)
+        end = os.fstat(stream.fileno())
+        if (len(data) != info.st_size or end.st_mtime_ns != info.st_mtime_ns
+                or end.st_ctime_ns != info.st_ctime_ns):
+            raise TerminalError(f"O arquivo mudou durante a cópia: {source.name}")
+    destination.write_bytes(data)
+
+
+def stage_sources(directory, pdf, archive, latex, limits):
+    stage_file(pdf, directory / "artigo.pdf", limits["maximum_pdf_bytes"])
+    source_zip = directory / "source.zip"
+    if archive is not None:
+        stage_file(archive, source_zip, 2 * limits["maximum_zip_total_bytes"])
+        _zip_info(source_zip, limits)
+    if latex is not None:
+        staged_tex = directory / "paper.tex"
+        stage_file(latex, staged_tex, limits["maximum_zip_member_bytes"])
+        raw = staged_tex.read_bytes()
+        if not _latex_structurally_valid(raw.decode("utf-8")):
+            raise TerminalError("Selecione um .tex principal completo em UTF-8.")
+        with ZipFile(source_zip, "a") as packed:
+            if "paper.tex" not in packed.namelist():
+                packed.write(staged_tex, "paper.tex")
+            elif packed.read("paper.tex") != raw:
+                raise TerminalError("O .tex selecionado diverge do paper.tex que já está no ZIP.")
+        _zip_info(source_zip, limits)
+
+
+def ask_limit(screen, label, *, total=False, previous=None):
+    hint = ("Em branco: sem teto de ciclos  ·  Ctrl+U limpa  ·  Enter confirma"
+            if total else "Em branco: sem limite por sequência  ·  Ctrl+U limpa  ·  Enter confirma")
+    while True:
+        raw = field(screen, "04  Configuração do ciclo", label, hint=hint,
+                    initial=str(previous) if previous is not None else "")
+        if raw == "":
+            return None
+        try:
+            return runner._positive_cycle_count(raw)
+        except argparse.ArgumentTypeError:
+            notice(screen, "04  Configuração do ciclo", ["Use um número inteiro positivo ou deixe em branco."])
+
+
+def child_command(arguments, key):
+    interpreter = sys.executable
+    command = [interpreter, str(runner.ROOT / "scripts/amkl_gateway_isolation.py"), "--",
+               interpreter, str(runner.ROOT / "scripts/local_loopback_full_cycle.py"), *arguments]
+    return subprocess.Popen(command, cwd=runner.ROOT, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            env={**os.environ, API_KEY_ENV: key})
+
+
+def show_progress(attempt, elapsed):
+    try:
+        progress = runner.cycle_status(attempt)
+    except (OSError, ValueError, runner.LocalCycleError):
+        return ["Aguardando leitura do progresso da tentativa.", f"Tempo de sessão  {elapsed}s"]
+    completed = progress.get("completed_cycles", 0)
+    lines = [f"Ciclos completos     {completed}",
+             f"Sem champion         {progress.get('cycles_without_champion', 0)} consecutivos",
+             f"Champions promovidos {progress.get('champion_promotions', 0)}",
+             f"Tempo de sessão      {elapsed}s"]
+    reasons = progress.get("stop_reasons", [])
+    if reasons:
+        lines.append("Parada  " + " e ".join(STOP_LABELS.get(item, item) for item in reasons))
+    else:
+        lines.append(f"Acompanhando ciclo {completed + 1}")
+    return lines
+
+
+def run_child(screen, title, arguments, key, *, attempt=None):
+    with child_command(arguments, key) as child, ThreadPoolExecutor(max_workers=1) as readers:
+        pending = readers.submit(child.communicate)
+        started = time.monotonic()
+        while not pending.done():
+            elapsed = int(time.monotonic() - started)
+            try:
+                lines = show_progress(attempt, elapsed) if attempt else ["Verificando entradas e congelando o plano."]
+                draw(screen, title, lines, "Ctrl+C solicita interrupção")
+                time.sleep(0.35)
+            except KeyboardInterrupt:
+                # The foreground process group also receives SIGINT. Wait for
+                # the runner to publish its outcome before restoring the TTY.
+                draw(screen, title, ["Aguardando registro da interrupção."])
+        stdout, _ = pending.result()
+    try:
+        result = json.loads(stdout)
+    except (ValueError, UnicodeError) as error:
+        raise TerminalError("O runner terminou sem relatório. Confira o isolamento local e o status da tentativa.") from error
+    if not isinstance(result, dict):
+        raise TerminalError("O runner retornou um relatório inválido.")
+    return child.returncode, result
+
+
+def report_status(result, key):
+    value = result.get("cause") or result.get("status", "indisponível")
+    return " ".join(str(value).replace(key, "[oculto]").split())[:512]
+
+
+def prepare_and_run(screen, arguments, key, total, without):
+    code, plan = run_child(screen, "05  Preparação", arguments, key)
+    if code != 0:
+        return code, plan, None
+    attempt, digest = plan["attempt_id"], plan["plan_sha256"]
+    frozen = plan["limits"]
+    summary = [f"Ciclos completos  {total if total is not None else 'sem teto'}",
+               f"Sem champion    {without if without is not None else 'sem limite'}",
+               f"Teto técnico    {frozen['max_calls']} chamadas · {frozen['max_tokens']} tokens",
+               f"Prazo técnico   {frozen['max_wall_seconds']} segundos",
+               f"Tentativa       {attempt}"]
+    confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
+                         lines=summary)
+    if confirmation != "INICIAR":
+        raise Cancelled(f"Tentativa preparada: {attempt}")
+    code, outcome = run_child(screen, "06  Execução", ["run", "--attempt-id", attempt, "--plan-sha256", digest],
+                              key, attempt=attempt)
+    return code, outcome, attempt
+
+
+def wizard(screen, options):
+    curses.noecho()
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    screen.keypad(True)
+    key = ask_key(screen, configured_key())
+
+    root = runner.ROOT
+    models = json.loads((root / CATALOG).read_bytes())
+    defaults = json.loads((root / runner.LUNA_MODELS_FILE).read_bytes())
+    previous_models, previous_cycles = load_preset(root)
+    choices = {role: next((model for model in (previous_models.get(role), defaults[role]) if model in models), models[0])
+               for role in ROLE_IDS}
+    pick_models(screen, models, choices)
+
+    pdf = ask_path(screen, "03  Arquivos de entrada", "Caminho do PDF")
+    archive = ask_path(screen, "03  Arquivos de entrada", "Caminho do ZIP de fontes (opcional)", optional=True)
+    latex = ask_path(screen, "03  Arquivos de entrada", "Caminho do .tex principal (opcional)", optional=True)
+    total = ask_limit(screen, "Total de ciclos completos", total=True, previous=previous_cycles.max_completed_cycles)
+    without = ask_limit(screen, "Ciclos consecutivos sem novo champion para parar",
+                        previous=previous_cycles.max_cycles_without_champion)
+    save_preset(root, choices, total, without)
+    manual = options.manual_lean or options.amkl_config or options.math_policy or options.formal_cooperation
+    if manual:
+        amkl = selected_file(str(options.amkl_config)) if options.amkl_config else ask_path(
+            screen, "04  Configuração do ciclo", "Caminho do JSON da configuração AMKL")
+        math = selected_file(str(options.math_policy)) if options.math_policy else ask_path(
+            screen, "04  Configuração do ciclo", "Caminho do JSON da política matemática atestada")
+        formalization = ["--amkl-config", str(amkl), "--math-policy", str(math)]
+    else:
+        formalization = ["--albert-root", str(options.albert_root.expanduser().absolute())]
+
+    limits = yaml.safe_load((root / "config/gates.yaml").read_bytes())["source_ready"]
+    with TemporaryDirectory(prefix="loop-primer-entrada-") as temporary:
+        directory = Path(temporary)
+        stage_sources(directory, pdf, archive, latex, limits)
+        model_file = directory / "models.json"
+        arguments = ["prepare", "--luna-models", str(model_file), "--source-dir", str(directory),
+                     *formalization,
+                     "--cycle-limit", str(total) if total is not None else "unlimited"]
+        if without is not None:
+            arguments += ["--championless-limit", str(without)]
+        if options.formal_cooperation:
+            arguments += ["--formal-cooperation", "--formal-revisions", "3"]
+        while True:
+            model_file.write_text(json.dumps(choices), encoding="utf-8")
+            code, outcome, attempt = prepare_and_run(screen, arguments, key, total, without)
+            correction = outcome.get("terminal_correction")
+            if code == 0 or not isinstance(correction, dict) or correction.get("field") not in ("credential", "models"):
+                break
+            is_key = correction["field"] == "credential"
+            lines = ["Informe outra chave." if is_key else "Revise os modelos selecionados."]
+            if attempt is not None:
+                lines.append(f"Tentativa preservada  {attempt}")
+            if correction.get("after_dispatch") is True:
+                lines.append("A chamada anterior pode ter sido contabilizada.")
+            lines.append("A correção será aplicada a uma nova tentativa.")
+            notice(screen, "Chave recusada pelo OmniRoute" if is_key else "Modelo recusado pelo OmniRoute", lines)
+            if is_key:
+                key = ask_key(screen)
+            else:
+                rejected = tuple(model for model in correction.get("models", ()) if model in models)
+                pick_models(screen, models, choices, rejected=rejected)
+                save_preset(root, choices, total, without)
+    if attempt is None:
+        raise TerminalError(report_status(outcome, key))
+    progress = show_progress(attempt, 0)
+    notice(screen, "06  Resultado", [report_status(outcome, key), str(runner.RUNTIME_RELATIVE / attempt),
+                                     *[line for line in progress if not line.startswith(("Tempo", "Acompanhando"))]])
+    return code
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="loop-primer", description="Configure e acompanhe uma tentativa no terminal.")
+    parser.add_argument("--amkl-config", type=Path, help="JSON da configuração AMKL")
+    parser.add_argument("--math-policy", type=Path, help="JSON da política matemática atestada")
+    parser.add_argument("--manual-lean", action="store_true", help="solicitar os JSONs AMKL e política matemática")
+    parser.add_argument("--albert-root", type=Path, default=runner.albert.DEFAULT_ROOT,
+                        help="pasta da instalação local do ALBERT")
+    parser.add_argument("--formal-cooperation", action="store_true", help="preparar um apêndice com cooperação formal")
+    options = parser.parse_args(argv)
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        parser.error("execute loop-primer em um terminal interativo")
+    try:
+        return curses.wrapper(wizard, options)
+    except Cancelled as error:
+        if str(error):
+            print(error)
+        return 0
+    except (TerminalError, IngestionError, OSError, ValueError, curses.error) as error:
+        print(f"loop-primer: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

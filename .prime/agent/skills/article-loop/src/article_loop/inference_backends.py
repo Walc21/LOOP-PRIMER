@@ -22,7 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
-    CHATGPT_LUNA_MODELS, HYDROGEN, LUNA_20128_ENDPOINT, LUNA_20128_MODELS, POLICY_HEADER, RECEIPT_HEADER, SONNET,
+    HYDROGEN, LUNA_20128_ENDPOINT, POLICY_HEADER, RECEIPT_HEADER, SONNET, luna_model_group,
     luna_run_cost_authorized, operator_declaration_complete, signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
@@ -75,6 +75,46 @@ def _http_failure_detail(code: int) -> str:
     if 500 <= code <= 599:
         return f"http_{code}_provider_error"
     return f"http_{code}" if 100 <= code <= 999 else "http_invalid_status"
+
+
+def _luna_rejected_model(error: Any) -> bool:
+    if isinstance(error, dict):
+        code = error.get("code")
+        if error.get("param") == "model" or isinstance(code, str) and code.casefold() in {
+            "model_not_found", "model_not_supported", "unsupported_model", "invalid_model",
+            "model_unavailable", "model_access_denied",
+        }:
+            return True
+        error = error.get("message")
+    return isinstance(error, str) and bool(re.match(
+        r"(?:invalid model|unknown model|model not found|unsupported model|"
+        r"model ['\"`]?[\w./:-]+['\"`]? (?:not found|is not supported|is unavailable))\b",
+        error, re.IGNORECASE,
+    ))
+
+
+def _luna_error_detail(error: Any) -> str | None:
+    if _luna_rejected_model(error):
+        return "gateway_model_rejected"
+    if isinstance(error, dict):
+        code = error.get("code") or error.get("type")
+        if isinstance(code, str) and code.casefold() in {
+            "invalid_api_key", "invalid_token", "authentication_error", "unauthorized",
+        }:
+            return "credential_rejected"
+    return None
+
+
+def _luna_http_detail(status: int, raw: bytes) -> str:
+    if status in {400, 403, 404, 422} and len(raw) <= 8192:
+        try:
+            envelope = json.loads(raw, object_pairs_hook=_unique_keys)
+        except (ValueError, InferenceOutputError, RecursionError):
+            pass
+        else:
+            if isinstance(envelope, dict) and (detail := _luna_error_detail(envelope.get("error"))):
+                return detail
+    return _http_failure_detail(status)
 
 
 def _provider_cost(value: Any) -> str | None:
@@ -259,9 +299,13 @@ def build_openai_structured_request(
     ):
         raise InferenceIntegrityError("structured output reasoning effort is unsupported")
 
-    if luna_local and (endpoint != LUNA_20128_ENDPOINT or model not in LUNA_20128_MODELS
-                       or openrouter_upstream is not None or reasoning_effort is not None):
-        raise InferenceIntegrityError("local generation control is restricted to the pinned Luna transport")
+    if luna_local:
+        try:
+            luna_model_group(model)
+        except ValueError as error:
+            raise InferenceIntegrityError(str(error)) from error
+        if endpoint != LUNA_20128_ENDPOINT or openrouter_upstream is not None or reasoning_effort is not None:
+            raise InferenceIntegrityError("local generation control is restricted to the pinned Luna transport")
     if system_prompt is not None and (
         not luna_local or not isinstance(system_prompt, str)
         or not system_prompt.strip() or "\x00" in system_prompt
@@ -362,6 +406,7 @@ class LocalOpenAICompatibleBackend:
         structured_output_dialect: str | None = None,
         reasoning_effort: str | None = None,
         native_ollama_chat: bool = False,
+        luna_models: tuple[str, ...] = (),
     ):
         if type(max_response_bytes) is not int or max_response_bytes < 1024:
             raise ValueError("max_response_bytes must be an integer >= 1024")
@@ -381,6 +426,7 @@ class LocalOpenAICompatibleBackend:
             raise ValueError("native_ollama_chat must be a strict boolean")
         self.reasoning_effort = reasoning_effort
         self.native_ollama_chat = native_ollama_chat
+        self.luna_models = luna_models
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
     def preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
@@ -573,13 +619,11 @@ class LocalOpenAICompatibleBackend:
         if gateway:
             headers.update(_GATEWAY_REQUEST_HEADERS)
         if gateway_channel:
-            if target.luna_local_generation:
-                expected_model = LUNA_20128_MODELS[request.actor_kind == "evaluator"]
-            else:
+            if not target.luna_local_generation:
                 expected_model = SONNET if request.actor_kind == "evaluator" else HYDROGEN
-            if target.model != expected_model:
-                raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute model differs from the role", sent=False,
-                                            detail="gateway_role_model_mismatch")
+                if target.model != expected_model:
+                    raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute model differs from the role", sent=False,
+                                                detail="gateway_role_model_mismatch")
             if signed_gateway:
                 headers[POLICY_HEADER] = target.gateway_policy["sha256"]
             headers["Idempotency-Key"] = request.request_hash
@@ -613,7 +657,8 @@ class LocalOpenAICompatibleBackend:
                     raise InferenceBackendError(
                         "TIMEOUT" if response_status == 408 else "BACKEND_FAILURE",
                         f"backend returned HTTP {response_status}", sent=True,
-                        detail=_http_failure_detail(response_status), gateway_evidence=proof,
+                        detail=(_luna_http_detail(response_status, raw) if target.luna_local_generation
+                                else _http_failure_detail(response_status)), gateway_evidence=proof,
                     )
         except urllib.error.HTTPError as error:
             with error:
@@ -652,9 +697,10 @@ class LocalOpenAICompatibleBackend:
             if not isinstance(envelope, dict):
                 raise TypeError("response envelope must be an object")
             if "error" in envelope and "choices" not in envelope:
+                detail = _luna_error_detail(envelope["error"]) if target.luna_local_generation else None
                 raise InferenceBackendError(
                     "BACKEND_FAILURE", "backend returned an error body", sent=True,
-                    detail="provider_error_body",
+                    detail=detail or "provider_error_body",
                 )
             if native_route:
                 content = envelope["message"]["content"]
@@ -823,7 +869,8 @@ class LocalOpenAICompatibleBackend:
                         if proof.status != 200 or proof.will_close:
                             raise ValueError("gateway did not attest a reusable connection")
                         policy = verify_policy(proof.read(12289), target.gateway_policy, challenge,
-                                               require_output_limit=not luna_local, luna_local=luna_local)
+                                               require_output_limit=not luna_local, luna_local=luna_local,
+                                               luna_models=self.luna_models)
                 if luna_local and not target.luna_exploratory:
                     cap = policy["verified_call_cost_ceiling_microunits"]
                     if cap != target.charge_cap:
@@ -849,10 +896,12 @@ def _challenge_headers(challenge: str) -> dict[str, str]:
     return {"X-OmniRoute-AMKL-Challenge": challenge, "Cache-Control": "no-store"}
 
 
-def inspect_luna_catalog() -> dict[str, Any]:
-    """Check the pinned gateway catalog without dispatching an inference."""
+def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
+    """Check the exact models selected for the pinned gateway."""
     parsed = urlsplit(LUNA_20128_ENDPOINT)
     result = {"endpoint": LUNA_20128_ENDPOINT, "catalog_status": "unreachable", "listed_models": []}
+    if not models or len(set(models)) != len(models):
+        return {**result, "catalog_status": "invalid_model_selection"}
     secret = os.environ.get("OMNIROUTE_API_KEY")
     if not credential_usable(secret):
         return {**result, "catalog_status": "credential_missing"}
@@ -877,8 +926,8 @@ def inspect_luna_catalog() -> dict[str, Any]:
         rows = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             return {**result, "catalog_status": "invalid_catalog"}
-        listed = [model for model in LUNA_20128_MODELS if sum(row.get("id") == model for row in rows) == 1]
-        status = "listed" if len(listed) == len(LUNA_20128_MODELS) else "missing_or_ambiguous_model"
+        listed = [model for model in models if sum(row.get("id") == model for row in rows) == 1]
+        status = "listed" if len(listed) == len(models) else "missing_or_ambiguous_model"
         return {**result, "catalog_status": status, "listed_models": listed}
     except (TimeoutError, socket.timeout):
         return {**result, "catalog_status": "timeout"}
@@ -888,6 +937,13 @@ def inspect_luna_catalog() -> dict[str, Any]:
         return {**result, "catalog_status": "invalid_catalog"}
     finally:
         conn.close()
+
+
+def luna_catalog_status(report: Mapping[str, Any]) -> str:
+    status = report["catalog_status"]
+    if status == "http_error" and report.get("http_status") in (401, 403):
+        return "credential_rejected"
+    return status
 
 
 class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
@@ -908,11 +964,11 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
     def gateway_status(self, target: InferenceTarget) -> str:
         """ADR-072: authenticated catalog check of the pinned Luna gateway; never sends an inference.
 
-        Returns `listed` only for HTTP 200, a valid catalog and both pinned models present.
+        Returns `listed` only when every selected model appears once.
         """
         if target.endpoint != LUNA_20128_ENDPOINT:
             return "not_applicable"
-        return inspect_luna_catalog()["catalog_status"]
+        return luna_catalog_status(inspect_luna_catalog(self.luna_models or (target.model,)))
 
     def preflight(self, target: InferenceTarget) -> Mapping[str, Any]:
         if target.backend_type != "remote_openai_compatible" or target.local or target.endpoint is None:
@@ -928,16 +984,16 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
         if target.provider == GATEWAY_PROVIDER:
             isolated = gateway_network_isolated()
             credential_ready = credential_usable(os.environ.get(target.api_key_env))
-            chatgpt_luna = target.model in (*CHATGPT_LUNA_MODELS, *LUNA_20128_MODELS)
+            chatgpt_luna = target.endpoint == LUNA_20128_ENDPOINT or target.model.startswith("chatgpt/")
             if target.endpoint == LUNA_20128_ENDPOINT and (
-                not chatgpt_luna or target.model not in LUNA_20128_MODELS
-                or target.api_key_env != "OMNIROUTE_API_KEY" or target.fallback_target is not None
+                target.api_key_env != "OMNIROUTE_API_KEY" or target.fallback_target is not None
             ):
                 raise InferenceBackendError("BACKEND_FAILURE", "OmniRoute 20128 target is not authorized", sent=False)
             # Plan usage via Sign in with ChatGPT cannot enforce max_output_tokens.
             luna_local = target.luna_local_generation
-            if luna_local and (target.endpoint != LUNA_20128_ENDPOINT or target.model not in LUNA_20128_MODELS
+            if luna_local and (target.endpoint != LUNA_20128_ENDPOINT
                                or target.billing_regime != "monthly_subscription"
+                               or (self.luna_models and target.model not in self.luna_models)
                                or (not target.luna_unattested_cost and not luna_run_cost_authorized(target.charge_cap))):
                 raise InferenceBackendError("BACKEND_FAILURE", "local generation target is invalid", sent=False)
             blockers = (["gateway_output_ceiling_unsupported", "gateway_quota_groups_unverified"]
@@ -966,7 +1022,8 @@ class RemoteOpenAICompatibleBackend(LocalOpenAICompatibleBackend):
                     with self._opener.open(probe, timeout=min(3, target.timeout_seconds)) as response:
                         if response.status == 200:
                             policy = verify_policy(response.read(12289), pin, challenge,
-                                                   require_output_limit=not luna_local, luna_local=luna_local)
+                                                   require_output_limit=not luna_local, luna_local=luna_local,
+                                                   luna_models=self.luna_models)
                 except urllib.error.HTTPError as error:
                     error.close()
                 except (OSError, ValueError, http.client.HTTPException):

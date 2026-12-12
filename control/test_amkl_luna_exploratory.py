@@ -14,7 +14,7 @@ import yaml
 from control.test_m125_inference_routing import M125Base, scientific_payload
 from article_loop.budget import BudgetLedger, BudgetLimits
 from article_loop.gateway_evidence import (
-    LUNA_20128_MODELS, LUNA_EXPLORATORY_CONTROL, LUNA_MAX_RUN_COST_MICROUNITS,
+    LUNA_EXPLORATORY_CONTROL, LUNA_MAX_RUN_COST_MICROUNITS,
 )
 from article_loop.inference import (
     InferenceResult, InferenceRuntime as _Runtime, provider_failure,
@@ -24,6 +24,7 @@ from article_loop.inference import (
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
 from control.test_amkl_gateway_policy import json_bytes
+from control.test_amkl_luna_20128 import LUNA_20128_MODELS
 from control.test_inference_providers import SECRET, _Response
 from scripts import local_loopback_full_cycle as runner
 
@@ -229,6 +230,26 @@ class ExploratoryTransportTests(M125Base):
     def reservation(self):
         items = self.runtime.ledger._state_locked()["reservations"]
         return next(iter(items.values()))
+
+    def _reject_gateway_call(self, status, error):
+        self.configure(direct_start=True)
+        response = _Response(json_bytes({"error": error}))
+        response.status = status
+        response.headers = {}
+        self.connection.request.side_effect = None
+        self.connection.getresponse.return_value = response
+        with self.assertRaises(InferenceBackendError) as rejected:
+            self.runtime.execute(self.request_value, live=True)
+        self.assertTrue(rejected.exception.sent)
+        self.assertEqual(self.reservation()["status"], "UNCERTAIN")
+        self.connection.request.assert_called_once()
+        return rejected.exception.detail
+
+    def test_model_rejection_after_dispatch_leaves_reservation_uncertain(self):
+        self.assertEqual(self._reject_gateway_call(404, {"code": "model_not_found"}), "gateway_model_rejected")
+
+    def test_embedded_credential_rejection_after_dispatch_leaves_reservation_uncertain(self):
+        self.assertEqual(self._reject_gateway_call(200, {"code": "invalid_api_key"}), "credential_rejected")
 
     def test_accepted_call_has_no_challenge_no_signature_and_null_cost(self):
         self.configure()
