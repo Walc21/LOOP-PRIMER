@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `c2ffc4b1861ab2c9bfd2e405262f4d13c5db1b23fdbd6b61953b453167b98f81`
-- Registrado em: `2026-12-12T03:13:25Z`
-- Git: branch `reorganização-e-arquivamento`, HEAD `6778e0d1b0a6`
+- Fingerprint das fontes: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
+- Registrado em: `2026-12-12T03:35:33Z`
+- Git: branch `main`, HEAD `e38af36017cc`
 - Arquivos relevantes: 472
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-11 | 194 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-12 | 195 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -333,6 +333,7 @@
 | `1d0d9d40c` | 2026-12-11 | sem marco explícito | Merge pull request #82 from Walc21/codex/segunda-execucao-verdadeira |  |
 | `b89d6b8cb` | 2026-12-11 | sem marco explícito | Implementa ADR-094 e ADR-095: diagnósticos S30, tolerância Pareto e julgamento extra | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py, .prime/agent/skills/article-… |
 | `6778e0d1b` | 2026-12-11 | sem marco explícito | Consolida as três promoções e registra os ajustes do ciclo | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_… |
+| `e38af3601` | 2026-12-12 | sem marco explícito | Organiza acervo histórico e valida operação independente | .github/copilot-instructions.md, .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/skills/article-loop/SKILL.md, .prime/handoffs/02_para_03.md, .prime/handoffs/03_para_04.md |
 
 ## Decisões arquiteturais
 
@@ -9222,3 +9223,33 @@
 | deleted | `docs/auditoria-independente-amkl.md` | `9b9c6aecae9b` | `-` |
 | deleted | `docs/local-qwen-mvp-run.md` | `71ca8bc7bbc0` | `-` |
 | deleted | `docs/m1251-phase-a-audit.md` | `62472b1e646e` | `-` |
+
+### 2026-12-12T03:35:33Z — Aceitação pós-merge da versão operada por CLI
+
+- Session ID: `session-b18b1f96dfdd146a8808`
+- Fingerprint final: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
+- Git final: `e38af36017cc`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 1 modificados, 0 removidos
+
+**Mudanças**
+
+- Integrada a reorganização por fast-forward na main local e registrada a aceitação no README do acervo.
+
+**Decisões**
+
+- Validar o fluxo científico pela CLI, com o Centro de Controle fora da execução.
+
+**Validações**
+
+- No checkout e38af36 da main local, check e preflight passaram. M13 28/28, champion sintético v0001 promovido, estado CYCLE_COMPLETE e auditoria idêntica à entrega.
+- Runner de ponta a ponta e AMKL com Lean 4.28.0 passaram em dois testes de integração.
+
+**Riscos/limites**
+
+- A nova aceitação executou offline com inferência simulada. Runs reais requerem gateway e modelos disponíveis, credencial do operador e entradas validadas.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `arquivo-historico/README.md` | `8cc08a46336b` | `2e0b2f764fe4` |

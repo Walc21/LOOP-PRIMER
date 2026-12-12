@@ -95,3 +95,21 @@ depois de subir a interface loopback e completou a bateria.
 [Auditoria independente](local/validacao-offline/2026-12-12-sem-acervo/auditoria-independente-m13.json) ·
 [Bateria complementar](local/validacao-offline/2026-12-12-sem-acervo/testes-integracao-com-sandbox.log) ·
 [Auditoria do champion de congruências](local/validacao-offline/2026-12-12-sem-acervo/auditoria-champion-congruencias.json)
+
+## Aceitação após o merge local
+
+Em 12 de dezembro de 2026, o checkout integrado na `main` local
+(`e38af36`) passou no check e no preflight. A suíte M13 completou os 28
+testes. Um ciclo novo, da ingestão à publicação, concedeu `PROMOTE` ao
+champion sintético `v0001` e terminou em `CYCLE_COMPLETE`. A auditoria em
+processo separado reproduziu a entrega integralmente.
+
+O teste rodou pela CLI em um namespace sem acesso externo, com inferência
+simulada e sem iniciar o Centro de Controle. Também passaram dois testes de
+integração, um do runner de ciclo completo e outro da AMKL com Lean 4.28.0.
+Os requisitos para uma run real estão no
+[runbook](../docs/runbook.md#ciclo-completo-com-omniroute-luna).
+
+[Aceitação M13](local/validacao-offline/2026-12-12-pos-merge/aceitacao-m13.json) ·
+[Auditoria independente](local/validacao-offline/2026-12-12-pos-merge/auditoria-independente-m13.json) ·
+[Integração offline](local/validacao-offline/2026-12-12-pos-merge/testes-runner-lean.log)

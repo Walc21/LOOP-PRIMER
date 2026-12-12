@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `c2ffc4b1861ab2c9bfd2e405262f4d13c5db1b23fdbd6b61953b453167b98f81`
-- Baseline da última sessão: `c2ffc4b1861ab2c9bfd2e405262f4d13c5db1b23fdbd6b61953b453167b98f81`
+- Fingerprint atual das fontes: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
+- Baseline da última sessão: `c6429893605cd77d08be9bffbbb19fd9e22ce8e7700f3f5fdc12a9311c1cdbbd`
 - Inventário: 472 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (796611 bytes; SHA-256 `553de821f710e9d8`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (798067 bytes; SHA-256 `69087b970b1f0551`).
 
 ## Estado e limites atuais
 
@@ -30,10 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 183.
-- `session-3fcc270eec20623fe16b` — Consolidados os relatórios das três promoções reais do LOOP-PRIMER.
-  - mudança: Criado docs/execucoes/relatorio-tres-promocoes.md com as três promoções, seus artefatos, resultados, histórico de bloqueios e resumo das correções.
-  - decisão: Movidos para a lixeira a pasta auditoria dos erros e o relatório avulso docs/relatorio-correcoes-adr094-adr095.md. Os relatórios originais das execuções e as evidências de runtime foram preservados.
+- Sessões estruturadas registradas: 184.
 - `session-acda9f7b24fb74a40a42` — Organizado o acervo histórico do LOOP-PRIMER e verificada a execução offline.
   - mudança: Criado arquivo-historico/ com README, índice, 35 lotes locais e quatro grupos de evidências publicadas. Foram transferidos 3482 arquivos e atualizados os links documentais afetados.
   - decisão: Mantidas as raízes canônicas de 60 tentativas indexadas do runner e dos replays P2520, a custódia M3/M6 e três checkouts diagnósticos vinculados. A pasta arquivo-historico/local/ fica fora do Git. Código, contratos, entradas, fixtures e diretórios operacionai…
@@ -41,6 +38,10 @@
   - mudança: Transferidos 29 arquivos de planejamento, checkpoint, handoffs e relatórios para arquivo-historico.
   - decisão: Manter contratos, configurações, exemplos, guias de operação, histórico de sessões e raízes canônicas das tentativas nos caminhos operacionais.
   - risco: Validação de execução com inferência simulada em namespace sem acesso externo.
+- `session-b18b1f96dfdd146a8808` — Aceitação pós-merge da versão operada por CLI
+  - mudança: Integrada a reorganização por fast-forward na main local e registrada a aceitação no README do acervo.
+  - decisão: Validar o fluxo científico pela CLI, com o Centro de Controle fora da execução.
+  - risco: A nova aceitação executou offline com inferência simulada. Runs reais requerem gateway e modelos disponíveis, credencial do operador e entradas validadas.
 
 ## Roteamento obrigatório por escopo
 
