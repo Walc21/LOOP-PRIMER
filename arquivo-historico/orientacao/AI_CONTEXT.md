@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
-- Baseline da última sessão: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
-- Inventário: 482 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (812523 bytes; SHA-256 `06c6f2b98a8cc939`).
+- Fingerprint atual das fontes: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
+- Baseline da última sessão: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
+- Inventário: 484 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (822558 bytes; SHA-256 `277b4b818d57486f`).
 
 ## Estado e limites atuais
 
@@ -30,17 +30,15 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 191.
-- `session-303a9c479ec46ecb29a7` — Dependências do ALBERT compiladas e ciclo de certificação verificado com Lean real
-  - mudança: Corrigido o pedido local de W22 quando a revisão AMKL está sem extratos e removida a exigência de lean_proofs no esquema de saída dos autores quando ALBERT formaliza a candidata.
-  - decisão: O teste de 05h04 do Demo acionou diretamente a auditoria kernel de Compiled.lean sem teto de memória. A amostra de 05h06 mostrou 6281560 KiB RSS e o journal registrou pressão de memória. Na reprodução isolada o erro ocorreu na auditoria kernel do Demo.
-  - risco: A auditoria adicional do compilador pode alcançar a memória ou o prazo com o vocabulário math que carrega todos os campos. O ensaio aprovado declarou vocab=core para a aritmética.
-- `session-a84dbf05c41a97ec495c` — Execução de um ciclo de limites_matematica pelo terminal com OmniRoute e ALBERT
-  - decisão: Uma nova tentativa usou o perfil de entrada de 49.152 pelo launcher do terminal, com as mesmas fontes, modelos e tetos de um ciclo, 22 chamadas e zero retries.
-  - risco: O TeX canônico estava no campeão base, mas não estava na visão de W11. A tentativa real terminou antes da publicação de candidata, do ALBERT e do júri. As duas tentativas foram preservadas.
-- `session-1dbcb68fe29e965abc91` — Relatório da execução de limites_matematica e checkpoint local da branch liberdade-de-modelos
-  - mudança: Registra as duas tentativas, os hashes das fontes, o bloqueio de S10 e os quatro recibos conciliados em docs/execucoes/relatorio-limites-matematica-2026-12-12.md.
-  - decisão: Versionar o relatório e o código atual, mantendo os planos, os manuscritos e os recibos nas raízes operacionais locais.
+- Sessões estruturadas registradas: 196.
+- `session-7d61700a179a0eb96774` — Ciclo real OmniRoute sem ALBERT com o novo fechamento coletivo de M6.
+  - decisão: Verificar separadamente os dois modelos e preparar despacho direto após o catálogo exceder o teto de 1 MiB. Preservar o plano anterior sem despacho.
+- `session-f2707bb56e14674f9bc5` — Dimensionar inferência pela janela de contexto no terminal e descartar resultados recusados por ciclo.
+  - mudança: Adicionar perfil context-only para novas tentativas, sem cotas agregadas de tokens, gasto, chamadas, tentativas ou tempo total, com contabilidade e gates preservados.
+  - decisão: Uma resposta recusada conciliada é descartada. O W volta a ser elegível no ciclo seguinte. Reservas incertas mantêm bloqueio.
+  - risco: O ciclo vivo não produziu worker recusado. A API de gateway registra o limite observado localmente e mantém seus próprios limites upstream.
+- `session-963ca2804bbec3376c44` — Registrar o relatório da execução real do perfil context-only com OmniRoute e Lean local, sem ALBERT.
+  - mudança: Adicionar docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md com o plano, a ordem M6, duas rodadas do júri, consumo observado e auditoria da promoção.
 
 ## Roteamento obrigatório por escopo
 

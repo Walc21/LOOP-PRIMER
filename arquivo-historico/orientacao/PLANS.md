@@ -47,6 +47,35 @@ integração Prime Agent continua sendo `docs/compatibility.md`.
   localmente a conclusão de uma revisão sem extratos. Usar o esquema de
   propostas sobre o manuscrito para os autores no modo ALBERT.
 
+## ADR-102 — Continuidade da síntese após falta de parecer técnico
+
+- Registrar no pacote M6 os IDs de propostas técnicas sem aprovação de S20.
+  Preservar os recibos e a ordem do despacho.
+- No M7, verificar a lista contra as propostas e os pareceres congelados,
+  recusar as operações afetadas e suas dependentes e aproveitar as demais.
+- Cobrir em teste offline a consolidação após S20, o descarte no merge e o
+  bloqueio de pacotes sem motivo verificável.
+
+## ADR-103 — Parecer S20 antes do fechamento coletivo
+
+- Executar a produção dos workers routed antes de publicar qualquer
+  DepartmentPacket. Verificar a condição no orquestrador e no recebimento.
+- Entregar a W21 e W22 solicitações técnicas com identidade e material
+  exato, além da revisão de escopo AMKL quando aplicável. Selar a
+  disposição de S20 enquanto os departamentos ainda estão abertos.
+- Manter a exigência de aprovação por proposta para operações técnicas,
+  usando a exclusão individual do ADR-102 no merge.
+- Exercitar localmente a ordem de despacho, aprovação, ausência de
+  parecer e tentativa de publicação antecipada.
+
+## ADR-104 — Inferência dimensionada pelo contexto
+
+- Retirar cotas de gasto, de chamadas e de tokens da admissão de novas
+  tentativas do terminal. Dimensionar a geração pela janela de contexto.
+- Descartar respostas conciliadas recusadas no mesmo ciclo e manter
+  independentes os demais workers e gates.
+- Validar offline e executar uma tentativa autorizada com OmniRoute.
+
 ## Piloto operacional P02 — custódia local de respostas
 
 - Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob

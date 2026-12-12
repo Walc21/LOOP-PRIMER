@@ -3,12 +3,13 @@ from __future__ import annotations
 import hashlib, json, os, re, shutil, stat, tempfile, unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
-from .activation import DEPARTMENTS
+from .activation import CHILDREN, DEPARTMENTS
 import jsonschema
 from .prompts import PromptContractError, validate_output
 from .schema_validation import validator
 from .store import DurableStore, IntegrityError
 from .state_machine import State
+from .technical_review import approves, needs_review, read_dispositions, request_id
 
 class SynthesisError(RuntimeError): pass
 def _json(v: Any) -> bytes: return json.dumps(v, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
@@ -165,6 +166,51 @@ def candidate_edit_scope(champion: str|Path) -> dict[str,Any]:
         except UnicodeDecodeError: continue
         existing.append(rel)
     return {"existing":sorted(existing),"create_roots":list(EDIT_ROOTS),"annotation_root":ANNOTATION_ROOT}
+
+
+def _technical_rejections(root, packets, proposals, hashes):
+    s20 = next(packet for packet in packets if packet["department_id"] == "S20")
+    commitments = [locator.removeprefix("technical:dispositions:") for locator in s20["evidence_locators"]
+                   if locator.startswith("technical:dispositions:")]
+    if not commitments and not any("unapproved_technical_proposal_ids" in packet for packet in packets):
+        return {}
+    if commitments and (len(commitments) != 1 or read_dispositions(root, s20, commitments[0])
+                        != s20["dependency_reviews"]):
+        raise SynthesisError("S20 packet differs from the live technical dispositions")
+    if not commitments and s20["dependency_reviews"]:
+        raise SynthesisError("S20 approvals lack a live technical disposition")
+    reviews = {item["proposal_id"]: item for item in s20["dependency_reviews"]}
+    if len(reviews) != len(s20["dependency_reviews"]):
+        raise SynthesisError("duplicate technical reviews in S20 packet")
+    excluded = {}
+    for packet in packets:
+        unapproved = set()
+        for proposal_id in packet["proposal_ids"]:
+            proposal = proposals[proposal_id]
+            if proposal["role_id"] not in CHILDREN[packet["department_id"]]:
+                raise SynthesisError("department packet claims a proposal from another department")
+            if not needs_review(proposal):
+                continue
+            review = reviews.get(proposal_id)
+            if review is None or not approves(review, proposal):
+                unapproved.add(proposal_id)
+            elif f"technical:request:{request_id(proposal, hashes[proposal_id], s20['run_id'])}" not in review["evidence_locators"]:
+                raise SynthesisError("S20 approval is bound to different technical proposal bytes")
+        if unapproved != set(packet.get("unapproved_technical_proposal_ids", [])):
+            raise SynthesisError("department dispositions disagree with technical approvals")
+        excluded.update(dict.fromkeys(unapproved, "technical proposal has no compatible S20 approval"))
+    while True:
+        dependent = {}
+        for proposal_id, proposal in proposals.items():
+            if proposal_id not in excluded:
+                blocked = sorted(excluded.keys() & set(proposal["dependencies"]))
+                if blocked:
+                    dependent[proposal_id] = "depends on rejected proposal " + blocked[0]
+        if not dependent:
+            return excluded
+        excluded.update(dependent)
+
+
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
     def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
@@ -224,6 +270,7 @@ class M7Pipeline:
             if proposal["cycle_id"]!=cycle_id or proposal["base_hash"]!=base_hash or proposal["schema_version"]!=schema_version: raise SynthesisError("proposal identity differs")
             if any(dep not in proposals for dep in proposal["dependencies"]): raise SynthesisError("proposal dependency is absent")
         if set(rejections)-set(proposals) or any(not isinstance(r,str) or not r for r in rejections.values()): raise SynthesisError("rejection names an unknown proposal or lacks a reason")
+        rejections.update(_technical_rejections(self.root, packets, proposals, hashes))
         if any(dep in rejections for item,p in proposals.items() if item not in rejections for dep in p["dependencies"]): raise SynthesisError("accepted proposal depends on a rejected proposal")
         todo=set(proposals)-set(rejections); order=[]
         while todo:
@@ -239,7 +286,8 @@ class M7Pipeline:
         Read-only against the champion tree.  Returns ``{proposal_id: reason}``;
         the caller passes it to :meth:`synthesize`.  Nothing is repaired."""
         draft=self.synthesize(receipts,run_id=run_id)
-        return self._screen(self._frozen_proposals(draft),Path(champion))
+        rejected = {item["proposal_id"]: item["reason"] for item in draft["decision"]["rejected"]}
+        return {**rejected, **self._screen(self._frozen_proposals(draft), Path(champion))}
     def _screen(self,proposals,champion: Path) -> dict[str,str]:
         rejected={}; touched={}; scope=candidate_edit_scope(champion)
         scope["_existing"]=set(scope["existing"])

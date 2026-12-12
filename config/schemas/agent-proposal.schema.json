@@ -87,6 +87,15 @@
         "properties": {"verdict": {"enum": ["approve", "reject", "abstain"]},
                        "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}}
     },
+    "technical_reviews": {
+      "type": "object",
+      "maxProperties": 15,
+      "additionalProperties": false,
+      "patternProperties": {"^[a-f0-9]{64}$": {
+        "type": "object", "additionalProperties": false, "required": ["verdict", "reason"],
+        "properties": {"verdict": {"enum": ["approve", "reject", "abstain"]},
+                       "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}}
+    },
     "affected_claims": {"type": "array", "uniqueItems": true, "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
     "dependencies": {"type": "array", "uniqueItems": true, "maxItems": 64, "items": {"type": "string", "minLength": 1, "maxLength": 256}},
     "risk": {

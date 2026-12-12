@@ -97,8 +97,9 @@ LOOP_PRIMER_TEST_ALBERT_ROOT=/home/victor/Projetos/ALBERT \
   .venv/bin/python -m unittest control.test_albert.AlbertFullCycleTests
 ```
 
-Deixe o total em branco para rodar sem teto por contagem. A tentativa conserva
-a janela técnica de chamadas, tokens e tempo. O segundo limite conta ciclos
+Deixe o total em branco para rodar sem teto por contagem. O terminal usa
+`--context-only`, com contabilidade de uso e geração dimensionada pelo contexto.
+O segundo limite conta ciclos
 completos consecutivos sem promoção. Revise o envelope e digite `INICIAR`
 para autorizar o despacho. A interface acompanha a finalização de cada ciclo.
 Ao atingir um dos limites, o runner encerra antes de abrir outro ciclo.
@@ -157,6 +158,9 @@ geração offline. `prepare` congela as rotas no plano. Para declarar toda a
 política em YAML, passe o [perfil Luna v6](examples/amkl-inference-omniroute-luna-direct.yaml)
 a `--inference-config` em vez de `--luna-models`.
 `preflight` verifica a admissão e pode consultar o catálogo do gateway.
+Passe `--context-only` em novas preparações manuais quando quiser usar
+o mesmo perfil do terminal. Ele dispensa cotas de execução e deixa respostas
+recusadas com consumo conciliado fora do ciclo atual.
 Se a rota declarada deve chamar diretamente os modelos configurados,
 inclua `--skip-luna-catalog` no `prepare`. O plano congela essa escolha.
 Para o perfil de apêndice certificado em um ciclo, habilite

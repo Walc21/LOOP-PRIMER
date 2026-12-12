@@ -9,7 +9,7 @@
   "scope": ["page:1"],
   "input_locators": ["article.pdf#page=1"],
   "requested_output_schema": "agent-proposal.schema.json",
-  "prompt_version": "sha256:2a21ac799284e18d46c68469ae113e7bedef7f14bb01657d0984090670296e4f",
+  "prompt_version": "sha256:07925a654a00e9fb781194a2a2d32c4d21998b4d665d44953d103e89f16fd4e7",
   "constraints": ["offline"],
   "created_at": "2026-08-13T12:00:00Z"
 }

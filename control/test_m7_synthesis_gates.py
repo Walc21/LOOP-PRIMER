@@ -21,9 +21,12 @@ from article_loop.activation import ActivationPlanner
 from article_loop.blackboard import Blackboard, Impact
 from article_loop import gates
 from article_loop.gates import REQUIRED_GATES, compare, record_math_verification, run_gates
+from article_loop.inference import agent_proposal_model_schema
+from article_loop.orchestrator import OrchestrationError
 from article_loop.state_machine import State
 from article_loop.store import DurableStore, IntegrityError
 from article_loop.synthesis import M7Pipeline, SynthesisError, tree_hash
+from article_loop.technical_review import REVIEWERS, freeze_requests
 
 
 class M7VerifierSecurityTests(unittest.TestCase):
@@ -209,6 +212,88 @@ class M7ReceiptIntegrationTests(unittest.TestCase):
         jsonschema.validate(report, json.loads((self.root / "config/schemas/gate-report.schema.json").read_text()))
         self.assertEqual(tuple(item["gate_id"] for item in report["gates"]), REQUIRED_GATES)
         self.assertEqual(store.snapshot(self.run_id)["state"], "GATES_PASSED")
+
+    def test_all_workers_settle_before_packets_and_late_operations_get_s20_disposition(self):
+        async def manager_for(department):
+            child = (await self.orchestrator.status(self.run_id))["children"][department]
+            return self.fake.for_child(child["child_id"], actor_role=department)
+
+        async def deliver(role, proposal):
+            parent = f"S{role[1]}0"
+            await self.orchestrator.advance_department(
+                self.run_id, parent, adapter=await manager_for(parent), workers=(role,))
+            path = self.root / "workspaces" / self.run_id / "cycle-0000" / role / "receipt.json"
+            wire = self._canonical(proposal)
+            path.write_bytes(wire)
+            await self.orchestrator.receipt(
+                self.run_id, sender_role=role, parent_role=parent, path=path,
+                sha256=hashlib.sha256(wire).hexdigest())
+
+        async def dispatch():
+            await self.orchestrator.run_cycle(
+                run_id=self.run_id, plan=self.plan, allow_test_doubles=True)
+            self.orchestrator.begin_worker_phase(self.run_id)
+            for department in ("S30", "S10", "S40", "S50", "S20"):
+                for suffix in (1, 2, 3):
+                    role = f"W{department[1]}{suffix}"
+                    if role in REVIEWERS:
+                        continue
+                    proposal = self._proposal(role)
+                    if role in {"W11", "W31", "W41", "W51", "W23"}:
+                        proposal["risk"]["technical_effect_possible"] = True
+                    if role == "W52":
+                        proposal["dependencies"] = ["p-W51"]
+                    await deliver(role, proposal)
+                with self.assertRaisesRegex(OrchestrationError, "settled worker phase"):
+                    await self.orchestrator.consolidate_department(
+                        self.run_id, department, adapter=await manager_for(department))
+            self.assertFalse(any(role.startswith("S") for role in
+                                 (await self.orchestrator.status(self.run_id))["receipts"]))
+            view = freeze_requests(
+                self.orchestrator, await self.orchestrator.status(self.run_id), champion)
+            request_ids = {item["role_id"]: item["id"] for item in view["requests"]}
+            self.assertEqual(set(request_ids), {"W11", "W31", "W41", "W51", "W23"})
+            for role in REVIEWERS:
+                schema = agent_proposal_model_schema(self.root, role, self.run_id, 0)
+                self.assertCountEqual(schema["properties"]["technical_reviews"]["required"],
+                                      request_ids.values())
+                proposal = self._proposal(role)
+                proposal["patch_or_operations"] = {"kind": "no_op", "justification": "Review only."}
+                proposal["technical_reviews"] = {
+                    key: {"verdict": "abstain" if worker in {"W51", "W23"} else "approve",
+                          "reason": "Synthetic review fixture"}
+                    for worker, key in request_ids.items()
+                }
+                await deliver(role, proposal)
+            state = self.orchestrator.settle_worker_phase(self.run_id, champion)
+            self.assertTrue(state["technical_review_sha256"])
+            self.assertFalse(any(role.startswith("S") for role in state["receipts"]))
+            for department in ("S20", "S30", "S10", "S40", "S50"):
+                await self.orchestrator.consolidate_department(
+                    self.run_id, department, adapter=await manager_for(department))
+            return await self.orchestrator.status(self.run_id)
+
+        champion = self.root / "versions/champion/v0000"
+        receipts = asyncio.run(dispatch())["receipts"]
+        s20 = json.loads(Path(receipts["S20"]["immutable_path"]).read_bytes())
+        self.assertEqual(s20["status"], "complete")
+        self.assertEqual(s20["unapproved_technical_proposal_ids"], ["p-W23"])
+        self.assertEqual({review["proposal_id"] for review in s20["dependency_reviews"]},
+                         {"p-W11", "p-W31", "p-W41"})
+        pipe = M7Pipeline(self.root)
+        excluded = pipe.screen_proposals(receipts, run_id=self.run_id, champion=champion)
+        self.assertEqual(set(excluded), {"p-W23", "p-W51", "p-W52"})
+        synthesis = pipe.synthesize(receipts, run_id=self.run_id, rejections=excluded)
+        store = DurableStore(self.root)
+        pipe.record_synthesis(store, synthesis)
+        result = pipe.build(synthesis, champion)
+        pipe.record_candidate(store, result)
+        candidate = self.root / "versions/challengers" / result["candidate_id"]
+        self.assertTrue((candidate / "evidence/w11.txt").is_file())
+        self.assertTrue((candidate / "evidence/w41.txt").is_file())
+        self.assertFalse((candidate / "evidence/w51.txt").exists())
+        self._approve(candidate)
+        self.assertTrue(pipe.execute_and_record_gates(store, candidate)["overall_pass"])
 
     def test_receipt_path_hash_and_permission_tampering_fail_closed(self):
         state = self._m6_state()

@@ -88,7 +88,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                                  synthetic_article=True)
         self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
         self.assertEqual(outcome["state"], "CYCLE_COMPLETE")
-        self.assertEqual(roles, ["W11", "W22", "W31", "W41", "W51"])
+        self.assertEqual(roles, ["W11", "W31", "W41", "W51", "W22"])
         self.assertEqual(len(jury.calls), 7)
         self.assertEqual(outcome["audit"]["routed_inference"]["calls"], 12)
 
@@ -257,6 +257,50 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         for role, target_id in result["inference_selection"]["roles"].items():
             self.assertEqual(plan["models"][target_id], choices[role])
         catalog.assert_called_once_with(tuple(sorted(set(choices.values()))))
+
+    def test_context_only_plan_admits_without_token_call_or_runtime_quotas(self):
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        settings, policy = self._amkl_inputs()
+        with (
+            patch.object(runner.RunSettings, "verifier", return_value=None),
+            patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+            patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+            patch.object(runner, "_run", return_value={"status": "simulated"}) as execute,
+        ):
+            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=policy,
+                                  skip_luna_catalog=True, context_only=True)
+            for field in ("max_calls", "max_retries", "max_tokens", "max_wall_seconds",
+                          "external_cost_microunits"):
+                self.assertIsNone(plan["limits"][field])
+            self.assertTrue(runner.preflight(plan["attempt_id"])["configuration_ready"])
+            self.assertEqual(runner.run(plan["attempt_id"]), {"status": "simulated"})
+            self.assertEqual(execute.call_args.args[3:5], (None, None))
+
+        attempt = runner._attempt_dir(plan["attempt_id"])
+        registry = runner.ModelRegistry.from_project(attempt)
+        target = registry.target(registry.role_routes["W11"]["targets"][0])
+
+        @dataclass(frozen=True)
+        class Request:
+            prompt: str = "texto " * 6500
+            system_prompt: str = "Check the source."
+            effective_routing_role_id: str = "W11"
+            activation_mode: str = "RUN"
+            max_output_tokens: int = target.context_limit
+            estimate_tokens: int = 1
+            prompt_hash: str = ""
+            requested_output_tokens: int | None = None
+
+        runtime = SimpleNamespace(registry=registry, contract_root=attempt)
+        with patch("article_loop.inference.transport_schema", return_value={}):
+            compiled = runner.InferenceRuntime.compile_request(runtime, Request())
+        self.assertGreater(compiled.estimate_tokens, 32768)
+        self.assertEqual(compiled.estimate_tokens + compiled.max_output_tokens, target.context_limit)
 
     def test_terminal_policy_binds_an_open_or_extended_technical_window(self):
         for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):

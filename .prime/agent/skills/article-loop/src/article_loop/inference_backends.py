@@ -26,7 +26,7 @@ from .gateway_evidence import (
     luna_run_cost_authorized, operator_declaration_complete, signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
-    _MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER, MAX_OUTPUT_TOKENS,
+    _MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
     InferenceBackendError,
     InferenceConfigError,
     InferenceIntegrityError,
@@ -236,7 +236,7 @@ def build_ollama_native_structured_request(
         raise InferenceIntegrityError("Ollama prompt is invalid")
     if (type(max_output_tokens) is not int or max_output_tokens < 1
             or type(target_max_output_tokens) is not int
-            or max_output_tokens > min(target_max_output_tokens, MAX_OUTPUT_TOKENS)):
+            or max_output_tokens > target_max_output_tokens):
         raise InferenceIntegrityError("Ollama output token ceiling is invalid")
     if not isinstance(schema, Mapping):
         raise InferenceIntegrityError("Ollama output schema is invalid")
@@ -287,7 +287,7 @@ def build_openai_structured_request(
     if (
         type(max_output_tokens) is not int or max_output_tokens < 1
         or type(target_max_output_tokens) is not int
-        or max_output_tokens > min(target_max_output_tokens, MAX_OUTPUT_TOKENS)
+        or max_output_tokens > target_max_output_tokens
     ):
         raise InferenceIntegrityError("structured output token ceiling is invalid")
     if not isinstance(schema_name, str) or _SCHEMA_NAME.fullmatch(schema_name) is None:

@@ -26,6 +26,7 @@ from .prompts import PromptContractError, compile_prompt, expected_prompt_versio
 from .store import DurableStore, StoreError, TransitionError
 from .ingestion import validate_source_ready
 from .state_machine import State
+from .technical_review import REVIEWERS, approves, needs_review, pending_workers
 
 SCHEMA_VERSION = "1.1.0"
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
@@ -152,6 +153,8 @@ class Orchestrator:
             "BOOTSTRAPPED": {"run_id", "pdf_path", "pdf_sha256", "base_hash"},
             "PLAN": {"cycle_id", "activation", "activation_hash", "raw"},
             "DEPARTMENTS_RUNNING": set(),
+            "WORKER_PHASE": {"cycle_id"},
+            "WORKERS_SETTLED": {"cycle_id", "review_sha256"},
             "ADMISSION_PREPARED": {"role_id", "cycle_id", "task_hash", "view_hash", "prompt_hash", "prompt_version", "workspace"},
             "SPAWN_INTENT": {"role_id", "cycle_id", "name", "parent_id"},
             "HANDLE": {"role_id", "cycle_id", "child_id", "name", "session_dir", "model", "parent_id", "actor_role", "depth", "status", "task_hash", "view_hash", "prompt_hash", "prompt_version", "workspace"},
@@ -185,6 +188,10 @@ class Orchestrator:
             raise OrchestrationError("invalid HANDLE payload")
         if kind == "RECEIPT" and (not _SHA.fullmatch(str(payload["sha256"])) or payload["schema_version"] != SCHEMA_VERSION):
             raise OrchestrationError("invalid RECEIPT payload")
+        if kind in {"WORKER_PHASE", "WORKERS_SETTLED"} and (
+                type(payload["cycle_id"]) is not int
+                or (kind == "WORKERS_SETTLED" and not _SHA.fullmatch(str(payload["review_sha256"])))):
+            raise OrchestrationError("invalid worker phase payload")
         if kind in {"PAUSED", "RESUMED"} and not isinstance(payload["pause_id"], str):
             raise OrchestrationError("invalid pause event")
 
@@ -223,6 +230,11 @@ class Orchestrator:
                 elif "champion" in p:
                     state.update(champion=p["champion"], base_hash=p["base_hash"])
             elif k == "DEPARTMENTS_RUNNING": state["state"] = "DEPARTMENTS_RUNNING"
+            elif k == "WORKER_PHASE" and p["cycle_id"] == state["cycle_id"]:
+                state["worker_phase_cycle"] = p["cycle_id"]
+            elif k == "WORKERS_SETTLED" and p["cycle_id"] == state["cycle_id"]:
+                state["settled_worker_cycle"] = p["cycle_id"]
+                state["technical_review_sha256"] = p["review_sha256"]
             elif k == "HANDLE":
                 state["children_by_cycle"].setdefault(str(p["cycle_id"]), {})[p["role_id"]] = p
                 if p["cycle_id"] == state["cycle_id"]: state["children"][p["role_id"]] = p
@@ -656,19 +668,61 @@ class Orchestrator:
                 locator = task_view(self, state, role, amkl)
                 if locator:
                     inputs.append(locator)
+            if role in REVIEWERS and state.get("worker_phase_cycle") == state["cycle_id"]:
+                from .technical_review import request_locator
+                inputs.append(request_locator(self.root, state))
         else:
             inputs.extend(f"child-task:{state['children'][child]['task_hash']}" for child in CHILDREN[role] if child in state["children"])
         return {"schema_version":SCHEMA_VERSION,"task_id":f"{state['run_id']}-{role}-c{state['cycle_id']:04d}","run_id":state["run_id"],"cycle_id":state["cycle_id"],"role_id":role,"activation_mode":state["activation"][role],"created_at":_now(),"base_hash":state["base_hash"],"scope":scope,"input_locators":inputs,"requested_output_schema":schema,"prompt_version":expected_prompt_version(self.root,role,schema),"constraints":["workspace_isolated_output_only","receipt_only","no_champion_write","inputs_read_only"]}
 
-    async def advance_department(self, run_id: str, department: str, *, adapter: Any | None = None, dry_run: bool = False) -> dict[str, Any]:
+    async def advance_department(self, run_id: str, department: str, *, adapter: Any | None = None, dry_run: bool = False,
+                                 workers: tuple[str, ...] | None = None) -> dict[str, Any]:
         run=self._run(run_id); adapter=adapter or self.adapter
         if department not in DEPARTMENTS or adapter is None or getattr(adapter,"actor_role",None)!=department: raise OrchestrationError("department actor context is required")
         state=self._state(run); self._guard(state); handle=state["children"].get(department)
         if not handle or handle["child_id"] != getattr(adapter,"actor_id",None) or handle["depth"] != 1: raise OrchestrationError("submanager session does not match admitted handle")
         if dry_run: return state
-        for role in CHILDREN[department]:
+        if workers is not None and not set(workers) <= set(CHILDREN[department]):
+            raise OrchestrationError("worker selection differs from the department")
+        for role in CHILDREN[department] if workers is None else workers:
             if state["activation"].get(role) != "FREEZE": await self._admit(run,state["cycle_id"],role,adapter)
         return self._save_snapshot(run)
+
+    def begin_worker_phase(self, run_id: str) -> None:
+        run = self._run(run_id)
+        with self._lock(run):
+            state = self._state(run)
+            self._guard(state)
+            cycle = state["cycle_id"]
+            if (getattr(self.adapter, "actor_role", None) != "M00"
+                    or state["state"] != "DEPARTMENTS_RUNNING"):
+                raise OrchestrationError("worker phase requires an admitted routed cycle")
+            if state.get("worker_phase_cycle") == cycle:
+                return
+            if any(role.startswith("W") for role in state["children"]) or state["receipts"]:
+                raise OrchestrationError("cannot add worker phase to an already dispatched cycle")
+            self._append(run, "WORKER_PHASE", f"{run}:c{cycle}:workers", {"cycle_id": cycle})
+
+    def _require_worker_barrier(self, state: Mapping[str, Any]) -> None:
+        if state.get("worker_phase_cycle") == state["cycle_id"] and (
+                pending_workers(state) or state.get("settled_worker_cycle") != state["cycle_id"]):
+            raise OrchestrationError("department packets require the settled worker phase")
+
+    def settle_worker_phase(self, run_id: str, champion: Path) -> dict[str, Any]:
+        from .technical_review import publish_reviews
+
+        run = self._run(run_id)
+        with self._lock(run):
+            state = self._state(run)
+            self._guard(state)
+            cycle = state["cycle_id"]
+            if (getattr(self.adapter, "actor_role", None) != "M00"
+                    or state.get("worker_phase_cycle") != cycle or pending_workers(state)):
+                raise OrchestrationError("cannot settle a worker phase with outstanding receipts")
+            _, digest = publish_reviews(self, state, champion)
+            self._append(run, "WORKERS_SETTLED", f"{run}:c{cycle}:workers-settled",
+                         {"cycle_id": cycle, "review_sha256": digest})
+            return self._save_snapshot(run)
 
     async def publish_frozen_department(self, run_id: str, department: str) -> dict[str, Any]:
         """M00 records no change for a department excluded by the canonical AMKL plan."""
@@ -681,8 +735,11 @@ class Orchestrator:
             state = self._state(run)
             self._guard(state)
             cycle = state["cycle_id"]
+            self._require_worker_barrier(state)
             amkl = cycle_binding(self.root, run, cycle, activation_sha256=state["activation_hash"])
-            if (amkl is None or _hash(_bytes(amkl)) != state.get("amkl_plan_sha256")
+            phase = state.get("worker_phase_cycle") == cycle
+            if ((amkl is None and not phase)
+                    or (amkl is not None and _hash(_bytes(amkl)) != state.get("amkl_plan_sha256"))
                     or state["activation"].get(department) != "FREEZE"
                     or any(role in state["children"] for role in (department, *CHILDREN[department]))):
                 raise OrchestrationError("department does not have a frozen AMKL admission")
@@ -694,7 +751,8 @@ class Orchestrator:
                 "base_hash": state["base_hash"], "proposal_ids": [], "specialist_task_ids": [],
                 "dependency_reviews": [], "status": "no_change",
                 "no_change_justification": "The canonical activation plan froze this department.",
-                "evidence_locators": [f"amkl:plan:{state['amkl_plan_sha256']}"], "created_at": plan["at"],
+                "evidence_locators": [f"amkl:plan:{state['amkl_plan_sha256']}" if amkl
+                                      else f"m5:plan:{state['activation_hash']}"], "created_at": plan["at"],
             }
             validate_output(self.root, "department-packet.schema.json", packet)
             encoded = _bytes(packet)
@@ -716,6 +774,8 @@ class Orchestrator:
         if _PARENTS.get(sender_role) != parent_role or not _SHA.fullmatch(sha256) or schema_version != SCHEMA_VERSION: raise OrchestrationError("invalid receipt parentage or envelope")
         with self._lock(run):
             state=self._state(run); self._guard(state); child=state["children"].get(sender_role)
+            if sender_role.startswith("S"):
+                self._require_worker_barrier(state)
             if not child or child["cycle_id"] != state["cycle_id"] or child["status"] in {"FAILED","CANCELLED"}: raise OrchestrationError("sender is not receipt-compatible")
             old=state["receipts"].get(sender_role)
             if old:
@@ -776,6 +836,7 @@ class Orchestrator:
         run=self._run(run_id); adapter=adapter or self.adapter
         if getattr(adapter,"actor_role",None)!=department: raise OrchestrationError("only the owning submanager consolidates")
         state=self._state(run); self._guard(state); target=self._workspace(run,state["cycle_id"],department)/"department-packet.json"
+        self._require_worker_barrier(state)
         accepted=state["receipts"].get(department)
         if accepted:
             if accepted.get("parent_role") != "M00" or accepted.get("path") != str(target) or accepted.get("cycle_id") != state["cycle_id"] or accepted.get("schema_version") != SCHEMA_VERSION:
@@ -806,7 +867,7 @@ class Orchestrator:
             except (json.JSONDecodeError, PromptContractError) as error: raise OrchestrationError("immutable receipt schema invalid") from error
             if proposal.get("role_id")!=r or proposal.get("cycle_id")!=state["cycle_id"] or proposal.get("base_hash")!=state["base_hash"]: raise OrchestrationError("immutable receipt identity differs")
             proposals.append(proposal)
-        technical=[x for x in proposals if x.get("risk",{}).get("technical_effect_possible") and x["patch_or_operations"]["kind"]!="no_op"]
+        technical=[proposal for proposal in proposals if needs_review(proposal)]
         if target.exists():
             self._regular(target, self._workspace(run,state["cycle_id"],department))
             # Publication is write-once.  A retry only reuses these exact bytes
@@ -821,19 +882,30 @@ class Orchestrator:
         else:
             review_index: dict[str, dict[str, Any]]={}
             s20=state["receipts"].get("S20")
-            if s20:
+            phase = state.get("worker_phase_cycle") == state["cycle_id"]
+            if phase:
+                from .technical_review import read_dispositions
+                live_reviews = read_dispositions(self.root, state, state["technical_review_sha256"])
+                review_index = {item["proposal_id"]: item for item in live_reviews}
+            elif s20:
                 try: source_packet=json.loads(self._frozen_receipt(run,s20)); validate_output(self.root,"department-packet.schema.json",source_packet)
                 except (json.JSONDecodeError, PromptContractError) as error: raise OrchestrationError("S20 dependency packet is invalid") from error
                 if source_packet.get("department_id") != "S20" or source_packet.get("run_id") != run or source_packet.get("cycle_id") != state["cycle_id"] or source_packet.get("base_hash") != state["base_hash"]: raise OrchestrationError("S20 dependency packet identity differs")
                 review_index={x["proposal_id"]:x for x in source_packet["dependency_reviews"]}
-            reviews=[]; missing_review=False
+            reviews=[]; missing_review=[]
             for proposal in technical:
                 review=review_index.get(proposal["proposal_id"])
-                valid=isinstance(review,dict) and review.get("proposal_id")==proposal["proposal_id"] and review.get("reviewer_role_id")=="S20" and review.get("status")=="approved" and review.get("cycle_id")==state["cycle_id"] and review.get("base_hash")==state["base_hash"] and isinstance(review.get("evidence_locators"),list) and bool(review["evidence_locators"])
-                if valid: reviews.append(review)
-                else: missing_review=True
-            status="no_change" if not workers else ("blocked" if missing_review else "complete")
+                if review is not None and approves(review, proposal):
+                    reviews.append(review)
+                else:
+                    missing_review.append(proposal["proposal_id"])
+            status="no_change" if not workers else ("blocked" if missing_review and not phase else "complete")
             packet={"schema_version":SCHEMA_VERSION,"packet_id":f"{run}-{department}-c{state['cycle_id']:04d}","run_id":run,"cycle_id":state["cycle_id"],"department_id":department,"base_hash":state["base_hash"],"proposal_ids":[x["proposal_id"] for x in proposals],"specialist_task_ids":[state["children"][r]["task_hash"] for r in workers],"dependency_reviews":reviews,"status":status,"no_change_justification":(None if workers else ("every active worker of this department failed individually: "+", ".join(failed) if failed else "no active worker exists for this department")),"evidence_locators":[state["receipts"][r]["immutable_path"] for r in workers]+[f"failed-role:{r}" for r in failed] or [str(self.root / "versions" / "champion" / state.get("champion", "v0000") / "manifest.json")],"created_at":_now()}
+            if phase and department == "S20" and workers:
+                packet["dependency_reviews"] = live_reviews
+                packet["evidence_locators"].append(f"technical:dispositions:{state['technical_review_sha256']}")
+            if phase and missing_review:
+                packet["unapproved_technical_proposal_ids"] = sorted(missing_review)
             if department == "S20" and state.get("amkl_plan_sha256"):
                 from .amkl.operational import cycle_binding, cycle_reviews
 

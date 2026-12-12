@@ -270,7 +270,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
 
     _require(type(revision_limit) is int and 0 <= revision_limit <= MAX_FORMAL_REVISIONS,
              "invalid formal revision limit")
-    _require(type(formal_cooperation) is bool and (not formal_cooperation or revision_limit > 0),
+    _require(type(formal_cooperation) is bool and (not formal_cooperation or revision_limit > 0 or registry.context_only),
              "invalid formal cooperation mode")
     batch_review = revision_limit == FORMAL_REPLACEMENT_COUNT
     _require(not batch_review or formal_cooperation, "formal replacement batches require verified cooperation")
@@ -317,6 +317,21 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                                    "drafts": hashes[:-1], "final": hashes[-1]},
                          "formal revision chain differs from settled inference")
                 draft_receipts.update(hashes[:-1])
+    discards = {}
+    if registry.context_only:
+        from .orchestrator import Orchestrator
+
+        cycle = None
+        for event in Orchestrator(root)._events(run_id):
+            payload = event["payload"]
+            if event["event_type"] == "PLAN":
+                cycle = payload["cycle_id"]
+            elif event["event_type"] == "FAILED":
+                if match := re.fullmatch(r"discarded receipt=(\S+) call=(\S+) response_sha256=(\S+)", payload["reason"]):
+                    discards[match[2]] = (cycle, payload["role_id"], match[1], match[3])
+        discards = {call: value for call, value in discards.items() if value[0] <= cycle_id}
+        _require(discards.keys() <= calls, "a discarded worker lacks a reconciled receipt")
+
     contexts = {cycle_id: (synthesis, record)}
     if settings is not None and cycle_id:
         for relative in ("state/checkpoints", "state/decisions", "state/locks", "state/snapshots",
@@ -360,6 +375,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                     if locally_skipped_review(root, run_id, cycle, proposal):
                         expected.discard(envelope["sender_role"])
         observed = {item["role_id"] for item in receipts if item.get("actor_kind") != "evaluator"
+                    and item["call_id"] not in discards
                     and item["cycle_id"] == cycle}
         _require(observed == expected, "routed role coverage differs")
         if cycle_record is None:
@@ -420,6 +436,14 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 judgments[(cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(prior_meta) + b"\n"))] = prior_meta["meta_reviewer_id"]
             formal["extra_judgment_rounds"] = formal.get("extra_judgment_rounds", 0) + len(prior_dirs)
     for receipt in receipts:
+        discard = discards.get(receipt["call_id"])
+        if discard is not None:
+            _require(receipt.get("actor_kind") is None and discard == (
+                receipt["cycle_id"], receipt["role_id"], receipt["receipt_id"], str(receipt.get("response_hash"))),
+                "discarded worker receipt identity differs")
+            _require(not any(proposal["sender_role"] == receipt["role_id"]
+                             for proposal in proposals_by_cycle[receipt["cycle_id"]].values()),
+                     "discarded worker still delivered an M6 proposal")
         route = routes.get(receipt["route_decision_hash"])
         _require(route is not None and route["routing_policy_hash"] == ledger.routing_policy_hash, "inference route binding differs")
         for field in ("target_id", "provider", "model", "routing_policy_hash", "backend_type", "context_hash", "privacy_mode", "attempt", "independence_group"):
@@ -432,8 +456,10 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 raise DeliveryError("raw response receipt evidence differs") from error
         if output is None:
             _require(
-                receipt.get("actor_kind") == "evaluator"
-                and receipt.get("finish_reason") == "schema_invalid"
+                (discard is not None or (
+                    receipt.get("actor_kind") == "evaluator"
+                    and receipt.get("finish_reason") == "schema_invalid"
+                ))
                 and receipt.get("output_sha256") is None
                 and receipt.get("output_locator") is None,
                 "inference output binding differs",
@@ -452,7 +478,9 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 )
             else:
                 m6 = proposals_by_cycle[receipt["cycle_id"]].get(output["document"].get("proposal_id"))
-                if receipt["receipt_hash"] in draft_receipts:
+                if discard is not None:
+                    _require(m6 is None, "discarded worker output entered M6")
+                elif receipt["receipt_hash"] in draft_receipts:
                     _require(m6 is None or (receipt["receipt_hash"] in duplicate_draft_receipts
                                            and m6["sha256"] == receipt["output_sha256"]),
                              "a formal draft was published as an M6 proposal")
@@ -476,7 +504,12 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             except InferenceError as error:
                 raise DeliveryError("provider receipt is invalid") from error
             evidence = receipt["provider_evidence"]
-            _require(evidence["failure"] is None and output is not None and receipt["usage_available"]
+            from .inference import DISCARDABLE_PROVIDER_FAILURES
+
+            serving_ok = (evidence["failure"] is None and output is not None) if discard is None else (
+                evidence["failure"] in DISCARDABLE_PROVIDER_FAILURES or
+                (evidence["failure"] is None and receipt["finish_reason"] in {"stop", "schema_invalid"}))
+            _require(serving_ok and receipt["usage_available"]
                      and settled[0]["payload"].get("inference_receipt_sha256") == receipt["receipt_hash"],
                      "inference output is not backed by accepted serving evidence")
             state = evidence["cost_status"]

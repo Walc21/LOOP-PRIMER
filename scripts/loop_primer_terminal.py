@@ -334,10 +334,13 @@ def prepare_and_run(screen, arguments, key, total, without):
     attempt, digest = plan["attempt_id"], plan["plan_sha256"]
     frozen = plan["limits"]
     summary = [f"Ciclos completos  {total if total is not None else 'sem teto'}",
-               f"Sem champion    {without if without is not None else 'sem limite'}",
-               f"Teto técnico    {frozen['max_calls']} chamadas · {frozen['max_tokens']} tokens",
-               f"Prazo técnico   {frozen['max_wall_seconds']} segundos",
-               f"Tentativa       {attempt}"]
+               f"Sem champion    {without if without is not None else 'sem limite'}"]
+    if frozen["max_calls"] is None:
+        summary.append("Inferência      Dimensionada pelo contexto")
+    else:
+        summary.extend([f"Teto técnico    {frozen['max_calls']} chamadas · {frozen['max_tokens']} tokens",
+                        f"Prazo técnico   {frozen['max_wall_seconds']} segundos"])
+    summary.append(f"Tentativa       {attempt}")
     confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
                          lines=summary)
     if confirmation != "INICIAR":
@@ -386,7 +389,7 @@ def wizard(screen, options):
         directory = Path(temporary)
         stage_sources(directory, pdf, archive, latex, limits)
         model_file = directory / "models.json"
-        arguments = ["prepare", "--luna-models", str(model_file), "--source-dir", str(directory),
+        arguments = ["prepare", "--context-only", "--luna-models", str(model_file), "--source-dir", str(directory),
                      *formalization,
                      "--cycle-limit", str(total) if total is not None else "unlimited"]
         if without is not None:

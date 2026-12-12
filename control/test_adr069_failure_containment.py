@@ -4,7 +4,10 @@ import hashlib
 import json
 import re
 import unittest
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 import jsonschema
 
@@ -95,6 +98,39 @@ class AmklDependencyTests(unittest.TestCase):
 
     def test_failed_producer_does_not_block_review(self):
         self.assertTrue(self._view({"W31": "RECEIVED", "W32": "FAILED", "W33": "RECEIVED"}, ["W31", "W33"]).startswith("readonly:amkl:"))
+
+    def test_amkl_dispatch_keeps_all_departments_open_through_review(self):
+        from article_loop.amkl import operational as op
+
+        fixture = op.OperationalAMKL.__new__(op.OperationalAMKL)
+        fixture.root, fixture.run, fixture.cycle = ROOT, "run", 0
+        fixture.ledger, fixture.phase, fixture._guard = object(), lambda _: nullcontext(), Mock()
+        fixture.publish = Mock(return_value={"admitted": []})
+        departments = ("S30", "S10", "S40", "S50", "S20")
+        state = {"paused": False, "activation_hash": "fixture",
+                 "activation": dict.fromkeys(departments, "RUN"), "children": {role: role for role in departments}}
+        orchestrator = SimpleNamespace(
+            run_cycle=AsyncMock(return_value=state), status=AsyncMock(return_value=state),
+            begin_worker_phase=Mock(), adapter=SimpleNamespace(department_adapter=lambda role: role))
+        controller = SimpleNamespace(
+            policy=SimpleNamespace(layer=lambda _: "routed"),
+            execute_routed_department=AsyncMock(return_value=state),
+            close_routed_departments=AsyncMock(return_value=state))
+        trace = Mock()
+        trace.attach_mock(controller.execute_routed_department, "dispatch")
+        trace.attach_mock(controller.close_routed_departments, "close")
+        trace.attach_mock(fixture.publish, "publish")
+        with (patch.object(op, "cycle_binding", return_value={"champion": "v0000"}),
+              patch("article_loop.math_attestation.load_policy", return_value={}),
+              patch("article_loop.technical_review.freeze_requests", return_value={"requests": []})):
+            asyncio.run(fixture.dispatch(
+                orchestrator, controller, SimpleNamespace(ledger=fixture.ledger), live=False))
+        self.assertEqual(
+            [(call.args[2], call.kwargs["worker_order"]) for call in controller.execute_routed_department.await_args_list],
+            [(role, None) for role in departments[:-1]] + [("S20", ("W23",)), ("S20", ("W21", "W22"))])
+        self.assertTrue(all(not call.kwargs["consolidate"]
+                            for call in controller.execute_routed_department.await_args_list))
+        self.assertEqual([call[0] for call in trace.mock_calls], ["dispatch"] * 6 + ["close", "publish"])
 
 
 class _MixedBackend(dual.RoleAwareBackend):

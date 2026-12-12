@@ -4071,3 +4071,65 @@ Linux e têm contagem própria.
 Os subprocessos do ALBERT têm core dumps desativados. O gate registra o
 estouro de prazo ou memória com diagnósticos padronizados. A compilação
 local das dependências pode rodar em um grupo com limites de RAM e swap.
+
+## ADR-102 — Continuidade da síntese após falta de parecer técnico
+
+A consolidação imutável de S20 pode anteceder a geração de propostas
+técnicas. Um DepartmentPacket bloqueado exclusivamente pela ausência de
+aprovação de propostas pode registrar `unapproved_technical_proposal_ids`.
+O campo é restrito a pacotes bloqueados e vincula a disposição a propostas
+congeladas. Os IDs ficam retidos de forma definitiva para esse ciclo.
+
+M7 confere a lista com os recibos dos workers e os pareceres do pacote,
+vinculados ao pacote de S20. A síntese determina a rejeição das propostas
+sem aprovação e de suas dependentes transitivas. Propostas independentes
+seguem pelas validações normais. Pacotes bloqueados anteriores, sem esse
+campo, e divergências de identidade ou integridade continuam impedindo a
+síntese. A revisão de escopo AMKL, os gates matemáticos e os limites de
+inferência conservam sua autoridade.
+
+## ADR-103 — Parecer S20 antes do fechamento coletivo
+
+Nos ciclos dos runners routed, a admissão inicia uma fase de workers
+registrada no journal. Nenhum pacote final de departamento pode ser
+publicado até que todos os W ativos tenham recibo válido ou falha
+individual registrada. FREEZE dispensa o papel, não a publicação do
+respectivo pacote no fechamento coletivo. Recibos pendentes e reserva
+incerta continuam bloqueando o progresso correspondente.
+
+S30, S10, S40, S50 e W23 podem produzir sem depender de pacote S20.
+W21 e W22 recebem os pedidos técnicos a partir dos recibos congelados.
+Os pedidos usam chaves distintas das de extratos AMKL, vinculam proposta,
+base e operação e reservam até 8 KiB no lote para os dados editáveis
+exatos oferecidos aos revisores. Requisições fora desse limite continuam
+registradas sem aprovação. A dupla concordância positiva comprova a disposição
+de S20 para aquele ID. Abstenção, discordância, material inelegível ou
+ausência de parecer não aprovam operação. O parecer imutável fica
+disponível antes de publicar os DepartmentPackets, sem chamada fora
+do plano e sem reabrir pacote. A publicação AMKL continua auditando
+seus próprios pareceres de escopo e recibos.
+
+Um departamento pode encaminhar propostas admitidas mesmo quando uma
+irmã ficou sem aprovação, conforme o ADR-102. O pacote da fase coletiva
+tem status `complete` e registra os IDs recusados no campo
+`unapproved_technical_proposal_ids`, substituindo o formato descrito no
+ADR-102 para essa fase. No M7, operações sem
+parecer e suas dependentes ficam fora da aplicação. A autoridade final
+de escrita e os gates científicos continuam nos módulos canônicos.
+
+## ADR-104 — Inferência dimensionada pelo contexto
+
+Novas tentativas do terminal usam um perfil sem cotas de tokens, gasto
+ou número de chamadas. A contabilidade permanece no ledger. O contexto
+declarado para cada modelo determina quanto cabe na chamada, incluindo
+o espaço ocupado pelo prompt e pelo schema. Na entrega dos pareceres
+ao meta-revisor, a janela desse destinatário também limita a saída.
+O lote de edição de S20 usa o contexto declarado de W21/W22 em lugar
+da cota fixa do ADR-103. O gateway pode aplicar suas restrições upstream.
+
+Um worker com resposta recusada e consumo conciliado fica sem
+contribuição nesse ciclo. Os demais continuam e o worker pode ser
+ativado no ciclo seguinte. Não há nova inferência para corrigir a mesma
+proposta. Reservas incertas continuam bloqueando novo despacho.
+Os gates científicos e o isolamento de processos locais continuam em
+vigor. Configurações históricas preservam a leitura e a auditoria.

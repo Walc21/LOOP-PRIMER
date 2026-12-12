@@ -218,7 +218,7 @@ class RunAuthorization:
     config_hash: str
     provider: str | None
     model: str | None
-    token_limit: int
+    token_limit: int | None
     approved_at: str
     approval_reference: str
     routing_policy_hash: str | None = None
@@ -237,7 +237,9 @@ class RunAuthorization:
             raise BudgetAuthorizationError("authorization.config_hash is invalid")
         provider = _safe_id(value.get("provider"), "authorization.provider", allow_none=True)
         model = _safe_model(value.get("model"), "authorization.model")
-        token_limit = _integer(value.get("token_limit"), "authorization.token_limit")
+        if "token_limit" not in value:
+            raise BudgetAuthorizationError("authorization.token_limit is missing")
+        token_limit = _integer(value["token_limit"], "authorization.token_limit", allow_none=True)
         approved_at = _timestamp(value.get("approved_at"), "authorization.approved_at")
         reference = value.get("approval_reference")
         if not isinstance(reference, str) or not reference.strip() or len(reference) > 256:
@@ -407,6 +409,7 @@ class BudgetLedger:
             max_run_cost_microunits, "max_run_cost_microunits", allow_none=True,
         )
         self.observe_cost_only = (self.inference_policy or {}).get("observe_cost_only") is True
+        self.context_only = (self.inference_policy or {}).get("context_only") is True
         if self.observe_cost_only and self.max_run_cost_microunits is not None:
             raise BudgetError("observation-only accounting cannot declare a monetary ceiling")
         if self.max_run_cost_microunits is not None and self.currency is None:
@@ -1054,7 +1057,9 @@ class BudgetLedger:
             raise
         if auth.run_id != self.run_id or auth.config_hash != self.config_hash or auth.profile != self.profile:
             raise BudgetAuthorizationError("authorization is not bound to this run/config/profile")
-        if estimate_tokens > auth.token_limit:
+        if auth.token_limit is None and not self.context_only:
+            raise BudgetAuthorizationError("authorization token ceiling is missing")
+        if auth.token_limit is not None and estimate_tokens > auth.token_limit:
             raise BudgetAuthorizationError("authorization token ceiling differs")
         if self.max_run_cost_microunits is not None:
             if (
@@ -1085,7 +1090,9 @@ class BudgetLedger:
             authorization.public() if isinstance(authorization, RunAuthorization) else authorization)
         if auth.run_id != self.run_id or auth.config_hash != self.config_hash or auth.profile != self.profile:
             raise BudgetAuthorizationError("authorization is not bound to this run/config/profile")
-        if auth.token_limit < 1 or auth.token_limit > self.max_integer:
+        if auth.token_limit is None and (not self.context_only or self.limits.total_tokens is not None):
+            raise BudgetAuthorizationError("authorization token limit is required")
+        if auth.token_limit is not None and not 1 <= auth.token_limit <= self.max_integer:
             raise BudgetAuthorizationError("authorization token limit is invalid")
         if self.limits.total_tokens is not None and auth.token_limit > self.limits.total_tokens:
             raise BudgetAuthorizationError("authorization token limit exceeds configured ceiling")
@@ -1353,7 +1360,7 @@ class BudgetLedger:
                 .isoformat().replace("+00:00", "Z")
                 if deadline_values else None
             )
-            if live and effective_deadline_at is None:
+            if live and effective_deadline_at is None and not self.context_only:
                 raise BudgetAuthorizationError("live reservation requires an absolute deadline")
             if formal:
                 self._formal_authorized(state, _formal_policy_sha256, effective_deadline_at)
@@ -1415,7 +1422,7 @@ class BudgetLedger:
                 or raw.get("config_hash") != self.config_hash or raw.get("profile") != self.profile
                 or raw.get("run_id") != self.run_id):
             raise BudgetAuthorizationError("formal verification policy is not authorized for this run")
-        if deadline is None or self.limits.max_wall_time_seconds is None:
+        if not self.context_only and (deadline is None or self.limits.max_wall_time_seconds is None):
             raise BudgetAuthorizationError("formal verification requires a shared deadline and wall budget")
         now = _parse_datetime(self.clock.now_utc())
         approved = _parse_datetime(raw["approved_at"])
@@ -1437,10 +1444,11 @@ class BudgetLedger:
                 stop = self.root / "control" / "STOP"
                 if state["state"] != "RUNNING" or stop.exists() or stop.is_symlink():
                     raise BudgetStateError("formal admission blocked by STOP or paused run")
-                remaining = (_parse_datetime(item["deadline_at"])
-                             - _parse_datetime(self.clock.now_utc())).total_seconds()
-                if remaining < item["estimated_wall_time_seconds"]:
-                    raise BudgetExceeded("formal reservation no longer fits the deadline")
+                if item["deadline_at"] is not None:
+                    remaining = (_parse_datetime(item["deadline_at"])
+                                 - _parse_datetime(self.clock.now_utc())).total_seconds()
+                    if remaining < item["estimated_wall_time_seconds"]:
+                        raise BudgetExceeded("formal reservation no longer fits the deadline")
             event = self._append_locked(
                 "ADMITTED", idempotency_key=f"admit:{reservation_id}",
                 cycle_id=item["cycle_id"], department_id=item.get("department_id"),

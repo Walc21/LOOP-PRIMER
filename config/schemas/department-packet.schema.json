@@ -13,6 +13,7 @@
     "department_id": {"enum": ["S10", "S20", "S30", "S40", "S50"]},
     "base_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "proposal_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "unapproved_technical_proposal_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "specialist_task_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "dependency_reviews": {
       "type": "array",
@@ -36,6 +37,10 @@
     "created_at": {"type": "string", "format": "date-time"}
   },
   "allOf": [
+    {
+      "if": {"required": ["unapproved_technical_proposal_ids"]},
+      "then": {"properties": {"status": {"const": "complete"}}}
+    },
     {
       "if": {"properties": {"status": {"const": "no_change"}}, "required": ["status"]},
       "then": {

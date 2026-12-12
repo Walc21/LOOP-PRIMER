@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
-- Registrado em: `2026-12-12T10:36:58Z`
-- Git: branch `liberdade-de-modelos`, HEAD `feb3d4b6aa87`
-- Arquivos relevantes: 482
+- Fingerprint das fontes: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
+- Registrado em: `2026-12-12T20:00:00Z`
+- Git: branch `sanitização-afrouxamento`, HEAD `37f89b7993a0`
+- Arquivos relevantes: 484
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-12 | 196 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-12 | 199 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -335,6 +335,9 @@
 | `6778e0d1b` | 2026-12-11 | sem marco explícito | Consolida as três promoções e registra os ajustes do ciclo | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_… |
 | `e38af3601` | 2026-12-12 | sem marco explícito | Organiza acervo histórico e valida operação independente | .github/copilot-instructions.md, .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/skills/article-loop/SKILL.md, .prime/handoffs/02_para_03.md, .prime/handoffs/03_para_04.md |
 | `feb3d4b6a` | 2026-12-12 | sem marco explícito | Registra aceitação offline da versão integrada | arquivo-historico/README.md, arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
+| `4e8ae0fe2` | 2026-12-12 | sem marco explícito | Merge pull request #83 from Walc21/reorganização-e-arquivamento |  |
+| `46a24912d` | 2026-12-12 | sem marco explícito | Integra seleção de modelos, terminal e ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
+| `37f89b799` | 2026-12-12 | sem marco explícito | Merge pull request #84 from Walc21/liberdade-de-modelos |  |
 
 ## Decisões arquiteturais
 
@@ -438,6 +441,9 @@
 - ADR-099 — Seleção de modelos Luna por papel
 - ADR-100 — Terminal interativo e parada ao concluir ciclos
 - ADR-101 — Formalização pelo ALBERT
+- ADR-102 — Continuidade da síntese após falta de parecer técnico
+- ADR-103 — Parecer S20 antes do fechamento coletivo
+- ADR-104 — Inferência dimensionada pelo contexto
 
 ## Atualizações de sessão
 
@@ -9509,3 +9515,165 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | added | `docs/execucoes/relatorio-limites-matematica-2026-12-12.md` | `-` | `b7f299400ae4` |
+
+### 2026-12-12T18:14:44Z — Conter a falta de parecer de S20 no nível da proposta em M6/M7.
+
+- Session ID: `session-fe7d7a7e8f959b31c237`
+- Fingerprint final: `160249691840d1198418e20b545a4393b4da1a1862b8f0f7560ccd4fcc7f48f6`
+- Git final: `37f89b7993a0`; status relevante: 6 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Registrar no pacote os IDs técnicos sem aprovação e excluir esses IDs e suas dependências da aplicação, com recibos preservados.
+
+**Decisões**
+
+- Preservar a sequência canônica, a aprovação S20 e os demais gates. Pacotes bloqueados sem causa verificável continuam barrando a síntese.
+
+**Validações**
+
+- 246 testes offline de contratos, M6, M7, isolamento de falhas, inferência e entrega. A regressão exercitou W11 após a consolidação de S20 e chegou aos gates locais.
+
+**Riscos/limites**
+
+- A alteração não elimina outros bloqueios do ciclo. Nenhuma execução com modelo real ou com o ALBERT foi iniciada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `f571883d0f1e` | `4537afad7eb1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `9e884575ce53` | `ca5b39ba4b6d` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `45f36156d1a4` | `6428daf05574` |
+| modified | `config/schemas/department-packet.schema.json` | `636d3ce4d7a3` | `3aac0cbb8ef8` |
+| modified | `control/test_m7_synthesis_gates.py` | `d96ec9482999` | `ed8c320fc5ae` |
+| modified | `docs/decisions.md` | `925bba66a997` | `a68e48cb443c` |
+
+### 2026-12-12T19:18:31Z — Separar parecer técnico de S20 do fechamento coletivo dos departamentos no runner routed.
+
+- Session ID: `session-26382e2b1ad8aff4a953`
+- Fingerprint final: `4732dcea5a461b4eb4b22ede88375a380b2ee0836dac2089f01429779a1a0816`
+- Git final: `37f89b7993a0`; status relevante: 21 item(ns)
+- Delta factual: 1 adicionados, 20 modificados, 0 removidos
+
+**Mudanças**
+
+- Registrar a fase dos W no journal. Entregar os pareceres de W21 e W22 em lote imutável antes de liberar os cinco DepartmentPackets.
+
+**Decisões**
+
+- S30 e os demais produtores iniciam sem pacote S20. A síntese recusa só operações técnicas sem aprovação e suas dependentes, preservando os gates locais.
+
+**Validações**
+
+- 235 testes offline de contratos, prompts, revisão AMKL, runner, terminal, M6, M7 e auditoria M13. A regressão percorre propostas de todos os departamentos, publicações antecipadas recusadas, aprovações, abstenções e merge.
+
+**Riscos/limites**
+
+- O parecer técnico usa uma visão de até 8 KiB por lote. Não houve inferência real nem execução do ALBERT.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/technical_review.py` | `-` | `cd494d67d399` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `cfa73c94830d` | `9168f7132977` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `073fcb9674b2` | `23ce58a15ccb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `3e153f1e2c69` | `0c140f112ca1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `4537afad7eb1` | `d35adf0ff443` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `ca5b39ba4b6d` | `8a2f3f8a6f8a` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `6428daf05574` | `48f28de5d50e` |
+| modified | `config/schemas/agent-proposal.schema.json` | `58e4da72ebbf` | `f6d1f7dadcf0` |
+| modified | `config/schemas/department-packet.schema.json` | `3aac0cbb8ef8` | `2599236318e9` |
+| modified | `control/fixtures/m4/agent_task.json` | `d8332b699469` | `5e98ba1b35e9` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `236a1ce6593c` | `0f22ad28a322` |
+| modified | `control/test_adr069_failure_containment.py` | `821d1959f0b9` | `4d9c8f514775` |
+| modified | `control/test_local_loopback_full_cycle.py` | `43aaf4be680a` | `5d3120e74e4e` |
+| modified | `control/test_m7_synthesis_gates.py` | `ed8c320fc5ae` | `ec72f7eb6556` |
+| modified | `docs/architecture.md` | `5a9a800d7ddf` | `4e54526111fe` |
+| modified | `docs/decisions.md` | `a68e48cb443c` | `3bc28cbaddc4` |
+| modified | `prompts/immutable/S20.md` | `8e93748a15db` | `536404a88513` |
+| modified | `prompts/immutable/S30.md` | `c9cc07e1a5f2` | `d466ededa543` |
+| modified | `prompts/immutable/S40.md` | `d5413f2b610b` | `b7f730f9e4b3` |
+| modified | `prompts/registry.json` | `7aa00e22c51e` | `eb4d84e44cf1` |
+| modified | `scripts/local_loopback_full_cycle.py` | `baee3af33702` | `30d1c85dddf1` |
+
+### 2026-12-12T19:30:02Z — Ciclo real OmniRoute sem ALBERT com o novo fechamento coletivo de M6.
+
+- Session ID: `session-7d61700a179a0eb96774`
+- Fingerprint final: `4732dcea5a461b4eb4b22ede88375a380b2ee0836dac2089f01429779a1a0816`
+- Git final: `37f89b7993a0`; status relevante: 21 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Decisões**
+
+- Verificar separadamente os dois modelos e preparar despacho direto após o catálogo exceder o teto de 1 MiB. Preservar o plano anterior sem despacho.
+
+**Validações**
+
+- A tentativa 855456dd-dfae-4603-bbc5-7b88b1760931 completou e auditou um ciclo de Divisores comuns e a troca de uma parcela, com PROMOTE, 15 chamadas conciliadas, 93370 tokens reportados e três provas admitidas pelo Lean local.
+- Último recibo W na sequência 50, WORKERS_SETTLED em 51 e pacotes S em 52 a 56. O lote de edição técnica ficou vazio.
+
+### 2026-12-12T19:55:29Z — Dimensionar inferência pela janela de contexto no terminal e descartar resultados recusados por ciclo.
+
+- Session ID: `session-f2707bb56e14674f9bc5`
+- Fingerprint final: `cfa12ae9c1e2365a0b6becbb7db7e55269aa95bbd45095952482ae269dba5819`
+- Git final: `37f89b7993a0`; status relevante: 27 item(ns)
+- Delta factual: 0 adicionados, 14 modificados, 0 removidos
+
+**Mudanças**
+
+- Adicionar perfil context-only para novas tentativas, sem cotas agregadas de tokens, gasto, chamadas, tentativas ou tempo total, com contabilidade e gates preservados.
+
+**Decisões**
+
+- Uma resposta recusada conciliada é descartada. O W volta a ser elegível no ciclo seguinte. Reservas incertas mantêm bloqueio.
+
+**Validações**
+
+- 137 testes offline aprovados. Uma entrada serializada acima de 32768 passou no teste do contexto. A run baf84610-dcae-4ba0-a9e5-3b43f226cd40 completou um ciclo com PROMOTE, sem ALBERT, com 22 chamadas conciliadas e 126092 tokens reportados. O maior teto calculado foi 78740.
+
+**Riscos/limites**
+
+- O ciclo vivo não produziu worker recusado. A API de gateway registra o limite observado localmente e mantém seus próprios limites upstream.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `9168f7132977` | `c63efa9a2eea` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `65302caaaf21` | `58aa398dc852` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `365abc96ead4` | `f78bf5dc1c4f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `23ce58a15ccb` | `537f0b696e7b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `0c140f112ca1` | `5bd34dfeb0f3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `04bcc3613e5a` | `008caccba346` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `b2cf2ee8fed5` | `f8d7ad06e6e1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/technical_review.py` | `cd494d67d399` | `07dddada5e95` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `48f28de5d50e` | `bfd382013d73` |
+| modified | `control/test_local_loopback_full_cycle.py` | `5d3120e74e4e` | `a4624afe605d` |
+| modified | `docs/decisions.md` | `3bc28cbaddc4` | `7b70aafba98d` |
+| modified | `docs/runbook.md` | `fb7637f2cce5` | `ccccb494c772` |
+| modified | `scripts/local_loopback_full_cycle.py` | `30d1c85dddf1` | `73376dac9564` |
+| modified | `scripts/loop_primer_terminal.py` | `a90152a15489` | `e091accd7930` |
+
+### 2026-12-12T20:00:00Z — Registrar o relatório da execução real do perfil context-only com OmniRoute e Lean local, sem ALBERT.
+
+- Session ID: `session-963ca2804bbec3376c44`
+- Fingerprint final: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
+- Git final: `37f89b7993a0`; status relevante: 28 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Adicionar docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md com o plano, a ordem M6, duas rodadas do júri, consumo observado e auditoria da promoção.
+
+**Validações**
+
+- Conferidas 12 referências locais e os vínculos do plano, da correção matemática, das três provas admitidas e das 22 chamadas conciliadas com 126092 tokens reportados.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md` | `-` | `f193bdc2f74c` |

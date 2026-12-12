@@ -82,6 +82,7 @@ from article_loop.policy import decide
 from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewerAdapter
 from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError, _fsync_tree_dirs
+from article_loop.technical_review import REVIEWERS, freeze_requests
 from article_loop.gates import run_gates
 from article_loop.claim_source import single_file_source_hash
 from article_loop.math_attestation import (
@@ -420,6 +421,14 @@ def _target(target_id: str, model: str, group: str, *, context_limit: int = CONT
 
 
 def _configured_limits(scope, max_calls: int, max_cycles: int | None) -> dict[str, int | None]:
+    if scope.get("context_only"):
+        return {
+            **dict.fromkeys(("total_tokens", "per_cycle_tokens", "per_department_tokens",
+                             "per_role_tokens", "per_model_tokens", "max_calls",
+                             "max_wall_time_seconds", "max_retries")),
+            "max_concurrent_children": MAX_CONCURRENCY, "max_cycles": max_cycles,
+            "max_cycles_without_improvement": None, "max_extra_judgments": 1,
+        }
     operational = scope.get("operational_limits", {})
     limits = {
         "total_tokens": operational.get("max_tokens", MAX_TOKENS),
@@ -444,6 +453,8 @@ def _configured_limits(scope, max_calls: int, max_cycles: int | None) -> dict[st
 
 
 def _cycle_policy_limits(scope, policy: CyclePolicy, revisions: int):
+    if scope.get("context_only"):
+        return _configured_limits(scope, 0, policy.max_completed_cycles)
     cycles = policy.max_completed_cycles or 3
     windows = (cycles + 2) // 3
     requested_calls = (len(WORKER_ROLES) + 7) * cycles
@@ -636,6 +647,22 @@ def _load_luna_models(path: Path):
         raise LocalCycleError(f"invalid Luna inference selection: {error}") from error
 
 
+def _context_only_selection(selection):
+    routing, prior = selection
+    if not routing.get("observe_cost_only") or "generation" not in routing:
+        raise LocalCycleError("context-only execution requires a direct generation profile")
+    routing = {
+        **routing, "context_only": True,
+        "targets": {key: {**target, "max_output_tokens": target["context_limit"]}
+                    for key, target in routing["targets"].items()},
+    }
+    scope = {key: value for key, value in prior.items()
+             if key not in {"generation_budget", "operational_limits"}}
+    scope["context_only"] = True
+    validate_amkl_scope(ModelRegistry(routing, privacy_mode=scope["privacy"]), scope)
+    return routing, scope
+
+
 def validate_luna_models(path: Path, cycles: int) -> dict[str, Any]:
     if type(cycles) is not int or cycles not in (1, 2, 3):
         raise LocalCycleError("OmniRoute 20128 supports one to three cycles per attempt")
@@ -648,12 +675,12 @@ def validate_luna_models(path: Path, cycles: int) -> dict[str, Any]:
             "generation_schedule": schedule, "routing_policy_sha256": registry.policy_hash}
 
 
-def _validate_formal_cooperation(enabled, revisions, settings):
+def _validate_formal_cooperation(enabled, revisions, settings, *, context_only=False):
     if type(enabled) is not bool:
         raise LocalCycleError("formal cooperation must be boolean")
     if revisions == FORMAL_REPLACEMENT_COUNT and not enabled:
         raise LocalCycleError("formal replacement batches require verified cooperation")
-    if enabled and (not revisions or settings is None or not settings.mode.library
+    if enabled and ((not revisions and not context_only) or settings is None or not settings.mode.library
                     or sorted(target["worker"] for target in settings.targets) != ["W31", "W32", "W33"]
                     or len({target["claim"] for target in settings.targets}) != 1):
         raise LocalCycleError("formal cooperation requires a target for each formal worker on one claim")
@@ -695,7 +722,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             w31_proof_support: Path | None = None,
             w32_proof_support: Path | None = None,
             w33_proof_support: Path | None = None,
-            skip_luna_catalog: bool = False) -> dict[str, Any]:
+            skip_luna_catalog: bool = False, context_only: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
     if inference_config is not None and luna_models is not None:
@@ -703,6 +730,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     if cycle_policy is not None and (luna_models is None or amkl_cycles != 1 or experiment_registration is not None):
         raise LocalCycleError("terminal cycle policy requires a Luna models JSON and a standalone attempt")
     configured_input = inference_config is not None or luna_models is not None
+    if type(context_only) is not bool or context_only and (
+            not configured_input or experiment_registration is not None or formal_revisions):
+        raise LocalCycleError("context-only execution requires a standalone generation attempt without formal retries")
     if albert_root is not None and (
         not configured_input or amkl_config is not None or math_policy is not None
         or experiment_registration is not None or formal_cooperation or formal_revisions
@@ -716,6 +746,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
         selection = (_load_luna_models(luna_models) if luna_models is not None
                      else _load_inference_selection(inference_config, direct_start=True))
+        if context_only:
+            selection = _context_only_selection(selection)
         routing, scope = selection
         registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
         if skip_luna_catalog and not registry.uses_luna_messages:
@@ -797,7 +829,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                              or math_policy is None or selection is None
                              or selection[1].get("gateway_endpoint") != LUNA_20128_ENDPOINT):
         raise LocalCycleError("formal revisions require standalone OmniRoute Luna AMKL with registered targets")
-    _validate_formal_cooperation(formal_cooperation, formal_revisions, settings)
+    _validate_formal_cooperation(formal_cooperation, formal_revisions, settings, context_only=context_only)
     supports = {}
     for role, path in (("W31", w31_proof_support), ("W32", w32_proof_support), ("W33", w33_proof_support)):
         if path is None:
@@ -937,6 +969,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                 limits = yaml.safe_load((staging / "config/budgets.yaml").read_bytes())["budget"]["limits"]
                 plan["limits"]["max_tokens"] = limits["total_tokens"]
                 plan["limits"]["max_wall_seconds"] = limits["max_wall_time_seconds"]
+                if context_only:
+                    plan["limits"]["max_calls"] = limits["max_calls"]
+                    plan["limits"]["max_retries"] = limits["max_retries"]
         if cycle_policy is not None:
             plan["cycle_policy"] = asdict(cycle_policy)
             plan["limits"]["max_calls"] = cycle_limits["max_calls"]
@@ -984,6 +1019,10 @@ def _generation_schedule(registry: ModelRegistry, scope, plan_limits, budget_lim
     """Upper bound on M12 reservations assuming each planned role runs each cycle."""
     cycles = plan_limits["max_cycles"]
     checked_cycles = cycles if cycles is not None else 1
+    if registry.context_only:
+        calls = sum(2 if actor in AMKL_REVIEW_ROLES and actor != "meta-reviewer" else 1
+                    for actor in scope["roles"])
+        return {"cycles": cycles, "calls": calls * checked_cycles, "tokens": None}
     inputs = registry.generation["max_input_tokens"]
     per_cycle = 0
     calls_per_cycle = 0
@@ -1132,7 +1171,9 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                               or "math_evidence_policy_sha256" not in plan
                               or settings is None or not settings.targets or settings.experiment is not None)):
         raise LocalCycleError("invalid frozen formal revision policy")
-    _validate_formal_cooperation(plan.get("formal_cooperation", False), revisions, settings)
+    context_only = isinstance(scope, dict) and scope.get("context_only") is True
+    _validate_formal_cooperation(plan.get("formal_cooperation", False), revisions, settings,
+                                 context_only=context_only)
     supports = {}
     for role in PROOF_SUPPORT:
         support = load_proof_support(attempt, role, expected=plan.get(support_digest_key(role)))
@@ -1211,10 +1252,18 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         if registry.generation is not None:
             load_generation_contract(attempt, registry.generation["contract_sha256"],
                                      luna_local=registry.luna_local_generation)
-            _validate_frozen_generation_budget(
-                plan["limits"], budget, {} if cycle_policy is not None else scope.get("generation_budget", {}),
-                unbounded_cycles=cycle_policy is not None and cycle_policy.max_completed_cycles is None,
-            )
+            if context_only:
+                expected = _configured_limits(scope, 0, plan["limits"]["max_cycles"])
+                profile = budget.get("profiles", {}).get(PROFILE)
+                if (limits != expected or profile != {"enabled": True, "limits": expected}
+                        or any(plan["limits"].get(key) is not None for key in
+                               ("max_calls", "max_retries", "max_tokens", "max_wall_seconds"))):
+                    raise LocalCycleError("context-only limits differ from the frozen plan")
+            else:
+                _validate_frozen_generation_budget(
+                    plan["limits"], budget, {} if cycle_policy is not None else scope.get("generation_budget", {}),
+                    unbounded_cycles=cycle_policy is not None and cycle_policy.max_completed_cycles is None,
+                )
             schedule = _generation_schedule(registry, scope, plan["limits"], limits)
         backends = _backends(attempt, registry)
         targets = {target_id: backend_readiness(backends[target.backend_type], target, registry.generation is not None)
@@ -1322,7 +1371,7 @@ def _persist_activation(root: Path, run_id: str, base_hash: str, *, synthetic_ar
 
 def _authorize(ledger: BudgetLedger, approval_reference: str, *, amkl_policy_sha256: str | None = None,
                token_limit: int | None = None) -> None:
-    if token_limit is None:
+    if token_limit is None and not ledger.context_only:
         total = ledger.limits.total_tokens
         token_limit = MAX_TOKENS if total is None else min(MAX_TOKENS, total)
     authorization = RunAuthorization(
@@ -1717,14 +1766,16 @@ def run(attempt_id: str, *, human_authorized: bool = False, deadline: str | None
     if not direct_start and (human_authorized is not True or not deadline):
         raise LocalCycleError("run requires explicit human authorization and UTC deadline")
     auto_deadline = deadline is None
-    if auto_deadline:
+    context_only = plan.get("inference_selection", {}).get("context_only") is True
+    if auto_deadline and not context_only:
         seconds = plan["limits"]["max_wall_seconds"]
         if type(seconds) is not int or not 0 < seconds <= 2**31 - 1:
             raise LocalCycleError("plan wall-time allowance is invalid")
         deadline = (datetime.now(timezone.utc) + timedelta(seconds=seconds)).isoformat()
     try:
-        parsed_deadline = datetime.fromisoformat(deadline.replace("Z", "+00:00"))
-        if parsed_deadline.utcoffset() is None or parsed_deadline.utcoffset().total_seconds() != 0 or parsed_deadline <= datetime.now(timezone.utc):
+        parsed_deadline = None if deadline is None else datetime.fromisoformat(deadline.replace("Z", "+00:00"))
+        if parsed_deadline is not None and (parsed_deadline.utcoffset() is None
+                or parsed_deadline.utcoffset().total_seconds() != 0 or parsed_deadline <= datetime.now(timezone.utc)):
             raise ValueError("deadline must be future UTC")
     except (ValueError, OverflowError) as error:
         raise LocalCycleError("deadline must be a future UTC timestamp") from error
@@ -1806,14 +1857,15 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
         if configured:
             _check_ollama_digests(*ModelRegistry.from_project(attempt).targets.values())
         stamp = datetime.now(timezone.utc)
-        if parsed_deadline <= stamp:
+        if parsed_deadline is not None and parsed_deadline <= stamp:
             raise LocalCycleError("authorization deadline reached before attempt start")
-        registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
-        if "experiment" in plan and not auto_deadline and registered_deadline > parsed_deadline:
-            raise LocalCycleError("authorization window is shorter than the registered attempt budget")
-        if auto_deadline or registered_deadline < parsed_deadline:
-            parsed_deadline = registered_deadline
-            deadline = parsed_deadline.isoformat()
+        if plan["limits"]["max_wall_seconds"] is not None:
+            registered_deadline = stamp + timedelta(seconds=plan["limits"]["max_wall_seconds"])
+            if "experiment" in plan and not auto_deadline and registered_deadline > parsed_deadline:
+                raise LocalCycleError("authorization window is shorter than the registered attempt budget")
+            if auto_deadline or registered_deadline < parsed_deadline:
+                parsed_deadline = registered_deadline
+                deadline = registered_deadline.isoformat()
         admission = {"plan_sha256": frozen, "deadline": deadline}
         if "experiment" in plan:
             admission["started_at"] = stamp.isoformat()
@@ -1842,8 +1894,9 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     def guard() -> None:
         _require_no_stop(ROOT)
         _require_no_stop(attempt)
-        if (interrupted["value"] or time.monotonic() - started >= plan["limits"]["max_wall_seconds"]
-                or datetime.now(timezone.utc) >= parsed_deadline):
+        wall_limit = plan["limits"]["max_wall_seconds"]
+        if (interrupted["value"] or (wall_limit is not None and time.monotonic() - started >= wall_limit)
+                or (parsed_deadline is not None and datetime.now(timezone.utc) >= parsed_deadline)):
             raise LocalCycleError("execution interrupted or deadline reached")
 
     source = plan.get("source")
@@ -1983,17 +2036,30 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             publication_timing = None
             champion = "v0000"
             if settings is None:
-                asyncio.run(orchestrator.run_cycle(run_id=run_id, cycle_id=0, allow_test_doubles=False))
-                for department in DEPARTMENTS:
+                state = asyncio.run(orchestrator.run_cycle(run_id=run_id, cycle_id=0, allow_test_doubles=False))
+                if state["paused"]:
+                    raise LocalCycleError("M5 paused the cycle")
+                orchestrator.begin_worker_phase(run_id)
+                champion_path = attempt / "versions/champion" / champion
+                schedule = [(department, None) for department in DEPARTMENTS if department != "S20"]
+                schedule.extend([("S20", ("W23",)), ("S20", REVIEWERS)])
+                for department, workers in schedule:
                     if interrupted["value"] or time.monotonic() - started >= MAX_WALL_SECONDS:
                         _checkpoint(orchestrator, run_id, reason="SIGINT" if interrupted["value"] else "wall_time_limit", attempt=attempt)
                         return _read_plan(attempt) | {"run_id": run_id, "status": "paused"}
                     _require_no_stop(ROOT)
                     _require_no_stop(attempt)
                     state = asyncio.run(orchestrator.status(run_id))
+                    if workers == REVIEWERS:
+                        freeze_requests(orchestrator, state, champion_path)
+                    if state["activation"][department] == "FREEZE":
+                        continue
                     manager = adapter.department_adapter(state["children"][department])
-                    asyncio.run(controller.execute_routed_department(orchestrator, run_id, department, manager, runtime, live=True, allow_test_doubles=False))
-                state = asyncio.run(orchestrator.status(run_id))
+                    asyncio.run(controller.execute_routed_department(
+                        orchestrator, run_id, department, manager, runtime, live=True,
+                        allow_test_doubles=False, consolidate=False, worker_order=workers))
+                state = asyncio.run(controller.close_routed_departments(
+                    orchestrator, run_id, champion_path, guard=guard))
             else:
                 if cycle:
                     # A PROMOTE rebinds claims to the new champion from M10/M7
@@ -2018,6 +2084,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     board.append(run_id, "claims", {**claim, "last_validated_cycle": cycle})
                 timing.switch("generation")
                 require_target_submission = (ledger.observe_cost_only and settings.experiment is None
+                                             and not scope.get("context_only")
                                              and plan.get("math_evidence_policy_sha256") is not None)
                 state, _ = asyncio.run(formal.dispatch(
                     orchestrator, controller, runtime, live=True,
@@ -2055,7 +2122,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             challenger = attempt / "versions/challengers" / candidate["candidate_id"]
             if using_albert:
                 guard()
-                remaining = (parsed_deadline - datetime.now(timezone.utc)).total_seconds()
+                remaining = ((parsed_deadline - datetime.now(timezone.utc)).total_seconds()
+                             if parsed_deadline is not None else albert.TIMEOUT)
                 report = run_gates(challenger, albert_timeout=remaining)
             else:
                 report = run_gates(challenger)
@@ -2357,6 +2425,8 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--capture-raw-responses", action="store_true")
     prepared.add_argument("--skip-luna-catalog", action="store_true",
                           help="Freeze direct Luna model dispatch without GET /v1/models.")
+    prepared.add_argument("--context-only", action="store_true",
+                          help="Size generation by context without inference quotas or formal retries.")
     prepared.add_argument("--formal-revisions", type=int, default=0)
     prepared.add_argument("--formal-cooperation", action="store_true")
     prepared.add_argument("--w31-proof-support", type=Path)
@@ -2398,6 +2468,7 @@ def main(argv: list[str] | None = None) -> int:
                 cycle_policy=cycle_policy,
                 capture_raw_responses=args.capture_raw_responses,
                 skip_luna_catalog=args.skip_luna_catalog,
+                context_only=args.context_only,
                 formal_revisions=args.formal_revisions,
                 formal_cooperation=args.formal_cooperation,
                 w31_proof_support=args.w31_proof_support,

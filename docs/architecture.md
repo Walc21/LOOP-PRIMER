@@ -81,6 +81,11 @@ específica para executar o Prime Agent.
 
 ### Dependências obrigatórias e autoridade de escrita
 
+- No runner routed, os W produtores e W23 entregam seus recibos antes
+  dos pareceres W21/W22. S20 entrega o parecer técnico imutável antes
+  do fechamento dos departamentos. Os cinco pacotes são publicados só
+  depois que a fase de workers termina. O parecer incide sobre o merge,
+  e a produção dos demais departamentos pode começar sem pacote de S20.
 - Alterações matemáticas propostas por S30 retornam para S20 antes de síntese ou
   merge.
 - Alterações de S40 com possível efeito técnico retornam para S20 antes de
