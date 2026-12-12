@@ -481,16 +481,17 @@ challengers, gates, júri ou finalização.
 
 O primeiro tem duas operações separadas: `--check` inspeciona o checkpoint
 estritamente em modo read-only e preserva `stale` como exit 1 detectável por
-máquina; a invocação sem flags publica `AI_CONTEXT.md` somente em checkpoint
-explícito. A inspeção informa fingerprint atual, fingerprint armazenado,
+máquina. A invocação sem flags publica
+`arquivo-historico/orientacao/AI_CONTEXT.md` em checkpoint explícito.
+A inspeção informa fingerprint atual, fingerprint armazenado,
 fingerprint do snapshot e delta do inventário, mas não cria arquivos ou locks.
 O documento é portável entre clones: não persiste caminho absoluto, branch,
 commit, status ou patch Git vivo do checkout. Ele resume o inventário e
-referencia `docs/ai_snapshot.json` para o detalhe content-addressed, sem
+referencia `arquivo-historico/orientacao/ai_snapshot.json` para o detalhe content-addressed, sem
 incorporar o README público nem duplicar integralmente `AGENTS.md`. Assim,
 apenas uma transição Git não torna stale um checkpoint cujas fontes não mudaram.
 O segundo mantém `docs/AI_HISTORY.md`, apoiado pelo ledger
-`docs/ai_sessions.jsonl` e pelo snapshot `docs/ai_snapshot.json`. Esses
+`docs/ai_sessions.jsonl` e pelo snapshot arquivado. Esses
 artefatos ficam deliberadamente fora do fingerprint de fontes para impedir
 recursão, mas são lidos e identificados por hash no documento de contexto.
 Logo, início de sessão é inspeção, trabalho normal não publica contexto, e
@@ -500,13 +501,10 @@ funcional cuja evidência pertence ao checkpoint funcional precedente.
 
 ### Contexto escalonado para agentes
 
-O checkpoint inicial é deliberadamente compacto: contém somente estado,
-frescor, limites transversais, sessões recentes e roteamento. Ele não substitui
-APIs, schemas, histórico, handoffs, planos ou ADRs; cada um permanece fonte
-versionada carregada somente quando o escopo da tarefa o requer. Checkpoints são
-publicados para alteração material ou handoff explícito, não para conversa,
-inspeção read-only ou troca de branch. Essa economia não altera nenhuma
-fronteira científica, de autorização ou de durabilidade.
+O checkpoint arquivado reúne estado, frescor, limites, sessões recentes e
+roteamento para manutenção. A operação parte do [runbook](runbook.md), dos
+contratos ativos e da configuração do checkout. Checkpoints são publicados
+para alteração material ou handoff explícito.
 
 ## Fluxo de dados e resultados de agentes
 

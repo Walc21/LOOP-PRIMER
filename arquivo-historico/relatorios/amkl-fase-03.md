@@ -86,9 +86,9 @@ M6 localmente. O runner mapeia a autoridade de roteamento dos avaliadores para
 M00, S20, S30 e S10, respectivamente. O recibo M8 identifica o avaliador
 pelo nome canônico do júri.
 
-- [Configuração local](examples/amkl-inference-local.yaml)
-- [Configuração remota](examples/amkl-inference-remote.yaml)
-- [Configuração híbrida](examples/amkl-inference-hybrid.yaml)
+- [Configuração local](../../docs/examples/amkl-inference-local.yaml)
+- [Configuração remota](../../docs/examples/amkl-inference-remote.yaml)
+- [Configuração híbrida](../../docs/examples/amkl-inference-hybrid.yaml)
 
 O exemplo abaixo parte de uma célula já produzida por
 `scripts/amkl_experiment.py plan`. Defina `ATTEMPT_ID` com o identificador

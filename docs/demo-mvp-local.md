@@ -4,34 +4,34 @@ O ciclo terminou em `CYCLE_COMPLETE` em **2 min 32 s**. O sistema aplicou
 `REJECT` à revisão e a auditoria independente confirmou a entrega. O
 produtor e o júri usaram o Ollama local, com janela de 16.384 tokens. A run
 reconciliou as **12 chamadas reais**, que somaram **28.360 tokens**, a custo
-externo zero. [Resultado da execução](evidence/local-qwen-mvp/outcome.json)
+externo zero. [Resultado da execução](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/outcome.json)
 
 ## O que mostrar
 
-1. Abra o [PDF original](evidence/local-qwen-mvp/artigo-original.pdf).
+1. Abra o [PDF original](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/artigo-original.pdf).
    O artigo sintético tem uma página e prova que, se \(x=1\), então \(x+x=2\).
-2. Compare a [fonte original](evidence/local-qwen-mvp/original.tex)
-   e a [fonte revisada](evidence/local-qwen-mvp/revisado.tex).
+2. Compare a [fonte original](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/original.tex)
+   e a [fonte revisada](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/revisado.tex).
    A alteração explicita a substituição \(x+x=1+1=2\). Cinco propostas do produtor chegaram à síntese.
-3. Mostre o [resumo dos 13 gates](evidence/local-qwen-mvp/gate-summary.json).
+3. Mostre o [resumo dos 13 gates](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/gate-summary.json).
    Todos passaram, inclusive a verificação aritmética independente da afirmação sintética.
-4. Abra a [avaliação cega](evidence/local-qwen-mvp/evaluation.json).
+4. Abra a [avaliação cega](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/evaluation.json).
    O Qwen2.5 1.5B produziu os seis pareceres e a meta-revisão. Dois pares foram
    consistentes na inversão A/B, ambos com empate. O terceiro divergiu.
    Os pareceres consistentes marcaram a matemática do candidato como não
    aprovada pelo júri. Os três papéis usam o mesmo modelo, com garantia de
    diversidade reduzida registrada na avaliação.
-5. Mostre a [decisão registrada](evidence/local-qwen-mvp/decision.json)
-   e a [rejeição publicada](evidence/local-qwen-mvp/rejection-reference.json).
+5. Mostre a [decisão registrada](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/decision.json)
+   e a [rejeição publicada](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/rejection-reference.json).
    O critério de matemática do júri levou a `GATE_FAILED` na decisão. A
    confirmação da meta-revisão não substituiu esse critério. O PDF original
    foi preservado e a revisão ficou rastreável.
 
 ## Consultar ou repetir a auditoria
 
-A [auditoria publicada](evidence/local-qwen-mvp/audit.json) saiu de um
+A [auditoria publicada](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json) saiu de um
 processo separado e devolveu o mesmo resultado da CLI, incluindo `status: pass`.
-Os [registros públicos](evidence/local-qwen-mvp/README.md) permitem conferir os
+Os [registros públicos](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md) permitem conferir os
 recibos, a linha do tempo e os hashes. Na máquina com a raiz da execução
 original, o comando abaixo revalida o ciclo sem fazer inferência.
 

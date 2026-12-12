@@ -19,11 +19,15 @@ from typing import Any, Iterable, Mapping
 
 
 SCHEMA_VERSION = "1.0.0"
+ORIENTATION_DIR = Path("arquivo-historico/orientacao")
+CONTEXT_RELATIVE = ORIENTATION_DIR / "AI_CONTEXT.md"
+PLANS_RELATIVE = ORIENTATION_DIR / "PLANS.md"
+SNAPSHOT_RELATIVE = ORIENTATION_DIR / "ai_snapshot.json"
 GENERATED_PATHS = {
-    "AI_CONTEXT.md",
+    CONTEXT_RELATIVE.as_posix(),
     "docs/AI_HISTORY.md",
     "docs/ai_sessions.jsonl",
-    "docs/ai_snapshot.json",
+    SNAPSHOT_RELATIVE.as_posix(),
     "docs/ai_history.lock",
 }
 FALLBACK_EXCLUDED_DIRS = {

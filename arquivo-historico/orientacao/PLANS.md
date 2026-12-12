@@ -298,7 +298,7 @@ As 12 chamadas foram reconciliadas e o estado permaneceu em `GATES_PASSED`.
 A próxima tentativa usará instruções próprias para a meta-revisão e o log
 registrará a categoria de rejeição sem guardar a resposta inválida. A
 aceitação ainda exige meta-veredito válido, disposição e auditoria reais.
-Os totais e hashes da execução estão no [registro do MVP local](docs/local-qwen-mvp-run.md).
+Os totais e hashes da execução estão no [registro do MVP local](../relatorios/local-qwen-mvp-run.md).
 A repetição com o prompt próprio produziu seis pareceres válidos, mas a
 meta-revisão retornou `OUTPUT_SCHEMA_INVALID` com 61 tokens de saída. Para a
 demonstração, a saída pedida ao meta-revisor passa a ter três campos simples.
@@ -312,7 +312,7 @@ reforçar no prompt dos jurados a avaliação por identidade neutra, a prova
 no manuscrito e a coerência entre pontuação e preferência.
 A tentativa com o prompt revisado do júri chegou a `CYCLE_COMPLETE` e aplicou
 `REJECT` pelo critério de matemática do júri. A auditoria foi reproduzida em
-processo separado. O [roteiro da demonstração](docs/demo-mvp-local.md) reúne a
+processo separado. O [roteiro da demonstração](../../docs/demo-mvp-local.md) reúne a
 prova revisada, os pareceres, a decisão e os comandos de reprodução.
 
 **Compatibilidade Ollama 0.40.2.** O serviço local reporta versão 0.40.2 e o
@@ -861,7 +861,7 @@ usuário autorizou implementar os ADRs 056 a 061, na ordem 058, 056, 057, 059,
 060, 061, com um commit por ADR, somente validação offline, sem inferência, push,
 merge ou novo congelamento. O estado de cada um está em `docs/decisions.md`; o
 relatório final fica em `docs/amkl-pos-piloto.md`. A versão `amkl-pilot-v1` e as
-evidências em `runtime/amkl-pilot-p02/` ficam intactas.
+evidências em `arquivo-historico/local/diagnosticos-amkl/amkl-pilot-p02/` ficam intactas.
 
 | Ordem | ADR | Entrega | Depende de | Aceitação resumida |
 | --- | --- | --- | --- | --- |
@@ -2062,3 +2062,24 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   de tolerância, preservação histórica, execução de julgamento adicional,
   rejeição de tentativa de re-rolar rodada decisiva e recuperação após
   falha.
+
+## ADR-097 — Acervo histórico local
+
+- Reunir em `arquivo-historico/` as evidências documentais e os pacotes
+  diagnósticos portáteis. Mapear a origem e o destino de cada lote.
+- Indexar no acervo as tentativas com locators absolutos e os checkouts
+  históricos que precisam conservar a raiz. Preservar os diretórios
+  operacionais, o corpus e as fixtures no lugar.
+- Conferir a integridade dos itens transferidos, os links documentais e
+  a aceitação offline M13 com um ciclo completo conservado no acervo.
+
+## ADR-098 — Operação independente do acervo
+
+- Arquivar o plano, o contexto do agente, o inventário de checkpoint e
+  os handoffs e diagnósticos históricos. Manter os guias de operação,
+  exemplos executáveis, contratos e histórico de sessões acessíveis
+  pelo README.
+- Desvincular os checks operacionais de documentos arquivados e
+  atualizar os caminhos das ferramentas de checkpoint.
+- Verificar o preflight e um ciclo M13 em uma cópia de validação sem
+  acervo. Preservar a evidência offline e conferir também M11 e M14.

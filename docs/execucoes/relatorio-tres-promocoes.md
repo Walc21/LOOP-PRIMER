@@ -65,12 +65,12 @@ A tentativa promovida de congruências passou pelo lote do W32 e concluiu com um
 
 As evidências locais da segunda execução ficam no checkout operacional `segunda-execucao-verdadeira`. Os links para `runtime/` dependem da disponibilidade dessas raízes no mesmo ambiente. A fonte versionada do segundo champion também está no repositório. [Fonte versionada][segunda-tex]
 
-[primeira-decisao]: ../../runtime/loop-primer-ciclo-real-divisibilidade/tentativas/attempt-a4b1832f-312c-4914-b708-df709a910396/outcome.json
-[primeira-html]: ../../runtime/loop-primer-ciclo-real-divisibilidade/relatorio-ciclo-divisibilidade.html
-[primeira-inventario]: ../../runtime/loop-primer-ciclo-real-divisibilidade/LEIA-ME.md
-[primeira-pdf]: ../../runtime/loop-primer-ciclo-real-divisibilidade/champion-divisibilidade.pdf
-[primeira-tex]: ../../runtime/loop-primer-ciclo-real-divisibilidade/champion-v0001.tex
-[primeira-zip]: ../../runtime/loop-primer-ciclo-real-divisibilidade.zip
+[primeira-decisao]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/tentativas/attempt-a4b1832f-312c-4914-b708-df709a910396/outcome.json
+[primeira-html]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/relatorio-ciclo-divisibilidade.html
+[primeira-inventario]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/LEIA-ME.md
+[primeira-pdf]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/champion-divisibilidade.pdf
+[primeira-tex]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/champion-v0001.tex
+[primeira-zip]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade.zip
 [segunda-decisao]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/local-full-cycle/attempt-6d84492f-b557-41d9-a448-d03fcd2e3d88/outcome.json
 [segunda-doc]: divisibilidade/README.md
 [segunda-html]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/segunda-execucao-divisibilidade.YE2Irc7O/relatorio-segunda-execucao.html

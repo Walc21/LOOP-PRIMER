@@ -98,7 +98,7 @@ promoção dá continuidade a esse trabalho.
 | Decisão de promoção, SHA-256 | `195a20aa47be8c102e68db4ff88e10b197a385bc38877d86e2636c526da799ec` |
 
 O ZIP histórico da primeira execução permanece em
-`runtime/loop-primer-ciclo-real-divisibilidade.zip`, com SHA-256
+`arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade.zip`, com SHA-256
 `d4852d8f239634839116702e5e9994ee95d9a4612363cf5da92d1c97308e5627`.
 O relatório HTML e a auditoria M13 da segunda execução permanecem no checkout
 operacional em `runtime/segunda-execucao-divisibilidade.YE2Irc7O/`, junto ao PDF

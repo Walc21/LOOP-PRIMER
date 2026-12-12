@@ -58,4 +58,5 @@ Before submitting a Pull Request:
 - [ ] All contract and unit tests pass (`.venv/bin/python -m unittest discover -s control`).
 - [ ] Code compiles without warnings (`.venv/bin/python -m py_compile ...`).
 - [ ] All JSON schemas validate correctly against sample manifests.
-- [ ] `AI_CONTEXT.md` and documentation are updated if architectural signatures changed.
+- [ ] Active operating documentation and the maintenance checkpoint under
+      `arquivo-historico/orientacao/` are updated if architectural signatures changed.

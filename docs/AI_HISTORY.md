@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4`
-- Registrado em: `2026-12-12T00:41:57Z`
-- Git: branch `main`, HEAD `b89d6b8cb5c2`
-- Arquivos relevantes: 470
+- Fingerprint das fontes: `c2ffc4b1861ab2c9bfd2e405262f4d13c5db1b23fdbd6b61953b453167b98f81`
+- Registrado em: `2026-12-12T03:13:25Z`
+- Git: branch `reorganização-e-arquivamento`, HEAD `6778e0d1b0a6`
+- Arquivos relevantes: 472
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-11 | 193 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-11 | 194 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -332,6 +332,7 @@
 | `c9aa35d8c` | 2026-12-11 | sem marco explícito | Registra a segunda execução completa do LOOP-PRIMER | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/execucoes/divisibilidade/README.md, docs/execucoes/divisibilidade/champion-v0001.tex |
 | `1d0d9d40c` | 2026-12-11 | sem marco explícito | Merge pull request #82 from Walc21/codex/segunda-execucao-verdadeira |  |
 | `b89d6b8cb` | 2026-12-11 | sem marco explícito | Implementa ADR-094 e ADR-095: diagnósticos S30, tolerância Pareto e julgamento extra | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py, .prime/agent/skills/article-… |
+| `6778e0d1b` | 2026-12-11 | sem marco explícito | Consolida as três promoções e registra os ajustes do ciclo | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_… |
 
 ## Decisões arquiteturais
 
@@ -430,6 +431,8 @@
 - ADR-093 — Verificador Lean do corpus histórico
 - ADR-094 — Diagnósticos Lean estruturados e orientação de revisão em S30
 - ADR-095 — Tolerância de apresentação na promoção e julgamento adicional auditável
+- ADR-097 — Acervo histórico local
+- ADR-098 — Operação independente do acervo
 
 ## Atualizações de sessão
 
@@ -9038,3 +9041,184 @@
 | added | `docs/execucoes/relatorio-tres-promocoes.md` | `-` | `dec5bf6c2594` |
 | deleted | `auditoria dos erros/auditoria-das-interrupcoes.md` | `1fc842f0185c` | `-` |
 | deleted | `docs/relatorio-correcoes-adr094-adr095.md` | `347737c83bf7` | `-` |
+
+### 2026-12-12T02:31:00Z — Organizado o acervo histórico do LOOP-PRIMER e verificada a execução offline.
+
+- Session ID: `session-acda9f7b24fb74a40a42`
+- Fingerprint final: `6e8f8967854512cf4e925fb4419dfaa6e555c821389c758b6f0194fff7d45d49`
+- Git final: `6778e0d1b0a6`; status relevante: 48 item(ns)
+- Delta factual: 19 adicionados, 12 modificados, 17 removidos
+
+**Mudanças**
+
+- Criado arquivo-historico/ com README, índice, 35 lotes locais e quatro grupos de evidências publicadas. Foram transferidos 3482 arquivos e atualizados os links documentais afetados.
+
+**Decisões**
+
+- Mantidas as raízes canônicas de 60 tentativas indexadas do runner e dos replays P2520, a custódia M3/M6 e três checkouts diagnósticos vinculados. A pasta arquivo-historico/local/ fica fora do Git. Código, contratos, entradas, fixtures e diretórios operacionais permanecem em seus caminhos.
+
+**Validações**
+
+- A aceitação M13 em namespace de rede isolado passou com 28 testes, zero falhas, erros ou skips. O ciclo sintético conservado no acervo chegou a PROMOTE e CYCLE_COMPLETE, e a auditoria independente reproduziu a entrega.
+- A integração AMKL passou offline com Lean 4.28.0 e inferência simulada. A auditoria somente leitura do champion real de congruências confirmou PROMOTE e M13 pass na raiz original. Conferidos 1419 hashes do pacote da primeira promoção e os 12 hashes publicados do MVP Qwen.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `arquivo-historico/INDICE.md` | `-` | `8534f8b971f2` |
+| added | `arquivo-historico/README.md` | `-` | `81e40cffa760` |
+| added | `arquivo-historico/evidencias-versionadas/amkl-local-evaluator/validation-summary.json` | `-` | `3be0dc5a70b4` |
+| added | `arquivo-historico/evidencias-versionadas/amkl-local-inference/diagnostic-summary.json` | `-` | `c2d21945470a` |
+| added | `arquivo-historico/evidencias-versionadas/amkl-p02-execution/terminal-audit.json` | `-` | `074f4474ae9c` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md` | `-` | `56f8d4d91f34` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/SHA256SUMS` | `-` | `b68d21907919` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/artigo-original.pdf` | `-` | `4d07d27bcd2e` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json` | `-` | `c14bd86671ef` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/decision.json` | `-` | `7ad43e9b2d17` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/evaluation.json` | `-` | `fe2587795770` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/finalization-receipt.json` | `-` | `08f5b6b377b3` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/gate-summary.json` | `-` | `797009dff0bf` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/original.tex` | `-` | `7e34784969c0` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/outcome.json` | `-` | `cee4c077232a` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/registros-qwen.zip` | `-` | `59b9ce5925ec` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/rejection-reference.json` | `-` | `2d28bd009ecd` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/revisado.tex` | `-` | `b5e31fa3b0ac` |
+| added | `arquivo-historico/evidencias-versionadas/local-qwen-mvp/timeline.json` | `-` | `64d00b2623ba` |
+| modified | `.gitignore` | `6e345bb6636e` | `0ad8756c9136` |
+| modified | `PLANS.md` | `3c899507e902` | `4a3c0c8ba935` |
+| modified | `README.md` | `e6eecc41f2d9` | `5d2db65056b0` |
+| modified | `docs/amkl-adr-062.md` | `3144caaa251f` | `eb2a8b0d2f65` |
+| modified | `docs/amkl-generation-budget-audit.md` | `27a36139569f` | `9f15fb5b9df2` |
+| modified | `docs/amkl-operational-validation-plan.md` | `c63bf5cd15e9` | `6c2a4a913021` |
+| modified | `docs/amkl-pos-piloto.md` | `da979b7a2ba9` | `0beb17b4dda6` |
+| modified | `docs/decisions.md` | `e0b27375d710` | `decbae072825` |
+| modified | `docs/demo-mvp-local.md` | `42cc7be72caf` | `e53c346f6e90` |
+| modified | `docs/execucoes/divisibilidade/README.md` | `ea0fecc13da6` | `dffba781c69c` |
+| modified | `docs/execucoes/relatorio-tres-promocoes.md` | `dec5bf6c2594` | `808465ab3d61` |
+| modified | `docs/templates-entrada.md` | `0dd5ee637ee1` | `5e0f871e0643` |
+| deleted | `docs/evidence/amkl-local-evaluator/validation-summary.json` | `3be0dc5a70b4` | `-` |
+| deleted | `docs/evidence/amkl-local-inference/diagnostic-summary.json` | `c2d21945470a` | `-` |
+| deleted | `docs/evidence/amkl-p02-execution/terminal-audit.json` | `074f4474ae9c` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/README.md` | `6c578865856e` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/SHA256SUMS` | `b68d21907919` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/artigo-original.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/audit.json` | `c14bd86671ef` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/decision.json` | `7ad43e9b2d17` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/evaluation.json` | `fe2587795770` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/finalization-receipt.json` | `08f5b6b377b3` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/gate-summary.json` | `797009dff0bf` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/original.tex` | `7e34784969c0` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/outcome.json` | `cee4c077232a` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/registros-qwen.zip` | `59b9ce5925ec` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/rejection-reference.json` | `2d28bd009ecd` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/revisado.tex` | `b5e31fa3b0ac` | `-` |
+| deleted | `docs/evidence/local-qwen-mvp/timeline.json` | `64d00b2623ba` | `-` |
+
+### 2026-12-12T03:13:25Z — ADR-098: documentação de operação independente do acervo e aceitação offline em cópia limpa
+
+- Session ID: `session-1e8b465dac91799788dd`
+- Fingerprint final: `c2ffc4b1861ab2c9bfd2e405262f4d13c5db1b23fdbd6b61953b453167b98f81`
+- Git final: `6778e0d1b0a6`; status relevante: 116 item(ns)
+- Delta factual: 27 adicionados, 22 modificados, 27 removidos
+
+**Mudanças**
+
+- Transferidos 29 arquivos de planejamento, checkpoint, handoffs e relatórios para arquivo-historico.
+- Runbook e templates ativos cobrem configuração AMKL, início Luna, diagnóstico, STOP e auditoria independente.
+- O check M11 e o launcher M14 usam somente superfícies ativas. Os geradores preservam o contexto e o inventário no novo destino.
+
+**Decisões**
+
+- Manter contratos, configurações, exemplos, guias de operação, histórico de sessões e raízes canônicas das tentativas nos caminhos operacionais.
+
+**Validações**
+
+- Cópia sem acervo, estado de runs anteriores ou credenciais: check e preflight passaram. M13 28/28, PROMOTE, CYCLE_COMPLETE e auditoria idêntica à entrega.
+- 43 testes complementares passaram em cópia sem acervo, incluindo o runner, M11, M14 e Lean 4.28.0. O sandbox passou após descartar as capacidades herdadas do namespace.
+- 14 testes de handoff passaram. Auditoria read-only do champion real de congruências permaneceu aprovada e links locais foram conferidos.
+
+**Riscos/limites**
+
+- Validação de execução com inferência simulada em namespace sem acesso externo.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `arquivo-historico/handoffs/02_para_03.md` | `-` | `5c7e407c7e09` |
+| added | `arquivo-historico/handoffs/03_para_04.md` | `-` | `5a0508527f7e` |
+| added | `arquivo-historico/handoffs/04_para_05.md` | `-` | `b265fe9f375c` |
+| added | `arquivo-historico/handoffs/05_para_06.md` | `-` | `a8d8bddb1090` |
+| added | `arquivo-historico/handoffs/06_para_07.md` | `-` | `66f82269116f` |
+| added | `arquivo-historico/handoffs/07_para_08.md` | `-` | `5f80e304bcb4` |
+| added | `arquivo-historico/handoffs/08_para_09.md` | `-` | `f2baba5effc0` |
+| added | `arquivo-historico/handoffs/09_para_10.md` | `-` | `38b6da49f120` |
+| added | `arquivo-historico/handoffs/10_para_11.md` | `-` | `780be8a5c4d1` |
+| added | `arquivo-historico/handoffs/11_para_12.md` | `-` | `3d11ea0dd239` |
+| added | `arquivo-historico/handoffs/12_5_1_human_configuration.md` | `-` | `72b1a756244d` |
+| added | `arquivo-historico/handoffs/12_5_para_13.md` | `-` | `87908f4d39d0` |
+| added | `arquivo-historico/handoffs/12_para_13.md` | `-` | `6b6381b53320` |
+| added | `arquivo-historico/handoffs/13_final.md` | `-` | `7f905635a87c` |
+| added | `arquivo-historico/orientacao/PLANS.md` | `-` | `568daabff080` |
+| added | `arquivo-historico/relatorios/amkl-adr-062.md` | `-` | `6608b4c6d15c` |
+| added | `arquivo-historico/relatorios/amkl-fase-01.md` | `-` | `61958cf33ef6` |
+| added | `arquivo-historico/relatorios/amkl-fase-02.md` | `-` | `191d9c1904e3` |
+| added | `arquivo-historico/relatorios/amkl-fase-03.md` | `-` | `eb99edfe4034` |
+| added | `arquivo-historico/relatorios/amkl-fase-05.md` | `-` | `3b255ab8e5bf` |
+| added | `arquivo-historico/relatorios/amkl-omniroute-luna-20128.md` | `-` | `7a47af61b492` |
+| added | `arquivo-historico/relatorios/amkl-operational-validation-plan.md` | `-` | `caea18c63797` |
+| added | `arquivo-historico/relatorios/amkl-pos-piloto.md` | `-` | `ca970682d6c0` |
+| added | `arquivo-historico/relatorios/auditoria-contratos-antes-da-run.md` | `-` | `69b7f1d7fab6` |
+| added | `arquivo-historico/relatorios/auditoria-independente-amkl.md` | `-` | `9b9c6aecae9b` |
+| added | `arquivo-historico/relatorios/local-qwen-mvp-run.md` | `-` | `0374c653fb43` |
+| added | `arquivo-historico/relatorios/m1251-phase-a-audit.md` | `-` | `62472b1e646e` |
+| modified | `.github/copilot-instructions.md` | `776217ed4380` | `74c92ec8735e` |
+| modified | `.prime/agent/APPEND_SYSTEM.md` | `aec816192e5e` | `8c75bd7388ff` |
+| modified | `.prime/agent/skills/article-loop/SKILL.md` | `8f1e7d84bb88` | `55244b7db9d4` |
+| modified | `AGENTS.md` | `f18399a8c3bc` | `cd6b92b21341` |
+| modified | `CONTRIBUTING.md` | `71217c5730ab` | `1511fc624783` |
+| modified | `README.md` | `5d2db65056b0` | `d252ef290d1e` |
+| modified | `arquivo-historico/INDICE.md` | `8534f8b971f2` | `180508cc1be6` |
+| modified | `arquivo-historico/README.md` | `81e40cffa760` | `8cc08a46336b` |
+| modified | `bin/start-control-center.sh` | `3c908a28b361` | `9301c7cbe157` |
+| modified | `control/test_ai_handoff.py` | `599a45af2739` | `615a7ed22911` |
+| modified | `control/test_m11_commands.py` | `a871f3c19b6c` | `1afbd8467529` |
+| modified | `docs/amkl-generation-budget-audit.md` | `9f15fb5b9df2` | `b187fe9fe351` |
+| modified | `docs/amkl-omniroute-luna-local.md` | `dfacee4a7653` | `bf97f423d499` |
+| modified | `docs/amkl-validacao-transporte-remoto.md` | `2cf9f8042811` | `e69231d6dccd` |
+| modified | `docs/architecture.md` | `5235cb304135` | `5a9a800d7ddf` |
+| modified | `docs/decisions.md` | `decbae072825` | `2378934331b6` |
+| modified | `docs/runbook.md` | `a39e052024e8` | `f3a6ed39adff` |
+| modified | `docs/templates-entrada.md` | `5e0f871e0643` | `91247cdf23db` |
+| modified | `scripts/ai_context.py` | `c935343de2b5` | `e713e2884c97` |
+| modified | `scripts/ai_handoff_common.py` | `383b2f011d5c` | `28852d322b61` |
+| modified | `scripts/ai_history.py` | `3486b7e1f102` | `0e2a79f6ca99` |
+| modified | `scripts/article_loop_command.py` | `68b75cc91b47` | `3a628f0c127e` |
+| deleted | `.prime/handoffs/02_para_03.md` | `5c7e407c7e09` | `-` |
+| deleted | `.prime/handoffs/03_para_04.md` | `5a0508527f7e` | `-` |
+| deleted | `.prime/handoffs/04_para_05.md` | `b265fe9f375c` | `-` |
+| deleted | `.prime/handoffs/05_para_06.md` | `a8d8bddb1090` | `-` |
+| deleted | `.prime/handoffs/06_para_07.md` | `66f82269116f` | `-` |
+| deleted | `.prime/handoffs/07_para_08.md` | `5f80e304bcb4` | `-` |
+| deleted | `.prime/handoffs/08_para_09.md` | `f2baba5effc0` | `-` |
+| deleted | `.prime/handoffs/09_para_10.md` | `38b6da49f120` | `-` |
+| deleted | `.prime/handoffs/10_para_11.md` | `780be8a5c4d1` | `-` |
+| deleted | `.prime/handoffs/11_para_12.md` | `3d11ea0dd239` | `-` |
+| deleted | `.prime/handoffs/12_5_1_human_configuration.md` | `72b1a756244d` | `-` |
+| deleted | `.prime/handoffs/12_5_para_13.md` | `87908f4d39d0` | `-` |
+| deleted | `.prime/handoffs/12_para_13.md` | `6b6381b53320` | `-` |
+| deleted | `.prime/handoffs/13_final.md` | `7f905635a87c` | `-` |
+| deleted | `PLANS.md` | `4a3c0c8ba935` | `-` |
+| deleted | `docs/amkl-adr-062.md` | `eb2a8b0d2f65` | `-` |
+| deleted | `docs/amkl-fase-01.md` | `d67753ca4e65` | `-` |
+| deleted | `docs/amkl-fase-02.md` | `34a51baa605e` | `-` |
+| deleted | `docs/amkl-fase-03.md` | `ab13edd37cc3` | `-` |
+| deleted | `docs/amkl-fase-05.md` | `895a3b30a7b7` | `-` |
+| deleted | `docs/amkl-omniroute-luna-20128.md` | `8101e5a76347` | `-` |
+| deleted | `docs/amkl-operational-validation-plan.md` | `6c2a4a913021` | `-` |
+| deleted | `docs/amkl-pos-piloto.md` | `0beb17b4dda6` | `-` |
+| deleted | `docs/auditoria-contratos-antes-da-run.md` | `3c00ff66a63f` | `-` |
+| deleted | `docs/auditoria-independente-amkl.md` | `9b9c6aecae9b` | `-` |
+| deleted | `docs/local-qwen-mvp-run.md` | `71ca8bc7bbc0` | `-` |
+| deleted | `docs/m1251-phase-a-audit.md` | `62472b1e646e` | `-` |

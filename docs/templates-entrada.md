@@ -12,7 +12,7 @@ ilustrativos. Substitua locators, IDs e conclusões pelos dados reais.
 | --- | --- |
 | `input/inbox/artigo.pdf` ou `<source-dir>/artigo.pdf` | PDF regular, legível por Poppler, sem symlink. O gate de entrada confere páginas, texto extraível, referências, equações e renderização conforme a política. O limite versionado do PDF é 50 MiB. [Limites M3](../config/gates.yaml) |
 | `input/inbox/source.zip` ou `<source-dir>/source.zip` | ZIP LaTeX opcional. A árvore típica contém `paper.tex` e, quando usados, bibliografia, classes, estilos e figuras. Use caminhos relativos, sem duplicatas, arquivos especiais ou entradas criptografadas. Textuais `.tex`, `.bib`, `.sty` e `.cls` em UTF-8. Para M3 preferir o ZIP, cada `.tex` tem de passar o verificador de documento completo, com `\\documentclass` e um ambiente `document` balanceado. Um ZIP seguro com fonte estruturalmente incompleta cai na reconstrução por PDF. Um ZIP inseguro bloqueia a ingestão. [LaTeX de exemplo](../control/fixtures/artigo-sintetico.tex) · [Validador M3](../.prime/agent/skills/article-loop/src/article_loop/ingestion.py) |
-| `scripts/local_loopback_full_cycle.py --inference-config` e `scripts/amkl_study.py register --inference` | YAML de seleção de inferência. As cinco versões e os exemplos estão na tabela abaixo. O registro de estudo material requer modalidade local e os materiais dos modelos. |
+| `scripts/local_loopback_full_cycle.py --inference-config` e `scripts/amkl_study.py register --inference` | YAML de seleção de inferência. As versões e os exemplos estão na tabela abaixo. O registro de estudo material requer modalidade local e os materiais dos modelos. |
 | `--amkl-config` → `<tentativa>/config/amkl.json` | JSON `RunSettings`. Pode ser gerado pelo planejador experimental. Veja o template AMKL abaixo. |
 | `--math-policy` → `<tentativa>/config/math-evidence-policy.json` | JSON de política matemática. No runner configurado, exige `mode: "attested"`, ao menos uma formalização e o mesmo ambiente fixado no AMKL. Veja o template abaixo. |
 | `scripts/amkl_study.py register --model-manifests` | JSON `{"<target_id>":"manifests/<caminho-relativo-do-modelo>"}`. Uma entrada por alvo declarado. O arquivo referenciado é o manifesto real do Ollama, com `config` e `layers` contendo descritores `digest` e `size`. O estudo reabre e confere os bytes dos blobs. [Validador](../scripts/amkl_study.py) |
@@ -105,6 +105,34 @@ Quando presentes, `source_anchor` e `source_sha256` formam um par. Um item de
 `recalculation_program`), `locator` sob `config/verifiers/`, `sha256` e
 `execution_public_key`. O loader também reconhece `legacy`, sujeito às
 regras do fluxo que o consome. [Validador da política](../.prime/agent/skills/article-loop/src/article_loop/math_attestation.py) · [Geração dos dois JSONs](../scripts/amkl_experiment.py)
+
+#### Política para o apêndice certificado
+
+Inclua `"certified_appendix": true` e uma única formalização. Use
+`program:lean-statement-anchor-v1` como `fidelity_reviewer`. O valor de
+`claim_text` e o `source_anchor.excerpt` são o mesmo bloco LaTeX
+`verbatim`, com o enunciado Lean em uma única linha ASCII. A âncora
+aponta para a linha em que esse bloco começa em `latex-source/paper.tex`.
+`source_sha256` guarda o hash da árvore de fonte com um arquivo, calculado
+a partir dos bytes arquivados em `source.zip`.
+
+```bash
+PYTHONPATH=.prime/agent/skills/article-loop/src \
+    .venv/bin/python -B - "$SOURCE_DIR/source.zip" <<'PY'
+import sys
+from zipfile import ZipFile
+
+from article_loop.claim_source import single_file_source_hash
+
+with ZipFile(sys.argv[1]) as archive:
+    print(single_file_source_hash("paper.tex", archive.read("paper.tex")))
+PY
+```
+
+No JSON AMKL, use o mesmo texto e tipo em `source_claim` e a mesma âncora
+em `source_claim.location.source_anchor`. O enunciado configurado para W31
+deve coincidir com o `statement` da formalização. Os alvos de W32 e W33 são
+os auxiliares da mesma claim. [Contrato do apêndice](decisions.md#adr-089--apêndice-reproduzível-a-partir-de-provas-certificadas)
 
 ## Respostas de IA e entregas dos papéis
 
@@ -369,6 +397,6 @@ O código de produção consultado valida esse pacote. O exemplo que monta os
 relatórios está na suíte M10. Um JSON solto ou a solicitação de finalização
 pela CLI não produz o pacote. [Validador](../.prime/agent/skills/article-loop/src/article_loop/policy.py) · [Exemplo de montagem em teste](../control/test_m10_policy_finalization.py)
 
-O [exemplo auditado do MVP](evidence/local-qwen-mvp/README.md) mostra
+O [exemplo auditado do MVP](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md) mostra
 artefatos já publicados de avaliação, decisão e finalização. O [runbook](runbook.md)
 tem os pontos de entrada para verificação e recuperação.

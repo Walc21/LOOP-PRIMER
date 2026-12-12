@@ -2587,7 +2587,7 @@ contrato vigente mudou. A base é o commit `3ee3636` (tag `amkl-pilot-v1`).
 ### Evidência experimental
 
 Uma amostra por célula; mostra existência, não taxa. Os artefatos brutos ficam
-em `runtime/amkl-pilot-p02/`, fora do Git e só na máquina do operador. Os
+em `arquivo-historico/local/diagnosticos-amkl/amkl-pilot-p02/`, fora do Git e só na máquina do operador. Os
 SHA-256 dos índices permitem conferi-los:
 
 | Índice | Conteúdo | SHA-256 |
@@ -3943,3 +3943,36 @@ orçamento para um painel completo de 7 chamadas e reservas liquidadas
 antes da rodada extra, e audita o checkpoint via
 `verify_extra_judgment_checkpoint` quando a tentativa ainda encerra em
 `REQUEST_EXTRA_JUDGMENT`.
+
+## ADR-097 — Acervo histórico local
+
+O acervo `arquivo-historico/` organiza registros concluídos por origem e
+distingue as evidências publicadas dos pacotes privados da máquina. A
+pasta `local/` fica fora do Git. As transferências portáteis preservam
+PDFs, ZIPs, logs e manifestos dentro de seus respectivos lotes. Os links
+documentais ativos apontam para os novos locais, e o índice mantém os
+locators anteriores para consulta histórica.
+
+Tentativas com caminho canônico ou locators absolutos ficam em suas
+raízes. Isso preserva a inspeção, a auditoria e os vínculos do M6 e M13.
+O acervo aponta para esses registros sem criar symlinks nas raízes de
+execução. Checkouts de diagnóstico com dependências locais ou possíveis
+arquivos sensíveis também permanecem em custódia no local original.
+
+O runner, os diretórios operacionais, as entradas, o corpus e as fixtures
+conservam seus caminhos. A aceitação M13 offline gera uma nova evidência
+sintética no acervo e verifica publicação e proveniência de ponta a ponta.
+
+## ADR-098 — Operação independente do acervo
+
+O README e o runbook descrevem preparação, entradas, perfis, preflight,
+início autorizado, STOP, inspeção e auditoria. Os contratos, configurações,
+prompts, exemplos usados pelos runners e o histórico de sessões mantêm
+seus caminhos. O plano de desenvolvimento, o contexto gerado, o
+inventário de checkpoint e os handoffs históricos ficam no acervo.
+
+O preflight operacional usa os arquivos de configuração e contratos
+ativos. A Central identifica o checkout pela raiz e pela configuração
+canônica, sem exigir o plano histórico. As ferramentas de manutenção
+continuam publicando o contexto e o inventário no acervo. Uma cópia do
+projeto sem acervo deve passar pelo preflight e concluir um ciclo offline.

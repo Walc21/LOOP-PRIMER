@@ -19,10 +19,10 @@
       "sha256": "bf3b8ec7c4977a72de1e0fee9d524aa5db065089adcc11c98cb5070dee1a2c71"
     },
     ".github/copilot-instructions.md": {
-      "bytes": 395,
+      "bytes": 435,
       "kind": "text",
-      "lines": 7,
-      "sha256": "776217ed43802f886c6c76bf8bd46f00461c9244be8dce6fc0c1f48e404dedeb"
+      "lines": 8,
+      "sha256": "74c92ec8735e708cbb590c687e3180df3cab5e05fb26f357b776cf9c359828a9"
     },
     ".github/dependabot.yml": {
       "bytes": 324,
@@ -55,16 +55,16 @@
       "sha256": "42af1f520052ab006ec4992d50956570cff31c372df2b661146e77898be1d577"
     },
     ".gitignore": {
-      "bytes": 1268,
+      "bytes": 1348,
       "kind": "text",
-      "lines": 73,
-      "sha256": "6e345bb6636effb59dc03967a3afdc127e95cde0ec78b8df1454be9a7d513902"
+      "lines": 74,
+      "sha256": "0ad8756c91360944d58ccc15a55e2902ef0b9fdd192be79e48186dad7515df13"
     },
     ".prime/agent/APPEND_SYSTEM.md": {
-      "bytes": 918,
+      "bytes": 923,
       "kind": "text",
       "lines": 16,
-      "sha256": "aec816192e5e1cc7e526413e92eb7e9cac255dae5732ca6cc8fdd033e4e4ac9e"
+      "sha256": "8c75bd7388ff2dbe609fae787de475c678c5e8d56f9fa41ceb7ad9a83c9a3a58"
     },
     ".prime/agent/prompts/.gitkeep": {
       "bytes": 1,
@@ -127,10 +127,10 @@
       "sha256": "7d9a74a1302a597798556a0c8a79d9efbb658a13b854dcb08162bbf5e441dbd1"
     },
     ".prime/agent/skills/article-loop/SKILL.md": {
-      "bytes": 3498,
+      "bytes": 3470,
       "kind": "text",
       "lines": 61,
-      "sha256": "8f1e7d84bb8868fff2e710883d5cd30f03e12865b108ba2b794113bd66174530"
+      "sha256": "55244b7db9d424411bbee9531b092415e1b421b308775d7dfd61792bf4a699e0"
     },
     ".prime/agent/skills/article-loop/pyproject.toml": {
       "bytes": 518,
@@ -480,90 +480,6 @@
       "lines": 50,
       "sha256": "4c37431c6276a4c3059b220d60b15cd9b6df11e7ec9a9b9fc5cbc74a7ebadf0f"
     },
-    ".prime/handoffs/02_para_03.md": {
-      "bytes": 2831,
-      "kind": "text",
-      "lines": 58,
-      "sha256": "5c7e407c7e095eaf05e6223ebd3580459c75f45949dbf38bada80bed1bafb0e8"
-    },
-    ".prime/handoffs/03_para_04.md": {
-      "bytes": 3188,
-      "kind": "text",
-      "lines": 53,
-      "sha256": "5a0508527f7e5186e12d1b6968c51927ee154c0bf3cafdbae752649a500c3246"
-    },
-    ".prime/handoffs/04_para_05.md": {
-      "bytes": 3206,
-      "kind": "text",
-      "lines": 61,
-      "sha256": "b265fe9f375c6fef4ba6e41f7e1467f7b4576e19a11938bfe66355eaf13cc43c"
-    },
-    ".prime/handoffs/05_para_06.md": {
-      "bytes": 2793,
-      "kind": "text",
-      "lines": 56,
-      "sha256": "a8d8bddb1090073aa8203c7283067fafb2c48d89fd71c64f203bb322c980d220"
-    },
-    ".prime/handoffs/06_para_07.md": {
-      "bytes": 5893,
-      "kind": "text",
-      "lines": 106,
-      "sha256": "66f82269116fc53a9b704de27499f8c20b933c87a339848b9111aafddf06c1d8"
-    },
-    ".prime/handoffs/07_para_08.md": {
-      "bytes": 3024,
-      "kind": "text",
-      "lines": 58,
-      "sha256": "5f80e304bcb4bdca49daac7ecef22e0175fec4b390cff4a0728a6d1d5b053a1a"
-    },
-    ".prime/handoffs/08_para_09.md": {
-      "bytes": 7638,
-      "kind": "text",
-      "lines": 98,
-      "sha256": "f2baba5effc0949a7e740fb6403fe1d33f182fd595fbd1cdfe5d9977936918f9"
-    },
-    ".prime/handoffs/09_para_10.md": {
-      "bytes": 5301,
-      "kind": "text",
-      "lines": 71,
-      "sha256": "38b6da49f1209b815e418fd554d3cf3933d5e47521bf48c28ee30259182e047a"
-    },
-    ".prime/handoffs/10_para_11.md": {
-      "bytes": 4688,
-      "kind": "text",
-      "lines": 89,
-      "sha256": "780be8a5c4d11eb59e458c25b45c33351b41de32f0017fd2125aa8c02ef4eabe"
-    },
-    ".prime/handoffs/11_para_12.md": {
-      "bytes": 4421,
-      "kind": "text",
-      "lines": 82,
-      "sha256": "3d11ea0dd239eb53758d72956d34b68ea2947f5bd29031b767cf92828ff38744"
-    },
-    ".prime/handoffs/12_5_1_human_configuration.md": {
-      "bytes": 1752,
-      "kind": "text",
-      "lines": 48,
-      "sha256": "72b1a756244d2ed87261053f75e0b86135af975769210a5dfb946d0321aac472"
-    },
-    ".prime/handoffs/12_5_para_13.md": {
-      "bytes": 4199,
-      "kind": "text",
-      "lines": 83,
-      "sha256": "87908f4d39d0de7e0429cca623956c49b6bb7c380a80909982aa9673435c8964"
-    },
-    ".prime/handoffs/12_para_13.md": {
-      "bytes": 2491,
-      "kind": "text",
-      "lines": 52,
-      "sha256": "6b6381b5332046be654d29e8e88989bac15df6d4138b3ab666174d3e42ed6d02"
-    },
-    ".prime/handoffs/13_final.md": {
-      "bytes": 3726,
-      "kind": "text",
-      "lines": 66,
-      "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
-    },
     ".python-version": {
       "bytes": 5,
       "kind": "text",
@@ -571,16 +487,16 @@
       "sha256": "a876e0b10411037a012498b9fe18d9bc1df32ed8b722a13564dc944ddcfd9135"
     },
     "AGENTS.md": {
-      "bytes": 5703,
+      "bytes": 5742,
       "kind": "text",
-      "lines": 87,
-      "sha256": "f18399a8c3bca5063f8d557ee7ce1eb75283506cb37d6fba598b15d60fbb3bde"
+      "lines": 89,
+      "sha256": "cd6b92b213413984e14a7ff7678a7ac77bb243608554a1f342aaac25fffb04bc"
     },
     "CONTRIBUTING.md": {
-      "bytes": 2211,
+      "bytes": 2283,
       "kind": "text",
-      "lines": 61,
-      "sha256": "71217c5730aba4ef17bc229286718058dec6a74e3ecd1956114547155cb461b3"
+      "lines": 62,
+      "sha256": "1511fc6247837117bf6d2960c2c19ea0a4a8325744d5defee28e408bd9ac67d2"
     },
     "LICENSE": {
       "bytes": 1092,
@@ -588,23 +504,293 @@
       "lines": 21,
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
-    "PLANS.md": {
-      "bytes": 140361,
-      "kind": "text",
-      "lines": 2064,
-      "sha256": "3c899507e902fc3341b7b25211c308a95beb7c38f50fb00d8514bb68eb153cf2"
-    },
     "README.md": {
-      "bytes": 64260,
+      "bytes": 64653,
       "kind": "text",
-      "lines": 1063,
-      "sha256": "e6eecc41f2d9a0baa508b5acc2391c0bac0b67150258cbcb96c4eef96aadeed5"
+      "lines": 1065,
+      "sha256": "d252ef290d1e373ca29012862610642c862243732bd90d98ada6a6a8365cab23"
     },
     "SECURITY.md": {
       "bytes": 1756,
       "kind": "text",
       "lines": 31,
       "sha256": "ed3d0468be151f9850148ba175aa54cd28b1d1935fdc5a8055486275a669548b"
+    },
+    "arquivo-historico/INDICE.md": {
+      "bytes": 18785,
+      "kind": "text",
+      "lines": 143,
+      "sha256": "180508cc1be69b12c2d1411e0d74602951d399b5166c7b159ed08290edb4490d"
+    },
+    "arquivo-historico/README.md": {
+      "bytes": 5919,
+      "kind": "text",
+      "lines": 97,
+      "sha256": "8cc08a46336ba65e20578b0ef6a31fe92624f8f1efb56d58234483dd04431711"
+    },
+    "arquivo-historico/evidencias-versionadas/amkl-local-evaluator/validation-summary.json": {
+      "bytes": 7718,
+      "kind": "text",
+      "lines": 250,
+      "sha256": "3be0dc5a70b42aa7033ab7f431cd7328969f12793d096eac6ef0c4e3b1749428"
+    },
+    "arquivo-historico/evidencias-versionadas/amkl-local-inference/diagnostic-summary.json": {
+      "bytes": 18130,
+      "kind": "text",
+      "lines": 712,
+      "sha256": "c2d21945470aac83be1ccb84b25599f2eb1889d06bbe8240f081ed32809567c6"
+    },
+    "arquivo-historico/evidencias-versionadas/amkl-p02-execution/terminal-audit.json": {
+      "bytes": 1551,
+      "kind": "text",
+      "lines": 44,
+      "sha256": "074f4474ae9c1ea9436708ff5bfc508148cac0b714d0956dee1c7a264ccabf76"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md": {
+      "bytes": 2321,
+      "kind": "text",
+      "lines": 35,
+      "sha256": "56f8d4d91f34ad5408f780edc40cdf24bdf24b5528839ceee62859cdeae53756"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/SHA256SUMS": {
+      "bytes": 994,
+      "kind": "text",
+      "lines": 12,
+      "sha256": "b68d21907919024b8b5ea5cca3f989474b50b273a95edc22115fec01619d2f50"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/artigo-original.pdf": {
+      "bytes": 22396,
+      "kind": "binary",
+      "lines": null,
+      "sha256": "4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json": {
+      "bytes": 4464,
+      "kind": "text",
+      "lines": 95,
+      "sha256": "c14bd86671ef4192867e5442dbbb79d14beba930b126b8bcf89ecc083e99874a"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/decision.json": {
+      "bytes": 1290,
+      "kind": "text",
+      "lines": 1,
+      "sha256": "7ad43e9b2d17bef299fefc877590862f01acc315dc8d2e48281ff5b638829b92"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/evaluation.json": {
+      "bytes": 3017,
+      "kind": "text",
+      "lines": 1,
+      "sha256": "fe2587795770ebcc0392411cf8c6ddade6d84dcc20ec95d9a4588fcc1642cdb6"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/finalization-receipt.json": {
+      "bytes": 708,
+      "kind": "text",
+      "lines": 1,
+      "sha256": "08f5b6b377b3dd0a27d206ff2dd0d4f7d5b05742c85e87c83c45c46ec37306a0"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/gate-summary.json": {
+      "bytes": 2261,
+      "kind": "text",
+      "lines": 100,
+      "sha256": "797009dff0bfaf82da3edffc6ce66ec560f97a5863d87ca582593c42852d09bf"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/original.tex": {
+      "bytes": 112,
+      "kind": "text",
+      "lines": 4,
+      "sha256": "7e34784969c09413c57d04984b9368ea3b02a3f0d2057f893e9d89254e36046d"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/outcome.json": {
+      "bytes": 4209,
+      "kind": "text",
+      "lines": 1,
+      "sha256": "cee4c077232a897daeed780e0aa82b7f839b2abd53e7c7ddf3dabb3011ffd961"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/registros-qwen.zip": {
+      "bytes": 409764,
+      "kind": "binary",
+      "lines": null,
+      "sha256": "59b9ce5925ec0654cb9e988e9374660044f740d9815c492afeab923c67675f80"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/rejection-reference.json": {
+      "bytes": 537,
+      "kind": "text",
+      "lines": 1,
+      "sha256": "2d28bd009ecd6d1db6af7926eb1fd283ced009da4aee4f2370a97dd2a88cf860"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/revisado.tex": {
+      "bytes": 137,
+      "kind": "text",
+      "lines": 4,
+      "sha256": "b5e31fa3b0acd93f3eb255e91b8ddbf1cff5fd8fc492aef2cc62a153a0cd5eee"
+    },
+    "arquivo-historico/evidencias-versionadas/local-qwen-mvp/timeline.json": {
+      "bytes": 2857,
+      "kind": "text",
+      "lines": 92,
+      "sha256": "64d00b2623ba72c7d361e79463814b0760211c243a0f993ff2768f7f0ae9bb97"
+    },
+    "arquivo-historico/handoffs/02_para_03.md": {
+      "bytes": 2831,
+      "kind": "text",
+      "lines": 58,
+      "sha256": "5c7e407c7e095eaf05e6223ebd3580459c75f45949dbf38bada80bed1bafb0e8"
+    },
+    "arquivo-historico/handoffs/03_para_04.md": {
+      "bytes": 3188,
+      "kind": "text",
+      "lines": 53,
+      "sha256": "5a0508527f7e5186e12d1b6968c51927ee154c0bf3cafdbae752649a500c3246"
+    },
+    "arquivo-historico/handoffs/04_para_05.md": {
+      "bytes": 3206,
+      "kind": "text",
+      "lines": 61,
+      "sha256": "b265fe9f375c6fef4ba6e41f7e1467f7b4576e19a11938bfe66355eaf13cc43c"
+    },
+    "arquivo-historico/handoffs/05_para_06.md": {
+      "bytes": 2793,
+      "kind": "text",
+      "lines": 56,
+      "sha256": "a8d8bddb1090073aa8203c7283067fafb2c48d89fd71c64f203bb322c980d220"
+    },
+    "arquivo-historico/handoffs/06_para_07.md": {
+      "bytes": 5893,
+      "kind": "text",
+      "lines": 106,
+      "sha256": "66f82269116fc53a9b704de27499f8c20b933c87a339848b9111aafddf06c1d8"
+    },
+    "arquivo-historico/handoffs/07_para_08.md": {
+      "bytes": 3024,
+      "kind": "text",
+      "lines": 58,
+      "sha256": "5f80e304bcb4bdca49daac7ecef22e0175fec4b390cff4a0728a6d1d5b053a1a"
+    },
+    "arquivo-historico/handoffs/08_para_09.md": {
+      "bytes": 7638,
+      "kind": "text",
+      "lines": 98,
+      "sha256": "f2baba5effc0949a7e740fb6403fe1d33f182fd595fbd1cdfe5d9977936918f9"
+    },
+    "arquivo-historico/handoffs/09_para_10.md": {
+      "bytes": 5301,
+      "kind": "text",
+      "lines": 71,
+      "sha256": "38b6da49f1209b815e418fd554d3cf3933d5e47521bf48c28ee30259182e047a"
+    },
+    "arquivo-historico/handoffs/10_para_11.md": {
+      "bytes": 4688,
+      "kind": "text",
+      "lines": 89,
+      "sha256": "780be8a5c4d11eb59e458c25b45c33351b41de32f0017fd2125aa8c02ef4eabe"
+    },
+    "arquivo-historico/handoffs/11_para_12.md": {
+      "bytes": 4421,
+      "kind": "text",
+      "lines": 82,
+      "sha256": "3d11ea0dd239eb53758d72956d34b68ea2947f5bd29031b767cf92828ff38744"
+    },
+    "arquivo-historico/handoffs/12_5_1_human_configuration.md": {
+      "bytes": 1752,
+      "kind": "text",
+      "lines": 48,
+      "sha256": "72b1a756244d2ed87261053f75e0b86135af975769210a5dfb946d0321aac472"
+    },
+    "arquivo-historico/handoffs/12_5_para_13.md": {
+      "bytes": 4199,
+      "kind": "text",
+      "lines": 83,
+      "sha256": "87908f4d39d0de7e0429cca623956c49b6bb7c380a80909982aa9673435c8964"
+    },
+    "arquivo-historico/handoffs/12_para_13.md": {
+      "bytes": 2491,
+      "kind": "text",
+      "lines": 52,
+      "sha256": "6b6381b5332046be654d29e8e88989bac15df6d4138b3ab666174d3e42ed6d02"
+    },
+    "arquivo-historico/handoffs/13_final.md": {
+      "bytes": 3726,
+      "kind": "text",
+      "lines": 66,
+      "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
+    },
+    "arquivo-historico/orientacao/PLANS.md": {
+      "bytes": 141475,
+      "kind": "text",
+      "lines": 2085,
+      "sha256": "568daabff08063af64eb0fa56bbdc103c7d9128dd653c91ce09ffc7d5ead99cc"
+    },
+    "arquivo-historico/relatorios/amkl-adr-062.md": {
+      "bytes": 93535,
+      "kind": "text",
+      "lines": 1365,
+      "sha256": "6608b4c6d15c161a7b20c280c5e0e4b44bc24c3598c33326f281f519b2335f21"
+    },
+    "arquivo-historico/relatorios/amkl-fase-01.md": {
+      "bytes": 7533,
+      "kind": "text",
+      "lines": 138,
+      "sha256": "61958cf33ef63fd52e1d5c7435ddf43fffa62c9462fc549d2f5b5a0fe1d5ec19"
+    },
+    "arquivo-historico/relatorios/amkl-fase-02.md": {
+      "bytes": 10844,
+      "kind": "text",
+      "lines": 195,
+      "sha256": "191d9c1904e39ad55f31106699c1d170210f3c9956210385522c8134a9191f2a"
+    },
+    "arquivo-historico/relatorios/amkl-fase-03.md": {
+      "bytes": 14248,
+      "kind": "text",
+      "lines": 234,
+      "sha256": "eb99edfe40341803d339c6fd9214a6008b67cc12d5ce34e89e7ad62edfe0d27d"
+    },
+    "arquivo-historico/relatorios/amkl-fase-05.md": {
+      "bytes": 31147,
+      "kind": "text",
+      "lines": 166,
+      "sha256": "3b255ab8e5bf44400e5f676c0abac5053a05328a077e4a3035f2c546e64df537"
+    },
+    "arquivo-historico/relatorios/amkl-omniroute-luna-20128.md": {
+      "bytes": 7732,
+      "kind": "text",
+      "lines": 127,
+      "sha256": "7a47af61b4922e8c73de28ba757860b9be8be4e00268b80c88d42d93e665d847"
+    },
+    "arquivo-historico/relatorios/amkl-operational-validation-plan.md": {
+      "bytes": 53802,
+      "kind": "text",
+      "lines": 517,
+      "sha256": "caea18c63797a666a768e94bbfd3a382fae9158ea96a9e555c0577dcb21c905c"
+    },
+    "arquivo-historico/relatorios/amkl-pos-piloto.md": {
+      "bytes": 6183,
+      "kind": "text",
+      "lines": 110,
+      "sha256": "ca970682d6c063da29fb69567ef6e7998fc555d7ec760002a6efef56a94dc9b2"
+    },
+    "arquivo-historico/relatorios/auditoria-contratos-antes-da-run.md": {
+      "bytes": 8697,
+      "kind": "text",
+      "lines": 54,
+      "sha256": "69b7f1d7fab60957e0cd66a6edaf6c2393084d65bd1ee8a668498897c0c95c36"
+    },
+    "arquivo-historico/relatorios/auditoria-independente-amkl.md": {
+      "bytes": 59456,
+      "kind": "text",
+      "lines": 322,
+      "sha256": "9b9c6aecae9bd9b7f6c6b2d6f7132577c3b1367205614b0cba1fb137377ff761"
+    },
+    "arquivo-historico/relatorios/local-qwen-mvp-run.md": {
+      "bytes": 2392,
+      "kind": "text",
+      "lines": 38,
+      "sha256": "0374c653fb434b28d681bcee6feb8827d06574d102854f63acf8676f32b02a31"
+    },
+    "arquivo-historico/relatorios/m1251-phase-a-audit.md": {
+      "bytes": 2578,
+      "kind": "text",
+      "lines": 43,
+      "sha256": "62472b1e646e04e9708fa0679494c327fb8a12fa41a3812af9568a77c90e89b8"
     },
     "artifacts/extracted/.gitkeep": {
       "bytes": 1,
@@ -655,10 +841,10 @@
       "sha256": "14243f149a9c82596b85bed62d19e93fe806022e94db5c35852e375a7ff34d58"
     },
     "bin/start-control-center.sh": {
-      "bytes": 1644,
+      "bytes": 1654,
       "kind": "text",
       "lines": 58,
-      "sha256": "3c908a28b361360e63c8059e47dff7731a70ea7680defd1d2040a71882835106"
+      "sha256": "9301c7cbe15719a82dcfe67d56e9d8352521e0358a02cbec1814bf63be780320"
     },
     "bin/start-prime.sh": {
       "bytes": 4174,
@@ -1153,10 +1339,10 @@
       "sha256": "be2786b044fe4a6466fd3729cfe4fcd929c60a39c202ee49a7153c245c2a33a9"
     },
     "control/test_ai_handoff.py": {
-      "bytes": 17964,
+      "bytes": 18325,
       "kind": "text",
-      "lines": 350,
-      "sha256": "599a45af2739e90e7f90f3c94d290d5d95ee583d3203d09e3cdf619b460ea17c"
+      "lines": 357,
+      "sha256": "615a7ed229112ee1c8a2dd12ad6fbdb769d499593bf66cefd9e58a0eb555ea8e"
     },
     "control/test_amkl.py": {
       "bytes": 11390,
@@ -1285,10 +1471,10 @@
       "sha256": "ff4916be05e1883f086884da24f0b45841664e56515e480bc0b23228c2997198"
     },
     "control/test_m11_commands.py": {
-      "bytes": 9327,
+      "bytes": 9329,
       "kind": "text",
       "lines": 206,
-      "sha256": "a871f3c19b6ce0e4a972111255c6918961884c811fe52f17ca06adb002f8e413"
+      "sha256": "1afbd8467529d451a752b304fce94ac0364ccb1b135c0462955a7ebd63cdce0b"
     },
     "control/test_m1251_dual_execution.py": {
       "bytes": 40900,
@@ -1422,95 +1608,35 @@
       "lines": 88,
       "sha256": "3c2d31f365d76c25399d4d7dcacc7168e576dd1c64c026c9a13e2a7410ce8a27"
     },
-    "docs/amkl-adr-062.md": {
-      "bytes": 92619,
-      "kind": "text",
-      "lines": 1365,
-      "sha256": "3144caaa251f686a2bb49a1e6da1c0f2ff76c86be97338f72a4a90cd407f7b98"
-    },
-    "docs/amkl-fase-01.md": {
-      "bytes": 7519,
-      "kind": "text",
-      "lines": 138,
-      "sha256": "d67753ca4e65addd42b672a0101cab4b0c8fb0e349fed72c4202514fd877945d"
-    },
-    "docs/amkl-fase-02.md": {
-      "bytes": 10829,
-      "kind": "text",
-      "lines": 195,
-      "sha256": "34a51baa605e4be9ce17e6b329ad40d8195b4a1f037531759cd81bb644f3d2d0"
-    },
-    "docs/amkl-fase-03.md": {
-      "bytes": 14215,
-      "kind": "text",
-      "lines": 234,
-      "sha256": "ab13edd37cc3b8c2ce004e9d656de79a98e704bbd3eb2fdcc973ed81979f3dfb"
-    },
     "docs/amkl-fase-04.md": {
       "bytes": 12573,
       "kind": "text",
       "lines": 173,
       "sha256": "d60674d45843c81bea69cef1e0c3072f6a952898614387890a005f0d460b7edd"
     },
-    "docs/amkl-fase-05.md": {
-      "bytes": 31133,
-      "kind": "text",
-      "lines": 166,
-      "sha256": "895a3b30a7b7eb56f4c88feab4aac00036fea6db67af50ed66d0bfe2741e7203"
-    },
     "docs/amkl-generation-budget-audit.md": {
-      "bytes": 17740,
+      "bytes": 17799,
       "kind": "text",
       "lines": 200,
-      "sha256": "27a36139569f4d5a1a72b0aad800f39ae4698670a06b0bb7b9422910a550c002"
-    },
-    "docs/amkl-omniroute-luna-20128.md": {
-      "bytes": 7721,
-      "kind": "text",
-      "lines": 127,
-      "sha256": "8101e5a76347711e2fc6d538f84b0111a13ac5ac188b2f8108277243a46a95e4"
+      "sha256": "b187fe9fe35120c6e2e0cf79c7b8abbe20f29a16ced970393ebec33c98dcbb30"
     },
     "docs/amkl-omniroute-luna-local.md": {
-      "bytes": 11614,
+      "bytes": 11557,
       "kind": "text",
-      "lines": 251,
-      "sha256": "dfacee4a76532a1f3c2bbd4e1c2ae42aff9b2504af5047ac95d078ba42245e9d"
-    },
-    "docs/amkl-operational-validation-plan.md": {
-      "bytes": 53339,
-      "kind": "text",
-      "lines": 517,
-      "sha256": "c63bf5cd15e91bf56f0c31b352c00c78ff6dcf2b2d54c63723494ef4b6a29cfb"
-    },
-    "docs/amkl-pos-piloto.md": {
-      "bytes": 6138,
-      "kind": "text",
-      "lines": 110,
-      "sha256": "da979b7a2ba97f1f42e9cbc14f329d818694baa18777a54375f0e3d315571fd5"
+      "lines": 245,
+      "sha256": "bf97f423d4995482b398fcdf660089b239062f47511e3b2172e5e9937d045df0"
     },
     "docs/amkl-validacao-transporte-remoto.md": {
-      "bytes": 15847,
+      "bytes": 15911,
       "kind": "text",
       "lines": 210,
-      "sha256": "2cf9f8042811bf70aae65f17862e1131845321d7c02ba81786c0fad2bbd3e0ca"
+      "sha256": "e69231d6dccdd1c204bfce0e78bce577010a6d447ef23cfe593d8d0b7a8feb6f"
     },
     "docs/architecture.md": {
-      "bytes": 28537,
+      "bytes": 28320,
       "kind": "text",
-      "lines": 563,
-      "sha256": "5235cb304135ebced8ccbe676b2a7a03d0a4796689deb2656ef8ada5d1b3b75d"
-    },
-    "docs/auditoria-contratos-antes-da-run.md": {
-      "bytes": 8683,
-      "kind": "text",
-      "lines": 54,
-      "sha256": "3c00ff66a63f67541b2b1e208a9cafeda439e223b037bf38c04c8d03f1c43a71"
-    },
-    "docs/auditoria-independente-amkl.md": {
-      "bytes": 59456,
-      "kind": "text",
-      "lines": 322,
-      "sha256": "9b9c6aecae9bd9b7f6c6b2d6f7132577c3b1367205614b0cba1fb137377ff761"
+      "lines": 561,
+      "sha256": "5a9a800d7ddfc711abc4cdc4099e4b0e0fd3275f638ddbdca74f284189572a3b"
     },
     "docs/compatibility.md": {
       "bytes": 14254,
@@ -1543,118 +1669,16 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 236013,
+      "bytes": 237872,
       "kind": "text",
-      "lines": 3945,
-      "sha256": "e0b27375d71032c5a52182fdd3667fff2369977f6c957c2c0c042e058c92a700"
+      "lines": 3978,
+      "sha256": "2378934331b6fc108b872e23faf109877a7022776de53b46d9bbaff6a39b19b1"
     },
     "docs/demo-mvp-local.md": {
-      "bytes": 3428,
+      "bytes": 3778,
       "kind": "text",
       "lines": 62,
-      "sha256": "42cc7be72caf1a16fb8d49e31b06e944d515969b3b4ace3f255cb1ae9d1ac0c7"
-    },
-    "docs/evidence/amkl-local-evaluator/validation-summary.json": {
-      "bytes": 7718,
-      "kind": "text",
-      "lines": 250,
-      "sha256": "3be0dc5a70b42aa7033ab7f431cd7328969f12793d096eac6ef0c4e3b1749428"
-    },
-    "docs/evidence/amkl-local-inference/diagnostic-summary.json": {
-      "bytes": 18130,
-      "kind": "text",
-      "lines": 712,
-      "sha256": "c2d21945470aac83be1ccb84b25599f2eb1889d06bbe8240f081ed32809567c6"
-    },
-    "docs/evidence/amkl-p02-execution/terminal-audit.json": {
-      "bytes": 1551,
-      "kind": "text",
-      "lines": 44,
-      "sha256": "074f4474ae9c1ea9436708ff5bfc508148cac0b714d0956dee1c7a264ccabf76"
-    },
-    "docs/evidence/local-qwen-mvp/README.md": {
-      "bytes": 2313,
-      "kind": "text",
-      "lines": 35,
-      "sha256": "6c578865856e53ee7e995d735269a01236281d9c7aa480ebb57c1dd015717dc8"
-    },
-    "docs/evidence/local-qwen-mvp/SHA256SUMS": {
-      "bytes": 994,
-      "kind": "text",
-      "lines": 12,
-      "sha256": "b68d21907919024b8b5ea5cca3f989474b50b273a95edc22115fec01619d2f50"
-    },
-    "docs/evidence/local-qwen-mvp/artigo-original.pdf": {
-      "bytes": 22396,
-      "kind": "binary",
-      "lines": null,
-      "sha256": "4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46"
-    },
-    "docs/evidence/local-qwen-mvp/audit.json": {
-      "bytes": 4464,
-      "kind": "text",
-      "lines": 95,
-      "sha256": "c14bd86671ef4192867e5442dbbb79d14beba930b126b8bcf89ecc083e99874a"
-    },
-    "docs/evidence/local-qwen-mvp/decision.json": {
-      "bytes": 1290,
-      "kind": "text",
-      "lines": 1,
-      "sha256": "7ad43e9b2d17bef299fefc877590862f01acc315dc8d2e48281ff5b638829b92"
-    },
-    "docs/evidence/local-qwen-mvp/evaluation.json": {
-      "bytes": 3017,
-      "kind": "text",
-      "lines": 1,
-      "sha256": "fe2587795770ebcc0392411cf8c6ddade6d84dcc20ec95d9a4588fcc1642cdb6"
-    },
-    "docs/evidence/local-qwen-mvp/finalization-receipt.json": {
-      "bytes": 708,
-      "kind": "text",
-      "lines": 1,
-      "sha256": "08f5b6b377b3dd0a27d206ff2dd0d4f7d5b05742c85e87c83c45c46ec37306a0"
-    },
-    "docs/evidence/local-qwen-mvp/gate-summary.json": {
-      "bytes": 2261,
-      "kind": "text",
-      "lines": 100,
-      "sha256": "797009dff0bfaf82da3edffc6ce66ec560f97a5863d87ca582593c42852d09bf"
-    },
-    "docs/evidence/local-qwen-mvp/original.tex": {
-      "bytes": 112,
-      "kind": "text",
-      "lines": 4,
-      "sha256": "7e34784969c09413c57d04984b9368ea3b02a3f0d2057f893e9d89254e36046d"
-    },
-    "docs/evidence/local-qwen-mvp/outcome.json": {
-      "bytes": 4209,
-      "kind": "text",
-      "lines": 1,
-      "sha256": "cee4c077232a897daeed780e0aa82b7f839b2abd53e7c7ddf3dabb3011ffd961"
-    },
-    "docs/evidence/local-qwen-mvp/registros-qwen.zip": {
-      "bytes": 409764,
-      "kind": "binary",
-      "lines": null,
-      "sha256": "59b9ce5925ec0654cb9e988e9374660044f740d9815c492afeab923c67675f80"
-    },
-    "docs/evidence/local-qwen-mvp/rejection-reference.json": {
-      "bytes": 537,
-      "kind": "text",
-      "lines": 1,
-      "sha256": "2d28bd009ecd6d1db6af7926eb1fd283ced009da4aee4f2370a97dd2a88cf860"
-    },
-    "docs/evidence/local-qwen-mvp/revisado.tex": {
-      "bytes": 137,
-      "kind": "text",
-      "lines": 4,
-      "sha256": "b5e31fa3b0acd93f3eb255e91b8ddbf1cff5fd8fc492aef2cc62a153a0cd5eee"
-    },
-    "docs/evidence/local-qwen-mvp/timeline.json": {
-      "bytes": 2857,
-      "kind": "text",
-      "lines": 92,
-      "sha256": "64d00b2623ba72c7d361e79463814b0760211c243a0f993ff2768f7f0ae9bb97"
+      "sha256": "e53c346f6e90936ea3e11cb72f05fdf844feb48257945b1a4feaedf116ecee40"
     },
     "docs/examples/amkl-inference-hybrid.yaml": {
       "bytes": 2017,
@@ -1771,10 +1795,10 @@
       "sha256": "219502a3a81dd317bc6b0b6a5f8322da408fc6477f47846ae6d6c7f1001c0ba5"
     },
     "docs/execucoes/divisibilidade/README.md": {
-      "bytes": 6706,
+      "bytes": 6737,
       "kind": "text",
       "lines": 105,
-      "sha256": "ea0fecc13da6999bdcf4e35609937d7d6888f4282c227e3cb62a16f37dbf6def"
+      "sha256": "dffba781c69c2eabc92b11d7151f9929888b51fa8e70983cd15f260145988cdc"
     },
     "docs/execucoes/divisibilidade/champion-v0001.tex": {
       "bytes": 3430,
@@ -1783,22 +1807,10 @@
       "sha256": "21997a83a0c07d621d0568aef13813cb36e83f0ff091f1931a2ea141bfe715f5"
     },
     "docs/execucoes/relatorio-tres-promocoes.md": {
-      "bytes": 10407,
+      "bytes": 10593,
       "kind": "text",
       "lines": 92,
-      "sha256": "dec5bf6c2594548b59471597fcc3eca92885d5e7f69255b386cda51c3d582e4c"
-    },
-    "docs/local-qwen-mvp-run.md": {
-      "bytes": 2359,
-      "kind": "text",
-      "lines": 38,
-      "sha256": "71ca8bc7bbc047a428f751a028778ff8d996c0a462b9a23bb824ca860039afdb"
-    },
-    "docs/m1251-phase-a-audit.md": {
-      "bytes": 2578,
-      "kind": "text",
-      "lines": 43,
-      "sha256": "62472b1e646e04e9708fa0679494c327fb8a12fa41a3812af9568a77c90e89b8"
+      "sha256": "808465ab3d61c69e966fa579842650c287c2b4ec283cb612acd7e75a5f8d9d2a"
     },
     "docs/m13-system-acceptance.md": {
       "bytes": 8743,
@@ -1837,16 +1849,16 @@
       "sha256": "18ac5b1f85f80152beaee0f63c71d9c40bec9045b7b9bfd074b4dc1cac20cd4a"
     },
     "docs/runbook.md": {
-      "bytes": 14916,
+      "bytes": 19402,
       "kind": "text",
-      "lines": 297,
-      "sha256": "a39e052024e89a087b36f6bb7216122fe8d212cf2e2bb36b7194e2f48b48e44f"
+      "lines": 390,
+      "sha256": "f3a6ed39adff69380e0ae2f858d8a4b7d1c406375f0d9b1230f356b70f6f76e7"
     },
     "docs/templates-entrada.md": {
-      "bytes": 30928,
+      "bytes": 32181,
       "kind": "text",
-      "lines": 374,
-      "sha256": "0dd5ee637ee1e6293563ad34d9c49daa3c190a17f3fe50468b61801081e87dbb"
+      "lines": 402,
+      "sha256": "91247cdf23db5fbc2724a0b4d4ce69c96820a02e1a6b65f965c4a782ab6a80ef"
     },
     "experiments/amkl-corpus-v1/MANIFEST.json": {
       "bytes": 805,
@@ -2635,22 +2647,22 @@
       "sha256": "6d379c3173b9067f65ecfa6b68efb81d80fbd3f8b2de67b9786ff7944c204bbe"
     },
     "scripts/ai_context.py": {
-      "bytes": 19109,
+      "bytes": 19002,
       "kind": "text",
-      "lines": 369,
-      "sha256": "c935343de2b56431dca5a7bfc0d6bad1b635bad7823895bd0df13a1d898f749a"
+      "lines": 372,
+      "sha256": "e713e2884c97b0365157a978ded8b8772c8848f1aafa1dca9d3fb184aee70399"
     },
     "scripts/ai_handoff_common.py": {
-      "bytes": 13818,
+      "bytes": 14046,
       "kind": "text",
-      "lines": 351,
-      "sha256": "383b2f011d5c55f101ab1ea1f2100e922fe583b97efb5ef0a8b7a19a4ef1554c"
+      "lines": 355,
+      "sha256": "28852d322b6187a2c9755a6b7bbf510a40386429ebd4d03320e8ba7d23dc6682"
     },
     "scripts/ai_history.py": {
-      "bytes": 20406,
+      "bytes": 20379,
       "kind": "text",
       "lines": 451,
-      "sha256": "3486b7e1f10232c7a4ac5942659770c2e453625e76eca435ab5cd937894e14b8"
+      "sha256": "0e2a79f6ca9994d9e81c96e5131b729e1bb9fe2c5715973c3365153afc75f1fa"
     },
     "scripts/amkl.py": {
       "bytes": 6088,
@@ -2701,10 +2713,10 @@
       "sha256": "87e7b530136ddec09ab4c146bed4be051f3d005dd1dcf88f6aafdee8cac47d3d"
     },
     "scripts/article_loop_command.py": {
-      "bytes": 23140,
+      "bytes": 23098,
       "kind": "text",
-      "lines": 542,
-      "sha256": "68b75cc91b476ebf10a32f8b330d1f7e0a2a464f41ee363152aabc1523df1d7f"
+      "lines": 541,
+      "sha256": "3a628f0c127e659ead62c33ee717869809c65fc4045e7ad036950914919759d2"
     },
     "scripts/local_loopback_full_cycle.py": {
       "bytes": 117428,
@@ -2821,26 +2833,131 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4",
+  "fingerprint": "c2ffc4b1861ab2c9bfd2e405262f4d13c5db1b23fdbd6b61953b453167b98f81",
   "git": {
     "available": true,
-    "branch": "main",
-    "head": "b89d6b8cb5c20b0968ee82151d6b271454b48496",
+    "branch": "reorganização-e-arquivamento",
+    "head": "6778e0d1b0a6fb3a7d3df5c09e1b41d2f156d906",
     "status": [
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/delivery.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/inference.py",
-      " M PLANS.md",
-      " M control/amkl_operational_integration.py",
-      " M control/test_adr072_gateway_availability.py",
-      " M control/test_amkl_luna_exploratory.py",
+      " M .github/copilot-instructions.md",
+      " M .gitignore",
+      " M .prime/agent/APPEND_SYSTEM.md",
+      " M .prime/agent/skills/article-loop/SKILL.md",
+      " D .prime/handoffs/02_para_03.md",
+      " D .prime/handoffs/03_para_04.md",
+      " D .prime/handoffs/04_para_05.md",
+      " D .prime/handoffs/05_para_06.md",
+      " D .prime/handoffs/06_para_07.md",
+      " D .prime/handoffs/07_para_08.md",
+      " D .prime/handoffs/08_para_09.md",
+      " D .prime/handoffs/09_para_10.md",
+      " D .prime/handoffs/10_para_11.md",
+      " D .prime/handoffs/11_para_12.md",
+      " D .prime/handoffs/12_5_1_human_configuration.md",
+      " D .prime/handoffs/12_5_para_13.md",
+      " D .prime/handoffs/12_para_13.md",
+      " D .prime/handoffs/13_final.md",
+      " M AGENTS.md",
+      " D AI_CONTEXT.md",
+      " M CONTRIBUTING.md",
+      " D PLANS.md",
+      " M README.md",
+      " M bin/start-control-center.sh",
+      " M control/test_ai_handoff.py",
+      " M control/test_m11_commands.py",
+      " D docs/ai_snapshot.json",
+      " D docs/amkl-adr-062.md",
+      " D docs/amkl-fase-01.md",
+      " D docs/amkl-fase-02.md",
+      " D docs/amkl-fase-03.md",
+      " D docs/amkl-fase-05.md",
+      " M docs/amkl-generation-budget-audit.md",
+      " D docs/amkl-omniroute-luna-20128.md",
+      " M docs/amkl-omniroute-luna-local.md",
+      " D docs/amkl-operational-validation-plan.md",
+      " D docs/amkl-pos-piloto.md",
+      " M docs/amkl-validacao-transporte-remoto.md",
+      " M docs/architecture.md",
+      " D docs/auditoria-contratos-antes-da-run.md",
+      " D docs/auditoria-independente-amkl.md",
       " M docs/decisions.md",
-      " D docs/relatorio-correcoes-adr094-adr095.md",
-      " M scripts/local_loopback_full_cycle.py",
-      "?? docs/execucoes/relatorio-tres-promocoes.md"
+      " M docs/demo-mvp-local.md",
+      " D docs/evidence/amkl-local-evaluator/validation-summary.json",
+      " D docs/evidence/amkl-local-inference/diagnostic-summary.json",
+      " D docs/evidence/amkl-p02-execution/terminal-audit.json",
+      " D docs/evidence/local-qwen-mvp/README.md",
+      " D docs/evidence/local-qwen-mvp/SHA256SUMS",
+      " D docs/evidence/local-qwen-mvp/artigo-original.pdf",
+      " D docs/evidence/local-qwen-mvp/audit.json",
+      " D docs/evidence/local-qwen-mvp/decision.json",
+      " D docs/evidence/local-qwen-mvp/evaluation.json",
+      " D docs/evidence/local-qwen-mvp/finalization-receipt.json",
+      " D docs/evidence/local-qwen-mvp/gate-summary.json",
+      " D docs/evidence/local-qwen-mvp/original.tex",
+      " D docs/evidence/local-qwen-mvp/outcome.json",
+      " D docs/evidence/local-qwen-mvp/registros-qwen.zip",
+      " D docs/evidence/local-qwen-mvp/rejection-reference.json",
+      " D docs/evidence/local-qwen-mvp/revisado.tex",
+      " D docs/evidence/local-qwen-mvp/timeline.json",
+      " M docs/execucoes/divisibilidade/README.md",
+      " M docs/execucoes/relatorio-tres-promocoes.md",
+      " D docs/local-qwen-mvp-run.md",
+      " D docs/m1251-phase-a-audit.md",
+      " M docs/runbook.md",
+      " M docs/templates-entrada.md",
+      " M scripts/ai_context.py",
+      " M scripts/ai_handoff_common.py",
+      " M scripts/ai_history.py",
+      " M scripts/article_loop_command.py",
+      "?? arquivo-historico/INDICE.md",
+      "?? arquivo-historico/README.md",
+      "?? arquivo-historico/evidencias-versionadas/amkl-local-evaluator/validation-summary.json",
+      "?? arquivo-historico/evidencias-versionadas/amkl-local-inference/diagnostic-summary.json",
+      "?? arquivo-historico/evidencias-versionadas/amkl-p02-execution/terminal-audit.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/SHA256SUMS",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/artigo-original.pdf",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/decision.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/evaluation.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/finalization-receipt.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/gate-summary.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/original.tex",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/outcome.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/registros-qwen.zip",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/rejection-reference.json",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/revisado.tex",
+      "?? arquivo-historico/evidencias-versionadas/local-qwen-mvp/timeline.json",
+      "?? arquivo-historico/handoffs/02_para_03.md",
+      "?? arquivo-historico/handoffs/03_para_04.md",
+      "?? arquivo-historico/handoffs/04_para_05.md",
+      "?? arquivo-historico/handoffs/05_para_06.md",
+      "?? arquivo-historico/handoffs/06_para_07.md",
+      "?? arquivo-historico/handoffs/07_para_08.md",
+      "?? arquivo-historico/handoffs/08_para_09.md",
+      "?? arquivo-historico/handoffs/09_para_10.md",
+      "?? arquivo-historico/handoffs/10_para_11.md",
+      "?? arquivo-historico/handoffs/11_para_12.md",
+      "?? arquivo-historico/handoffs/12_5_1_human_configuration.md",
+      "?? arquivo-historico/handoffs/12_5_para_13.md",
+      "?? arquivo-historico/handoffs/12_para_13.md",
+      "?? arquivo-historico/handoffs/13_final.md",
+      "?? arquivo-historico/orientacao/PLANS.md",
+      "?? arquivo-historico/relatorios/amkl-adr-062.md",
+      "?? arquivo-historico/relatorios/amkl-fase-01.md",
+      "?? arquivo-historico/relatorios/amkl-fase-02.md",
+      "?? arquivo-historico/relatorios/amkl-fase-03.md",
+      "?? arquivo-historico/relatorios/amkl-fase-05.md",
+      "?? arquivo-historico/relatorios/amkl-omniroute-luna-20128.md",
+      "?? arquivo-historico/relatorios/amkl-operational-validation-plan.md",
+      "?? arquivo-historico/relatorios/amkl-pos-piloto.md",
+      "?? arquivo-historico/relatorios/auditoria-contratos-antes-da-run.md",
+      "?? arquivo-historico/relatorios/auditoria-independente-amkl.md",
+      "?? arquivo-historico/relatorios/local-qwen-mvp-run.md",
+      "?? arquivo-historico/relatorios/m1251-phase-a-audit.md"
     ]
   },
-  "recorded_at": "2026-12-12T00:41:57Z",
+  "recorded_at": "2026-12-12T03:13:25Z",
   "schema_version": "1.0.0",
-  "session_id": "session-3fcc270eec20623fe16b"
+  "session_id": "session-1e8b465dac91799788dd"
 }

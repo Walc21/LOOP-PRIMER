@@ -38,7 +38,7 @@ while (($# > 0)); do
     esac
 done
 
-if [[ "$ROOT" != "$SCRIPT_ROOT" || ! -f "$ROOT/PLANS.md" || ! -f "$ROOT/.prime/agent/skills/article-loop/src/article_loop/control_center.py" ]]; then
+if [[ "$ROOT" != "$SCRIPT_ROOT" || ! -f "$ROOT/config/system.yaml" || ! -f "$ROOT/.prime/agent/skills/article-loop/src/article_loop/control_center.py" ]]; then
     echo "run bin/start-control-center.sh from a valid article-loop project root" >&2
     exit 1
 fi

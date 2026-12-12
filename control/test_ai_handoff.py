@@ -16,16 +16,19 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from ai_context import _bounded_excerpt, _normalize_diff_preview, _truncate_diff_preview, main as context_main, render_context
-from ai_handoff_common import build_inventory, inventory_delta, inventory_fingerprint
+from ai_handoff_common import (
+    CONTEXT_RELATIVE, ORIENTATION_DIR, PLANS_RELATIVE, SNAPSHOT_RELATIVE,
+    build_inventory, inventory_delta, inventory_fingerprint,
+)
 from ai_history import infer_milestone, load_entries, update_history
 
 
 class AIHandoffTests(unittest.TestCase):
     GENERATED = (
-        "AI_CONTEXT.md",
+        CONTEXT_RELATIVE.as_posix(),
         "docs/AI_HISTORY.md",
         "docs/ai_sessions.jsonl",
-        "docs/ai_snapshot.json",
+        SNAPSHOT_RELATIVE.as_posix(),
     )
 
     def _context_command(self, root: Path, *args: str) -> tuple[int, dict[str, object], str]:
@@ -39,7 +42,8 @@ class AIHandoffTests(unittest.TestCase):
         (root / "docs").mkdir()
         (root / "config").mkdir()
         (root / "README.md").write_text("# Demo\n", encoding="utf-8")
-        (root / "PLANS.md").write_text(
+        (root / ORIENTATION_DIR).mkdir(parents=True)
+        (root / PLANS_RELATIVE).write_text(
             "# Plano\n\n| Marco | Entrega | Estado | Critério |\n|---|---|---|---|\n| M1 | base | concluído | ok |\n",
             encoding="utf-8",
         )
@@ -83,9 +87,10 @@ class AIHandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "README.md").write_text("# Demo\n", encoding="utf-8")
-            (root / "PLANS.md").write_text("# Plano\n", encoding="utf-8")
+            (root / ORIENTATION_DIR).mkdir(parents=True)
+            (root / PLANS_RELATIVE).write_text("# Plano\n", encoding="utf-8")
             (root / "AGENTS.md").write_text("# Regras\n", encoding="utf-8")
-            (root / "AI_CONTEXT.md").write_text("placeholder\n", encoding="utf-8")
+            (root / CONTEXT_RELATIVE).write_text("placeholder\n", encoding="utf-8")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "config", "user.name", "AI Handoff Test"], cwd=root, check=True)
             subprocess.run(["git", "config", "user.email", "handoff@example.invalid"], cwd=root, check=True)
@@ -94,10 +99,10 @@ class AIHandoffTests(unittest.TestCase):
 
             code, first_result, stderr = self._context_command(root, "--diff-limit", "5000")
             self.assertEqual(code, 0, stderr)
-            first = (root / "AI_CONTEXT.md").read_text(encoding="utf-8")
+            first = (root / CONTEXT_RELATIVE).read_text(encoding="utf-8")
             code, second_result, stderr = self._context_command(root, "--diff-limit", "5000")
             self.assertEqual(code, 0, stderr)
-            second = (root / "AI_CONTEXT.md").read_text(encoding="utf-8")
+            second = (root / CONTEXT_RELATIVE).read_text(encoding="utf-8")
 
             self.assertEqual(first, second)
             self.assertEqual(first_result["status"], "updated")
@@ -108,15 +113,15 @@ class AIHandoffTests(unittest.TestCase):
 
     def test_repository_trigger_surfaces_are_thin_and_preserve_checkpoint_policy(self) -> None:
         required = {
-            "AGENTS.md": ("AI_CONTEXT.md", "ai_context.py --check", "ai_history.py", "checkpoint", "read-only"),
+            "AGENTS.md": (CONTEXT_RELATIVE.as_posix(), "ai_context.py --check", "ai_history.py", "checkpoint", "read-only"),
             ".prime/agent/APPEND_SYSTEM.md": (
                 "AGENTS.md",
-                "AI_CONTEXT.md",
+                "docs/runbook.md",
                 "article-loop",
                 "dry-run",
                 "M14",
             ),
-            ".github/copilot-instructions.md": ("AGENTS.md", "AI_CONTEXT.md", "read-only", "checkpoint", "modelo"),
+            ".github/copilot-instructions.md": ("AGENTS.md", "docs/runbook.md", "read-only", "checkpoint", "modelo"),
         }
         for relative, markers in required.items():
             with self.subTest(path=relative):
@@ -205,7 +210,7 @@ class AIHandoffTests(unittest.TestCase):
         self.assertIn("# AI_CONTEXT — estado operacional compacto", context)
         self.assertIn("## Estado e limites atuais", context)
         self.assertIn("## Roteamento obrigatório por escopo", context)
-        self.assertIn("`docs/AI_HISTORY.md` e `docs/ai_snapshot.json`", context)
+        self.assertIn(f"`docs/AI_HISTORY.md` e `{SNAPSHOT_RELATIVE}`", context)
         self.assertNotIn("<agents_md>", context)
         self.assertNotIn("## Componentes Python", context)
         self.assertNotIn("## Contratos JSON Schema", context)
@@ -230,7 +235,8 @@ class AIHandoffTests(unittest.TestCase):
             root = Path(temporary)
             (root / "src").mkdir()
             (root / "src/app.py").write_text("def run():\n    return 1\n", encoding="utf-8")
-            (root / "AI_CONTEXT.md").write_text("recursive", encoding="utf-8")
+            (root / ORIENTATION_DIR).mkdir(parents=True)
+            (root / CONTEXT_RELATIVE).write_text("recursive", encoding="utf-8")
             (root / ".venv").mkdir()
             (root / ".venv/ignored.py").write_text("secret = 1", encoding="utf-8")
             (root / ".env").write_text("TOKEN=never-read", encoding="utf-8")
@@ -240,7 +246,7 @@ class AIHandoffTests(unittest.TestCase):
             inventory = build_inventory(root)
 
             self.assertIn("src/app.py", inventory)
-            self.assertNotIn("AI_CONTEXT.md", inventory)
+            self.assertNotIn(CONTEXT_RELATIVE.as_posix(), inventory)
             self.assertNotIn(".venv/ignored.py", inventory)
             self.assertEqual(inventory[".env"]["kind"], "sensitive")
             self.assertIsNone(inventory[".env"]["sha256"])
@@ -303,7 +309,8 @@ class AIHandoffTests(unittest.TestCase):
             (root / "docs").mkdir()
             (root / "docs/decisions.md").write_text("# ADRs\n\n## ADR-001 — Teste\n", encoding="utf-8")
             (root / "README.md").write_text("# Demo\n\nProjeto mínimo.\n", encoding="utf-8")
-            (root / "PLANS.md").write_text(
+            (root / ORIENTATION_DIR).mkdir(parents=True)
+            (root / PLANS_RELATIVE).write_text(
                 "# Plano\n\n| Marco | Entrega | Estado | Critério |\n|---|---|---|---|\n| M1 | base | concluído | ok |\n| M2 | próximo | pendente | ok |\n",
                 encoding="utf-8",
             )
@@ -338,7 +345,7 @@ class AIHandoffTests(unittest.TestCase):
             self.assertEqual(len(entries), 1)
             self.assertTrue(entries[0]["baseline_initialized"])
             self.assertEqual(entries[0]["file_delta"], {"added": [], "modified": [], "deleted": []})
-            snapshot = json.loads((root / "docs/ai_snapshot.json").read_text("utf-8"))
+            snapshot = json.loads((root / SNAPSHOT_RELATIVE).read_text("utf-8"))
             self.assertNotIn("docs/AI_HISTORY.md", snapshot["files"])
             context = render_context(root, diff_limit=0)
             self.assertIn("Criado handoff mínimo.", context)

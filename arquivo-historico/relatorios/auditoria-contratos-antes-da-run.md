@@ -51,4 +51,4 @@ M10 mantém A em caso de rejeição, Pareto ou continuação e passa a apontar p
 
 Uma entrada adequada é uma nota curta com enunciado e demonstração já presentes. Uma opção é o fechamento da divisibilidade sob soma, com espaço para uma extensão verificável a somas finitas ou combinações lineares. A tarefa deve propor, avaliar e testar uma ampliação do manuscrito. O plano da tentativa deve identificar se o ensaio vai medir uma expansão certificada avulsa ou a continuação do Champion por vários ciclos sob um perfil compatível. Os limites do apêndice avulso impedem usar esse perfil como evidência de expansão cumulativa.
 
-[Fluxo e destinos no README](../README.md) · [Decisão e critérios de continuação](decisions.md#adr-091--destino-das-provas-e-entrada-do-ciclo-seguinte)
+[Fluxo e destinos no README](../../README.md) · [Decisão e critérios de continuação](../../docs/decisions.md#adr-091--destino-das-provas-e-entrada-do-ciclo-seguinte)

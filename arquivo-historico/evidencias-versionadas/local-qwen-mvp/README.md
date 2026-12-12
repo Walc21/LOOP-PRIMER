@@ -31,5 +31,5 @@ caminhos da máquina original estão representados em
 
 O arquivo é um exporte documental. A reexecução do auditor M13 sobre a
 evidência original exige a raiz de trabalho em que o ciclo foi executado.
-O [roteiro da demonstração](../../demo-mvp-local.md) mostra como rodar um
+O [roteiro da demonstração](../../../docs/demo-mvp-local.md) mostra como rodar um
 ciclo novo e como consultar a auditoria já concluída.

@@ -6,8 +6,8 @@
 *.pdf
 *.zip
 # Public export of the synthetic, audited MVP demonstration.
-!docs/evidence/local-qwen-mvp/artigo-original.pdf
-!docs/evidence/local-qwen-mvp/registros-qwen.zip
+!arquivo-historico/evidencias-versionadas/local-qwen-mvp/artigo-original.pdf
+!arquivo-historico/evidencias-versionadas/local-qwen-mvp/registros-qwen.zip
 input/inbox/*
 artifacts/original/*
 artifacts/extracted/*
@@ -29,6 +29,7 @@ logs/*
 !/state/**/
 !/state/**/.gitkeep
 /runtime/
+/arquivo-historico/local/
 
 # Worktree-local live smoke configuration and evidence
 local-smoke/runs/

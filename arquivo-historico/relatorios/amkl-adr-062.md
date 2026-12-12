@@ -17,7 +17,7 @@ A árvore já estava suja, com sete arquivos modificados fora do stage
 `scripts/amkl_gateway_isolation.py`). O stage estava vazio. O trabalho parcial
 segue preservado e o Git local não permite atribuir a autoria dessas edições.
 
-O diretório ignorado `runtime/amkl-omniroute-preflight/` continha somente
+O diretório ignorado `arquivo-historico/local/gateway-omniroute/amkl-omniroute-preflight/` continha somente
 `probe_adr062.py`. A leitura estática identificou uma consulta de catálogo e
 requisições estruturadas preparadas para os dois modelos. O destino padrão de
 saída estava ausente. Nenhum resultado ou recibo dessa sondagem foi localizado
@@ -46,7 +46,7 @@ ADR-055. Os avaliadores formais são os três jurados (`M00`, `S20`, `S30`)
 e o meta-revisor (`S10`). Atribuir Neon High aos dois conjuntos infringe a
 disjunção de modelos. Atribuí-lo somente aos avaliadores ainda deixa ambos os
 conjuntos na família `gemini`. A compilação da configuração AMKL recusou os
-dois mapeamentos. [ADR-055 e ADR-062](decisions.md)
+dois mapeamentos. [ADR-055 e ADR-062](../../docs/decisions.md)
 
 ## Implementação encontrada e pendências do preflight
 
@@ -91,7 +91,7 @@ e refs foram preservados, com a árvore suja e o stage vazio.
 
 ## Continuação direcionada em 8 de dezembro de 2026
 
-O [rascunho da seleção OmniRoute](examples/amkl-inference-omniroute.yaml)
+O [rascunho da seleção OmniRoute](../../docs/examples/amkl-inference-omniroute.yaml)
 atribui todos os especialistas M6 a Hydrogen Low e reserva Sonnet Low
 para os avaliadores M8. Os 19 papéis constam no escopo remoto, com envio
 limitado às vistas de cada papel segundo os contratos vigentes.
@@ -297,7 +297,7 @@ da instância que efetivamente o atenderá.
 
 ### Patch para cópia isolada do gateway
 
-O [patch para o OmniRoute 3.8.55](examples/omniroute-3.8.55-amkl-destination.patch)
+O [patch para o OmniRoute 3.8.55](../../docs/examples/omniroute-3.8.55-amkl-destination.patch)
 adiciona um modo opt-in para uma instância dedicada. A seção do teste HTTP
 registra o hash da revisão atual.
 Para esta seleção, o modo recebe
@@ -496,9 +496,9 @@ nos arquivos JS do servidor instalado. O armazenamento ativo tinha seis
 chaves ativas, cinco com lista de modelos e zero grupos de acesso ativos.
 Uma lista armazenada por chave não demonstra o bloqueio no envelope final.
 O runner segue bloqueado por `gateway_model_policy_unverified`.
-[Metadados da conexão](../runtime/amkl-adr062-phase2.KrqRqL/active-metadata-projected.json) ·
-[Roteamento e histórico projetados](../runtime/amkl-adr062-phase2.KrqRqL/active-routing-projected.json) ·
-[Comparação dos servidores](../runtime/amkl-adr062-phase2.KrqRqL/deployment-comparison-verified.log)
+[Metadados da conexão](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/active-metadata-projected.json) ·
+[Roteamento e histórico projetados](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/active-routing-projected.json) ·
+[Comparação dos servidores](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/deployment-comparison-verified.log)
 
 ### Quotas
 
@@ -522,7 +522,7 @@ a composição exata dos compartilhamentos upstream e a tarifa não puderam ser
 confirmados. Não há limites locais por modelo ou pools associados nessa
 conexão no snapshot examinado. O normalizador da quota usa uma base interna
 para converter frações, então seus totais normalizados não são limites
-contratuais. [Snapshot de quotas](../runtime/amkl-adr062-phase2.KrqRqL/active-metadata-projected.json)
+contratuais. [Snapshot de quotas](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/active-metadata-projected.json)
 
 ### Matriz de segurança do standalone
 
@@ -557,11 +557,11 @@ idêntico. O 503 alterado e a divergência de identidade foram preservados
 nos resultados. A autorização pré-despacho cobre os caminhos de roteamento
 testados. O ensaio não verifica redirecionamentos HTTP no upstream real.
 
-[Evidências dos 403](../runtime/amkl-adr062-phase2.KrqRqL/run-1/results.json) ·
-[Divergência de identidade](../runtime/amkl-adr062-phase2.KrqRqL/run-2/results.json) ·
-[503 upstream](../runtime/amkl-adr062-phase2.KrqRqL/run-9/results.json) ·
-[404 retestado](../runtime/amkl-adr062-phase2.KrqRqL/run-10/results.json) ·
-[Adaptador AMKL](../runtime/amkl-adr062-phase2.KrqRqL/adapter-tests-retry.log)
+[Evidências dos 403](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/run-1/results.json) ·
+[Divergência de identidade](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/run-2/results.json) ·
+[503 upstream](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/run-9/results.json) ·
+[404 retestado](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/run-10/results.json) ·
+[Adaptador AMKL](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/adapter-tests-retry.log)
 
 ### Condições para retomar
 
@@ -586,7 +586,7 @@ Fase 1 verificada pelo manifesto original. Fase 2 acrescentada a este
 relatório, com os bytes anteriores preservados. Os demais 17 arquivos
 preexistentes, HEAD, stage, refs, bundle e gateway ativo foram conferidos e
 preservados. Nenhum commit, push, merge, tag ou chamada real foi executado.
-[Manifesto SHA-256 da Fase 2](../runtime/amkl-adr062-phase2.KrqRqL/SHA256SUMS)
+[Manifesto SHA-256 da Fase 2](../local/gateway-omniroute/amkl-adr062-phase2.KrqRqL/SHA256SUMS)
 
 ## Fase 2.1 — Integridade de identidade
 
@@ -636,7 +636,7 @@ um teste unitário de identidade e reserva. A sequência de aplicação é o
 patch de destino original seguido pelo patch de identidade. A aplicação
 foi conferida numa cópia com a primeira revisão e os arquivos resultantes
 foram comparados byte a byte. `PLANS.md`, este relatório e o ADR-062
-receberam acréscimos. [Patch incremental](examples/omniroute-3.8.55-amkl-identity.patch)
+receberam acréscimos. [Patch incremental](../../docs/examples/omniroute-3.8.55-amkl-identity.patch)
 
 ### Limites de proveniência e integração
 
@@ -698,11 +698,11 @@ os hashes aos bytes do upstream sintético e aos bytes recebidos pelo
 cliente, e conferiu o recibo HTTP com o arquivo durável. Nenhum despacho
 alternativo foi observado, inclusive com fallback de emergência
 habilitado e um destino alternativo sintético configurado.
-[Identidade e reinício](../runtime/amkl-adr062-phase21.audit/run-10/results.json) ·
-[Recibos da rodada de identidade](../runtime/amkl-adr062-phase21.audit/run-10/receipts.jsonl) ·
-[Primeira execução da concorrência](../runtime/amkl-adr062-phase21.audit/run-1.log) ·
-[503 preservado](../runtime/amkl-adr062-phase21.audit/run-9/results.json) ·
-[Compatibilidade AMKL](../runtime/amkl-adr062-phase21.audit/amkl-compatibility.log)
+[Identidade e reinício](../../runtime/amkl-adr062-phase21.audit/run-10/results.json) ·
+[Recibos da rodada de identidade](../../runtime/amkl-adr062-phase21.audit/run-10/receipts.jsonl) ·
+[Primeira execução da concorrência](../../runtime/amkl-adr062-phase21.audit/run-1.log) ·
+[503 preservado](../../runtime/amkl-adr062-phase21.audit/run-9/results.json) ·
+[Compatibilidade AMKL](../../runtime/amkl-adr062-phase21.audit/amkl-compatibility.log)
 
 ### Parecer
 
@@ -720,7 +720,7 @@ em cópia exata, para verificar seu hash no manifesto da Fase 2. Os dois
 manifestos anteriores e o standalone anterior foram mantidos. O
 checkpoint canônico permaneceu intacto para preservar os arquivos de
 estado já modificados. A evidência desta fase fica no manifesto próprio.
-[Manifesto SHA-256](../runtime/amkl-adr062-phase21.audit/SHA256SUMS)
+[Manifesto SHA-256](../../runtime/amkl-adr062-phase21.audit/SHA256SUMS)
 
 ## Fase 2.2 — Auditoria de identidade e proveniência
 
@@ -771,7 +771,7 @@ examinada. A inspeção do banco não encontrou alias persistido para os
 alvos exatos, regra ativa de esforço ou proxy upstream aplicável. A grade
 persistida não comprova a política em execução. No candidato 2.1, a
 reserva e a checagem do `model` serializado restringem o despacho antes
-do fetch. [Índice de código e documentação](../runtime/amkl-adr062-phase22.smSWyk/source-index.log)
+do fetch. [Índice de código e documentação](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/source-index.log)
 
 A resposta SSE Antigravity pode conter `response.modelVersion`. O
 tradutor Gemini para OpenAI usa esse campo em caminhos de streaming,
@@ -785,7 +785,7 @@ também vem do gateway. A política de encaminhamento filtrado de
 cabeçalhos upstream de streaming é outro caminho. Isso explica a
 divergência da Fase 2, em que o cliente recebeu Hydrogen com 200 após
 o upstream sintético declarar Sonnet. O código do candidato 2.1 confere
-o SSE original antes dessa tradução. [Verificação dos recibos e da regressão histórica](../runtime/amkl-adr062-phase22.smSWyk/receipt-audit.json)
+o SSE original antes dessa tradução. [Verificação dos recibos e da regressão histórica](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/receipt-audit.json)
 
 ### Classificação da confiança
 
@@ -818,7 +818,7 @@ gateway.
   Os marcadores de verificação e fixação AMKL apareceram nos chunks do
   candidato e estavam ausentes do JS do servidor ativo examinado. Isso
   deixa pendente a política na instância que o runner alcançaria.
-  [Impressões digitais](../runtime/amkl-adr062-phase22.smSWyk/deploy-fingerprints.log)
+  [Impressões digitais](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/deploy-fingerprints.log)
 - **SQLite do listener, somente leitura.** Às 15h54 BRT, uma conexão AGY
   ativa apresentava os dois IDs no catálogo sincronizado às 12h44 BRT.
   Os cinco registros históricos usam o prefixo `antigravity/`, têm ID de
@@ -830,7 +830,7 @@ gateway.
   da inspeção. A presença do digest de artefato e o marcador
   `cache_source=upstream` são metadados do gateway. O caminho padrão
   registra resumo após a agregação SSE e pode perder `modelVersion`.
-  [Metadados projetados](../runtime/amkl-adr062-phase22.smSWyk/active-provenance-projected.json)
+  [Metadados projetados](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/active-provenance-projected.json)
 - **Quotas.** A amostra agregada Gemini das 14h02 BRT registrou
   99,969095% de sessão e 96,913730% na semana. A amostra Claude/GPT das
   12h58 BRT registrou 99,885530% e 99,942756%. As amostras são de uma mesma
@@ -847,9 +847,9 @@ gateway.
   observador na Fase 2.1. Os bytes upstream originais não foram
   reprocessados nesta auditoria. Passaram três testes direcionados do
   adaptador e quatro do candidato, em namespaces sem rede.
-  [Auditoria dos recibos](../runtime/amkl-adr062-phase22.smSWyk/receipt-audit.json) ·
-  [Testes AMKL](../runtime/amkl-adr062-phase22.smSWyk/amkl-provenance-tests.log) ·
-  [Testes do candidato](../runtime/amkl-adr062-phase22.smSWyk/gateway-identity-tests.log)
+  [Auditoria dos recibos](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/receipt-audit.json) ·
+  [Testes AMKL](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/amkl-provenance-tests.log) ·
+  [Testes do candidato](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/gateway-identity-tests.log)
 
 ### O que os recibos permitem reconstruir
 
@@ -869,7 +869,7 @@ rejeitar os rótulos disponíveis é revalidável no AMKL. Para uma
 requisição real, o destino final, a identidade declarada originalmente
 e o fundamento verificável de sua aceitação ainda ficam sem cadeia
 contínua. Nenhum schema, campo ou adaptador foi implementado nesta
-fase. [Fontes e hashes](../runtime/amkl-adr062-phase22.smSWyk/source-SHA256SUMS)
+fase. [Fontes e hashes](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/source-SHA256SUMS)
 
 ### Procedimento mínimo para uma sondagem futura
 
@@ -920,7 +920,7 @@ foram preservados. Os hashes das três fases foram conferidos usando
 as cópias exatas da versão do relatório correspondente a cada
 manifesto. Nenhum checkpoint de estado, chamada HTTP real, execução
 científica ou publicação foi iniciado. **NO-GO para a Fase 3.**
-[Manifesto da Fase 2.2](../runtime/amkl-adr062-phase22.smSWyk/SHA256SUMS)
+[Manifesto da Fase 2.2](../local/gateway-omniroute/amkl-adr062-phase22.smSWyk/SHA256SUMS)
 
 ## Fase 2.3 — Política verificável e orçamento por assinatura
 
@@ -972,8 +972,8 @@ namespace. A ponte aceita uma porta de destino no loopback do host,
 como `--host-port 20321` para a instância dedicada. O exemplo referencia
 `OMNIROUTE_API_KEY` apenas pelo nome. A credencial já indicada pelo
 operador segue como referência para uma execução real autorizada.
-[Patch de política](examples/omniroute-3.8.55-amkl-policy.patch) ·
-[Configuração de referência](examples/amkl-inference-omniroute.yaml)
+[Patch de política](../../docs/examples/omniroute-3.8.55-amkl-policy.patch) ·
+[Configuração de referência](../../docs/examples/amkl-inference-omniroute.yaml)
 
 ### Contabilização
 
@@ -1010,15 +1010,15 @@ a limpeza de valores de cabeçalho e usa TLS com certificado e hostname
 verificados. O ensaio local obteve HTTP 200 com a cadeia autorizada e
 recusou uma CA não confiável e um hostname divergente. Somente o caso
 válido alcançou o servidor HTTPS sintético.
-[Diagnóstico TLS](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/tls.json)
+[Diagnóstico TLS](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/tls.json)
 
 Em ensaio simulado da conexão de despacho, provas ausente, adulterada,
 repetida e expirada produziram somente `OPTIONS`, sem `POST`, mesmo
 com preflight anterior bem-sucedido. Os sete testes focados de política
 e os seis testes de integração com o kernel Lean 4.28.0 passaram.
-[Recusas da prova](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/no-dispatch.json) ·
-[Testes de política](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/policy.log) ·
-[Integração Lean](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/lean.log)
+[Recusas da prova](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/no-dispatch.json) ·
+[Testes de política](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/policy.log) ·
+[Integração Lean](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/lean.log)
 
 #### Regressão da versão corrigida
 
@@ -1035,8 +1035,8 @@ O `unittest` registrou como `skipped` o teste
 duas tentativas históricas exigidas pelo teste estão ausentes. O caso
 fica na coluna de evidência ausente, fora dos 720 aprovados. Os seis
 testes explícitos de integração Lean foram executados separadamente.
-[Matriz por teste](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.csv) ·
-[Totais por grupo](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.json)
+[Matriz por teste](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.csv) ·
+[Totais por grupo](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.json)
 
 #### Bundle e validação ponta a ponta
 
@@ -1046,9 +1046,9 @@ isolada na porta 20321. O SHA-256 do manifesto de 29.697 arquivos é
 `d65d36b35bed89f388fa9e56df8ac416e6738cc8469f8cde5d929a0e3a844a65`.
 Os hashes do patch e dos quatro arquivos TypeScript correspondem à
 cópia compilada. O addon nativo opcional TPROXY ficou fora da build.
-[Log da build](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/build.log) ·
-[Manifesto do bundle](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/bundle.SHA256SUMS) ·
-[Hashes das fontes](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/source.SHA256SUMS)
+[Log da build](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/build.log) ·
+[Manifesto do bundle](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/bundle.SHA256SUMS) ·
+[Hashes das fontes](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/source.SHA256SUMS)
 
 | Verificação | Resultado |
 | --- | --- |
@@ -1058,10 +1058,10 @@ cópia compilada. O addon nativo opcional TPROXY ficou fora da build.
 | Fallback e idempotência | Nove cenários registraram 22 despachos ao upstream HTTPS sintético, zero a destinos alternativos e zero inferências externas. HTTP 401, 402, 403, 404, 429, 500 e 503 foram preservados. O redirecionamento 302 foi bloqueado com 502. A prova de concorrência para a mesma chave observou um único despacho. |
 | Runner e reconciliação | O runner verificou a prova e enviou o chat pelo mesmo socket TCP. A reserva do teste terminou em `RECONCILED`, com 8 tokens de entrada e 2 de saída. O recibo verificado pelo runner correspondeu ao arquivo assinado do gateway e ao hash do corpo registrado pelo upstream sintético. |
 
-[Matriz HTTP](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/standalone-matrix.json) ·
-[Caso de integração e reconciliação](../runtime/amkl-adr062-phase23.PyZVZm/run-100/results.json) ·
-[Provas assinadas do standalone](../runtime/amkl-adr062-phase23.PyZVZm/run-100/policies.jsonl) ·
-[Destino HTTPS alternativo recusado](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/alternate-destination.log)
+[Matriz HTTP](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/standalone-matrix.json) ·
+[Caso de integração e reconciliação](../../runtime/amkl-adr062-phase23.PyZVZm/run-100/results.json) ·
+[Provas assinadas do standalone](../../runtime/amkl-adr062-phase23.PyZVZm/run-100/policies.jsonl) ·
+[Destino HTTPS alternativo recusado](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/alternate-destination.log)
 
 **Parecer. Fase 2.3 aprovada no escopo sintético. NO-GO para a Fase 3.**
 A exclusão histórica do M6 está documentada fora dos casos aprovados.
@@ -1071,8 +1071,8 @@ verificação do deploy que atenderá o runner. A chave real ficou fora da
 validação. O gateway ativo preservou porta e PID. O trabalho permaneceu
 em `feature/amkl`, HEAD `4eb022940b7467eeb32101defdc3c5f091bd19cd`,
 sem staged changes, commits, push, merge ou tags novas.
-[Estado do Git](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/git-after.txt) ·
-[Manifesto das evidências](../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/evidence.SHA256SUMS)
+[Estado do Git](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/git-after.txt) ·
+[Manifesto das evidências](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/evidence.SHA256SUMS)
 
 ## Fase 2.4 — Validação operacional real
 
@@ -1108,9 +1108,9 @@ detalhes de pipeline. O destino primário indicado pelo código é
 `daily-cloudcode-pa.googleapis.com`. Uma chamada direta à Anthropic
 não é observável nesse caminho. O CLI oficial `agy models` 1.5.8
 solicitou login e não entregou catálogo autenticado para cotejo.
-[Metadados projetados do OmniRoute](../runtime/amkl-adr062-phase24.E2aUfY/local-metadata.json) ·
-[Diagnósticos históricos](../runtime/amkl-adr062-phase24.E2aUfY/history-key-projection.json) ·
-[Resultado do CLI oficial](../runtime/amkl-adr062-phase24.E2aUfY/official-model-catalog.json)
+[Metadados projetados do OmniRoute](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/local-metadata.json) ·
+[Diagnósticos históricos](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/history-key-projection.json) ·
+[Resultado do CLI oficial](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/official-model-catalog.json)
 
 A inspeção do SQLite encontrou zero aliases persistidos para os IDs
 exatos, zero regras MITM para Antigravity e zero regras de esforço
@@ -1154,7 +1154,7 @@ CLI 1.5.22 ou posterior. O CLI instalado é 1.5.8.
 | Orçamento operacional | A configuração de referência limita a 22 chamadas, 120 mil tokens, 3.600 segundos, concorrência um e zero retries. Os timeouts por alvo são 600 e 900 segundos e os tetos de saída são 2.048 e 4.096 tokens. O preflight bloqueou os dois alvos antes de uma execução. Tetos monetários e pin de deploy continuam sem valor. |
 
 [Créditos e cobrança adicional do Antigravity](https://antigravity.google/docs/plans/#overages) ·
-[Configuração de referência do runner](examples/amkl-inference-omniroute.yaml)
+[Configuração de referência do runner](../../docs/examples/amkl-inference-omniroute.yaml)
 
 ### Deploy e preflight
 
@@ -1171,9 +1171,9 @@ chamada real de chat, alteração do gateway ativo ou movimento das refs do
 Git. Foram preservados os bytes iniciais dos 14 arquivos modificados e
 10 não rastreados. O relatório recebeu apenas acréscimos. A regressão
 anterior manteve 720 aprovações e a omissão histórica do M6.
-[Preflight operacional](../runtime/amkl-adr062-phase24.E2aUfY/preflight.json) ·
-[Hashes das rotas](../runtime/amkl-adr062-phase24.E2aUfY/route-hashes.txt) ·
-[Estado completo do Git](../runtime/amkl-adr062-phase24.E2aUfY/git-after.txt)
+[Preflight operacional](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/preflight.json) ·
+[Hashes das rotas](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/route-hashes.txt) ·
+[Estado completo do Git](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/git-after.txt)
 
 ### Parecer e sondagem
 
@@ -1189,7 +1189,7 @@ proposto de 512 tokens de entrada e 32 de saída por chamada, timeout de
 60 segundos, concorrência um, zero retries e teto monetário previamente
 verificado. O objetivo seria correlacionar ID declarado, pedido e
 recibo. O ensaio depende dessa rota e de autorização explícita.
-[Manifesto das evidências](../runtime/amkl-adr062-phase24.E2aUfY/evidence.SHA256SUMS)
+[Manifesto das evidências](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/evidence.SHA256SUMS)
 
 ### Complemento autenticado após o login
 
@@ -1199,7 +1199,7 @@ disponibilidade dos IDs no catálogo da sessão do CLI oficial. A
 classificação **D** para as execuções históricas do OmniRoute permanece.
 Falta correlacionar a sessão do CLI com a conexão do gateway e obter
 o ID declarado pelo upstream em um recibo da execução.
-[Catálogo autenticado](../runtime/amkl-adr062-phase24-authenticated.tvmJgZ/discovery-2.json)
+[Catálogo autenticado](../local/gateway-omniroute/amkl-adr062-phase24-authenticated.tvmJgZ/discovery-2.json)
 
 Às 18h31 BRT, o comando oficial `agy -p /usage --output-format json`
 retornou as janelas abaixo com zero turnos de modelo. A consulta usou
@@ -1207,8 +1207,8 @@ uma cópia temporária do CLI 1.5.26 verificada pelo SHA-512 do manifesto
 oficial. A instalação local 1.5.8 foi preservada. Duas tentativas de
 reproduzir a consulta com `agy usage --json` terminaram com código 1
 e sem diagnóstico conclusivo.
-[Consulta oficial de quota](../runtime/amkl-adr062-phase24-authenticated.tvmJgZ/quota-alternate.json) ·
-[Tentativa pela forma direta](../runtime/amkl-adr062-phase24-authenticated.tvmJgZ/quota-confirmation.json) ·
+[Consulta oficial de quota](../local/gateway-omniroute/amkl-adr062-phase24-authenticated.tvmJgZ/quota-alternate.json) ·
+[Tentativa pela forma direta](../local/gateway-omniroute/amkl-adr062-phase24-authenticated.tvmJgZ/quota-confirmation.json) ·
 [Documentação de `/usage`](https://antigravity.google/docs/cli/commands/usage/)
 
 | Modelo | Grupo oficial | Saldo da janela de 5 h e renovação (BRT) | Saldo semanal e renovação (BRT) |
@@ -1228,7 +1228,7 @@ O arquivo de preferências do CLI não contém uma opção explícita
 Essa leitura é local ao CLI. A política efetiva da conta no gateway,
 o saldo de créditos, o preço marginal e o teto monetário continuam
 sem confirmação.
-[Projeção das preferências do CLI](../runtime/amkl-adr062-phase24-authenticated.tvmJgZ/credits-cli-settings.json) ·
+[Projeção das preferências do CLI](../local/gateway-omniroute/amkl-adr062-phase24-authenticated.tvmJgZ/credits-cli-settings.json) ·
 [Preferências de créditos do CLI](https://antigravity.google/docs/settings/?tab=cli#ai-credits-and-feedback)
 
 O gateway em `127.0.0.1:20128` permaneceu com PID `3523`. O manifesto
@@ -1241,9 +1241,9 @@ ao runtime oficial e o uso do runtime como proxy de inferência bruta.
 **Fase 2.4 concluída com NO-GO para a Fase 3.** A disponibilidade
 dos modelos no CLI oficial não libera a rota OmniRoute avaliada.
 Nenhuma chamada de chat ou run científica foi executada neste complemento.
-[Preflight da instância ativa](../runtime/amkl-adr062-phase24.E2aUfY/preflight.json) ·
+[Preflight da instância ativa](../local/gateway-omniroute/amkl-adr062-phase24.E2aUfY/preflight.json) ·
 [FAQ oficial do Antigravity](https://antigravity.google/docs/faq/) ·
-[Manifesto do complemento](../runtime/amkl-adr062-phase24-authenticated.tvmJgZ/evidence.SHA256SUMS)
+[Manifesto do complemento](../local/gateway-omniroute/amkl-adr062-phase24-authenticated.tvmJgZ/evidence.SHA256SUMS)
 
 ## Fase 2.5 — Reteste operacional com Hydrogen Medium e Sonnet Medium
 
@@ -1255,7 +1255,7 @@ e ao meta-revisor. O runner recusou o candidato antes do despacho, pois
 o conjunto de IDs do contrato de assinatura e da política verificável
 continua fixado nos dois Low. A rota OAuth do OmniRoute continua fora
 das condições de uso do Google para este ensaio.
-[Configuração do candidato](../runtime/amkl-adr062-phase25/medium-candidate.yaml) ·
+[Configuração do candidato](../local/gateway-omniroute/amkl-adr062-phase25/medium-candidate.yaml) ·
 [FAQ oficial do Antigravity](https://antigravity.google/docs/faq/)
 
 As projeções de proposta, veredito e metaveredito foram geradas pelo
@@ -1263,7 +1263,7 @@ runner em verificação offline. Os 21 testes locais de projeção, gateway
 e política assinada passaram. Os quatro casos reais ficaram bloqueados
 antes do envio, sem uso do provedor, identidade servida ou recibo.
 **Fase 2.5 encerrada com NO-GO para a Fase 3.**
-[Matriz comparativa, resultados e evidências](../runtime/amkl-adr062-phase25/RESULTS.md)
+[Matriz comparativa, resultados e evidências](../local/gateway-omniroute/amkl-adr062-phase25/RESULTS.md)
 
 ## Seleção candidata Luna pelo OmniRoute
 
@@ -1272,7 +1272,7 @@ produtores e `chatgpt/gpt-5.6-luna-low` para os três jurados e o
 meta-revisor. Os dois usam o endpoint local do OmniRoute. Atribuir os IDs
 aos papéis invertidos ou declarar grupos de quota sem evidência invalida
 a seleção. A referência Hydrogen/Sonnet continua disponível.
-[Configuração candidata](examples/amkl-inference-omniroute-luna.yaml)
+[Configuração candidata](../../docs/examples/amkl-inference-omniroute-luna.yaml)
 
 A compilação e o preflight foram verificados offline. O preflight recusa
 os Luna antes de abrir a conexão. Esta rota não aceita `max_output_tokens`,
@@ -1281,9 +1281,9 @@ O verificador da política e dos recibos Antigravity conserva seu escopo.
 Os 121 testes locais passaram, incluindo a configuração anterior e a
 recusa da dupla Luna com pinos e credenciais de teste. Nenhuma inferência
 foi enviada. O gateway ativo e as refs do Git foram preservados.
-[Preflight offline](../runtime/amkl-adr062-luna.5TqpOB/candidate-preflight.json) ·
+[Preflight offline](../local/gateway-omniroute/amkl-adr062-luna.5TqpOB/candidate-preflight.json) ·
 [Limitações oficiais do plano ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ·
-[Manifesto SHA-256](../runtime/amkl-adr062-luna.5TqpOB/evidence.SHA256SUMS)
+[Manifesto SHA-256](../local/gateway-omniroute/amkl-adr062-luna.5TqpOB/evidence.SHA256SUMS)
 
 ### Diagnóstico real da dupla Luna pelo endpoint local
 
@@ -1292,7 +1292,7 @@ autenticou o catálogo em `127.0.0.1:20128`. O catálogo filtrado retornou
 `chatgpt/gpt-6-luna`. O catálogo sincronizado da conexão registrava
 `gpt-5.6-luna` com suporte ao nível `low`. A rota também aceitou o ID
 `chatgpt/gpt-5.6-luna-low` enviado no teste.
-[Consulta autenticada do catálogo](../runtime/amkl-adr062-luna-diagnostic.eG3EMB/catalog-confirmation.json)
+[Consulta autenticada do catálogo](../local/gateway-omniroute/amkl-adr062-luna-diagnostic.eG3EMB/catalog-confirmation.json)
 
 | Pedido | Identidade retornada pelo gateway | HTTP, texto e motivo de fim | Tempo no cliente | Tokens de entrada e saída |
 | --- | --- | --- | ---: | ---: |
@@ -1308,15 +1308,15 @@ esforço efetivo e ID de resposta upstream estavam ausentes. Assim,
 o diagnóstico confirma resposta e roteamento aos dois modelos-base
 segundo o gateway. Ele não comprova o nível efetivamente aplicado pelo
 upstream, nem produz recibos assinados de execução AMKL.
-[Resultado GPT-6 Luna](../runtime/amkl-adr062-luna-diagnostic.eG3EMB/call-1.json) ·
-[Resultado GPT-5.6 Luna](../runtime/amkl-adr062-luna-diagnostic.eG3EMB/call-2.json) ·
-[Projeção dos logs](../runtime/amkl-adr062-luna-diagnostic.eG3EMB/gateway-log-projection.json)
+[Resultado GPT-6 Luna](../local/gateway-omniroute/amkl-adr062-luna-diagnostic.eG3EMB/call-1.json) ·
+[Resultado GPT-5.6 Luna](../local/gateway-omniroute/amkl-adr062-luna-diagnostic.eG3EMB/call-2.json) ·
+[Projeção dos logs](../local/gateway-omniroute/amkl-adr062-luna-diagnostic.eG3EMB/gateway-log-projection.json)
 
 **Diagnóstico simples aprovado. Fase 3 permanece em NO-GO.** As chamadas
 ficaram fora do runner científico e não exercitaram o formato estruturado.
 O teto de saída, a independência de quotas e a política assinada da dupla
 continuam sem comprovação na rota atual.
-[Manifesto SHA-256](../runtime/amkl-adr062-luna-diagnostic.eG3EMB/evidence.SHA256SUMS)
+[Manifesto SHA-256](../local/gateway-omniroute/amkl-adr062-luna-diagnostic.eG3EMB/evidence.SHA256SUMS)
 
 ## Fase 2.7 — Admissão assinada e limites de inferência
 
@@ -1327,7 +1327,7 @@ assinatura. A variante dedicada preserva a passagem do desafio ao handler.
 O runner exige a política Ed25519 v2 com nonce, instância, hash e validade
 temporal verificados. A prova é refeita na conexão TCP do chat. O teste
 em loopback registrou o mesmo socket no desafio e no POST e confirmou
-bloqueio quando o socket foi encerrado. [Diagnóstico e TCP](../runtime/amkl-adr062-phase27/RESULTS.md#origem-do-http-204)
+bloqueio quando o socket foi encerrado. [Diagnóstico e TCP](../local/gateway-omniroute/amkl-adr062-phase27/RESULTS.md#origem-do-http-204)
 
 O runner serializa o teto como `max_tokens`. A variante dedicada aceita
 também `max_completion_tokens` e exige igualdade se ambos vierem no pedido.
@@ -1337,7 +1337,7 @@ conflito ou alteração do teto antes da reserva. O recibo v3 assina o valor
 e o SHA-256 do corpo encaminhado. A leitura de recibos v2 foi preservada
 para auditoria histórica. O executor da assinatura ChatGPT continua
 eliminando os aliases de limite. A rota atual dos Luna permanece bloqueada
-antes de abrir conexão. [Patch incremental](examples/omniroute-3.8.55-amkl-output-limit.patch) ·
+antes de abrir conexão. [Patch incremental](../../docs/examples/omniroute-3.8.55-amkl-output-limit.patch) ·
 [Limitações da assinatura ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 
 | Papéis | Modelo configurado | Evidência |
@@ -1348,7 +1348,7 @@ antes de abrir conexão. [Patch incremental](examples/omniroute-3.8.55-amkl-outp
 Os recibos assinados e a continuidade M5–M13 foram testados com fixtures.
 Continuam pendentes a política implantada para Luna, a aplicação do teto,
 a identidade e o nível efetivamente servidos, a separação das quotas e a
-compatibilidade estruturada upstream. [Matriz e catálogo histórico](../runtime/amkl-adr062-phase27/RESULTS.md#papéis-schemas-e-auditoria)
+compatibilidade estruturada upstream. [Matriz e catálogo histórico](../local/gateway-omniroute/amkl-adr062-phase27/RESULTS.md#papéis-schemas-e-auditoria)
 
 | Verificação | Resultado |
 | --- | --- |
@@ -1361,5 +1361,5 @@ política, patch incremental e documentação. O patch tem SHA-256
 `8a3bd57b29bb8f88f6c84caedf01615711a3a113e61fcf08b950d9a50dff87dd`.
 O gateway ativo, o standalone histórico, o stage, as branches e as tags
 foram preservados. O Codex acrescentou refs internas de captura. A fase terminou sem requisições ao gateway ativo, sem
-inferência real e sem uso do P02. [Relatório, arquivos e matriz](../runtime/amkl-adr062-phase27/RESULTS.md) ·
-[Manifesto SHA-256](../runtime/amkl-adr062-phase27/evidence.SHA256SUMS)
+inferência real e sem uso do P02. [Relatório, arquivos e matriz](../local/gateway-omniroute/amkl-adr062-phase27/RESULTS.md) ·
+[Manifesto SHA-256](../local/gateway-omniroute/amkl-adr062-phase27/evidence.SHA256SUMS)

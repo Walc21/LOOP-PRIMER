@@ -26,6 +26,99 @@ O formato de `.prime/agent/settings.json` não foi inventado. A configuração
 versionada atual mantém chamadas de modelo e APIs pagas desabilitadas, e o
 launcher falha fechado enquanto essa condição permanecer.
 
+## Ciclo completo com OmniRoute Luna
+
+Para uma nova tentativa, use a [seleção Luna v6](examples/amkl-inference-omniroute-luna-direct.yaml)
+em um host Linux com OmniRoute em `127.0.0.1:20128`, Poppler, o ambiente Lean
+fixado na configuração AMKL e os comandos `unshare`, `ip` e `setpriv`.
+Forneça `OMNIROUTE_API_KEY` no ambiente do processo pelo seu meio local de
+credenciais. Execute a partir da raiz do checkout.
+
+Defina `SOURCE_DIR` como o diretório de entrada com `artigo.pdf` e, se
+disponível, `source.zip`. Aponte `AMKL_CONFIG` e `MATH_POLICY` para os
+dois JSON da tentativa. A política matemática atestada precisa identificar
+uma formalização e o mesmo ambiente Lean da configuração AMKL. Os
+[templates de entrada](templates-entrada.md#entradas-fornecidas-pelo-operador)
+detalham os campos, hashes e vínculos com o artigo.
+
+Obtenha o `environment_sha256` a partir da toolchain instalada, indicada
+por `LEAN_TOOLCHAIN`. Se a configuração usar imports ou raízes adicionais,
+repita `--import-module` e `--import-root` conforme o ambiente da tentativa.
+
+```bash
+.venv/bin/python scripts/amkl.py --lean-toolchain "$LEAN_TOOLCHAIN" \
+    --library-id amkl-local status
+```
+
+```bash
+luna() {
+    .venv/bin/python scripts/amkl_gateway_isolation.py -- \
+        .venv/bin/python scripts/local_loopback_full_cycle.py "$@"
+}
+
+INFERENCE_CONFIG=docs/examples/amkl-inference-omniroute-luna-direct.yaml
+luna inspect-luna --inference-config "$INFERENCE_CONFIG"
+luna prepare --inference-config "$INFERENCE_CONFIG" \
+    --source-dir "$SOURCE_DIR" --amkl-config "$AMKL_CONFIG" \
+    --math-policy "$MATH_POLICY" --amkl-cycles 1
+```
+
+Copie o `attempt_id` devolvido por `prepare` para `ATTEMPT_ID`.
+`preflight` verifica a admissão e pode consultar o catálogo do gateway.
+Se a rota declarada deve chamar diretamente os modelos configurados,
+inclua `--skip-luna-catalog` no `prepare`. O plano congela essa escolha.
+Para o perfil de apêndice certificado em um ciclo, habilite
+`certified_appendix` na política matemática, selecione `partial` ou
+`complete` em AMKL e configure um alvo para cada um de W31, W32 e W33, na
+mesma claim. Registre a claim e sua âncora nos dois JSON. Use
+`--formal-cooperation --formal-revisions 3` no `prepare` para o regime
+de três propostas substitutas. Esse perfil exige `source.zip` com um
+único `paper.tex` e a âncora descrita no
+[ADR-089](decisions.md#adr-089--apêndice-reproduzível-a-partir-de-provas-certificadas).
+
+```bash
+luna preflight --attempt-id "$ATTEMPT_ID"
+# Execute run quando autorizar o início da inferência real.
+luna run --attempt-id "$ATTEMPT_ID"
+luna status --attempt-id "$ATTEMPT_ID"
+```
+
+O início direto registra o hash do plano e aplica o prazo técnico. Consulte
+`status` para distinguir uma conclusão de um bloqueio e obter
+`canonical_run_id`. Com o ciclo concluído e a tentativa quiescente, use
+esse valor como `RUN_ID` para auditar a entrega.
+
+```bash
+.venv/bin/python scripts/m13_system_check.py \
+    --verify-root "runtime/local-full-cycle/$ATTEMPT_ID" --run-id "$RUN_ID"
+```
+
+Para uma parada solicitada, siga o [procedimento de STOP](#estados-pausa-e-stop).
+Preserve o plano e os recibos da tentativa interrompida. O
+[guia Luna](amkl-omniroute-luna-local.md) explica a admissão, os recibos e as
+condições de reconciliação.
+
+## Outras seleções de inferência AMKL
+
+Os [templates de inferência](templates-entrada.md#yaml-de-inferência-amkl)
+cobrem rotas locais, remotas e híbridas. Ajuste IDs de modelo, digests,
+endpoints e preços à instalação e à autorização aplicáveis. Use
+`.venv/bin/python scripts/local_loopback_full_cycle.py` com os mesmos
+subcomandos e entradas de preparação acima. Em uma célula experimental,
+forneça `--attempt-id` com o ID gerado pelo planejador e os caminhos para
+os JSON e o diretório de fontes da célula.
+
+Nos perfis que exigem autorização vinculada ao plano, passe a `run`
+`--human-authorized --plan-sha256 "$PLAN_SHA256" --deadline-utc "$DEADLINE_UTC"`,
+com o hash devolvido por `prepare` e um prazo futuro em UTC. O
+[guia experimental](relatorio-prontidao-experimental-amkl.md) descreve
+registro, preparação de células e limites do ensaio.
+
+Para investigar uma interrupção, use primeiro `status`. O subcomando
+`reconcile --attempt-id "$ATTEMPT_ID"` pode fechar lançamentos quando existe
+prova durável de consumo. A reconciliação não despacha chamadas nem retoma
+o ciclo. Preserve a reserva e a tentativa quando o consumo permanece incerto.
+
 ## Comandos locais
 
 A ponte uniforme retorna JSON em stdout e um erro JSON limitado em stderr. O

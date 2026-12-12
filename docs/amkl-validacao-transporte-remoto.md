@@ -66,7 +66,7 @@ não prova qual nível foi aplicado.
 [Resolução de modelos](https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.55/src/sse/services/model.ts) ·
 [Construção do corpo upstream](https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.55/open-sse/handlers/chatCore/upstreamBody.ts) ·
 [GPT-5.6 Luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna) ·
-[Ensaio anterior](amkl-adr-062.md)
+[Ensaio anterior](../arquivo-historico/relatorios/amkl-adr-062.md)
 
 ## B e C — rotas pagas documentadas
 
@@ -82,7 +82,7 @@ não prova qual nível foi aplicado.
   e a janela de execução a 3.600 s. Configurar chave, mudar alias ou baixar
   a saída não resolve o conjunto de bloqueios.
   [Catálogo OmniRoute](https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.55/docs/reference/PROVIDER_REFERENCE.md) ·
-  [Atestação ADR-062](amkl-adr-062.md)
+  [Atestação ADR-062](../arquivo-historico/relatorios/amkl-adr-062.md)
 - **OpenRouter direto.** É o candidato mais próximo do código existente.
   O catálogo fixo do LOOP já aceita sua API de Chat Completions. A
   inspeção pública sem credencial retornou os dois IDs, o tag `openai`,
