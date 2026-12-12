@@ -503,6 +503,49 @@ class OperationalAMKLIntegration(unittest.TestCase):
         self.assertEqual(categories, {"unsupported_syntax", "type_mismatch"})
         self.assertEqual(len(publication["admitted"]), 3)
 
+    def test_formal_replacement_reviews_all_three_and_hands_off_first_verified(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 3}))
+        complete = backend.complete
+
+        def reject_initial_then_accept(request, target):
+            backend.invalid_proof = "W32" if not backend.calls else None
+            return complete(request, target)
+
+        with patch.object(backend, "complete", side_effect=reject_initial_then_accept):
+            state, publication = asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=3, formal_cooperation=True))
+
+        self.assertEqual([call.role_id for call in backend.calls][:6],
+                         ["W32", "W32", "W32", "W32", "W33", "W31"])
+        calls = backend.calls[:4]
+        receipt_by_prompt = {receipt["prompt_hash"]: receipt for receipt in runtime.store.receipts()}
+        receipts = [receipt_by_prompt[call.prompt_hash] for call in calls]
+        chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
+        self.assertEqual(chain["version"], 2)
+        self.assertEqual(chain["proposals"], [receipt["receipt_hash"] for receipt in receipts])
+        self.assertEqual(chain["final"], receipts[1]["receipt_hash"])
+        self.assertEqual(state["receipts"]["W32"]["sha256"], receipts[1]["output_sha256"])
+        self.assertEqual(len(publication["admitted"]), 3)
+        for index, call in enumerate(calls[1:], 1):
+            self.assertIn(f"Fresh formal proposal {index} of 3", call.prompt)
+            self.assertNotIn("False.elim True.intro", call.prompt)
+
+    def test_formal_replacement_exhaustion_admits_no_worker_proposal(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 3}))
+        backend.invalid_proof = "W32"
+        with self.assertRaisesRegex(AMKLTargetSubmissionMissing, "W32 exhausted three replacement proposals"):
+            asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=3, formal_cooperation=True))
+        self.assertEqual([call.role_id for call in backend.calls], ["W32"] * 4)
+        chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
+        self.assertEqual(len(chain["proposals"]), 4)
+        self.assertIsNone(chain["final"])
+        self.assertNotIn("W32", fixture.orchestrator._state(fixture.run_id)["receipts"])
+
     def test_transfer_reuses_a_certified_view_and_checks_the_independent_origin(self):
         attempts = TemporaryDirectory(prefix="amkl-transfer-")
         self.addCleanup(attempts.cleanup)

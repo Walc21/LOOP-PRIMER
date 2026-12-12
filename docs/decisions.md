@@ -3371,6 +3371,18 @@ corrida). Estados do catálogo: `listed`, `unreachable`, `timeout`,
 `http_error`, `invalid_catalog`, `missing_or_ambiguous_model`,
 `credential_missing`.
 
+**Seleção explícita para novas tentativas Luna de início direto.** Quando
+o catálogo retornou `invalid_catalog` antes do despacho, apesar de listar
+os modelos no pré-voo, o operador autorizou o POST direto. A opção
+`prepare --skip-luna-catalog` grava `skip_luna_catalog: true` no plano
+vinculado ao evento de autorização. O pré-voo registra
+`gateway_catalog_check: skipped_by_plan`. O runner omite o GET tanto no
+pré-voo quanto antes da reserva. As verificações locais de credencial,
+isolamento, rota, schema e orçamento precedem o POST. A resposta segue a
+validação de identidade, uso e estrutura. Falhas após despacho seguem o
+tratamento de incerteza do ledger. O plano mantém zero retries e nenhum
+fallback. A ausência da opção mantém as duas checagens de catálogo.
+
 **Não muda.** Contratos científicos, limites de entrada/saída, modelos,
 política financeira, perfil exploratório, ADRs anteriores, artefatos de
 tentativas anteriores. Testes: `control/test_adr072_gateway_availability.py`.
@@ -3573,6 +3585,21 @@ entregue. Falha de transporte, schema inválido, consumo incerto, STOP e
 limites técnicos conservam suas regras. Se as revisões se esgotarem, encerrar
 com o bloqueio formal registrado. A verificação antecipada usa o mesmo
 Lean e as mesmas dependências que a admissão posterior.
+
+O plano cooperativo de início direto pode selecionar `formal_revisions: 3`.
+Nesse modo, uma proposta inicial rejeitada pelo Lean ou inelegível para o
+alvo fica apenas na evidência. O mesmo produtor recebe três chamadas
+novas, com estratégias distintas e orientação derivada dos diagnósticos
+sanitizados, sob a tarefa e o alvo originais. Cada arquivo é verificado
+integralmente. Ao encerrar o lote, o runner entrega ao M6 a primeira das
+três propostas que satisfizer a obrigação. Se nenhuma passar, encerra com
+o bloqueio formal registrado. O plano reserva espaço no teto de chamadas
+para os lotes dos três produtores e uma rodada adicional de júri. Os
+limites de tokens, tempo, concorrência e incerteza de transporte continuam
+a ser aplicados em cada admissão. A cadeia de versão 2 registra os recibos
+em ordem, incluindo a seleção. O M13 confere a cadeia com o ledger e com
+a entrega admitida. Planos com até duas revisões conservam a regra
+sequencial e suas cadeias de versão 1.
 
 ## ADR-083 — Composição de provas em S30
 

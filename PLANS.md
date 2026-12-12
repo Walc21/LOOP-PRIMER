@@ -1779,6 +1779,13 @@ gerenciada; teste em `control/test_adr071_input_budget.py`. `max_input_tokens` 4
 Preflight autenticado do catálogo `/v1/models` e verificação antes de cada
 reserva (`gateway_unavailable`, sem reserva, sem despacho, sem retry).
 
+- Permitir que o operador congele `--skip-luna-catalog` em uma nova
+  tentativa Luna de início direto. Nesse plano, preparar e admitir a
+  chamada pelos controles locais e enviar o POST ao modelo fixado pelo
+  papel sem consultar o catálogo.
+- Verificar offline o POST único, a reconciliação e a recusa dessa opção
+  em perfis históricos. Manter o catálogo obrigatório por padrão.
+
 ## ADR-073 — Papéis editoriais respondem somente `no_op`
 
 Causa: bloqueio determinístico do M6 (proposta técnica sem revisão do S20) em
@@ -1867,6 +1874,11 @@ tentativa exige novo hash e autorização humana.
   limitadas e autorizadas pelo plano.
 - Validar a identidade dos rascunhos reconciliados e o vínculo com a entrega
   final na auditoria M13. Exercitar o caminho offline antes de um novo P2520.
+- No modo cooperativo com três revisões congeladas, retirar a proposta
+  inicial inelegível da seleção e produzir três propostas independentes
+  para o mesmo alvo. Verificar cada uma e publicar a primeira que passar
+  integralmente, após completar o lote. Preservar os quatro recibos e
+  auditar a seleção no M13.
 
 ## ADR-083 — Composição de provas em S30
 

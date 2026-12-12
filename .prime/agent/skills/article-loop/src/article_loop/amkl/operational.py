@@ -44,7 +44,15 @@ _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _LIMIT = 524288
 _APPLICATION_LIMIT = 2
 _APPLICATION_SECONDS = 5
-MAX_FORMAL_REVISIONS = 2
+FORMAL_REPLACEMENT_COUNT = 3
+MAX_FORMAL_REVISIONS = FORMAL_REPLACEMENT_COUNT
+_REPLACEMENT_STRATEGIES = (
+    "Use direct applications of Lean core theorems or equality eliminators with explicit arguments.",
+    "Use bounded simplification with the default normalizing lemmas and a small set of relevant rules. "
+    "Avoid `simp only` on self-applicable equations and avoid repeatedly rewriting the same subterm.",
+    "Prove intermediate equalities with typed `have` declarations, then compose them explicitly "
+    "with congruence or transitivity. Use goal rewrites only when needed.",
+)
 
 
 class AMKLTargetSubmissionMissing(AMKLError):
@@ -787,7 +795,7 @@ class OperationalAMKL:
                 notes.append(note)
         return " ".join(notes)
 
-    def _formal_feedback(self, plan, state, role, document, *, helpers):
+    def _formal_feedback(self, plan, state, role, document, *, helpers, reject_entire_proposal=False):
         """Check a draft's obligation without publishing it as an M6 proposal."""
         extracts = producer_extracts(document, state, plan["input_root"], plan["environment"], rejected=[])
         targets = {(item["claim"], item["type_sha256"]) for item in plan["targets"] if item["worker"] == role}
@@ -824,8 +832,10 @@ class OperationalAMKL:
                             "formal_receipt_sha256": checked["receipt_sha256"]}
             elif targets:
                 wrong_target_certified = True
-            if (targets and targets <= certified) or not targets:
+            if not reject_entire_proposal and ((targets and targets <= certified) or not targets):
                 return None, matching
+        if reject_entire_proposal and not rejected_by_lean and certified and targets <= certified:
+            return None, matching
         if targets:
             if rejected_by_lean:
                 detail = self._format_diagnostic_guidance(rejected_diagnostics)
@@ -859,6 +869,10 @@ class OperationalAMKL:
                          helpers=None):
         from ..inference import prompt_digest
         from .timing import plan_digest
+
+        if limit == FORMAL_REPLACEMENT_COUNT:
+            return self._replace_producer(runtime, state, plan, request, outcome, live=live,
+                                          allow_test_doubles=allow_test_doubles, helpers=helpers)
 
         role = request.role_id
         drafts = []
@@ -911,6 +925,74 @@ class OperationalAMKL:
                               estimate_tokens=max(request.estimate_tokens, (len(prompt.encode()) + 3) // 4))
             outcome = runtime.execute(revised, live=live, allow_test_doubles=allow_test_doubles)
 
+    def _replace_producer(self, runtime, state, plan, request, initial, *, live, allow_test_doubles, helpers):
+        """Review one bounded batch before selecting a replacement for a rejected proposal."""
+        from ..inference import prompt_digest
+        from .timing import plan_digest
+
+        role = request.role_id
+
+        def review(outcome):
+            self._guard()
+            receipt = outcome["receipt"]
+            if receipt is None:
+                raise AMKLError("formal replacement requires an accepted inference receipt")
+            document = runtime.store.output_for_receipt(receipt)["document"]
+            with self.phase("verification"):
+                feedback, matching = self._formal_feedback(
+                    plan, state, role, document, helpers=helpers, reject_entire_proposal=True,
+                )
+            return receipt, feedback, matching
+
+        def accept(outcome, receipt, matching):
+            if matching is None:
+                raise IntegrityError(f"{role} lacks its assigned certification")
+            helpers[role] = {**matching, "output_sha256": receipt["output_sha256"]}
+            return outcome
+
+        initial_receipt, feedback, matching = review(initial)
+        if feedback is None:
+            return accept(initial, initial_receipt, matching)
+
+        balance = runtime.ledger.status(read_only=True)["balance"]
+        remaining = balance.get("max_calls")
+        if remaining is not None and remaining < FORMAL_REPLACEMENT_COUNT:
+            raise BudgetStateError("formal replacement batch requires three available calls")
+        proposals = [initial_receipt["receipt_hash"]]
+        diagnostics = [feedback]
+        selected = None
+        for index, strategy in enumerate(_REPLACEMENT_STRATEGIES, 1):
+            self._guard()
+            runtime.ledger.assert_new_inference_permitted()
+            if runtime.ledger.status(read_only=True)["open_reservations"]:
+                raise BudgetStateError("formal replacement requires settled reservations")
+            prompt = (
+                request.prompt + f"\n\n# Fresh formal proposal {index} of {FORMAL_REPLACEMENT_COUNT}\n"
+                "Replace the discarded proposal with an independent, complete scientific proposal. "
+                "Keep the exact assigned statement, claim, and required helper dependencies. "
+                "Return one complete proof term in lean_proofs and follow the output schema and "
+                "the closed verifier_rules grammar. " + strategy +
+                "\nAvoid these known rejection modes:\n- " + "\n- ".join(dict.fromkeys(diagnostics))
+            )
+            revised = replace(request, prompt=prompt, prompt_hash=prompt_digest(prompt, request.system_prompt),
+                              estimate_tokens=max(request.estimate_tokens, (len(prompt.encode()) + 3) // 4))
+            outcome = runtime.execute(revised, live=live, allow_test_doubles=allow_test_doubles)
+            receipt, feedback, matching = review(outcome)
+            proposals.append(receipt["receipt_hash"])
+            if feedback is not None:
+                diagnostics.append(feedback)
+            elif selected is None:
+                selected = outcome, receipt, matching
+
+        _freeze(self.root, _location(self.root, self.run, self.cycle, f"revisions-{role}.json"), {
+            "version": 2, "plan": plan_digest(self.root), "role": role, "proposals": proposals,
+            "final": selected[1]["receipt_hash"] if selected is not None else None,
+        })
+        if selected is None:
+            raise AMKLTargetSubmissionMissing(
+                f"{role} exhausted three replacement proposals: {diagnostics[-1]}")
+        return accept(*selected)
+
     async def dispatch(self, orchestrator, controller, runtime, *, live: bool,
                        allow_test_doubles: bool = False, require_target_submission: bool = False,
                        formal_revisions: int = 0, formal_cooperation: bool = False):
@@ -919,6 +1001,8 @@ class OperationalAMKL:
 
         if runtime.ledger is not self.ledger:
             raise AMKLError("Lean and inference must share the same budget ledger")
+        if formal_revisions == FORMAL_REPLACEMENT_COUNT and not formal_cooperation:
+            raise AMKLError("formal replacement batches require verified cooperation")
         if any(controller.policy.layer(role) != "routed" for role in _FORMAL_DEPARTMENT_ORDER):
             raise AMKLError("operational AMKL requires routed departments")
         with self.phase("planning"):

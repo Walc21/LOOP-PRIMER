@@ -211,10 +211,10 @@
       "sha256": "f6350ee7d7b3dee34c836c52e0cbcda9ece88acf56788d1ef3f53aa697ee3fb3"
     },
     ".prime/agent/skills/article-loop/src/article_loop/amkl/operational.py": {
-      "bytes": 89095,
+      "bytes": 93986,
       "kind": "text",
-      "lines": 1497,
-      "sha256": "c7b5ea684cce02e00ae39fbdf26dce0db02f9ee168d052b5fa405cd4d7eb5e2f"
+      "lines": 1581,
+      "sha256": "29f924afc662afd88ca84ddbfb718974ea544d40eefe7a951e892d955b005489"
     },
     ".prime/agent/skills/article-loop/src/article_loop/amkl/proof_support.py": {
       "bytes": 3667,
@@ -301,10 +301,10 @@
       "sha256": "bf08db5bcb11ac80b5be276ae77d79609ee9a9a82381a43c0d28abda0a7f53cf"
     },
     ".prime/agent/skills/article-loop/src/article_loop/delivery.py": {
-      "bytes": 45426,
+      "bytes": 46716,
       "kind": "text",
-      "lines": 699,
-      "sha256": "bf91e7e64d6bc94bfe5b8e0c0aeec08efaec83bccd106f3b2f9374024c51f2e0"
+      "lines": 719,
+      "sha256": "365abc96ead4ae856fd14f775a53df5f0fd0f94952bc25feaa304f2534eda3e1"
     },
     ".prime/agent/skills/article-loop/src/article_loop/diagnosis.py": {
       "bytes": 52815,
@@ -349,10 +349,10 @@
       "sha256": "991e4d8faaf06708625d781b0091cdeee545219308cef0f72561b67877511c4f"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference.py": {
-      "bytes": 159953,
+      "bytes": 160295,
       "kind": "text",
-      "lines": 2955,
-      "sha256": "bee33c04d09b037a6f8fe59f4f73260078b54dbc9531a65b8f36514ff3edcc2f"
+      "lines": 2959,
+      "sha256": "8fea1edd2a3a5e8d0799162055a5ddcf733091dced22426ac169ed70ed99d235"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_backends.py": {
       "bytes": 55598,
@@ -589,10 +589,10 @@
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
     "PLANS.md": {
-      "bytes": 139645,
+      "bytes": 140361,
       "kind": "text",
-      "lines": 2052,
-      "sha256": "f3c526435a994975914a7a397c45f81dc54c6dc06f637226cb147a1cc6e411de"
+      "lines": 2064,
+      "sha256": "3c899507e902fc3341b7b25211c308a95beb7c38f50fb00d8514bb68eb153cf2"
     },
     "README.md": {
       "bytes": 64260,
@@ -623,12 +623,6 @@
       "kind": "runtime",
       "lines": null,
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
-    },
-    "auditoria dos erros/auditoria-das-interrupcoes.md": {
-      "bytes": 29678,
-      "kind": "text",
-      "lines": 148,
-      "sha256": "1fc842f0185cf2cc92fd9173269b2bdd4d495e51a60d032590721e34de2bd5a8"
     },
     "bin/bootstrap-deps.sh": {
       "bytes": 3902,
@@ -1051,10 +1045,10 @@
       "sha256": "a0be84cf49b52e4058f9c33ef2a2f86e3e2c7a1039c3cd2916e138d95fe960b7"
     },
     "control/amkl_operational_integration.py": {
-      "bytes": 43517,
+      "bytes": 46224,
       "kind": "text",
-      "lines": 731,
-      "sha256": "b44d5b68347c4475fe9c95f75a2c85be3c37612cf175cc3fbe7c49fea03607ad"
+      "lines": 774,
+      "sha256": "b5fa7499d725f4d3039c7fc0f63e9397831fbbe01230a08f2d10f69acde3c7c8"
     },
     "control/fixtures/artigo-sintetico.tex": {
       "bytes": 112,
@@ -1135,10 +1129,10 @@
       "sha256": "5323894d4ad67c4f2d557e4265b140f5b9ff017819342c6bb36c1bfba651efca"
     },
     "control/test_adr072_gateway_availability.py": {
-      "bytes": 8112,
+      "bytes": 8818,
       "kind": "text",
-      "lines": 196,
-      "sha256": "f10397cc98d8717b36a7ccdb51eb4c7ba238d66a4ae32301a6a781d8583eb962"
+      "lines": 208,
+      "sha256": "45e5034099252173b3347b56c073c02b535203160147c138c8923c8f0f410878"
     },
     "control/test_adr073_editorial_no_op.py": {
       "bytes": 3202,
@@ -1219,10 +1213,10 @@
       "sha256": "410bb931fb39e68f9204cb3c005a7a1f6fe82c0e122e24bf94b326b225968ba9"
     },
     "control/test_amkl_luna_exploratory.py": {
-      "bytes": 21947,
+      "bytes": 22049,
       "kind": "text",
-      "lines": 378,
-      "sha256": "fbb29264f5f24a606a0bae6b9456d4e086c961611595c90bf5c61b3d4eef4034"
+      "lines": 379,
+      "sha256": "ebb657a36db91046ab82996875a3ab61572610e1d1d74b27204f6c62e06fa923"
     },
     "control/test_amkl_luna_local.py": {
       "bytes": 35281,
@@ -1549,10 +1543,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 234214,
+      "bytes": 236013,
       "kind": "text",
-      "lines": 3918,
-      "sha256": "f7bbcb1f4efbd1327e53af054b68507152e1915599f56f6abcc4100ee5dbcbfe"
+      "lines": 3945,
+      "sha256": "e0b27375d71032c5a52182fdd3667fff2369977f6c957c2c0c042e058c92a700"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3428,
@@ -1788,6 +1782,12 @@
       "lines": 99,
       "sha256": "21997a83a0c07d621d0568aef13813cb36e83f0ff091f1931a2ea141bfe715f5"
     },
+    "docs/execucoes/relatorio-tres-promocoes.md": {
+      "bytes": 10407,
+      "kind": "text",
+      "lines": 92,
+      "sha256": "dec5bf6c2594548b59471597fcc3eca92885d5e7f69255b386cda51c3d582e4c"
+    },
     "docs/local-qwen-mvp-run.md": {
       "bytes": 2359,
       "kind": "text",
@@ -1829,12 +1829,6 @@
       "kind": "text",
       "lines": 394,
       "sha256": "fa6d18c5740eadc8ad9e8bc594724c3b15a408e5f9bce94921cce79c71327963"
-    },
-    "docs/relatorio-correcoes-adr094-adr095.md": {
-      "bytes": 12122,
-      "kind": "text",
-      "lines": 97,
-      "sha256": "347737c83bf7d5eda6922048019957cb33abae30d647bdf33437e1cd3bc6fce9"
     },
     "docs/relatorio-prontidao-experimental-amkl.md": {
       "bytes": 16670,
@@ -2713,10 +2707,10 @@
       "sha256": "68b75cc91b476ebf10a32f8b330d1f7e0a2a464f41ee363152aabc1523df1d7f"
     },
     "scripts/local_loopback_full_cycle.py": {
-      "bytes": 115946,
+      "bytes": 117428,
       "kind": "text",
-      "lines": 2083,
-      "sha256": "5aa2f886b6ede19adcda6572347c367174d033f34e5d7adc2343457b73fa6a8f"
+      "lines": 2106,
+      "sha256": "846c56baa640decb6d65778ce829d85207f7b4f50217fec74161b9b67552e772"
     },
     "scripts/m13_system_check.py": {
       "bytes": 3626,
@@ -2827,38 +2821,26 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee",
+  "fingerprint": "d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4",
   "git": {
     "available": true,
     "branch": "main",
-    "head": "1d0d9d40c46b3065530496bbea21e4ef17da4718",
+    "head": "b89d6b8cb5c20b0968ee82151d6b271454b48496",
     "status": [
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/library.py",
       " M .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/verification.py",
       " M .prime/agent/skills/article-loop/src/article_loop/delivery.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/evaluation.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/policy.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py",
+      " M .prime/agent/skills/article-loop/src/article_loop/inference.py",
       " M PLANS.md",
-      " M config/decision-policy.yaml",
-      " M config/schemas/formal-receipt.schema.json",
-      " M control/amkl_lean_integration.py",
       " M control/amkl_operational_integration.py",
-      " M control/test_amkl.py",
-      " M control/test_amkl_formal_budget.py",
-      " M control/test_amkl_verifier_rules.py",
-      " M control/test_m10_policy_finalization.py",
-      " M control/test_m131_routed_evaluation.py",
+      " M control/test_adr072_gateway_availability.py",
+      " M control/test_amkl_luna_exploratory.py",
       " M docs/decisions.md",
+      " D docs/relatorio-correcoes-adr094-adr095.md",
       " M scripts/local_loopback_full_cycle.py",
-      "?? \"auditoria dos erros/auditoria-das-interrupcoes.md\"",
-      "?? docs/relatorio-correcoes-adr094-adr095.md"
+      "?? docs/execucoes/relatorio-tres-promocoes.md"
     ]
   },
-  "recorded_at": "2026-12-11T23:34:54Z",
+  "recorded_at": "2026-12-12T00:41:57Z",
   "schema_version": "1.0.0",
-  "session_id": "session-2957483c5b8c6a14f81a"
+  "session_id": "session-3fcc270eec20623fe16b"
 }

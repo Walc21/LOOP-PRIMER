@@ -43,7 +43,8 @@ if str(SRC) not in sys.path:
 
 from article_loop.activation import ActivationPlanner, PlanningLimits
 from article_loop.amkl.operational import (
-    AMKLTargetSubmissionMissing, MAX_FORMAL_REVISIONS, OperationalAMKL, RunSettings, cycle_binding,
+    AMKLTargetSubmissionMissing, FORMAL_REPLACEMENT_COUNT, MAX_FORMAL_REVISIONS,
+    OperationalAMKL, RunSettings, cycle_binding,
 )
 from article_loop.amkl.timing import PhaseClock, plan_digest
 from article_loop.amkl.verification import canonical as amkl_canonical, identity
@@ -538,6 +539,8 @@ def _load_inference_selection(path: Path, *, direct_start: bool = False):
 def _validate_formal_cooperation(enabled, revisions, settings):
     if type(enabled) is not bool:
         raise LocalCycleError("formal cooperation must be boolean")
+    if revisions == FORMAL_REPLACEMENT_COUNT and not enabled:
+        raise LocalCycleError("formal replacement batches require verified cooperation")
     if enabled and (not revisions or settings is None or not settings.mode.library
                     or sorted(target["worker"] for target in settings.targets) != ["W31", "W32", "W33"]
                     or len({target["claim"] for target in settings.targets}) != 1):
@@ -576,17 +579,22 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             formal_revisions: int = 0, formal_cooperation: bool = False,
             w31_proof_support: Path | None = None,
             w32_proof_support: Path | None = None,
-            w33_proof_support: Path | None = None) -> dict[str, Any]:
+            w33_proof_support: Path | None = None,
+            skip_luna_catalog: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
+    if type(skip_luna_catalog) is not bool or skip_luna_catalog and inference_config is None:
+        raise LocalCycleError("skipping the catalog requires direct-start OmniRoute Luna")
     if inference_config is not None:
         if amkl_config is None or math_policy is None or any(model is not None for model in models):
             raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
         selection = _load_inference_selection(inference_config, direct_start=True)
         routing, scope = selection
+        registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+        if skip_luna_catalog and not registry.uses_luna_messages:
+            raise LocalCycleError("skipping the catalog requires direct-start OmniRoute Luna")
         if scope.get("generation_control"):
             _require_no_stop(ROOT)
-            registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
             backends = _backends(ROOT, registry)
             blockers = sorted({
                 blocker for target in registry.targets.values()
@@ -681,6 +689,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     ):
         raise LocalCycleError("invalid material experiment registration")
     max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
+    if formal_revisions == FORMAL_REPLACEMENT_COUNT:
+        max_calls += (len(PROOF_SUPPORT) * formal_revisions + 7) * amkl_cycles
     source_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
     zip_identity = None
     if source_zip.exists() or source_zip.is_symlink():
@@ -781,6 +791,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                                   "implementation": _hash_bytes(_canonical(implementation(ROOT)))}
         if capture_raw_responses:
             plan["capture_raw_responses"] = True
+        if skip_luna_catalog:
+            plan["skip_luna_catalog"] = True
         if formal_revisions:
             plan["formal_revisions"] = formal_revisions
         if formal_cooperation:
@@ -961,6 +973,11 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                              supports=supports,
                              cycles=plan["limits"]["max_cycles"], source_zip=_contained(attempt, ZIP_RELATIVE))
     registry = ModelRegistry.from_project(attempt)
+    skip_luna_catalog = plan.get("skip_luna_catalog", False)
+    if type(skip_luna_catalog) is not bool or skip_luna_catalog and (
+        not direct_start or scope is None or not registry.uses_luna_messages
+    ):
+        raise LocalCycleError("invalid frozen Luna catalog policy")
     policy = ExecutionPolicy.from_project(attempt)
     if (registry.policy_hash != plan.get("routing_policy_sha256") or not registry.enabled
             or any(policy.layer(department) != "routed" for department in DEPARTMENTS)
@@ -1008,11 +1025,13 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         checked_local = [targets[target_id].get("model_context_tokens") is not None
                          for target_id, target in registry.targets.items() if target.local]
         # ADR-072: an authenticated catalog check; it never sends an inference.
-        gateway = (inspect_luna_catalog() if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
+        gateway = (inspect_luna_catalog()
+                   if not skip_luna_catalog and scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
                    else None)
         return {
             **({"generation_schedule": schedule} if schedule is not None else {}),
             **({"gateway_catalog": gateway} if gateway is not None else {}),
+            **({"gateway_catalog_check": "skipped_by_plan"} if skip_luna_catalog else {}),
             "attempt_id": attempt_id, "plan_sha256": plan_digest(attempt),
             "inference_selection": scope, "targets": targets,
             "configuration_ready": (all(value["ready"] for value in targets.values())
@@ -1695,6 +1714,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         runtime = InferenceRuntime(
             attempt, ledger, registry, _backends(attempt, registry),
             raw_response_plan_sha256=frozen_plan if plan.get("capture_raw_responses") is True else None,
+            skip_luna_catalog=plan.get("skip_luna_catalog", False),
         )
         execute = runtime.execute
 
@@ -2018,6 +2038,8 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--math-policy", type=Path)
     prepared.add_argument("--source-dir", type=Path)
     prepared.add_argument("--capture-raw-responses", action="store_true")
+    prepared.add_argument("--skip-luna-catalog", action="store_true",
+                          help="Freeze direct Luna model dispatch without GET /v1/models.")
     prepared.add_argument("--formal-revisions", type=int, default=0)
     prepared.add_argument("--formal-cooperation", action="store_true")
     prepared.add_argument("--w31-proof-support", type=Path)
@@ -2048,6 +2070,7 @@ def main(argv: list[str] | None = None) -> int:
                 amkl_cycles=args.amkl_cycles, math_policy=args.math_policy,
                 source_dir=args.source_dir, inference_config=args.inference_config,
                 capture_raw_responses=args.capture_raw_responses,
+                skip_luna_catalog=args.skip_luna_catalog,
                 formal_revisions=args.formal_revisions,
                 formal_cooperation=args.formal_cooperation,
                 w31_proof_support=args.w31_proof_support,

@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
-- Registrado em: `2026-12-11T23:34:54Z`
-- Git: branch `main`, HEAD `1d0d9d40c46b`
-- Arquivos relevantes: 471
+- Fingerprint das fontes: `d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4`
+- Registrado em: `2026-12-12T00:41:57Z`
+- Git: branch `main`, HEAD `b89d6b8cb5c2`
+- Arquivos relevantes: 470
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-11 | 192 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-11 | 193 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -331,6 +331,7 @@
 | `724e59f1b` | 2026-12-10 | sem marco explícito | Preserve pinned Lean verifier for historical AMKL corpus | .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/amkl/VerifyPR81.lean, .prime/agent/skills/article-loop/src/article_loop/amkl/ope… |
 | `c9aa35d8c` | 2026-12-11 | sem marco explícito | Registra a segunda execução completa do LOOP-PRIMER | AI_CONTEXT.md, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, docs/ai_snapshot.json, docs/execucoes/divisibilidade/README.md, docs/execucoes/divisibilidade/champion-v0001.tex |
 | `1d0d9d40c` | 2026-12-11 | sem marco explícito | Merge pull request #82 from Walc21/codex/segunda-execucao-verdadeira |  |
+| `b89d6b8cb` | 2026-12-11 | sem marco explícito | Implementa ADR-094 e ADR-095: diagnósticos S30, tolerância Pareto e julgamento extra | .prime/agent/skills/article-loop/src/article_loop/amkl/formal_execution.py, .prime/agent/skills/article-loop/src/article_loop/amkl/formal_receipts.py, .prime/agent/skills/article-… |
 
 ## Decisões arquiteturais
 
@@ -8887,3 +8888,153 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | added | `docs/relatorio-correcoes-adr094-adr095.md` | `-` | `347737c83bf7` |
+
+### 2026-12-11T23:41:23Z — Execução real de congruências via OmniRoute certificou W32 e parou antes de W33 por catálogo inválido.
+
+- Session ID: `session-03fbf85bae0bd827b708`
+- Fingerprint final: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
+- Git final: `b89d6b8cb5c2`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Nova tentativa isolada attempt-0917b623-dc6d-47bd-82de-0ef89f2d0c58, a partir de b89d6b8 com o PDF, o ZIP-fonte e a política formal preservados. Plano 9ba1797141bcac17a5bd4da68482c1c7c740e8b429250778ecaa1680ea7d7fff, um ciclo, até 22 chamadas e duas revisões formais por produtor.
+
+**Decisões**
+
+- O runner encerrou a tentativa como blocked e não recuperável. O evento gateway_unavailable identifica W33, sem reserva ou POST desse papel. A tentativa foi preservada.
+
+**Validações**
+
+- O primeiro termo de W32 foi rejeitado com looping_simp_theorem e max_recursion_depth. A primeira revisão certificou AMKL.mulAddMod_congruent. Duas chamadas Luna e três operações Lean reconciliadas. 17974 tokens reportados, custo monetário desconhecido e nenhuma reserva aberta ou UNCERTAIN.
+
+**Riscos/limites**
+
+- O catálogo autenticado passou antes do início e retornou invalid_catalog durante a execução e na conferência posterior. O motivo específico da resposta inválida não foi identificado. S30, challenger, júri e promoção do ciclo ficaram incompletos.
+
+**Próximos passos**
+
+- Uma futura execução exige nova tentativa isolada e catálogo Luna válido no preflight e no despacho.
+
+### 2026-12-11T23:49:02Z — Nova tentativa real de congruências bloqueada pelo catálogo OmniRoute antes da primeira inferência.
+
+- Session ID: `session-d0eb78aa2455a7445664`
+- Fingerprint final: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
+- Git final: `b89d6b8cb5c2`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Tentativa isolada attempt-88b68af0-d68c-4883-83d3-e260d3955fe3, a partir de b89d6b8 com as mesmas entradas, política formal e limites da tentativa anterior. Plano 05d7c280d07dd37f820a42f523024f0496dcacffba973961fd6d6d5d191d339b.
+
+**Decisões**
+
+- A tentativa preservada encerrou como blocked e recoverable: false. O catálogo inválido impediu a reserva e o POST de W32.
+
+**Validações**
+
+- O pré-voo autenticado listou os dois modelos Luna. A inspeção Lean foi reconciliada. Zero chamadas de modelo despachadas, zero reservas abertas ou UNCERTAIN.
+
+**Riscos/limites**
+
+- O catálogo retornou invalid_catalog antes do despacho de W32 e de novo na conferência posterior. A causa específica da resposta inválida não foi identificada.
+
+**Próximos passos**
+
+- A continuidade da campanha requer catálogo estável e uma nova tentativa isolada.
+
+### 2026-12-11T23:59:50Z — Executada nova tentativa de congruências via POST direto ao Luna, com catálogo omitido por plano.
+
+- Session ID: `session-2325966687a31d42e19a`
+- Fingerprint final: `93a7c6ef4b2d69aa76dde61924292a44968af288716a48b4aad108f5c4e3f717`
+- Git final: `b89d6b8cb5c2`; status relevante: 7 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- ADR-072 e PLANS registram --skip-luna-catalog. O runner grava a opção no plano, valida o perfil Luna de início direto e omite o GET no pré-voo e antes do despacho quando essa opção está presente.
+
+**Decisões**
+
+- Tentativa isolada attempt-40eb2a76-33a3-4670-acf3-918b18f49db2, plano b0b634ff13bd8c1ea60792f69368c73c41a71776dca8348de0a5cfe29747f848. Rota, entradas, limite de 22 chamadas e até duas revisões formais preservados. Sem fallback ou retry.
+
+**Validações**
+
+- 44 testes offline de catálogo e transporte Luna aprovados. Pré-voo indicou skipped_by_plan. Três POSTs de W32 ao chatgpt/gpt-6-luna tiveram recibo, 26356 tokens reportados e custo desconhecido. As sete reservas, incluindo as quatro operações Lean, foram reconciliadas.
+
+**Riscos/limites**
+
+- O Lean rejeitou o termo inicial e as duas revisões. Os recibos preservam dois objetivos em aberto, um diagnóstico de simplificação em ciclo e o limite de recursão. W33, challenger e júri não foram alcançados.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `bee33c04d09b` | `8fea1edd2a3a` |
+| modified | `PLANS.md` | `f3c526435a99` | `4ae3b217f7c0` |
+| modified | `control/test_adr072_gateway_availability.py` | `f10397cc98d8` | `45e503409925` |
+| modified | `control/test_amkl_luna_exploratory.py` | `fbb29264f5f2` | `ebb657a36db9` |
+| modified | `docs/decisions.md` | `f7bbcb1f4efb` | `71b5a2bde1b9` |
+| modified | `scripts/local_loopback_full_cycle.py` | `5aa2f886b6ed` | `4266a002ae9c` |
+
+### 2026-12-12T00:23:37Z — Promovido o champion de congruências após um lote de três novas propostas do W32.
+
+- Session ID: `session-62a70115606ac5e1e91f`
+- Fingerprint final: `d6a5888c22d63385b82ab6fe2dd1e3d646d809371c9b6b2936ffc1542e313af6`
+- Git final: `b89d6b8cb5c2`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- ADR-082, PLANS, S30, runner e M13 passaram a suportar o lote de três propostas no plano cooperativo. A cadeia versão 2 vincula a seleção aos recibos e conserva as cadeias históricas.
+
+**Decisões**
+
+- Tentativa isolada attempt-eecd6181-2a1a-4348-897e-f03d915c883f, plano f79a6150048954743833a6e65fa5e289a29f5d88096109b2dc91267f52e0686c. O lote do W32 terminou e o M6 recebeu a segunda das três novas propostas, primeira a ser certificada. Desfecho PROMOTE, CYCLE_COMPLETE e M13 pass, champion v0001 com hash 372699002508fd1888e073d621947d83e79ee60ed920825e84199611a01f85a6.
+
+**Validações**
+
+- Quatro integrações com Lean 4.28.0 e 54 testes de transporte, disponibilidade e M13 passaram. No ciclo real, 13 gates, três alvos formais, três jurados consistentes a favor do challenger e meta-revisão confirmada.
+- Dezoito chamadas OmniRoute sem consulta ao catálogo e oito operações Lean, todas reconciliadas. 116156 tokens reportados, custo desconhecido e nenhuma reserva incerta.
+
+**Riscos/limites**
+
+- O código e o checkpoint permanecem locais. A versão promovida fica na raiz isolada da tentativa.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `c7b5ea684cce` | `29f924afc662` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `bf91e7e64d6b` | `365abc96ead4` |
+| modified | `PLANS.md` | `4ae3b217f7c0` | `3c899507e902` |
+| modified | `control/amkl_operational_integration.py` | `b44d5b68347c` | `b5fa7499d725` |
+| modified | `docs/decisions.md` | `71b5a2bde1b9` | `e0b27375d710` |
+| modified | `scripts/local_loopback_full_cycle.py` | `4266a002ae9c` | `846c56baa640` |
+
+### 2026-12-12T00:41:57Z — Consolidados os relatórios das três promoções reais do LOOP-PRIMER.
+
+- Session ID: `session-3fcc270eec20623fe16b`
+- Fingerprint final: `d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4`
+- Git final: `b89d6b8cb5c2`; status relevante: 11 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 2 removidos
+
+**Mudanças**
+
+- Criado docs/execucoes/relatorio-tres-promocoes.md com as três promoções, seus artefatos, resultados, histórico de bloqueios e resumo das correções.
+
+**Decisões**
+
+- Movidos para a lixeira a pasta auditoria dos erros e o relatório avulso docs/relatorio-correcoes-adr094-adr095.md. Os relatórios originais das execuções e as evidências de runtime foram preservados.
+
+**Validações**
+
+- Conferidos 25 links, os três desfechos PROMOTE com M13 pass e os totais de 53 chamadas e 339719 tokens. Código, testes, configuração, planos e ADRs preservados; nenhuma inferência ou regressão foi executada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/execucoes/relatorio-tres-promocoes.md` | `-` | `dec5bf6c2594` |
+| deleted | `auditoria dos erros/auditoria-das-interrupcoes.md` | `1fc842f0185c` | `-` |
+| deleted | `docs/relatorio-correcoes-adr094-adr095.md` | `347737c83bf7` | `-` |

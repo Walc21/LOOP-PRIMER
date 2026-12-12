@@ -2111,9 +2111,12 @@ class InferenceRuntime:
         backends: Mapping[str, InferenceBackend], *, clock: Any | None = None,
         fault: Any | None = None, contract_root: str | Path | None = None,
         raw_response_plan_sha256: str | None = None,
+        skip_luna_catalog: bool = False,
     ):
         if ledger.run_id is None:
             raise InferenceConfigError("ledger run identity is invalid")
+        if type(skip_luna_catalog) is not bool or skip_luna_catalog and not registry.uses_luna_messages:
+            raise InferenceConfigError("skipping the catalog requires direct-start OmniRoute Luna")
         self.root = Path(root).resolve()
         self.contract_root = self.root if contract_root is None else Path(contract_root).resolve()
         self.ledger = ledger
@@ -2123,6 +2126,7 @@ class InferenceRuntime:
             raise InferenceIntegrityError("registry and budget ledger use different routing policies")
         self.router = ModelRouter(registry)
         self.backends = dict(backends)
+        self.skip_luna_catalog = skip_luna_catalog
         self.clock = clock
         self.fault = fault
         self.store = InferenceStore(
@@ -2423,8 +2427,8 @@ class InferenceRuntime:
                         (type(model_context_tokens) is not int or model_context_tokens < target.context_limit)):
                     raise InferenceBackendError("BACKEND_FAILURE", "backend context capacity differs", sent=False)
             gateway_status = getattr(backend, "gateway_status", None)
-            if gateway_status is not None and target.luna_local_generation:
-                # ADR-072: nothing is reserved or dispatched while the gateway is unavailable.
+            if not self.skip_luna_catalog and gateway_status is not None and target.luna_local_generation:
+                # ADR-072: enforce catalog readiness unless the new plan explicitly selects direct dispatch.
                 catalog_status = gateway_status(target)
                 if catalog_status != "listed":
                     self.ledger.logger.emit("gateway_unavailable", {

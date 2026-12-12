@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
-- Baseline da última sessão: `cbff8dba92f056432348cb1013fbf2d59191d539719d7872f504894b65d544ee`
-- Inventário: 471 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (774272 bytes; SHA-256 `2ea8c8e7cf9e9885`).
+- Fingerprint atual das fontes: `d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4`
+- Baseline da última sessão: `d332c8814b0434776fe1169189c74ec033f8045164618b2970de668d034a85f4`
+- Inventário: 470 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (782909 bytes; SHA-256 `9bb1cc58533f3be0`).
 
 ## Estado e limites atuais
 
@@ -30,20 +30,18 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 176.
-- `session-b67eaa9949cc35d9a7a9` — Implementado ADR-094 para eliminar o bloqueio cego de revisões formais em S30 com diagnósticos Lean estruturados, histórico sanitizado entre rodadas e regras de gramática explícitas.
-  - mudança: Adicionado ADR-094 em PLANS.md e docs/decisions.md preservando Verify.lean e VerifyPR81.lean byte a byte.
-  - decisão: Manter Verify.lean/VerifyPR81.lean intactos para preservar o fingerprint do ambiente e o corpus histórico, e nunca reecoar texto ou termo bruto de rascunhos rejeitados (higiene do ADR-092).
-  - risco: Nenhuma execução live de modelos ou nova tentativa foi disparada; os demais gargalos da auditoria (ARCHIVE_PARETO, REQUEST_EXTRA_JUDGMENT e cota HTTP 400) permanecem separados para avaliação posterior.
-  - próximo: Quando o usuário autorizar nova tentativa live ou decidir atacar Pareto/júri, reavaliar os demais pontos da auditoria.
-- `session-7aa4730219e792e904b3` — Implementado ADR-095 para corrigir os bloqueios de ARCHIVE_PARETO por ruído de teto em apresentação e de REQUEST_EXTRA_JUDGMENT sem execução da rodada adicional.
-  - mudança: Adicionado ADR-095 em PLANS.md e docs/decisions.md.
-  - decisão: Manter pareto_relation puro sobre versions/pareto/, manter tolerância 0.0 quando promotion_presentation_tolerance está ausente em tentativas históricas e bloquear fail-closed qualquer tentativa de arquivar rodada decisiva como inconclusiva.
-  - risco: Nenhuma execução live foi disparada; resta apenas o fator externo de cota HTTP 400 do OmniRoute/ChatGPT fora do código do ciclo.
-  - próximo: Revisar o diff acumulado (ADR-094 e ADR-095), commitar se desejado e autorizar uma nova tentativa live isolada para validar em campo.
-- `session-2957483c5b8c6a14f81a` — Publicado o relatório consolidado das correções dos ADR-094 e ADR-095 em docs/relatorio-correcoes-adr094-adr095.md antes do commit.
-  - mudança: Criado docs/relatorio-correcoes-adr094-adr095.md consolidando causas raiz, alterações por módulo, matriz de decisão Pareto, salvaguardas de julgamento adicional e validações offline.
-  - decisão: Versionar o relatório sob docs/ com links relativos ao repositório, preservando a pasta local não versionada auditoria dos erros/ intacta.
+- Sessões estruturadas registradas: 181.
+- `session-2325966687a31d42e19a` — Executada nova tentativa de congruências via POST direto ao Luna, com catálogo omitido por plano.
+  - mudança: ADR-072 e PLANS registram --skip-luna-catalog. O runner grava a opção no plano, valida o perfil Luna de início direto e omite o GET no pré-voo e antes do despacho quando essa opção está presente.
+  - decisão: Tentativa isolada attempt-40eb2a76-33a3-4670-acf3-918b18f49db2, plano b0b634ff13bd8c1ea60792f69368c73c41a71776dca8348de0a5cfe29747f848. Rota, entradas, limite de 22 chamadas e até duas revisões formais preservados. Sem fallback ou retry.
+  - risco: O Lean rejeitou o termo inicial e as duas revisões. Os recibos preservam dois objetivos em aberto, um diagnóstico de simplificação em ciclo e o limite de recursão. W33, challenger e júri não foram alcançados.
+- `session-62a70115606ac5e1e91f` — Promovido o champion de congruências após um lote de três novas propostas do W32.
+  - mudança: ADR-082, PLANS, S30, runner e M13 passaram a suportar o lote de três propostas no plano cooperativo. A cadeia versão 2 vincula a seleção aos recibos e conserva as cadeias históricas.
+  - decisão: Tentativa isolada attempt-eecd6181-2a1a-4348-897e-f03d915c883f, plano f79a6150048954743833a6e65fa5e289a29f5d88096109b2dc91267f52e0686c. O lote do W32 terminou e o M6 recebeu a segunda das três novas propostas, primeira a ser certificada. Desfecho PROMOTE, CYC…
+  - risco: O código e o checkpoint permanecem locais. A versão promovida fica na raiz isolada da tentativa.
+- `session-3fcc270eec20623fe16b` — Consolidados os relatórios das três promoções reais do LOOP-PRIMER.
+  - mudança: Criado docs/execucoes/relatorio-tres-promocoes.md com as três promoções, seus artefatos, resultados, histórico de bloqueios e resumo das correções.
+  - decisão: Movidos para a lixeira a pasta auditoria dos erros e o relatório avulso docs/relatorio-correcoes-adr094-adr095.md. Os relatórios originais das execuções e as evidências de runtime foram preservados.
 
 ## Roteamento obrigatório por escopo
 
