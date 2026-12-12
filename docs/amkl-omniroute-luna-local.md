@@ -14,14 +14,8 @@ contratos em `system` e a tarefa e a evidência autorizada em `user`.
 
 O operador pode verificar a seleção, preparar uma tentativa com a
 configuração AMKL e a política matemática, e então iniciar a tentativa
-congelada pelo seu ID.
-
-```bash
-bin/run-omniroute-luna.sh inspect-luna \
-  --inference-config docs/examples/amkl-inference-omniroute-luna-direct.yaml
-
-bin/run-omniroute-luna.sh run --attempt-id '<attempt-uuid>'
-```
+congelada pelo seu ID. O [runbook](runbook.md#ciclo-completo-com-omniroute-luna)
+mostra a preparação, os comandos e a auditoria a partir de outro checkout.
 
 `run` registra o hash do plano e aplica seu prazo técnico automaticamente.
 As seções sobre política assinada e reserva financeira abaixo descrevem as

@@ -265,6 +265,126 @@ class RoutedEvaluationTests(unittest.TestCase):
                 "evidence_locator": "divergences",
             })
 
+    def test_extra_judgment_resolves_inconclusive_round_and_audits_end_to_end(self):
+        from control.test_local_loopback_full_cycle import runner
+        from article_loop.budget import BudgetLimits
+
+        f = self.fixture()
+        # Allow 1 extra judgment round (1 anchor call) and enough total calls (14 review + 3 prod).
+        limits = self.runtime.ledger.limits
+        self.runtime.ledger.limits = BudgetLimits(
+            **{**limits.__dict__, "max_extra_judgments": 1, "max_calls": 30},
+        )
+        jurors = {name: self.juror(juror_id=name)
+                  for name in ("juror-math", "juror-contrib", "juror-clarity")}
+        extra_jurors = {
+            name: self.juror(
+                juror_id=name,
+                extra_judgment=(name == "juror-math"),
+                extra_judgment_first_only=(name == "juror-math"),
+            )
+            for name in ("juror-math", "juror-contrib", "juror-clarity")
+        }
+        # Round 0 (calls 0..6): meta-reviewer withholds -> inconclusive.
+        # Round 1 (calls 7..13): normal confirm -> challenger_favored -> PROMOTE.
+        def withhold_first_round(payload):
+            if "verdict" in payload and len(self.backend.calls) <= 7:
+                payload["verdict"] = "withhold"
+                payload["evidence_locator"] = "divergences"
+
+        self.backend.mutate = withhold_first_round
+        outcome = runner._complete_cycle(
+            f.root, f.run_id, f.manifest["candidate_id"], f.gate_report["report_locator"],
+            jurors, self.meta(), "synthetic-judge", lambda: None,
+            allow_test_doubles=True,
+            extra_judgment_limit=1,
+            extra_jurors=extra_jurors,
+            extra_meta=self.meta(),
+            can_extra_judge=lambda: True,
+        )
+        self.assertEqual(outcome["status"], "complete")
+        self.assertEqual(outcome["action"], "PROMOTE")
+        self.assertEqual(len(self.backend.calls), 14)
+        self.assertEqual(outcome["audit"]["routed_inference"]["calls"], 17)
+        self.assertEqual(outcome["audit"]["routed_inference"]["extra_judgment_rounds"], 1)
+        prior_dir = f.root / "state/evaluations" / f.run_id / "c0000-inconclusive-r0"
+        self.assertTrue((prior_dir / "evaluation.json").is_file())
+        prior_eval = json.loads((prior_dir / "evaluation.json").read_text(encoding="utf-8"))
+        final_eval = json.loads((f.root / "state/evaluations" / f.run_id / "c0000/evaluation.json").read_text(encoding="utf-8"))
+        self.assertEqual(prior_eval["overall_outcome"], "inconclusive")
+        self.assertEqual(prior_eval["order_seed"], 413)
+        self.assertEqual(final_eval["order_seed"], 414)
+        # Exactly one reservation carries extra_judgment=True in the budget ledger.
+        ledger_state = self.runtime.ledger.status(read_only=True)
+        extra_res = [r for r in ledger_state["reservations"] if r.get("extra_judgment") is True]
+        self.assertEqual(len(extra_res), 1)
+
+        # Tampering with archived inconclusive round fails M13 delivery audit closed.
+        eval_file = prior_dir / "evaluation.json"
+        prior_dir.chmod(0o755)
+        eval_file.chmod(0o644)
+        tampered = dict(prior_eval, overall_outcome="champion_favored")
+        eval_file.write_bytes(canonical_bytes(tampered) + b"\n")
+        with self.assertRaisesRegex(DeliveryError, "prior inconclusive evaluation cannot be revalidated"):
+            verify_delivery(f.root, f.run_id)
+
+    def test_extra_judgment_exhausted_pauses_and_budget_guard_falls_back_to_checkpoint(self):
+        from control.test_local_loopback_full_cycle import runner
+        from article_loop.budget import BudgetLimits
+
+        # Case 1: both Round 0 and Round 1 remain inconclusive -> M10 pauses (INCONCLUSIVE_LIMIT_REACHED).
+        f = self.fixture()
+        limits = self.runtime.ledger.limits
+        self.runtime.ledger.limits = BudgetLimits(
+            **{**limits.__dict__, "max_extra_judgments": 1, "max_calls": 30},
+        )
+        jurors = {name: self.juror(juror_id=name)
+                  for name in ("juror-math", "juror-contrib", "juror-clarity")}
+        extra_jurors = {
+            name: self.juror(
+                juror_id=name,
+                extra_judgment=(name == "juror-math"),
+                extra_judgment_first_only=(name == "juror-math"),
+            )
+            for name in ("juror-math", "juror-contrib", "juror-clarity")
+        }
+        self.backend.mutate = lambda p: p.update(verdict="withhold", evidence_locator="divergences") if "verdict" in p else None
+        outcome = runner._complete_cycle(
+            f.root, f.run_id, f.manifest["candidate_id"], f.gate_report["report_locator"],
+            jurors, self.meta(), "synthetic-judge", lambda: None,
+            allow_test_doubles=True,
+            extra_judgment_limit=1,
+            extra_jurors=extra_jurors,
+            extra_meta=self.meta(),
+            can_extra_judge=lambda: True,
+        )
+        self.assertEqual(outcome["status"], "stopped")
+        self.assertEqual(outcome["action"], "PAUSE")
+        self.assertEqual(outcome["state"], "PAUSED")
+        decision = json.loads((f.root / "state/decisions" / f.run_id / "c0000/decision.json").read_text(encoding="utf-8"))
+        self.assertEqual(decision["reason_code"], "INCONCLUSIVE_LIMIT_REACHED")
+
+    def test_extra_judgment_budget_guard_falls_back_to_audited_checkpoint(self):
+        from control.test_local_loopback_full_cycle import runner
+
+        f2 = self.fixture()
+        jurors2 = {name: self.juror(juror_id=name)
+                   for name in ("juror-math", "juror-contrib", "juror-clarity")}
+        self.backend.mutate = lambda p: p.update(verdict="withhold", evidence_locator="divergences") if "verdict" in p else None
+        outcome2 = runner._complete_cycle(
+            f2.root, f2.run_id, f2.manifest["candidate_id"], f2.gate_report["report_locator"],
+            jurors2, self.meta(), "synthetic-judge", lambda: None,
+            allow_test_doubles=True,
+            extra_judgment_limit=1,
+            extra_jurors=jurors2,
+            extra_meta=self.meta(),
+            can_extra_judge=lambda: False,
+        )
+        self.assertEqual(len(self.backend.calls), 7)
+        self.assertEqual(outcome2["status"], "stopped")
+        self.assertEqual(outcome2["action"], "REQUEST_EXTRA_JUDGMENT")
+        self.assertEqual(outcome2["audit"]["scope"], "extra_judgment_checkpoint")
+
     def test_missing_scientific_fields_fail_without_repair(self):
         self.fixture()
         for index, field in enumerate(sorted(MODEL_FIELDS[JURY_SCHEMA])):

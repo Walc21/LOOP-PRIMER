@@ -1,7 +1,7 @@
 # Evidência do MVP local com Qwen2.5
 
 A execução posterior completou o ciclo real com a ação `REJECT` e auditoria
-aprovada. Veja o [roteiro da demonstração](demo-mvp-local.md).
+aprovada. Veja o [roteiro da demonstração](../../docs/demo-mvp-local.md).
 
 A tentativa `attempt-a4a07eb4-c74f-4b19-b7d8-94a3e14df238` processou o artigo
 sintético de uma página. O produtor local registrou cinco propostas válidas,
@@ -34,5 +34,5 @@ e o log passou a identificar a categoria de rejeição. Os testes com dublês
 chegaram a `CYCLE_COMPLETE` com disposição auditada. O roteiro acima apresenta
 o resultado posterior com inferência real.
 
-Veja o [plano do MVP](../PLANS.md#proposta-de-mvp-local--2026-11-17) e a
-[decisão sobre o júri](decisions.md#júri-pequeno-para-o-artigo-sintético).
+Veja o [plano do MVP](../orientacao/PLANS.md#proposta-de-mvp-local--2026-11-17) e a
+[decisão sobre o júri](../../docs/decisions.md#júri-pequeno-para-o-artigo-sintético).

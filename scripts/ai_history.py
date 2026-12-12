@@ -25,6 +25,7 @@ from typing import Any, Iterator, Mapping, Sequence
 
 from ai_handoff_common import (
     SCHEMA_VERSION,
+    SNAPSHOT_RELATIVE,
     HandoffError,
     atomic_write,
     build_inventory,
@@ -43,7 +44,6 @@ from ai_handoff_common import (
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER_RELATIVE = Path("docs/ai_sessions.jsonl")
-SNAPSHOT_RELATIVE = Path("docs/ai_snapshot.json")
 HISTORY_RELATIVE = Path("docs/AI_HISTORY.md")
 LOCK_RELATIVE = Path("docs/ai_history.lock")
 

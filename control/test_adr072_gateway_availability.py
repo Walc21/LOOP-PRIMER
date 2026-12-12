@@ -6,7 +6,7 @@ from unittest import TestCase, mock
 
 from article_loop import inference_backends as backends
 from article_loop.gateway_evidence import LUNA_20128_MODELS
-from article_loop.inference import InferenceBackendError
+from article_loop.inference import InferenceBackendError, InferenceConfigError
 from control.test_amkl_luna_exploratory import ExploratoryTransportTests
 from control.test_inference_providers import SECRET
 
@@ -152,6 +152,18 @@ class PreDispatchTests(_NoInferenceTests):
         self.assertEqual(len(self.reservations()), 1)
         self.assertEqual(self.methods, ["POST"])
         self.assertEqual(self.events("gateway_unavailable"), [])
+
+    def test_direct_start_can_post_without_catalog_when_selected(self):
+        self.configure(direct_start=True, skip_luna_catalog=True)
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        self.assertEqual(self.methods, ["POST"])
+        self.assertEqual(self.posts[0]["model"], "chatgpt/gpt-6-luna")
+        self.assertEqual(receipt["model"], "chatgpt/gpt-6-luna")
+        self.assertEqual(self.reservation()["status"], "RECONCILED")
+
+    def test_historical_profile_cannot_skip_catalog(self):
+        with self.assertRaisesRegex(InferenceConfigError, "requires direct-start OmniRoute Luna"):
+            self.configure(skip_luna_catalog=True)
 
     def test_unavailable_gateway_opens_no_reservation_and_sends_nothing(self):
         for status in ("unreachable", "timeout", "http_error", "invalid_catalog",

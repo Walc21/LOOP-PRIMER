@@ -1,7 +1,7 @@
 # OmniRoute Luna na porta 20128
 
 Este documento registra a seleção v3 e a validação daquele contrato. A
-[operação do perfil v4](amkl-omniroute-luna-local.md) usa o orçamento v3 com
+[operação do perfil v4](../../docs/amkl-omniroute-luna-local.md) usa o orçamento v3 com
 o controle local opcional do ADR-065.
 
 A seleção v3 do LOOP-PRIMER reconhece exatamente `chatgpt/gpt-6-luna`

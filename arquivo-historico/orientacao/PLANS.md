@@ -298,7 +298,7 @@ As 12 chamadas foram reconciliadas e o estado permaneceu em `GATES_PASSED`.
 A próxima tentativa usará instruções próprias para a meta-revisão e o log
 registrará a categoria de rejeição sem guardar a resposta inválida. A
 aceitação ainda exige meta-veredito válido, disposição e auditoria reais.
-Os totais e hashes da execução estão no [registro do MVP local](docs/local-qwen-mvp-run.md).
+Os totais e hashes da execução estão no [registro do MVP local](../relatorios/local-qwen-mvp-run.md).
 A repetição com o prompt próprio produziu seis pareceres válidos, mas a
 meta-revisão retornou `OUTPUT_SCHEMA_INVALID` com 61 tokens de saída. Para a
 demonstração, a saída pedida ao meta-revisor passa a ter três campos simples.
@@ -312,7 +312,7 @@ reforçar no prompt dos jurados a avaliação por identidade neutra, a prova
 no manuscrito e a coerência entre pontuação e preferência.
 A tentativa com o prompt revisado do júri chegou a `CYCLE_COMPLETE` e aplicou
 `REJECT` pelo critério de matemática do júri. A auditoria foi reproduzida em
-processo separado. O [roteiro da demonstração](docs/demo-mvp-local.md) reúne a
+processo separado. O [roteiro da demonstração](../../docs/demo-mvp-local.md) reúne a
 prova revisada, os pareceres, a decisão e os comandos de reprodução.
 
 **Compatibilidade Ollama 0.40.2.** O serviço local reporta versão 0.40.2 e o
@@ -861,7 +861,7 @@ usuário autorizou implementar os ADRs 056 a 061, na ordem 058, 056, 057, 059,
 060, 061, com um commit por ADR, somente validação offline, sem inferência, push,
 merge ou novo congelamento. O estado de cada um está em `docs/decisions.md`; o
 relatório final fica em `docs/amkl-pos-piloto.md`. A versão `amkl-pilot-v1` e as
-evidências em `runtime/amkl-pilot-p02/` ficam intactas.
+evidências em `arquivo-historico/local/diagnosticos-amkl/amkl-pilot-p02/` ficam intactas.
 
 | Ordem | ADR | Entrega | Depende de | Aceitação resumida |
 | --- | --- | --- | --- | --- |
@@ -1779,6 +1779,13 @@ gerenciada; teste em `control/test_adr071_input_budget.py`. `max_input_tokens` 4
 Preflight autenticado do catálogo `/v1/models` e verificação antes de cada
 reserva (`gateway_unavailable`, sem reserva, sem despacho, sem retry).
 
+- Permitir que o operador congele `--skip-luna-catalog` em uma nova
+  tentativa Luna de início direto. Nesse plano, preparar e admitir a
+  chamada pelos controles locais e enviar o POST ao modelo fixado pelo
+  papel sem consultar o catálogo.
+- Verificar offline o POST único, a reconciliação e a recusa dessa opção
+  em perfis históricos. Manter o catálogo obrigatório por padrão.
+
 ## ADR-073 — Papéis editoriais respondem somente `no_op`
 
 Causa: bloqueio determinístico do M6 (proposta técnica sem revisão do S20) em
@@ -1867,6 +1874,11 @@ tentativa exige novo hash e autorização humana.
   limitadas e autorizadas pelo plano.
 - Validar a identidade dos rascunhos reconciliados e o vínculo com a entrega
   final na auditoria M13. Exercitar o caminho offline antes de um novo P2520.
+- No modo cooperativo com três revisões congeladas, retirar a proposta
+  inicial inelegível da seleção e produzir três propostas independentes
+  para o mesmo alvo. Verificar cada uma e publicar a primeira que passar
+  integralmente, após completar o lote. Preservar os quatro recibos e
+  auditar a seleção no M13.
 
 ## ADR-083 — Composição de provas em S30
 
@@ -1991,3 +2003,83 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   ambiente. Preservar os recibos e a certificação do corpus existentes.
 - Revalidar offline o corpus congelado, o ensaio ADR-070 e o champion
   restaurado com o mesmo hash de entrega.
+
+## ADR-094 — Diagnósticos Lean estruturados e orientação de revisão em S30
+
+- Preservar `Verify.lean` e `VerifyPR81.lean` sem alteração de bytes,
+  mantendo o fingerprint do ambiente Lean e a compatibilidade com o
+  corpus histórico.
+- Extrair da saída `--json` do Lean diagnósticos estruturados, limitados
+  e sanitizados (`category` e `detail`), sem ecoar texto livre ou termos
+  brutos de propostas não confiáveis.
+- Adicionar `diagnostics` como campo opcional em
+  `config/schemas/formal-receipt.schema.json`, permitido apenas em
+  recibos com `outcome: "rejected"`, preservando a validade de todos os
+  recibos históricos e propagando os diagnósticos inclusive na
+  recuperação determinística de `FormalExecution`.
+- Diferenciar no retorno de revisão de S30 (`_formal_feedback` e
+  `_refine_producer`) rejeição Lean tipada, ausência de `lean_proofs`,
+  dependências incompletas e prova certificada para enunciado diferente
+  do alvo atribuído, acumulando apenas o resumo estruturado das rodadas
+  rejeitadas sem repetir o termo bruto anterior.
+- Explicitar em `verifier_rules` (sem dicas específicas de problema) e
+  nos contextos de W31–W33 as restrições da allowlist fechada (`rw`
+  apenas no alvo com `←`, rejeição de `rw ... at ...`, `calc`, `simpa`,
+  `induction`, `cases` e `match`, limites de heartbeats/recursão e
+  tratamento de avisos).
+- Validar offline nos testes unitários e na integração Lean real (sem
+  iniciar modelos ou rede) a classificação de diagnósticos, a
+  persistência e recuperação em recibos, a higiene contra eco de termo
+  bruto e a preservação dos recibos históricos.
+
+## ADR-095 — Tolerância de apresentação na promoção e julgamento adicional auditável
+
+- Adicionar o campo opcional `promotion_presentation_tolerance: 0.35` em
+  `config/decision-policy.yaml` (padrão `0.0` quando ausente para
+  preservar a revalidação de tentativas históricas), mantendo tolerância
+  zero em todas as seis dimensões técnicas/científicas, exigindo ganho
+  técnico estrito, piso mínimo `4.0` em `clarity`/`format_integrity` e
+  ganho líquido positivo nas oito dimensões. Manter `pareto_relation`
+  sobre `versions/pareto/` em dominância Pareto pura.
+- Clarificar nos contratos de prompt de `routed_evaluation.py` que
+  `correctness_math_pass` avalia correção matemática absoluta por
+  manuscrito, que um apêndice formal bem estruturado não penaliza
+  `format_integrity` por extensão e que a meta-revisão confirma quando
+  há quórum consistente (`>= 2`) com gates aprovados e sem defeito para
+  veto.
+- Permitir em `evaluation.py` até `extra_judgment_limit` rodadas
+  adicionais cegas com `order_seed` incrementado quando uma rodada
+  retorna `inconclusive`, preservando a rodada inconclusiva anterior de
+  forma imutável e somente leitura em
+  `state/evaluations/<run_id>/c{cycle:04d}-inconclusive-r{k}/` e
+  revalidando-a integralmente no M13 (`delivery.py`) com vínculo 1:1 de
+  recibos e bloqueio fail-closed contra re-rolagem de rodadas decisivas.
+- Alinhar `scripts/local_loopback_full_cycle.py` (`max_extra_judgments: 1`
+  no perfil configurado, guarda fail-closed de orçamento para 7 chamadas
+  antes da rodada extra e auditoria de checkpoint quando permanecer em
+  `REQUEST_EXTRA_JUDGMENT`).
+- Validar offline nos testes de M8, M10, M13 e M13.1 todos os limites
+  de tolerância, preservação histórica, execução de julgamento adicional,
+  rejeição de tentativa de re-rolar rodada decisiva e recuperação após
+  falha.
+
+## ADR-097 — Acervo histórico local
+
+- Reunir em `arquivo-historico/` as evidências documentais e os pacotes
+  diagnósticos portáteis. Mapear a origem e o destino de cada lote.
+- Indexar no acervo as tentativas com locators absolutos e os checkouts
+  históricos que precisam conservar a raiz. Preservar os diretórios
+  operacionais, o corpus e as fixtures no lugar.
+- Conferir a integridade dos itens transferidos, os links documentais e
+  a aceitação offline M13 com um ciclo completo conservado no acervo.
+
+## ADR-098 — Operação independente do acervo
+
+- Arquivar o plano, o contexto do agente, o inventário de checkpoint e
+  os handoffs e diagnósticos históricos. Manter os guias de operação,
+  exemplos executáveis, contratos e histórico de sessões acessíveis
+  pelo README.
+- Desvincular os checks operacionais de documentos arquivados e
+  atualizar os caminhos das ferramentas de checkpoint.
+- Verificar o preflight e um ciclo M13 em uma cópia de validação sem
+  acervo. Preservar a evidência offline e conferir também M11 e M14.

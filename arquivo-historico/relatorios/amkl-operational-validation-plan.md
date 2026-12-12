@@ -24,7 +24,7 @@ A classificação separa a garantia da implementação que a fornece. Quando um 
 | C | Gateway, porta, protocolo e evidência de transporte | Ed25519 no `OPTIONS`, conexão TCP vinculada, ponte de namespace, headers e campos nativos implementam garantias do OmniRoute. O transporte local já tem catálogo fechado, digest, controle de saída e recusas próprias. A equivalência depende da ameaça e da evidência exigida pela conclusão. |
 | C | Campos e mecanismos do provedor | `max_tokens`, `num_predict`, `response_format`, projeções e habilitação de geração variam por transporte. Limitar efetivamente a geração e validar o documento são garantias A. Um timeout, um log local ou um teto só no ledger não substitui o limite do endpoint. |
 
-O P1 proposto preserva os ADRs 055–062. A prova continua no contexto do Lean fixado pelo ADR-058. O pipeline de extração e as condições W21/W22 seguem os ADRs 057 e 059. Saída rejeitada e consumo incerto seguem o ADR-060. O ADR-061 rege a alternativa remota. O ADR-062 continua aplicável integralmente a qualquer seleção OmniRoute. [Decisões 055–062](decisions.md#adr-055--inferência-por-papel-no-runner-amkl) · [Validade do desenho A/B/C](amkl-fase-04.md)
+O P1 proposto preserva os ADRs 055–062. A prova continua no contexto do Lean fixado pelo ADR-058. O pipeline de extração e as condições W21/W22 seguem os ADRs 057 e 059. Saída rejeitada e consumo incerto seguem o ADR-060. O ADR-061 rege a alternativa remota. O ADR-062 continua aplicável integralmente a qualquer seleção OmniRoute. [Decisões 055–062](../../docs/decisions.md#adr-055--inferência-por-papel-no-runner-amkl) · [Validade do desenho A/B/C](../../docs/amkl-fase-04.md)
 
 ## 2. Perfis e alterações formais
 
@@ -34,7 +34,7 @@ O P1 proposto preserva os ADRs 055–062. A prova continua no contexto do Lean f
 | **P2 · Experimento controlado** | O harness já registra plano, identidade e medidas. O controle necessário depende da hipótese. Reusar o mecanismo material de registro quando couber no seu protocolo. | Resultado delimitado pela população, pelo desenho, pelos controles e pelo regime de custo testados. | Protocolo novo ou versionado antes da coleta, com hipótese, desfecho, unidade, orçamento, controles, tratamento de perdas e tamanho de amostra. Alterar o registro ou o código apenas se o desenho exigir e após autorização. |
 | **P3 · Comparativo A/B/C** | Usar o censo e os contratos atuais. A separa o efeito da base sem biblioteca, B habilita retenção e recuperação, C acrescenta agenda adaptativa. Manter linhagem, auditoria e janelas dos fluxos. | Contrastes pareados nas condições registradas. Inferência confirmatória exige amostra planejada e uma interpretação compatível com as lacunas e a exposição. Uma dependência formal não dá efeito causal por si só. | Preservar censo, condições e ordem registradas. A avaliação ampla ainda depende do fechamento dos limites de métricas e do confinamento do holdout em produção. Mudanças no desenho exigem protocolo próprio. |
 
-P1 usa o modo `partial` existente sem campo `experiment`. Não registra P02 como uma célula isolada do braço B. Um veto ou uma rejeição de manuscrito pode coexistir com um certificado válido, desde que o M13 confirme a trilha correspondente. [Modos e configuração do runner](../.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py) · [Riscos e escopo das medições](amkl-fase-05.md#4-p1-06-e-p2-05--limites-de-medição-e-de-desenho)
+P1 usa o modo `partial` existente sem campo `experiment`. Não registra P02 como uma célula isolada do braço B. Um veto ou uma rejeição de manuscrito pode coexistir com um certificado válido, desde que o M13 confirme a trilha correspondente. [Modos e configuração do runner](../../.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py) · [Riscos e escopo das medições](amkl-fase-05.md#4-p1-06-e-p2-05--limites-de-medição-e-de-desenho)
 
 ## 3. Backends avaliados
 
@@ -64,11 +64,11 @@ A disponibilidade em disco foi verificada localmente. Disponibilidade de conta, 
 | Ledger | Até 22 chamadas, 120.000 tokens e 3.600 s de tempo de parede incluindo Lean. Concorrência 1, zero retries, zero julgamento extra, zero extensão e zero fallback. O teto de 22 cobre até 15 produtores e 7 avaliações. A reserva usa a estimativa de entrada mais o teto de saída e o tempo disponível. |
 | Custódia e auditoria | Congelar hashes de PDF/ZIP, política Lean, config, corpos preparados ou prompt/schema, rotas, implementação efetiva além do HEAD, executável/manifestos do daemon, plano e autorização. Conservar corpos de resposta, saídas canônicas, motivos de recusa, recibos, ledger, certificados Lean, eventos, evidências de isolamento e entrega M13. |
 
-O inventário desta etapa confirmou os dois manifestos, respectivamente com seis e quatro blobs referenciados, e o SHA-256 `5b8be7213d4ba3ba587bceaeed897ef39a09fc44c51e490c098aa31ba7b9d3cf` do executável Ollama Snap rev. 144. O compilador v1, o catálogo, os tetos efetivos do arquivo de orçamento e a checagem estática dos alvos passaram em diretório temporário com conexão bloqueada. O binário Lean reportou 4.28.0. A preparação integral prévia da Fase 5 é histórica. Nesta sessão, o namespace gerenciado não permitiu enumerar sockets via netlink, e o catálogo do daemon não foi consultado. A configuração estática tem `local_digests_checked=false`. O runner configurável confere o digest antes da admissão e antes das chamadas. A observação persistente por chamada, antes e depois, é do fluxo material registrado. Em P1, registrar o vínculo de implantação e a observação externa antes/depois da tentativa, além da identidade declarada no recibo. [P02 público](../experiments/amkl-corpus-v1/public/problems.json) · [Gerador canônico](../scripts/amkl_experiment.py) · [Runner e digests](../scripts/local_loopback_full_cycle.py) · [Desabilitação de acesso à nuvem](https://docs.ollama.com/faq#how-can-i-disable-ollama-s-cloud-features)
+O inventário desta etapa confirmou os dois manifestos, respectivamente com seis e quatro blobs referenciados, e o SHA-256 `5b8be7213d4ba3ba587bceaeed897ef39a09fc44c51e490c098aa31ba7b9d3cf` do executável Ollama Snap rev. 144. O compilador v1, o catálogo, os tetos efetivos do arquivo de orçamento e a checagem estática dos alvos passaram em diretório temporário com conexão bloqueada. O binário Lean reportou 4.28.0. A preparação integral prévia da Fase 5 é histórica. Nesta sessão, o namespace gerenciado não permitiu enumerar sockets via netlink, e o catálogo do daemon não foi consultado. A configuração estática tem `local_digests_checked=false`. O runner configurável confere o digest antes da admissão e antes das chamadas. A observação persistente por chamada, antes e depois, é do fluxo material registrado. Em P1, registrar o vínculo de implantação e a observação externa antes/depois da tentativa, além da identidade declarada no recibo. [P02 público](../../experiments/amkl-corpus-v1/public/problems.json) · [Gerador canônico](../../scripts/amkl_experiment.py) · [Runner e digests](../../scripts/local_loopback_full_cycle.py) · [Desabilitação de acesso à nuvem](https://docs.ollama.com/faq#how-can-i-disable-ollama-s-cloud-features)
 
 ## 5. Alteração mínima proposta
 
-**Custódia do corpo da resposta local.** O backend recebe o corpo em memória e produz o conteúdo para validação. Para uma resposta aceita, o M12 persiste o documento canônico e o hash do texto de modelo no recibo. O ADR-060 arquiva evidência rejeitada limitada, o que cobre parte das falhas. O armazenamento atual não conserva os bytes de todos os corpos recebidos. Um hash de texto, o JSON canônico e os bytes do envelope são objetos distintos. [Leitura do transporte](../.prime/agent/skills/article-loop/src/article_loop/inference_backends.py) · [Persistência e recibo](../.prime/agent/skills/article-loop/src/article_loop/inference.py) · [ADR-060](decisions.md#adr-060--limites-de-geração-evidência-rejeitada-e-consumo-desconhecido)
+**Custódia do corpo da resposta local.** O backend recebe o corpo em memória e produz o conteúdo para validação. Para uma resposta aceita, o M12 persiste o documento canônico e o hash do texto de modelo no recibo. O ADR-060 arquiva evidência rejeitada limitada, o que cobre parte das falhas. O armazenamento atual não conserva os bytes de todos os corpos recebidos. Um hash de texto, o JSON canônico e os bytes do envelope são objetos distintos. [Leitura do transporte](../../.prime/agent/skills/article-loop/src/article_loop/inference_backends.py) · [Persistência e recibo](../../.prime/agent/skills/article-loop/src/article_loop/inference.py) · [ADR-060](../../docs/decisions.md#adr-060--limites-de-geração-evidência-rejeitada-e-consumo-desconhecido)
 
 Para P1, autorizar primeiro a extensão de evidência com escopo local por tentativa e opção congelada no plano. A captura deve ocorrer na leitura limitada da resposta, antes da normalização, para respostas completas aceitas e rejeitadas. Usar arquivo write-once sob a raiz da tentativa, modo 0600, publicação atômica com `fsync`, tamanho e SHA-256 dos bytes. Registrar `call_id`, vínculo ao plano e ao recibo quando existir, código HTTP e estado da captura. Guardar texto de modelo quando extraível com o hash que o recibo já registra. Excluir cabeçalhos, credenciais e conteúdo que reflita segredo. Marcar interrupção, corpo acima do limite e ausência de recibo como lacunas. Um manifesto de evidência separado pode fornecer essa ligação preservando o schema histórico de recibos. A captura não alimenta prompts, não autoriza recuperação por reenvio e não altera o resultado dos gates. Testar aceitação, recusa, interrupção, publicação única, falha de gravação e reconciliação antes de usar. Sem evidência bruta verificável, a execução fica inelegível para este P1.
 
@@ -103,8 +103,8 @@ Durante a elaboração, o Git partiu de 14 arquivos versionados modificados e 12
 A extensão do ADR-060 está implementada para o runner configurável Ollama. A
 opção `prepare --capture-raw-responses` fica vinculada ao SHA-256 do plano
 individual. Ela exige uma seleção local e captura o corpo antes da interpretação
-do JSON. [Decisão de custódia](decisions.md#adr-060--limites-de-geração-evidência-rejeitada-e-consumo-desconhecido) ·
-[Captura e auditoria](../.prime/agent/skills/article-loop/src/article_loop/raw_response.py)
+do JSON. [Decisão de custódia](../../docs/decisions.md#adr-060--limites-de-geração-evidência-rejeitada-e-consumo-desconhecido) ·
+[Captura e auditoria](../../.prime/agent/skills/article-loop/src/article_loop/raw_response.py)
 
 Os arquivos ficam em `state/inference/<run>/raw-responses`, em diretório 0700
 e com arquivos 0600. O registro `*.body.json` conserva os bytes em Base64
@@ -135,7 +135,7 @@ A autorização posterior deve identificar esse hash e o SHA-256 que o
 runner devolver para o `run-plan.json` da tentativa inédita. Este segundo
 hash depende do laudo de fidelidade, dos PDFs/ZIPs verificados e do ID real
 da tentativa. A preparação offline atual valida o mecanismo usando
-somente fixtures. [Plano P02 em JSON](examples/amkl-p02-pilot-plan.json)
+somente fixtures. [Plano P02 em JSON](../../docs/examples/amkl-p02-pilot-plan.json)
 
 ### Validação mínima do daemon antes de P02
 
@@ -165,10 +165,10 @@ Passaram 56 testes direcionados de captura, adaptador e compatibilidade
 com fluxos configurados. Passou também a entrega M13 de uma fixture P01
 com Lean 4.28.0 e transporte HTTP simulado. O M13 recusou a adulteração
 de um hash durante essa integração e voltou a aprovar após a restauração
-da fixture. Um caso adicional de M13 com recibos históricos também passou. [Amostras sintéticas](../runtime/amkl-p02-capture/synthetic-samples.json) ·
-[Testes direcionados](../runtime/amkl-p02-capture/directed-tests.log) ·
-[Integração M13](../runtime/amkl-p02-capture/m13-final-tests.log) ·
-[Compatibilidade histórica](../runtime/amkl-p02-capture/m13-legacy-tests.log)
+da fixture. Um caso adicional de M13 com recibos históricos também passou. [Amostras sintéticas](../local/diagnosticos-amkl/amkl-p02-capture/synthetic-samples.json) ·
+[Testes direcionados](../local/diagnosticos-amkl/amkl-p02-capture/directed-tests.log) ·
+[Integração M13](../local/diagnosticos-amkl/amkl-p02-capture/m13-final-tests.log) ·
+[Compatibilidade histórica](../local/diagnosticos-amkl/amkl-p02-capture/m13-legacy-tests.log)
 
 ### Custódia no checkpoint pré-execução
 
@@ -183,11 +183,11 @@ Os manifestos abaixo registram os hashes individuais para conferência local.
 
 | Manifesto local | SHA-256 do manifesto |
 | --- | --- |
-| `runtime/amkl-p02-capture/evidence.SHA256SUMS` | `f781f21f9361aa81631aaf1bd345b5bfe6b5c37ddd2a253e22ade158c1c3dbd2` |
-| `runtime/amkl-p02-ollama.lJ5B2oz6/EVIDENCE.SHA256SUMS` | `07efdcf73a0b85754b7894665ad4784c32e6766ba8fc21d5894e4f15be31fbab` |
-| `runtime/amkl-adr062-phase27/evidence.SHA256SUMS` | `f73696116f835e90280ee552ab2d75ba3f97e7117886c17a442c4e791104539e` |
-| `runtime/amkl-adr062-phase27/prior-manifests.SHA256SUMS` | `3f95239df24faa928a2ae5bb5d065e50cc9f40d4e8293d2dd2f0ea0263b590a7` |
-| `runtime/amkl-pilot-p02/EVIDENCE-v2.sha256` | `592023b0cabbad527abef70e20e6dafab430f3a6d2ec376a0b06eded83d9591d` |
+| `arquivo-historico/local/diagnosticos-amkl/amkl-p02-capture/evidence.SHA256SUMS` | `f781f21f9361aa81631aaf1bd345b5bfe6b5c37ddd2a253e22ade158c1c3dbd2` |
+| `arquivo-historico/local/diagnosticos-amkl/amkl-p02-ollama.lJ5B2oz6/EVIDENCE.SHA256SUMS` | `07efdcf73a0b85754b7894665ad4784c32e6766ba8fc21d5894e4f15be31fbab` |
+| `arquivo-historico/local/gateway-omniroute/amkl-adr062-phase27/evidence.SHA256SUMS` | `f73696116f835e90280ee552ab2d75ba3f97e7117886c17a442c4e791104539e` |
+| `arquivo-historico/local/gateway-omniroute/amkl-adr062-phase27/prior-manifests.SHA256SUMS` | `3f95239df24faa928a2ae5bb5d065e50cc9f40d4e8293d2dd2f0ea0263b590a7` |
+| `arquivo-historico/local/diagnosticos-amkl/amkl-pilot-p02/EVIDENCE-v2.sha256` | `592023b0cabbad527abef70e20e6dafab430f3a6d2ec376a0b06eded83d9591d` |
 
 ## 9. Relatório conclusivo da tentativa P02
 
@@ -218,9 +218,9 @@ A auditoria offline conferiu a cadeia de eventos do ciclo, o ledger M12,
 a rota de inferência, o recibo formal e os hashes das entradas e do
 desfecho. A reserva permanece aberta no estado `UNCERTAIN`. O daemon
 dedicado foi encerrado, e o listener preexistente do host permaneceu
-disponível. [Resumo auditado em JSON](evidence/amkl-p02-execution/terminal-audit.json)
+disponível. [Resumo auditado em JSON](../evidencias-versionadas/amkl-p02-execution/terminal-audit.json)
 
-O manifesto local `runtime/amkl-p02-execution.ZVQf9l/EVIDENCE.SHA256SUMS`
+O manifesto local `arquivo-historico/local/diagnosticos-amkl/amkl-p02-execution.ZVQf9l/EVIDENCE.SHA256SUMS`
 registra 214 arquivos da tentativa, do acionamento inicial e da execução.
 Todos os hashes individuais passaram na conferência. O SHA-256 do manifesto
 é `85be4d3ce97cb98d55ee3f085f86a69062faa1b34ff1aa6b241b44fabab5f9a3`.
@@ -413,11 +413,11 @@ ajuste de prompt identificado. Seu ganho de ~118 tokens, isoladamente,
 Spark. Uma nova tentativa P02 exige identidade inédita, orçamento
 validado e autorização vinculada ao novo plano.
 
-A custódia diagnóstica local está em `runtime/amkl-local-benchmark.YQoMMO`.
+A custódia diagnóstica local está em `arquivo-historico/local/diagnosticos-amkl/amkl-local-benchmark.YQoMMO`.
 Foram conferidos os 56 arquivos do novo manifesto `EVIDENCE.SHA256SUMS`
 com SHA-256 `89580a6cc53725c23cb5c2b46cd47d14a2f1dbc4e9fdd6786d6465f96248e02f`.
 Os 214 arquivos da tentativa bloqueada passaram novamente na verificação
-do manifesto anterior. [Medições e projeções em JSON](evidence/amkl-local-inference/diagnostic-summary.json)
+do manifesto anterior. [Medições e projeções em JSON](../evidencias-versionadas/amkl-local-inference/diagnostic-summary.json)
 
 ## 11. Validação do avaliador local após o benchmark CUDA
 
@@ -479,7 +479,7 @@ planejado foi bloqueado pelo STOP local antes de reserva e despacho
 depois da falha matemática. As quatro capturas brutas passaram na
 verificação de SHA-256 e de vínculo ao recibo. O primeiro acionamento
 do script de diagnóstico foi corrigido antes de qualquer inferência.
-[Resultados e hashes em JSON](evidence/amkl-local-evaluator/validation-summary.json)
+[Resultados e hashes em JSON](../evidencias-versionadas/amkl-local-evaluator/validation-summary.json)
 
 ### Configuração e orçamento para uma futura tentativa
 
@@ -511,7 +511,7 @@ ampliação depende de autorização específica e não corrige a falha
 matemática dos modelos avaliados.
 
 Os 255 arquivos das sondas e de sua auditoria ficaram em custódia local.
-O manifesto `runtime/amkl-local-evaluator-alt.WuJyuV/EVIDENCE.SHA256SUMS`
+O manifesto `arquivo-historico/local/diagnosticos-amkl/amkl-local-evaluator-alt.WuJyuV/EVIDENCE.SHA256SUMS`
 tem SHA-256 `6501a3f91f6e67d9f04b03ac79f97aa8583a3f78c4740d77ed7a41d0a747c0a8`.
 Os 214 arquivos de P02 e os 56 do benchmark anterior passaram novamente
 nas conferências dos manifestos originais.

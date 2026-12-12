@@ -43,6 +43,43 @@
     },
     "elapsed_ms": {"type": "integer", "minimum": 1},
     "wall_time_seconds": {"type": "integer", "minimum": 1},
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "detail"],
+        "properties": {
+          "category": {
+            "enum": [
+              "unsupported_syntax",
+              "parse_error",
+              "resource_limit",
+              "unknown_identifier",
+              "rewrite_failed",
+              "unsolved_goals",
+              "type_mismatch",
+              "tactic_failed",
+              "incomplete_term",
+              "not_a_proposition",
+              "kernel_rejected",
+              "auxiliary_disallowed",
+              "warning_as_error",
+              "axiom_policy",
+              "dependency_mismatch",
+              "elaboration_error"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_.«» -]+$"
+          }
+        }
+      }
+    },
     "sha256": {"$ref": "#/$defs/sha"}
   },
   "$defs": {

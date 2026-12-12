@@ -53,6 +53,39 @@ class LeanKernelIntegration(unittest.TestCase):
             with self.subTest(statement=statement, proof=proof), self.assertRaises(ProofRejected):
                 self.verifier.verify([Proof("AMKL.Probe", statement, proof)])
 
+    def test_structured_diagnostics_identify_real_lean_rejection_causes(self):
+        cases = [
+            ("rw-at", "forall a : Nat, a = a -> a = a",
+             "by intro a h; rw [Nat.add_zero] at h; exact h",
+             "unsupported_syntax", "Lean.Parser.Tactic.location"),
+            ("calc", "forall a : Nat, a = a",
+             "by intro a; calc a = a := rfl",
+             "unsupported_syntax", "Lean.calcTactic"),
+            ("simpa", "forall a : Nat, a = a",
+             "by intro a; simpa using rfl",
+             "unsupported_syntax", "Lean.Parser.Tactic.simpa"),
+            ("induction", "forall xs : List Nat, xs = xs",
+             "by intro xs; induction xs with | nil => rfl | cons x xs ih => rfl",
+             "unsupported_syntax", "Lean.Parser.Tactic.induction"),
+            ("simp-only-loop", "forall m k x y c : Nat, x % m = y % m -> (k * x + c) % m = (k * y + c) % m",
+             "by intro m k x y c h; simp only [Nat.add_mod, Nat.mul_mod, h]",
+             "resource_limit", "max_recursion_depth"),
+            ("rw-unsolved", "forall m k x y c : Nat, x % m = y % m -> (k * x + c) % m = (k * y + c) % m",
+             "by intro m k x y c h; rw [Nat.add_mod, Nat.add_mod, Nat.mul_mod, Nat.mul_mod, h]",
+             "unsolved_goals", "unsolved_goals"),
+            ("unknown-ident", "True", "Nat.definitelyMissingLemmaName",
+             "unknown_identifier", "Nat.definitelyMissingLemmaName"),
+            ("type-mismatch", "False", "False.elim True.intro",
+             "type_mismatch", "type_mismatch"),
+        ]
+        for label, statement, proof, expected_cat, expected_detail in cases:
+            with self.subTest(case=label):
+                with self.assertRaises(ProofRejected) as ctx:
+                    self.verifier.verify([Proof("AMKL.DiagProbe", statement, proof)])
+                self.assertIn({"category": expected_cat, "detail": expected_detail},
+                              ctx.exception.diagnostics)
+                self.assertNotIn("False.elim True.intro", str(ctx.exception.diagnostics))
+
     def test_redundant_simp_argument_does_not_reject_a_valid_proof(self):
         proof = Proof("AMKL.RedundantSimp", "True", "by simp [Nat.add_zero]")
         result, = self.verifier.verify([proof])

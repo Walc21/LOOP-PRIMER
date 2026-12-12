@@ -40,7 +40,7 @@ class M11TemplateTests(unittest.TestCase):
     def test_append_system_is_additive_and_has_m11_guardrails(self):
         append = (ROOT / ".prime/agent/APPEND_SYSTEM.md").read_text(encoding="utf-8")
         self.assertIn("AGENTS.md", append)
-        self.assertIn("AI_CONTEXT.md", append)
+        self.assertIn("docs/runbook.md", append)
         self.assertIn("dry-run", append)
         self.assertIn("M14", append)
         self.assertIn("autorização explícita", append)

@@ -179,7 +179,7 @@ class ExploratoryTransportTests(M125Base):
         self.sent_headers = []
         self.posts = []
 
-    def configure(self, *, direct_start=False):
+    def configure(self, *, direct_start=False, skip_luna_catalog=False):
         candidate = (yaml.safe_load(
             (runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-direct.yaml").read_bytes()
         ) if direct_start else document(DECLARED))
@@ -195,7 +195,8 @@ class ExploratoryTransportTests(M125Base):
         )
         runner._authorize(ledger, "synthetic-luna", token_limit=5_453_376)
         self.runtime = InferenceRuntime(self.root, ledger, registry,
-                                        {"remote_openai_compatible": self.backend}, clock=self.clock)
+                                        {"remote_openai_compatible": self.backend}, clock=self.clock,
+                                        skip_luna_catalog=skip_luna_catalog)
         self.connection = mock.Mock()
         self.connection.request.side_effect = self.send
         replacement = mock.patch("article_loop.inference_backends.http.client.HTTPConnection",

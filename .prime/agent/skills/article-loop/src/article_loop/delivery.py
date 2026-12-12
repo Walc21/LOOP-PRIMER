@@ -264,13 +264,18 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     _require(bool(receipts), "routed evidence has no receipts")
     calls = {item["call_id"] for item in receipts}
     _require(len(calls) == len(receipts) == len(reservations), "budget/inference call coverage differs")
-    from .amkl.operational import MAX_FORMAL_REVISIONS, formal_revision_chain, producer_assistance
+    from .amkl.operational import (
+        FORMAL_REPLACEMENT_COUNT, MAX_FORMAL_REVISIONS, formal_revision_chain, producer_assistance,
+    )
 
     _require(type(revision_limit) is int and 0 <= revision_limit <= MAX_FORMAL_REVISIONS,
              "invalid formal revision limit")
     _require(type(formal_cooperation) is bool and (not formal_cooperation or revision_limit > 0),
              "invalid formal cooperation mode")
+    batch_review = revision_limit == FORMAL_REPLACEMENT_COUNT
+    _require(not batch_review or formal_cooperation, "formal replacement batches require verified cooperation")
     draft_receipts = set()
+    duplicate_draft_receipts = set()
     if revision_limit:
         receipt_by_id = {item["receipt_id"]: item for item in receipts}
         settled_order = [receipt_by_id.get(event["payload"]["receipt_id"]) for event in budget_events
@@ -295,6 +300,19 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                          and len({item["task_id"] for item in ordered}) == 1,
                          "formal revision chain exceeds its task or budget")
                 hashes = [item["receipt_hash"] for item in ordered]
+                if batch_review:
+                    final = chain.get("final")
+                    _require(len(ordered) == FORMAL_REPLACEMENT_COUNT + 1 and final in hashes[1:]
+                             and chain == {"version": 2, "plan": frozen_plan, "role": role,
+                                           "proposals": hashes, "final": final},
+                             "formal replacement batch differs from settled inference")
+                    selected = ordered[hashes.index(final)]
+                    for item in ordered:
+                        if item["receipt_hash"] != final:
+                            draft_receipts.add(item["receipt_hash"])
+                            if item["output_sha256"] == selected["output_sha256"]:
+                                duplicate_draft_receipts.add(item["receipt_hash"])
+                    continue
                 _require(chain == {"version": 1, "plan": frozen_plan, "role": role,
                                    "drafts": hashes[:-1], "final": hashes[-1]},
                          "formal revision chain differs from settled inference")
@@ -359,6 +377,48 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             judgments[key] = verdict["juror_id"]
         meta = cycle_record.meta_verdict
         judgments[cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(meta) + b"\n")] = meta["meta_reviewer_id"]
+        eval_parent = root / "state/evaluations" / run_id
+        prior_dirs = sorted(eval_parent.glob(f"c{cycle:04d}-inconclusive-r*")) if eval_parent.is_dir() else []
+        if prior_dirs:
+            from .evaluation import EvaluationError, _revalidate_published_evaluation
+            from .policy import load_policy as load_decision_policy
+
+            decision_policy, _ = load_decision_policy(root)
+            _require(len(prior_dirs) <= decision_policy["extra_judgment_limit"],
+                     "extra judgment rounds exceed policy limit")
+            primary_seed = cycle_record.evaluation_report["order_seed"]
+            for idx, prior_dir in enumerate(prior_dirs):
+                prior_rel = f"state/evaluations/{run_id}/c{cycle:04d}-inconclusive-r{idx}"
+                _require(prior_dir.name == f"c{cycle:04d}-inconclusive-r{idx}",
+                         "prior inconclusive evaluation sequence is not contiguous")
+                try:
+                    prior_report, _ = _revalidate_published_evaluation(
+                        root,
+                        prior_dir,
+                        expected_run_id=run_id,
+                        expected_cycle_id=cycle,
+                        expected_candidate_id=cycle_record.candidate_id,
+                        expected_gate_report_locator=cycle_record.evaluation_report["gate_report_locator"],
+                        expected_relative_dir=prior_rel,
+                    )
+                except EvaluationError as error:
+                    raise DeliveryError("prior inconclusive evaluation cannot be revalidated") from error
+                _require(prior_report.get("overall_outcome") == "inconclusive",
+                         "archived prior evaluation round was not inconclusive")
+                _require(prior_report.get("order_seed") == primary_seed - (len(prior_dirs) - idx),
+                         "archived prior evaluation seed sequence differs")
+                if strict:
+                    prior_families = {item["juror_id"]: item["model_family"]
+                                      for item in prior_report["juror_evaluations"]}
+                    _require(prior_families == {actor: registry.targets[roles[actor]].independence_group
+                                                for actor in AMKL_REVIEW_ROLES if actor != "meta-reviewer"},
+                             "prior inconclusive jury families differ from authorized models")
+                for vid in prior_report["verdict_ids"]:
+                    prior_verdict = _read_canonical_json(prior_dir / "verdicts" / f"{vid}.json", "prior verdict")
+                    judgments[(cycle, EVALUATION_SCHEMA, sha256(canonical_bytes(prior_verdict) + b"\n"))] = prior_verdict["juror_id"]
+                prior_meta = prior_report["meta_verdict"]
+                judgments[(cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(prior_meta) + b"\n"))] = prior_meta["meta_reviewer_id"]
+            formal["extra_judgment_rounds"] = formal.get("extra_judgment_rounds", 0) + len(prior_dirs)
     for receipt in receipts:
         route = routes.get(receipt["route_decision_hash"])
         _require(route is not None and route["routing_policy_hash"] == ledger.routing_policy_hash, "inference route binding differs")
@@ -393,7 +453,9 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             else:
                 m6 = proposals_by_cycle[receipt["cycle_id"]].get(output["document"].get("proposal_id"))
                 if receipt["receipt_hash"] in draft_receipts:
-                    _require(m6 is None, "a formal draft was published as an M6 proposal")
+                    _require(m6 is None or (receipt["receipt_hash"] in duplicate_draft_receipts
+                                           and m6["sha256"] == receipt["output_sha256"]),
+                             "a formal draft was published as an M6 proposal")
                 else:
                     _require(m6 is not None and m6["sha256"] == receipt["output_sha256"], "routed output is not the accepted M6 receipt")
         reservation = reservations.get(receipt["reservation_id"])

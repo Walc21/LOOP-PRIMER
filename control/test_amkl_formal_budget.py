@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 
 from article_loop.amkl.formal_execution import FormalExecution
-from article_loop.amkl.formal_receipts import read_receipt, receipt_dir
-from article_loop.amkl.verification import AMKLError, FormalResult, canonical, identity
+from article_loop.amkl.formal_receipts import read_receipt, receipt_dir, validate_receipt
+from article_loop.amkl.verification import AMKLError, FormalResult, ProofRejected, canonical, identity
 from article_loop.budget import (
     BudgetAuthorizationError, BudgetExceeded, BudgetLedger, BudgetLimits, BudgetStateError,
     ManualClock, RunAuthorization,
@@ -165,3 +165,39 @@ class SharedFormalBudget(unittest.TestCase):
         self.assertTrue(item["over_wall_reserve"])
         with self.assertRaises(BudgetExceeded):
             self.ledger.reserve("inference-blocked", 1)
+
+    def test_rejected_diagnostics_persist_recover_and_preserve_legacy_receipts(self):
+        expected = (
+            {"category": "unsupported_syntax", "detail": "Lean.Parser.Tactic.location"},
+            {"category": "resource_limit", "detail": "max_recursion_depth"},
+        )
+
+        def reject(_):
+            raise ProofRejected("Lean rejected", diagnostics=expected)
+
+        with self.assertRaises(ProofRejected) as first_ctx:
+            self.run_formal(reject)
+        self.assertEqual(first_ctx.exception.diagnostics, expected)
+        path, = receipt_dir(self.root, "fixture").iterdir()
+        receipt = read_receipt(self.root, "fixture", path.stem)
+        self.assertEqual(receipt["outcome"], "rejected")
+        self.assertEqual(tuple(receipt["diagnostics"]), expected)
+
+        # Replay/recovery propagates the persisted diagnostics without re-executing Lean.
+        with self.assertRaises(ProofRejected) as replay_ctx:
+            self.run_formal(lambda _: self.fail("unexpected redispatch"))
+        self.assertEqual(replay_ctx.exception.diagnostics, expected)
+
+        # Legacy rejected receipts without a diagnostics field remain valid.
+        legacy = {k: v for k, v in receipt.items() if k not in {"diagnostics", "sha256"}}
+        legacy["sha256"] = identity(legacy)
+        validate_receipt(self.root, legacy)
+
+        # Verified receipts cannot carry rejection diagnostics.
+        bad_verified = dict(receipt)
+        bad_verified["outcome"] = "verified"
+        bad_verified["results"] = [{"name": "AMKL.Probe", "type_sha256": "3" * 64,
+                                    "axioms": [], "dependencies": []}]
+        bad_verified["sha256"] = identity({k: v for k, v in bad_verified.items() if k != "sha256"})
+        with self.assertRaises(AMKLError):
+            validate_receipt(self.root, bad_verified)

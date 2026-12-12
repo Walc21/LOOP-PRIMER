@@ -2,7 +2,7 @@
 
 import asyncio
 from contextlib import redirect_stdout
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 import json
@@ -454,11 +454,97 @@ class OperationalAMKLIntegration(unittest.TestCase):
 
         self.assertEqual([call.role_id for call in backend.calls][:4], ["W32", "W32", "W33", "W31"])
         self.assertNotIn("False.elim True.intro", backend.calls[1].prompt)
+        self.assertIn("type mismatch", backend.calls[1].prompt.lower())
         chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
         self.assertEqual(len(chain["drafts"]), 1)
         self.assertIsNotNone(chain["final"])
         self.assertNotIn(chain["final"], chain["drafts"])
         self.assertEqual(len(publication["admitted"]), 3)
+
+    def test_formal_revisions_surface_structured_diagnostics_and_history_without_raw_terms(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 2}))
+        complete = backend.complete
+
+        def two_distinct_rejections_then_accept(request, target):
+            attempt = sum(1 for call in backend.calls if call.role_id == "W32")
+            result = complete(request, target)
+            if request.role_id != "W32" or attempt >= 2:
+                return result
+            doc = json.loads(result.response)
+            if attempt == 0:
+                doc["lean_proofs"][0]["proof"] = "by intro a b; calc a + b = a + b := rfl"
+            else:
+                doc["lean_proofs"][0]["proof"] = "False.elim True.intro"
+            return replace(result, response=canonical(doc).decode("utf-8"))
+
+        with patch.object(backend, "complete", side_effect=two_distinct_rejections_then_accept):
+            _, publication = asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=2, formal_cooperation=True))
+
+        w32_calls = [call for call in backend.calls if call.role_id == "W32"]
+        self.assertEqual(len(w32_calls), 3)
+        self.assertIn("Formal revision 1", w32_calls[1].prompt)
+        self.assertIn("Lean.calcTactic", w32_calls[1].prompt)
+        self.assertNotIn("calc a + b = a + b := rfl", w32_calls[1].prompt)
+        self.assertIn("Formal revision 2", w32_calls[2].prompt)
+        self.assertIn("type mismatch", w32_calls[2].prompt.lower())
+        self.assertIn("# Prior formal rejection diagnostics", w32_calls[2].prompt)
+        self.assertIn("Lean.calcTactic", w32_calls[2].prompt)
+        self.assertNotIn("False.elim True.intro", w32_calls[2].prompt)
+        receipts = [
+            json.loads(path.read_bytes())
+            for path in (fixture.root / "state/formal" / fixture.run_id / "receipts").glob("*.json")
+        ]
+        rejected = [r for r in receipts if r["outcome"] == "rejected"]
+        self.assertEqual(len(rejected), 2)
+        categories = {d["category"] for r in rejected for d in r.get("diagnostics", [])}
+        self.assertEqual(categories, {"unsupported_syntax", "type_mismatch"})
+        self.assertEqual(len(publication["admitted"]), 3)
+
+    def test_formal_replacement_reviews_all_three_and_hands_off_first_verified(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 3}))
+        complete = backend.complete
+
+        def reject_initial_then_accept(request, target):
+            backend.invalid_proof = "W32" if not backend.calls else None
+            return complete(request, target)
+
+        with patch.object(backend, "complete", side_effect=reject_initial_then_accept):
+            state, publication = asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=3, formal_cooperation=True))
+
+        self.assertEqual([call.role_id for call in backend.calls][:6],
+                         ["W32", "W32", "W32", "W32", "W33", "W31"])
+        calls = backend.calls[:4]
+        receipt_by_prompt = {receipt["prompt_hash"]: receipt for receipt in runtime.store.receipts()}
+        receipts = [receipt_by_prompt[call.prompt_hash] for call in calls]
+        chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
+        self.assertEqual(chain["version"], 2)
+        self.assertEqual(chain["proposals"], [receipt["receipt_hash"] for receipt in receipts])
+        self.assertEqual(chain["final"], receipts[1]["receipt_hash"])
+        self.assertEqual(state["receipts"]["W32"]["sha256"], receipts[1]["output_sha256"])
+        self.assertEqual(len(publication["admitted"]), 3)
+        for index, call in enumerate(calls[1:], 1):
+            self.assertIn(f"Fresh formal proposal {index} of 3", call.prompt)
+            self.assertNotIn("False.elim True.intro", call.prompt)
+
+    def test_formal_replacement_exhaustion_admits_no_worker_proposal(self):
+        fixture, runtime, controller, backend, formal = self.prepare_cooperation()
+        (fixture.root / "run-plan.json").write_bytes(canonical({"formal_revisions": 3}))
+        backend.invalid_proof = "W32"
+        with self.assertRaisesRegex(AMKLTargetSubmissionMissing, "W32 exhausted three replacement proposals"):
+            asyncio.run(formal.dispatch(
+                fixture.orchestrator, controller, runtime, live=False,
+                allow_test_doubles=True, formal_revisions=3, formal_cooperation=True))
+        self.assertEqual([call.role_id for call in backend.calls], ["W32"] * 4)
+        chain = formal_revision_chain(fixture.root, fixture.run_id, 0, "W32")
+        self.assertEqual(len(chain["proposals"]), 4)
+        self.assertIsNone(chain["final"])
+        self.assertNotIn("W32", fixture.orchestrator._state(fixture.run_id)["receipts"])
 
     def test_transfer_reuses_a_certified_view_and_checks_the_independent_origin(self):
         attempts = TemporaryDirectory(prefix="amkl-transfer-")

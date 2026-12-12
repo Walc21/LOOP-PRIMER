@@ -59,16 +59,22 @@ PROMPT_CONTRACT = (
     "Read the primary .tex manuscript for each candidate. Use that candidate's neutral_id, "
     "never its position, to associate the proof, scores, and winner. Check each proof "
     "independently. Both correctness_math_pass and dimension_scores use [A,B] order even when "
-    "the input shows B first. Use the rubric to distinguish actual differences in the texts. "
+    "the input shows B first. Judge correctness_math_pass on an absolute standard for each "
+    "manuscript separately: set true whenever that manuscript's mathematical statements and "
+    "proofs contain no mathematical error (even if informal and without a formal appendix), and "
+    "false only for a genuine mathematical error or invalid step, never merely by contrast with "
+    "the other candidate. Use the rubric to distinguish actual differences in the texts. "
     "If you name a winner, its strengths must appear in the scores. Use tie if neither "
     "manuscript is materially stronger. Cite a neutral document locator. "
     + UNTRUSTED_DATA_CONTRACT
 )
 META_PROMPT_CONTRACT = (
     "Review the jury summaries and gate checks. Return one compact JSON object conforming to "
-    "output_contract. Set verdict to confirm if the evidence supports the judgments, withhold "
-    "if it is insufficient, or veto if you found a reason to block the judgments. Explain your "
-    "choice in one short, nonempty sentence. Choose one evidence_locator from the three "
+    "output_contract. Set verdict to confirm when gates pass, at least 2 consistent jurors agree "
+    "on the outcome, and there is no mathematical or procedural reason to veto; set withhold "
+    "when consistent verdicts do not reach a 2-juror majority or conflict on the winner; set "
+    "veto only if you found a concrete mathematical or procedural defect that blocks the judgments. "
+    "Explain your choice in one short, nonempty sentence. Choose one evidence_locator from the three "
     "named sections you received. "
     "Return only the final JSON, without analysis, code fences, or protocol identifiers. "
     + UNTRUSTED_DATA_CONTRACT
@@ -215,9 +221,12 @@ class _RoutedReview:
 
     def __init__(self, root, runtime, *, run_id, cycle_id, producer_target,
                  routing_role_id="M00", privacy_mode="deny_remote", max_output_tokens=1000,
-                 live=False, allow_test_doubles=False, prepare_request=None):
+                 live=False, allow_test_doubles=False, prepare_request=None,
+                 extra_judgment=False, extra_judgment_first_only=False):
         if type(live) is not bool or type(allow_test_doubles) is not bool or (live and allow_test_doubles):
             raise InferenceConfigError("review flags must be strict booleans; live cannot permit doubles")
+        if type(extra_judgment) is not bool or type(extra_judgment_first_only) is not bool:
+            raise InferenceConfigError("extra_judgment flags must be strict booleans")
         if not isinstance(runtime, InferenceRuntime) or getattr(runtime, "is_test_double", False):
             raise InferenceConfigError("review requires operational InferenceRuntime")
         self.root = Path(root).resolve()
@@ -229,6 +238,9 @@ class _RoutedReview:
         self.max_output_tokens = max_output_tokens
         self.live, self.allow_test_doubles = live, allow_test_doubles
         self.prepare_request = prepare_request
+        self.extra_judgment = extra_judgment
+        self.extra_judgment_first_only = extra_judgment_first_only
+        self._extra_judgment_marked = False
         # M8 must explicitly authorize this wrapper's nested fake boundary too.
         self.requires_test_mode = allow_test_doubles
         gates = [event for event in DurableStore(self.root).read_events(run_id)
@@ -246,7 +258,9 @@ class _RoutedReview:
                 " A neutral candidate may include formal_evidence, with Lean proof declarations "
                 "and the local kernel certificate for those exact declarations. Compare the "
                 "certified theorem with the manuscript's actual claims and judge their scope, "
-                "correctness, and completeness. A certificate is evidence for its stated theorem."
+                "correctness, and completeness. A certificate is evidence for its stated theorem. "
+                "Do not penalize format_integrity solely because a well-structured formal appendix "
+                "makes a manuscript longer than a minimal source."
             )
         else:
             prompt_prefix, contract = JURY_PROMPT_VERSION, PROMPT_CONTRACT
@@ -260,6 +274,7 @@ class _RoutedReview:
         trusted = _bounded_json({"envelope": envelope, "input_sha256": sha256(_bounded_json(authority).encode())})
         task_hash = sha256(canonical_bytes([schema_name, trusted, digest]))
         actor_id = envelope["juror_id"] if schema_name == JURY_SCHEMA else envelope["meta_reviewer_id"]
+        mark_extra = self.extra_judgment and (not self.extra_judgment_first_only or not self._extra_judgment_marked)
         request = InferenceRequest(
             run_id=self.run_id, cycle_id=self.cycle_id, task_id="review-" + task_hash[:48],
             role_id=None,
@@ -270,7 +285,7 @@ class _RoutedReview:
             required_capabilities=("language", "structured_output"),
             estimate_tokens=len(prompt.encode()) + len((system_prompt or "").encode()),
             max_output_tokens=self.max_output_tokens,
-            attempt=0, extra_judgment=False, jury=True,
+            attempt=0, extra_judgment=mark_extra, jury=True,
             producer_target=self.producer.target_id, producer_group=self.producer.independence_group,
             producer_model=self.producer.model, prompt=prompt, context_hash=sha256(data_json.encode()),
             privacy_mode=self.privacy_mode, judgment_context=trusted,
@@ -280,6 +295,8 @@ class _RoutedReview:
         if self.prepare_request is not None:
             request = self.prepare_request(request)
         result = self.runtime.execute(request, live=self.live, allow_test_doubles=self.allow_test_doubles)
+        if mark_extra:
+            self._extra_judgment_marked = True
         receipt = result["receipt"]
         if receipt is None or receipt["finish_reason"] == "schema_invalid" or receipt["output_sha256"] is None:
             raise InferenceOutputError("review has no valid durable output")

@@ -7,8 +7,8 @@ description: Contratos operacionais locais e fail-closed do article-loop.
 
 Esta skill descreve a fronteira operacional do sistema. Importá-la, executar
 testes ou consultar estado não inicia Prime Agent, modelo, rede ou artigo. Leia
-`AGENTS.md` e o `AI_CONTEXT.md` compacto antes de agir; use a tabela abaixo para
-abrir somente o módulo, schema, teste e referência necessários.
+`AGENTS.md` e consulte o `docs/runbook.md` para operar. Use a tabela abaixo
+para abrir o módulo, schema, teste e referência necessários.
 
 ## Invariantes sempre ativos
 
@@ -57,5 +57,5 @@ implícitas, transferem resultados.
 
 `references/api-contracts.md` preserva o contrato detalhado M2--M13 que antes
 ocupava esta entrada. Abra somente a seção do marco em alteração ou auditoria.
-Para decisões, planos, histórico e evidência corrente, siga o roteamento de
-`AI_CONTEXT.md`; eles continuam fontes versionadas, não foram removidos.
+As decisões vigentes estão em `docs/decisions.md`. O índice do acervo e o
+contexto de manutenção ficam em `arquivo-historico/`.

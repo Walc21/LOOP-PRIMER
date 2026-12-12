@@ -36,7 +36,7 @@ os enunciados públicos e só entrega o termo composto à tarefa M6
 quando todas as premissas da rota estão disponíveis. A origem
 matemática da rota está registrada no protocolo. A prova resultante
 segue pela revisão de escopo e pela admissão formal ordinárias.
-[Protocolo v2](../experiments/amkl-protocol-v2/protocol.json)
+[Protocolo v2](../../experiments/amkl-protocol-v2/protocol.json)
 
 Em C/P03, W31 já estava ativo no primeiro ciclo e recebeu a
 redução com a instância `fun n => AMKL.Square n 2` de P02. O
@@ -57,7 +57,7 @@ vista certificada e seu histórico por conteúdo, incluindo
 dependências e recibos. A rejeição científica conserva os lemas
 já certificados. A transferência ocupa o início do ciclo 0,
 e o ciclo 1 recebe a vista local publicada pelo ciclo anterior.
-[Transferência](../.prime/agent/skills/article-loop/src/article_loop/amkl/transfer.py)
+[Transferência](../../.prime/agent/skills/article-loop/src/article_loop/amkl/transfer.py)
 
 Nas duas condições, o M13 validou os dois ciclos de P01, P02 e
 P03. As seis células terminaram com disposição final `REJECT`.
@@ -90,7 +90,7 @@ recentes. As atribuições respeitam o saldo de planejamento e o limite
 de uma por produtor e por família. A cobertura periódica pode
 acrescentar até uma atribuição. Uma aplicação reprovada deixou sua
 premissa pendente na sonda adversarial.
-[Busca e agenda](../.prime/agent/skills/article-loop/src/article_loop/amkl/search.py)
+[Busca e agenda](../../.prime/agent/skills/article-loop/src/article_loop/amkl/search.py)
 
 ### P2-04 · Persistência e recuperação
 
@@ -109,7 +109,7 @@ publicação foi interrompida após o estágio e a retomada concluiu com
 uma única operação formal e nenhuma reserva em aberto. As retomadas
 com resultado durável foram exercitadas com nova execução do Lean
 explicitamente bloqueada.
-[Admissão](../.prime/agent/skills/article-loop/src/article_loop/amkl/library.py)
+[Admissão](../../.prime/agent/skills/article-loop/src/article_loop/amkl/library.py)
 
 ## Validação direcionada
 
@@ -149,7 +149,7 @@ export PYTHONPATH=".prime/agent/skills/article-loop/src"
   inferência de modelos substituídas localmente. A política M7 da
   fixture registra antes da execução os hashes das duas árvores
   editoriais efetivamente usadas. Os gates, o ledger e o M13 são os
-  da aplicação. [Integração reproduzível](../control/amkl_cumulative_integration.py)
+  da aplicação. [Integração reproduzível](../../control/amkl_cumulative_integration.py)
 
 ## Limitações residuais
 

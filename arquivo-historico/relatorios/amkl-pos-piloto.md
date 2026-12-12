@@ -31,7 +31,7 @@ schema, os prompts compilados e as vistas mudaram de identidade.
 | 061 | rotas remotas explícitas | implementado, offline | `09aff43` |
 
 `996a538` atualiza as fixtures M4. O texto de cada decisão, com a implementação e
-os resíduos, está em [decisions.md](decisions.md).
+os resíduos, está em [decisions.md](../../docs/decisions.md).
 
 ## O que mudou
 
@@ -89,7 +89,7 @@ os resíduos, está em [decisions.md](decisions.md).
   prompt antigos. Após atualizar as fixtures, só esse módulo foi reexecutado
   (13/13). A regressão inteira não foi repetida.
 - `py_compile` e `bin/check.sh` passaram.
-- Evidências históricas: os cinco índices SHA-256 de `runtime/amkl-pilot-p02/`
+- Evidências históricas: os cinco índices SHA-256 de `arquivo-historico/local/diagnosticos-amkl/amkl-pilot-p02/`
   conferem; os 3 recibos e as 2 propostas da tentativa do piloto validam contra
   os schemas novos, e o hash da política dela é o mesmo.
 

@@ -380,7 +380,6 @@ def check_project(root: str | Path, *, require_live: bool = False) -> dict[str, 
     project = _safe_root(str(root))
     required_files = (
         "AGENTS.md",
-        "AI_CONTEXT.md",
         ".prime/agent/APPEND_SYSTEM.md",
         ".prime/agent/skills/article-loop/SKILL.md",
         "config/budgets.yaml",
@@ -399,7 +398,7 @@ def check_project(root: str | Path, *, require_live: bool = False) -> dict[str, 
         if path.is_symlink() or not path.is_dir():
             raise ProjectCheckError(f"required project directory is unsafe or missing: {relative}")
     append = (project / ".prime/agent/APPEND_SYSTEM.md").read_text(encoding="utf-8")
-    for marker in ("AGENTS.md", "AI_CONTEXT.md", "dry-run", "M14"):
+    for marker in ("AGENTS.md", "dry-run", "M14"):
         if marker not in append:
             raise ProjectCheckError("APPEND_SYSTEM.md is missing a required guardrail")
     stop_path = project / "control/STOP"

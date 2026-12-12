@@ -88,15 +88,16 @@ class FormalExecution:
             return self._terminal(result, reconciled, allowed_axioms)
 
     def _perform(self, request, timeout, work, started_ns, reservation_id, receipt_id, digest):
-        outcome, records = "verified", []
+        outcome, records, diagnostics = "verified", [], []
         try:
             records = [asdict(record) for record in work(timeout)]
             for record in records:
                 record.pop("receipt_sha256")
                 record["axioms"] = list(record["axioms"])
                 record["dependencies"] = list(record["dependencies"])
-        except ProofRejected:
+        except ProofRejected as error:
             outcome = "rejected"
+            diagnostics = list(error.diagnostics)
         except VerificationUnavailable:
             outcome = "unavailable"
         elapsed_ms = max(1, (time.monotonic_ns() - started_ns + 999_999) // 1_000_000)
@@ -106,6 +107,8 @@ class FormalExecution:
             "request": request, "request_sha256": digest, "outcome": outcome, "results": records,
             "elapsed_ms": elapsed_ms, "wall_time_seconds": (elapsed_ms + 999) // 1000,
         }
+        if outcome == "rejected" and diagnostics:
+            result["diagnostics"] = diagnostics
         result["sha256"] = identity(result)
         write_receipt(self.ledger.root, result)
         return result
@@ -132,7 +135,10 @@ class FormalExecution:
         if settled["over_wall_reserve"]:
             raise BudgetExceeded("Lean result exceeded the shared wall reservation")
         if receipt["outcome"] == "rejected":
-            raise ProofRejected("Lean rejected formal verification; see durable receipt")
+            raise ProofRejected(
+                "Lean rejected formal verification; see durable receipt",
+                diagnostics=receipt.get("diagnostics", ()),
+            )
         if receipt["outcome"] == "unavailable":
             raise VerificationUnavailable("Lean verification unavailable; see durable receipt")
         records = receipt["results"]

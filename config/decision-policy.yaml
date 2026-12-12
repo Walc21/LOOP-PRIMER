@@ -3,6 +3,7 @@
 schema_version: "1.0.0"
 extra_judgment_limit: 1
 technical_retry_limit: 1
+promotion_presentation_tolerance: 0.35
 precedence:
   - TECHNICAL_FAILURE
   - MATH_HARD_GATE_FAILED

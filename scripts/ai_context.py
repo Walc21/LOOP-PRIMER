@@ -10,12 +10,15 @@ import sys
 from pathlib import Path
 from typing import Any, Sequence
 
-from ai_handoff_common import HandoffError, atomic_write, build_inventory, inventory_delta, inventory_fingerprint, load_json, markdown_cell, sha256_bytes
-from ai_history import LEDGER_RELATIVE, SNAPSHOT_RELATIVE, load_entries
+from ai_handoff_common import (
+    CONTEXT_RELATIVE, PLANS_RELATIVE, SNAPSHOT_RELATIVE, HandoffError, atomic_write,
+    build_inventory, inventory_delta, inventory_fingerprint, load_json, markdown_cell, sha256_bytes,
+)
+from ai_history import LEDGER_RELATIVE, load_entries
 
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT_RELATIVE = Path("AI_CONTEXT.md")
+OUTPUT_RELATIVE = CONTEXT_RELATIVE
 HISTORY_RELATIVE = Path("docs/AI_HISTORY.md")
 _CONTEXT_FINGERPRINT = re.compile(r"^- Fingerprint atual das fontes: `([0-9a-f]{64})`$", re.MULTILINE)
 
@@ -218,7 +221,7 @@ def render_context(root: Path, *, diff_limit: int = 8_000) -> str:
     snapshot = load_json(root / SNAPSHOT_RELATIVE, {})
     previous_files = snapshot.get("files", {}) if isinstance(snapshot, dict) else {}
     delta = inventory_delta(previous_files if isinstance(previous_files, dict) else {}, inventory)
-    plans = _read(root, "PLANS.md")
+    plans = _read(root, PLANS_RELATIVE.as_posix())
     system = _read(root, "config/system.yaml")
     history = _read(root, HISTORY_RELATIVE.as_posix())
     milestones = _milestones(plans)
@@ -260,7 +263,7 @@ def render_context(root: Path, *, diff_limit: int = 8_000) -> str:
         for item in delta[kind][:8]:
             lines.append(f"- {label}: `{item['path']}` — `{str(item.get('before') or '-')[:12]}` → `{str(item.get('after') or '-')[:12]}`")
         if len(delta[kind]) > 8:
-            lines.append(f"- {label}: mais {len(delta[kind]) - 8} arquivo(s); consulte `docs/ai_snapshot.json`.")
+            lines.append(f"- {label}: mais {len(delta[kind]) - 8} arquivo(s); consulte `{SNAPSHOT_RELATIVE}`.")
     if not any(delta.values()):
         lines.append("- Nenhuma diferença de bytes em relação ao snapshot final registrado.")
     lines.extend(["", "## Sessões materiais recentes", "", *_recent_sessions(root)])
@@ -269,16 +272,16 @@ def render_context(root: Path, *, diff_limit: int = 8_000) -> str:
         "",
         "## Roteamento obrigatório por escopo",
         "",
-        "- OmniRoute Luna: consulte `docs/contracts/omniroute-luna-transport.md`. O launcher `bin/run-omniroute-luna.sh` carrega `OMNIROUTE_API_KEY` do caminho absoluto `/home/victor/GPT PROJETOS/LOOP-PRIMER/repositorio/.env` antes de iniciar o runner autorizado e seus subprocessos.",
+        "- Operação: consulte `docs/runbook.md`, `docs/templates-entrada.md` e o guia de transporte aplicável.",
         "- Endpoint Luna: `http://localhost:20128/v1/chat/completions`. Use `chatgpt/gpt-6-luna` para produção e `chatgpt/gpt-5.6-luna` para júri e meta-revisão.",
         "- Novas execuções usam o início direto do ADR-079. Para OmniRoute, inspecione com `bin/run-omniroute-luna.sh inspect-luna --inference-config docs/examples/amkl-inference-omniroute-luna-direct.yaml`. O perfil v6 usa identidade reportada e custo não atestado. Consulte `docs/amkl-omniroute-luna-local.md`.",
-        "- Política, segurança, autorização ou checkpoint: `AGENTS.md`, `PLANS.md` e ADR aplicável em `docs/decisions.md`.",
+        f"- Política, segurança, autorização ou checkpoint: `AGENTS.md`, `{PLANS_RELATIVE}` e ADR aplicável em `docs/decisions.md`.",
         "- M2/M3: `state_machine.py`/`store.py` ou `ingestion.py`, schema aplicável e teste `control/test_m2_*` ou `control/test_m3_*`.",
         "- M4--M10: módulo do marco, schema, teste `control/test_mN_*` e handoff correspondente somente se necessário.",
         "- Routing, orçamento ou execução local: `inference*.py`, `execution.py`, `budget.py`, `scripts/local_loopback_full_cycle.py` e testes M12/M12.5; não iniciar backend sem autorização nova.",
         "- Prime: leia primeiro `docs/compatibility.md`, depois a skill e apenas a referência do marco envolvido.",
         "- Central M14: `control_center.py`, `docs/control-center.md`, `bin/start-control-center.sh` e teste M14.",
-        "- Histórico e inventário detalhados: `docs/AI_HISTORY.md` e `docs/ai_snapshot.json`; não carregue ambos sem necessidade concreta.",
+        f"- Histórico e inventário detalhados: `docs/AI_HISTORY.md` e `{SNAPSHOT_RELATIVE}`; não carregue ambos sem necessidade concreta.",
         "- Checkpoint: para mudança material ou handoff solicitado, execute uma vez `ai_history.py`, depois uma vez este gerador e `--check`.",
     ])
     return "\n".join(lines).rstrip() + "\n"

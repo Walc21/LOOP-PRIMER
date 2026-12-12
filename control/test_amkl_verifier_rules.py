@@ -37,5 +37,9 @@ class VerifierRulesTests(TestCase):
         self.assertIn("omega", rules["tactics"])
         for absent in ("ring", "induction", "cases", "calc", "match", "linarith"):
             self.assertNotIn(absent, rules["tactics"])
+        joined_rules = " ".join(rules["rules"])
+        self.assertIn("rw ... at ...", joined_rules)
+        self.assertIn("maxRecDepth" if "maxRecDepth" in joined_rules else "recursion depth", joined_rules)
+        self.assertIn("linter.unusedSimpArgs", joined_rules)
         self.assertNotRegex(str(rules), r"Nat\.|mul_add|sum_|square")
         self.assertEqual(verifier_rules(Path("/x/v"), ("Local.Lemmas",))["imports"], ["Local.Lemmas"])

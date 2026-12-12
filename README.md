@@ -18,13 +18,16 @@
 
 </div>
 
+Para começar uma nova run, use o [runbook local](docs/runbook.md) e os
+[templates de entrada](docs/templates-entrada.md).
+
 > **MVP local demonstrado de ponta a ponta.** O LOOP-PRIMER recebeu um artigo
 > sintético, gerou e avaliou uma revisão, aplicou uma decisão e concluiu o
 > ciclo em `CYCLE_COMPLETE` com auditoria aprovada. Foram **12 chamadas reais
 > no Ollama**, **13 gates aprovados**, decisão **`REJECT`** e custo externo
 > zero em **2 min 32 s**. [Roteiro da demonstração](docs/demo-mvp-local.md) ·
-> [Auditoria](docs/evidence/local-qwen-mvp/audit.json) ·
-> [Registros e artefatos](docs/evidence/local-qwen-mvp/README.md)
+> [Auditoria](arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json) ·
+> [Registros e artefatos](arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md)
 
 > **Estado estrutural:** os marcos M0–M14 estão implementados e validados
 > offline dentro de seus contratos. Isso não habilita por si só modelo, Prime
@@ -70,10 +73,10 @@ decisão, os 12 recibos reconciliados e a preservação do PDF original.
 
 | Resultado observado | Evidência |
 |---|---|
-| Estado final `CYCLE_COMPLETE` e auditoria `pass` | [Resultado da run](docs/evidence/local-qwen-mvp/outcome.json) |
-| Artigo original e revisão | [PDF](docs/evidence/local-qwen-mvp/artigo-original.pdf), [fonte revisada](docs/evidence/local-qwen-mvp/revisado.tex) |
-| Decisão aplicada `REJECT` | [Decisão](docs/evidence/local-qwen-mvp/decision.json), [referência publicada](docs/evidence/local-qwen-mvp/rejection-reference.json) |
-| Histórico de quatro tentativas, com eventos, pareceres e recibos | [Registros para download](docs/evidence/local-qwen-mvp/registros-qwen.zip), [hashes SHA-256](docs/evidence/local-qwen-mvp/SHA256SUMS) |
+| Estado final `CYCLE_COMPLETE` e auditoria `pass` | [Resultado da run](arquivo-historico/evidencias-versionadas/local-qwen-mvp/outcome.json) |
+| Artigo original e revisão | [PDF](arquivo-historico/evidencias-versionadas/local-qwen-mvp/artigo-original.pdf), [fonte revisada](arquivo-historico/evidencias-versionadas/local-qwen-mvp/revisado.tex) |
+| Decisão aplicada `REJECT` | [Decisão](arquivo-historico/evidencias-versionadas/local-qwen-mvp/decision.json), [referência publicada](arquivo-historico/evidencias-versionadas/local-qwen-mvp/rejection-reference.json) |
+| Histórico de quatro tentativas, com eventos, pareceres e recibos | [Registros para download](arquivo-historico/evidencias-versionadas/local-qwen-mvp/registros-qwen.zip), [hashes SHA-256](arquivo-historico/evidencias-versionadas/local-qwen-mvp/SHA256SUMS) |
 
 A demonstração estabelece que o fluxo completo funciona com inferência local
 para esse artigo sintético. A execução usa a mesma família de modelo nos três
@@ -227,7 +230,7 @@ flowchart BT
  C --> D[Composição proposta] --> V[Verificação independente Lean]
 ```
 
-Lean verifica a declaração fechada no ambiente e política de axiomas registrados. Inspeção de tipo não equivale a prova do alvo. A atestação de correção do manuscrito exige vínculo entre afirmação, fonte, tipo elaborado e evidência aplicável. Consulte [ADR-047 a ADR-050](docs/decisions.md#adr-047--camada-de-conhecimento-matemático-adaptativo) e a [fase 1](docs/amkl-fase-01.md).
+Lean verifica a declaração fechada no ambiente e política de axiomas registrados. Inspeção de tipo não equivale a prova do alvo. A atestação de correção do manuscrito exige vínculo entre afirmação, fonte, tipo elaborado e evidência aplicável. Consulte [ADR-047 a ADR-050](docs/decisions.md#adr-047--camada-de-conhecimento-matemático-adaptativo) e a [fase 1](arquivo-historico/relatorios/amkl-fase-01.md).
 
 ### Recuperação, reativação e transferência
 
@@ -270,7 +273,7 @@ Os comandos de inspeção não iniciam inferência:
 .venv/bin/python scripts/m13_system_check.py --help
 ```
 
-`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](docs/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status` e `reconcile`. `run` exige autorização explícita, prazo UTC e hash do plano aplicável. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. A rota OmniRoute está sujeita ao [ADR-062](docs/decisions.md#adr-062--gateway-omniroute-em-loopback-como-rota-remota).
+`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](docs/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status` e `reconcile`. O início explícito aplica o plano e os limites do perfil selecionado. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. O [runbook](docs/runbook.md#ciclo-completo-com-omniroute-luna) descreve o início direto Luna e os perfis que exigem hash e prazo explícitos.
 
 ### Evidência e limites
 
@@ -282,7 +285,7 @@ Os comandos de inspeção não iniciam inferência:
 | Experimento comparativo | Superioridade causal, generalização e comparação científica A/B/C continuam pendentes. |
 | Próxima avaliação | Modelos remotos de maior capacidade exigem plano, identidade, limites, autorização e validação próprios. |
 
-Consulte a [auditoria independente](docs/auditoria-independente-amkl.md), a [fase 5](docs/amkl-fase-05.md) e o [diagnóstico operacional](docs/amkl-operational-validation-plan.md). Três ciclos consecutivos com modelos remotos ainda dependem de um plano executável e sua validação. O estudo material existente não comprova essa configuração.
+Consulte a [auditoria independente](arquivo-historico/relatorios/auditoria-independente-amkl.md), a [fase 5](arquivo-historico/relatorios/amkl-fase-05.md) e o [diagnóstico operacional](arquivo-historico/relatorios/amkl-operational-validation-plan.md). Três ciclos consecutivos com modelos remotos ainda dependem de um plano executável e sua validação. O estudo material existente não comprova essa configuração.
 
 ## Princípios e contratos não negociáveis
 
@@ -953,8 +956,7 @@ LOOP-PRIMER/
 ├── reports/                         # Relatórios canônicos ou projeções derivadas
 ├── logs/                            # Metadados operacionais allowlisted
 ├── runtime/                         # Evidência local de tentativas, quando criada
-├── PLANS.md                         # Plano vivo e estado dos marcos
-├── AI_CONTEXT.md                    # Mapa compacto de contexto para agentes
+├── arquivo-historico/                # Acervo, índice de tentativas e evidências publicadas
 ├── AGENTS.md                        # Política canônica para agentes
 └── README.md                        # Visão geral arquitetural
 ```
@@ -977,8 +979,10 @@ LOOP-PRIMER/
   tentativas. Não é fonte de implementação, pode conter tentativas congeladas,
   não é local seguro para reescrita e não deve ser versionado como produto
   documental sem política explícita.
-- **`PLANS.md`** registra intenção e progresso; **`AI_CONTEXT.md`** roteia para
-  fontes atuais; **`AGENTS.md`** fixa autoridade, segurança e checkpoint.
+- O [acervo histórico](arquivo-historico/README.md) reúne lotes antigos e
+  indexa as tentativas que conservam seus caminhos canônicos.
+- **`AGENTS.md`** fixa autoridade, segurança e checkpoint. Planejamento e
+  contexto de manutenção estão no acervo.
 
 ## Estado atual de prontidão
 
@@ -1033,27 +1037,25 @@ ativos e a política de conteúdo remoto é `deny_remote`.
 | [Arquitetura canônica](docs/architecture.md) | Topologia, estado, fluxo de dados e autoridade de componentes. |
 | [Decisões arquiteturais](docs/decisions.md) | Motivos, invariantes e consequências normativas de cada marco. |
 | [Compatibilidade do Prime Agent](docs/compatibility.md) | Superfícies verificadas, limites de versão e profundidade RLM. |
-| [Runbook local](docs/runbook.md) | Operação, recuperação, STOP, orçamento e troubleshooting. |
+| [Runbook local](docs/runbook.md) | Instalação, preparação de runs, início, acompanhamento, auditoria e STOP. |
 | [Templates de entrada](docs/templates-entrada.md) | Formatos por arquivo, respostas de IA, exemplos e validadores. |
 | [Centro de Controle](docs/control-center.md) | Inicialização loopback, segurança, SSE, controles e configuração. |
 | [Contrato do smoke M6](docs/m6-official-smoke.md) | Escopo de uma tarefa, preflight, contexto e parada obrigatória. |
 | [Aceitação M13](docs/m13-system-acceptance.md) | Prova offline de composição e limites da auditoria de entrega. |
-| [Auditoria dos contratos antes da nova tentativa](docs/auditoria-contratos-antes-da-run.md) | Comparação com a main, destino das provas e condições para a continuação do Champion. |
 | [Demonstração do MVP com Ollama](docs/demo-mvp-local.md) | Ciclo real concluído, decisão, artefatos e instruções de auditoria. |
-| [Plano vivo](PLANS.md) | Estado dos marcos, riscos e trabalho planejado. |
+| [Acervo histórico](arquivo-historico/README.md) | Planejamento, handoffs, relatórios e registros de execuções anteriores. |
 | [Política para agentes](AGENTS.md) | Autoridade, segurança, escopo e protocolo de checkpoint. |
 
 ## Contribuição e limites para agentes
 
 Antes de editar, contribuidores assistidos por IA devem ler `AGENTS.md` e
-`AI_CONTEXT.md`, usar o contexto apenas como mapa e abrir as fontes específicas
-do escopo. Contratos, schemas, configuração e ADRs prevalecem sobre exemplos,
-runtime e documentação histórica.
+abrir as fontes específicas do escopo. Contratos, schemas, configuração e ADRs
+prevalecem sobre exemplos, runtime e documentação histórica.
 
 Mudanças devem preservar fontes e evidências, manter defaults fail-closed e
 adicionar testes proporcionais. Alterações de arquitetura, política, segurança,
 estado durável ou comportamento de execução exigem atualização prévia de
-`PLANS.md` e do ADR aplicável. Serviços, modelos, Prime Agent, rede e APIs não
+[`PLANS.md`](arquivo-historico/orientacao/PLANS.md) e do ADR aplicável. Serviços, modelos, Prime Agent, rede e APIs não
 devem ser iniciados por padrão.
 
 Consulte também [CONTRIBUTING.md](CONTRIBUTING.md) e

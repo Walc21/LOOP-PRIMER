@@ -24,7 +24,7 @@
 | P2-03 · Continuidade semântica | **RESOLVIDO** | `1852c8b`, `0ffc8ab` |
 
 O commit `8f77a66` registrou o plano e os contratos dos ADRs 049, 050 e 053
-antes das alterações de execução. [Decisões](decisions.md)
+antes das alterações de execução. [Decisões](../../docs/decisions.md)
 
 ### P1-05 · Atestação matemática
 
@@ -64,7 +64,7 @@ Identidade recertificada
 As 17 soluções de referência dos 13 problemas foram certificadas. O
 relatório reproduziu os tipos elaborados, os axiomas e as dependências
 da certificação anterior. As soluções reservadas e o relatório anterior
-foram preservados. [Recertificação](../experiments/amkl-corpus-v1/validation/lean-core-v4.28.0-phase-01.json)
+foram preservados. [Recertificação](../../experiments/amkl-corpus-v1/validation/lean-core-v4.28.0-phase-01.json)
 
 ### P2-03 · Continuidade semântica
 

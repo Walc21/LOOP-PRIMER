@@ -43,7 +43,8 @@ if str(SRC) not in sys.path:
 
 from article_loop.activation import ActivationPlanner, PlanningLimits
 from article_loop.amkl.operational import (
-    AMKLTargetSubmissionMissing, MAX_FORMAL_REVISIONS, OperationalAMKL, RunSettings, cycle_binding,
+    AMKLTargetSubmissionMissing, FORMAL_REPLACEMENT_COUNT, MAX_FORMAL_REVISIONS,
+    OperationalAMKL, RunSettings, cycle_binding,
 )
 from article_loop.amkl.timing import PhaseClock, plan_digest
 from article_loop.amkl.verification import canonical as amkl_canonical, identity
@@ -402,7 +403,7 @@ def _configured_limits(scope, max_calls: int, max_cycles: int) -> dict[str, int]
         "max_wall_time_seconds": operational.get("max_wall_seconds", MAX_WALL_SECONDS),
         "max_cycles": max_cycles,
         "max_cycles_without_improvement": 0,
-        "max_extra_judgments": 0,
+        "max_extra_judgments": 1,
     }
     overrides = scope.get("generation_budget", {})
     wall_limit = limits["max_wall_time_seconds"]
@@ -538,6 +539,8 @@ def _load_inference_selection(path: Path, *, direct_start: bool = False):
 def _validate_formal_cooperation(enabled, revisions, settings):
     if type(enabled) is not bool:
         raise LocalCycleError("formal cooperation must be boolean")
+    if revisions == FORMAL_REPLACEMENT_COUNT and not enabled:
+        raise LocalCycleError("formal replacement batches require verified cooperation")
     if enabled and (not revisions or settings is None or not settings.mode.library
                     or sorted(target["worker"] for target in settings.targets) != ["W31", "W32", "W33"]
                     or len({target["claim"] for target in settings.targets}) != 1):
@@ -576,17 +579,22 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             formal_revisions: int = 0, formal_cooperation: bool = False,
             w31_proof_support: Path | None = None,
             w32_proof_support: Path | None = None,
-            w33_proof_support: Path | None = None) -> dict[str, Any]:
+            w33_proof_support: Path | None = None,
+            skip_luna_catalog: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
+    if type(skip_luna_catalog) is not bool or skip_luna_catalog and inference_config is None:
+        raise LocalCycleError("skipping the catalog requires direct-start OmniRoute Luna")
     if inference_config is not None:
         if amkl_config is None or math_policy is None or any(model is not None for model in models):
             raise LocalCycleError("configured inference requires AMKL and an attested math policy, without legacy model flags")
         selection = _load_inference_selection(inference_config, direct_start=True)
         routing, scope = selection
+        registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
+        if skip_luna_catalog and not registry.uses_luna_messages:
+            raise LocalCycleError("skipping the catalog requires direct-start OmniRoute Luna")
         if scope.get("generation_control"):
             _require_no_stop(ROOT)
-            registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
             backends = _backends(ROOT, registry)
             blockers = sorted({
                 blocker for target in registry.targets.values()
@@ -681,6 +689,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     ):
         raise LocalCycleError("invalid material experiment registration")
     max_calls = (len(WORKER_ROLES) + 7) * amkl_cycles if settings else MAX_CALLS
+    if formal_revisions == FORMAL_REPLACEMENT_COUNT:
+        max_calls += (len(PROOF_SUPPORT) * formal_revisions + 7) * amkl_cycles
     source_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
     zip_identity = None
     if source_zip.exists() or source_zip.is_symlink():
@@ -781,6 +791,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                                   "implementation": _hash_bytes(_canonical(implementation(ROOT)))}
         if capture_raw_responses:
             plan["capture_raw_responses"] = True
+        if skip_luna_catalog:
+            plan["skip_luna_catalog"] = True
         if formal_revisions:
             plan["formal_revisions"] = formal_revisions
         if formal_cooperation:
@@ -961,6 +973,11 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                              supports=supports,
                              cycles=plan["limits"]["max_cycles"], source_zip=_contained(attempt, ZIP_RELATIVE))
     registry = ModelRegistry.from_project(attempt)
+    skip_luna_catalog = plan.get("skip_luna_catalog", False)
+    if type(skip_luna_catalog) is not bool or skip_luna_catalog and (
+        not direct_start or scope is None or not registry.uses_luna_messages
+    ):
+        raise LocalCycleError("invalid frozen Luna catalog policy")
     policy = ExecutionPolicy.from_project(attempt)
     if (registry.policy_hash != plan.get("routing_policy_sha256") or not registry.enabled
             or any(policy.layer(department) != "routed" for department in DEPARTMENTS)
@@ -1008,11 +1025,13 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         checked_local = [targets[target_id].get("model_context_tokens") is not None
                          for target_id, target in registry.targets.items() if target.local]
         # ADR-072: an authenticated catalog check; it never sends an inference.
-        gateway = (inspect_luna_catalog() if scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
+        gateway = (inspect_luna_catalog()
+                   if not skip_luna_catalog and scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
                    else None)
         return {
             **({"generation_schedule": schedule} if schedule is not None else {}),
             **({"gateway_catalog": gateway} if gateway is not None else {}),
+            **({"gateway_catalog_check": "skipped_by_plan"} if skip_luna_catalog else {}),
             "attempt_id": attempt_id, "plan_sha256": plan_digest(attempt),
             "inference_selection": scope, "targets": targets,
             "configuration_ready": (all(value["ready"] for value in targets.values())
@@ -1154,7 +1173,13 @@ class _GuardedMetaReviewer:
 def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locator: str,
                     jurors: Mapping[str, Any], meta: Any, model_family: str | Mapping[str, str],
                     guard: Any, *, allow_test_doubles: bool = False,
-                    cycle_id: int = 0, phase=nullcontext) -> dict[str, Any]:
+                    cycle_id: int = 0, phase=nullcontext,
+                    extra_judgment_limit: int = 0,
+                    extra_jurors: Mapping[str, Any] | None = None,
+                    extra_meta: Any = None,
+                    can_extra_judge: Any = None) -> dict[str, Any]:
+    from article_loop.delivery import verify_extra_judgment_checkpoint
+
     guard()
     evaluate_candidate(
         attempt, run_id, cycle_id=cycle_id, candidate_id=candidate_id,
@@ -1163,6 +1188,13 @@ def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locato
         meta_adapter=_GuardedMetaReviewer(meta, guard),
         model_families={name: model_family for name in jurors} if isinstance(model_family, str) else model_family,
         allow_test_doubles=allow_test_doubles,
+        extra_judgment_limit=extra_judgment_limit,
+        extra_juror_adapters=(
+            {name: _GuardedJuror(adapter, guard) for name, adapter in extra_jurors.items()}
+            if extra_jurors is not None else None
+        ),
+        extra_meta_adapter=_GuardedMetaReviewer(extra_meta, guard) if extra_meta is not None else None,
+        can_extra_judge=can_extra_judge,
     )
     guard()
     diagnose_cycle(attempt, run_id, cycle_id=cycle_id, candidate_id=candidate_id, window_size=1)
@@ -1170,6 +1202,12 @@ def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locato
     decision = decide(attempt, run_id, cycle_id=cycle_id)
     guard()
     receipt = TransactionalFinalizer(attempt).finalize(run_id, cycle_id=cycle_id)
+    if receipt["action"] == "REQUEST_EXTRA_JUDGMENT":
+        guard()
+        with phase("verification"):
+            checkpoint_audit = verify_extra_judgment_checkpoint(attempt, run_id, cycle_id=cycle_id)
+        return {"status": "stopped", "run_id": run_id, "action": receipt["action"],
+                "state": receipt["state_after"], "audit": checkpoint_audit}
     if receipt["action"] not in {
         "PROMOTE", "ARCHIVE_PARETO", "REJECT", "CONTINUE_UNCHANGED", "REFOCUS_AND_CONTINUE",
     }:
@@ -1676,6 +1714,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         runtime = InferenceRuntime(
             attempt, ledger, registry, _backends(attempt, registry),
             raw_response_plan_sha256=frozen_plan if plan.get("capture_raw_responses") is True else None,
+            skip_luna_catalog=plan.get("skip_luna_catalog", False),
         )
         execute = runtime.execute
 
@@ -1803,11 +1842,48 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 appendix_enabled = (load_policy(attempt) or {}).get("certified_appendix", False)
                 formal_evidence = (blind_lean_evidence(attempt, report["report_locator"])
                                    if appendix_enabled or (support and "manuscript" in support) else None)
+                from article_loop.policy import load_policy as load_decision_policy
+
                 jurors, meta, families = _configured_review(
                     attempt, runtime, cycle, plan["inference_selection"], formal_evidence=formal_evidence,
                 )
-                outcome = _complete_cycle(attempt, run_id, candidate["candidate_id"], report["report_locator"],
-                                          jurors, meta, families, guard, cycle_id=cycle, phase=phase)
+                decision_policy, _ = load_decision_policy(attempt)
+                extra_limit = min(
+                    decision_policy["extra_judgment_limit"],
+                    ledger.limits.max_extra_judgments if ledger.limits.max_extra_judgments is not None else 0,
+                )
+                extra_jurors, extra_meta = None, None
+                if extra_limit > 0:
+                    extra_jurors, extra_meta, _ = _configured_review(
+                        attempt, runtime, cycle, plan["inference_selection"],
+                        formal_evidence=formal_evidence, extra_judgment=True,
+                    )
+
+                def _can_extra_judge() -> bool:
+                    try:
+                        ledger.assert_new_inference_permitted()
+                        status = ledger.status(read_only=True, current_cycle=cycle)
+                    except Exception:
+                        return False
+                    if status.get("open_reservations"):
+                        return False
+                    balance = status.get("balance", {})
+                    remaining_calls = balance.get("max_calls")
+                    if remaining_calls is not None and remaining_calls < 7:
+                        return False
+                    remaining_extra = balance.get("max_extra_judgments")
+                    if remaining_extra is not None and remaining_extra < 1:
+                        return False
+                    return True
+
+                outcome = _complete_cycle(
+                    attempt, run_id, candidate["candidate_id"], report["report_locator"],
+                    jurors, meta, families, guard, cycle_id=cycle, phase=phase,
+                    extra_judgment_limit=extra_limit,
+                    extra_jurors=extra_jurors,
+                    extra_meta=extra_meta,
+                    can_extra_judge=_can_extra_judge if extra_limit > 0 else None,
+                )
             else:
                 outcome = _legacy_review(attempt, runtime, cycle, candidate, report, guard, phase)
             record_timing(outcome)
@@ -1826,7 +1902,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     return publish_outcome(outcome)
 
 
-def _configured_review(attempt, runtime, cycle, scope, *, formal_evidence=None):
+def _configured_review(attempt, runtime, cycle, scope, *, formal_evidence=None, extra_judgment: bool = False):
     registry = runtime.registry
     producer = scope["roles"]["W11"]
     adapters, families = {}, {}
@@ -1839,6 +1915,8 @@ def _configured_review(attempt, runtime, cycle, scope, *, formal_evidence=None):
             "prepare_request": (lambda request, selected=target: _admit_structured_request(
                 attempt, request, selected,
             )) if registry.generation is None else None,
+            "extra_judgment": extra_judgment and actor == "juror-math",
+            "extra_judgment_first_only": extra_judgment and actor == "juror-math",
         }
         if actor == "meta-reviewer":
             meta = RoutedMetaReviewerAdapter(attempt, runtime, **options)
@@ -1960,6 +2038,8 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--math-policy", type=Path)
     prepared.add_argument("--source-dir", type=Path)
     prepared.add_argument("--capture-raw-responses", action="store_true")
+    prepared.add_argument("--skip-luna-catalog", action="store_true",
+                          help="Freeze direct Luna model dispatch without GET /v1/models.")
     prepared.add_argument("--formal-revisions", type=int, default=0)
     prepared.add_argument("--formal-cooperation", action="store_true")
     prepared.add_argument("--w31-proof-support", type=Path)
@@ -1990,6 +2070,7 @@ def main(argv: list[str] | None = None) -> int:
                 amkl_cycles=args.amkl_cycles, math_policy=args.math_policy,
                 source_dir=args.source_dir, inference_config=args.inference_config,
                 capture_raw_responses=args.capture_raw_responses,
+                skip_luna_catalog=args.skip_luna_catalog,
                 formal_revisions=args.formal_revisions,
                 formal_cooperation=args.formal_cooperation,
                 w31_proof_support=args.w31_proof_support,

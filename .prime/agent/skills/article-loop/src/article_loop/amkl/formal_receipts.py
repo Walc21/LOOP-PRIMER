@@ -48,6 +48,8 @@ def validate_receipt(root: Path, receipt: Mapping[str, Any]) -> None:
             or receipt["wall_time_seconds"] != (receipt["elapsed_ms"] + 999) // 1000
             or names != (request["declarations"] if receipt["outcome"] == "verified" else [])):
         raise AMKLError("formal receipt commitments differ")
+    if "diagnostics" in receipt and receipt["outcome"] != "rejected":
+        raise AMKLError("formal diagnostics are only permitted on rejected receipts")
     if request["purpose"] == "inspect" and any(
             item["axioms"] or item["dependencies"] for item in receipt["results"]):
         raise AMKLError("type inspection cannot supply proof evidence")
