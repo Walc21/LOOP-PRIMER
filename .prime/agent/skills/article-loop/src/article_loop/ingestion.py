@@ -613,16 +613,19 @@ def validate_source_ready(root: str | Path, run_id: str) -> dict[str, Any]:
         raise IngestionError("M3 root is missing or unsafe")
     project = supplied.resolve()
     _validate_managed_directories(project)
+    store = DurableStore(project, read_only=True)
+    if store.snapshot(run_id)["state"] != State.SOURCE_READY.value:
+        raise IngestionError("M3 run is not SOURCE_READY")
+    events = store.read_events(run_id)
+    from .latex_source import MODE, verify
+
+    if any(event["payload"].get("source_mode") == MODE for event in events if event["state_to"] == "INGESTED"):
+        return verify(project, run_id, events)
     pdf = _inbox_pdf(project)
     digest = _sha256(pdf)
     expected_run = f"ingest-{digest}"
     if run_id != expected_run:
         raise IngestionError("explicit M3 run differs from the canonical PDF identity")
-    store = DurableStore(project, read_only=True)
-    snapshot = store.snapshot(run_id)
-    if snapshot["state"] != State.SOURCE_READY.value:
-        raise IngestionError("M3 run is not SOURCE_READY")
-    events = store.read_events(run_id)
     ready_events = [event for event in events if event["state_to"] == State.SOURCE_READY.value]
     if len(ready_events) != 1:
         raise IngestionError("M3 SOURCE_READY evidence is missing or ambiguous")
@@ -674,6 +677,15 @@ def validate_source_ready(root: str | Path, run_id: str) -> dict[str, Any]:
 
 
 def ingest(root: str | Path, *, fault: Callable[[str], None] | None = None) -> dict[str, Any]:
+    from .latex_source import ingest_tex
+
+    supplied = Path(root)
+    if supplied.is_symlink() or not supplied.is_dir():
+        raise IngestionError("project root is missing or unsafe")
+    return ingest_tex(supplied.resolve(), fault=fault)
+
+
+def ingest_legacy_pdf(root: str | Path, *, fault: Callable[[str], None] | None = None) -> dict[str, Any]:
     """Freeze inbox bytes, prepare all outputs, then recoverably publish M3."""
     supplied_root = Path(root)
     if supplied_root.is_symlink():

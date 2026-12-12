@@ -138,7 +138,7 @@ class OperationalRehearsal(unittest.TestCase):
                                              return_value=["producer-local", "juror-local", "producer-local:32k", "juror-local:32k"]))
             stack.enter_context(patch.object(runner.LocalOpenAICompatibleBackend, "complete",
                                              side_effect=complete))
-            runner.prepare(attempt_id=attempt.name, amkl_config=out / "amkl.json", amkl_cycles=2,
+            runner.prepare(_legacy_pdf=True, attempt_id=attempt.name, amkl_config=out / "amkl.json", amkl_cycles=2,
                            math_policy=out / "math-policy.json", source_dir=out / "source",
                            producer_model="producer-local", juror_model="juror-local",
                            producer_context_32k="producer-local:32k", juror_context_32k="juror-local:32k")

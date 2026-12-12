@@ -4,7 +4,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
-from article_loop import ChildHandle, FakeRLMAdapter, Orchestrator, OrchestrationError, PrimeRLMAdapter, ingest, run_cycle
+from article_loop.ingestion import ingest_legacy_pdf as ingest
+from article_loop import ChildHandle, FakeRLMAdapter, Orchestrator, OrchestrationError, PrimeRLMAdapter, run_cycle
 from article_loop.store import DurableStore, StoreError
 from article_loop.activation import ActivationPlanner, PlanningLimits
 from article_loop.blackboard import Impact

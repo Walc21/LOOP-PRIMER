@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `bfa23746442a8db52aa0a5d54daa2b95caea76d5577c02ddebb4aa378fab2e4e`
-- Registrado em: `2026-12-12T10:36:58Z`
-- Git: branch `liberdade-de-modelos`, HEAD `feb3d4b6aa87`
-- Arquivos relevantes: 482
+- Fingerprint das fontes: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
+- Registrado em: `2026-12-12T22:11:05Z`
+- Git: branch `sanitização-afrouxamento`, HEAD `338e58591cc6`
+- Arquivos relevantes: 491
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-12 | 196 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-12 | 201 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -335,6 +335,11 @@
 | `6778e0d1b` | 2026-12-11 | sem marco explícito | Consolida as três promoções e registra os ajustes do ciclo | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_… |
 | `e38af3601` | 2026-12-12 | sem marco explícito | Organiza acervo histórico e valida operação independente | .github/copilot-instructions.md, .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/skills/article-loop/SKILL.md, .prime/handoffs/02_para_03.md, .prime/handoffs/03_para_04.md |
 | `feb3d4b6a` | 2026-12-12 | sem marco explícito | Registra aceitação offline da versão integrada | arquivo-historico/README.md, arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
+| `4e8ae0fe2` | 2026-12-12 | sem marco explícito | Merge pull request #83 from Walc21/reorganização-e-arquivamento |  |
+| `46a24912d` | 2026-12-12 | sem marco explícito | Integra seleção de modelos, terminal e ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
+| `37f89b799` | 2026-12-12 | sem marco explícito | Merge pull request #84 from Walc21/liberdade-de-modelos |  |
+| `9f2cab461` | 2026-12-12 | sem marco explícito | Dimensiona inferência por contexto e registra execução OmniRoute | .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_lo… |
+| `338e58591` | 2026-12-12 | sem marco explícito | Adiciona devolução justificada antes do júri | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/in… |
 
 ## Decisões arquiteturais
 
@@ -438,6 +443,13 @@
 - ADR-099 — Seleção de modelos Luna por papel
 - ADR-100 — Terminal interativo e parada ao concluir ciclos
 - ADR-101 — Formalização pelo ALBERT
+- ADR-102 — Continuidade da síntese após falta de parecer técnico
+- ADR-103 — Parecer S20 antes do fechamento coletivo
+- ADR-104 — Inferência dimensionada pelo contexto
+- ADR-105 — Dependências entre propostas e encaminhamento a S20
+- ADR-106 — Devolução de insumos antes do júri
+- ADR-107 — Agente de manutenção após parada
+- ADR-108 — Fonte LaTeX e cópias vinculadas
 
 ## Atualizações de sessão
 
@@ -9509,3 +9521,402 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | added | `docs/execucoes/relatorio-limites-matematica-2026-12-12.md` | `-` | `b7f299400ae4` |
+
+### 2026-12-12T18:14:44Z — Conter a falta de parecer de S20 no nível da proposta em M6/M7.
+
+- Session ID: `session-fe7d7a7e8f959b31c237`
+- Fingerprint final: `160249691840d1198418e20b545a4393b4da1a1862b8f0f7560ccd4fcc7f48f6`
+- Git final: `37f89b7993a0`; status relevante: 6 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Registrar no pacote os IDs técnicos sem aprovação e excluir esses IDs e suas dependências da aplicação, com recibos preservados.
+
+**Decisões**
+
+- Preservar a sequência canônica, a aprovação S20 e os demais gates. Pacotes bloqueados sem causa verificável continuam barrando a síntese.
+
+**Validações**
+
+- 246 testes offline de contratos, M6, M7, isolamento de falhas, inferência e entrega. A regressão exercitou W11 após a consolidação de S20 e chegou aos gates locais.
+
+**Riscos/limites**
+
+- A alteração não elimina outros bloqueios do ciclo. Nenhuma execução com modelo real ou com o ALBERT foi iniciada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `f571883d0f1e` | `4537afad7eb1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `9e884575ce53` | `ca5b39ba4b6d` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `45f36156d1a4` | `6428daf05574` |
+| modified | `config/schemas/department-packet.schema.json` | `636d3ce4d7a3` | `3aac0cbb8ef8` |
+| modified | `control/test_m7_synthesis_gates.py` | `d96ec9482999` | `ed8c320fc5ae` |
+| modified | `docs/decisions.md` | `925bba66a997` | `a68e48cb443c` |
+
+### 2026-12-12T19:18:31Z — Separar parecer técnico de S20 do fechamento coletivo dos departamentos no runner routed.
+
+- Session ID: `session-26382e2b1ad8aff4a953`
+- Fingerprint final: `4732dcea5a461b4eb4b22ede88375a380b2ee0836dac2089f01429779a1a0816`
+- Git final: `37f89b7993a0`; status relevante: 21 item(ns)
+- Delta factual: 1 adicionados, 20 modificados, 0 removidos
+
+**Mudanças**
+
+- Registrar a fase dos W no journal. Entregar os pareceres de W21 e W22 em lote imutável antes de liberar os cinco DepartmentPackets.
+
+**Decisões**
+
+- S30 e os demais produtores iniciam sem pacote S20. A síntese recusa só operações técnicas sem aprovação e suas dependentes, preservando os gates locais.
+
+**Validações**
+
+- 235 testes offline de contratos, prompts, revisão AMKL, runner, terminal, M6, M7 e auditoria M13. A regressão percorre propostas de todos os departamentos, publicações antecipadas recusadas, aprovações, abstenções e merge.
+
+**Riscos/limites**
+
+- O parecer técnico usa uma visão de até 8 KiB por lote. Não houve inferência real nem execução do ALBERT.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/technical_review.py` | `-` | `cd494d67d399` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `cfa73c94830d` | `9168f7132977` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `073fcb9674b2` | `23ce58a15ccb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `3e153f1e2c69` | `0c140f112ca1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `4537afad7eb1` | `d35adf0ff443` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `ca5b39ba4b6d` | `8a2f3f8a6f8a` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `6428daf05574` | `48f28de5d50e` |
+| modified | `config/schemas/agent-proposal.schema.json` | `58e4da72ebbf` | `f6d1f7dadcf0` |
+| modified | `config/schemas/department-packet.schema.json` | `3aac0cbb8ef8` | `2599236318e9` |
+| modified | `control/fixtures/m4/agent_task.json` | `d8332b699469` | `5e98ba1b35e9` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `236a1ce6593c` | `0f22ad28a322` |
+| modified | `control/test_adr069_failure_containment.py` | `821d1959f0b9` | `4d9c8f514775` |
+| modified | `control/test_local_loopback_full_cycle.py` | `43aaf4be680a` | `5d3120e74e4e` |
+| modified | `control/test_m7_synthesis_gates.py` | `ed8c320fc5ae` | `ec72f7eb6556` |
+| modified | `docs/architecture.md` | `5a9a800d7ddf` | `4e54526111fe` |
+| modified | `docs/decisions.md` | `a68e48cb443c` | `3bc28cbaddc4` |
+| modified | `prompts/immutable/S20.md` | `8e93748a15db` | `536404a88513` |
+| modified | `prompts/immutable/S30.md` | `c9cc07e1a5f2` | `d466ededa543` |
+| modified | `prompts/immutable/S40.md` | `d5413f2b610b` | `b7f730f9e4b3` |
+| modified | `prompts/registry.json` | `7aa00e22c51e` | `eb4d84e44cf1` |
+| modified | `scripts/local_loopback_full_cycle.py` | `baee3af33702` | `30d1c85dddf1` |
+
+### 2026-12-12T19:30:02Z — Ciclo real OmniRoute sem ALBERT com o novo fechamento coletivo de M6.
+
+- Session ID: `session-7d61700a179a0eb96774`
+- Fingerprint final: `4732dcea5a461b4eb4b22ede88375a380b2ee0836dac2089f01429779a1a0816`
+- Git final: `37f89b7993a0`; status relevante: 21 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Decisões**
+
+- Verificar separadamente os dois modelos e preparar despacho direto após o catálogo exceder o teto de 1 MiB. Preservar o plano anterior sem despacho.
+
+**Validações**
+
+- A tentativa 855456dd-dfae-4603-bbc5-7b88b1760931 completou e auditou um ciclo de Divisores comuns e a troca de uma parcela, com PROMOTE, 15 chamadas conciliadas, 93370 tokens reportados e três provas admitidas pelo Lean local.
+- Último recibo W na sequência 50, WORKERS_SETTLED em 51 e pacotes S em 52 a 56. O lote de edição técnica ficou vazio.
+
+### 2026-12-12T19:55:29Z — Dimensionar inferência pela janela de contexto no terminal e descartar resultados recusados por ciclo.
+
+- Session ID: `session-f2707bb56e14674f9bc5`
+- Fingerprint final: `cfa12ae9c1e2365a0b6becbb7db7e55269aa95bbd45095952482ae269dba5819`
+- Git final: `37f89b7993a0`; status relevante: 27 item(ns)
+- Delta factual: 0 adicionados, 14 modificados, 0 removidos
+
+**Mudanças**
+
+- Adicionar perfil context-only para novas tentativas, sem cotas agregadas de tokens, gasto, chamadas, tentativas ou tempo total, com contabilidade e gates preservados.
+
+**Decisões**
+
+- Uma resposta recusada conciliada é descartada. O W volta a ser elegível no ciclo seguinte. Reservas incertas mantêm bloqueio.
+
+**Validações**
+
+- 137 testes offline aprovados. Uma entrada serializada acima de 32768 passou no teste do contexto. A run baf84610-dcae-4ba0-a9e5-3b43f226cd40 completou um ciclo com PROMOTE, sem ALBERT, com 22 chamadas conciliadas e 126092 tokens reportados. O maior teto calculado foi 78740.
+
+**Riscos/limites**
+
+- O ciclo vivo não produziu worker recusado. A API de gateway registra o limite observado localmente e mantém seus próprios limites upstream.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/amkl/operational.py` | `9168f7132977` | `c63efa9a2eea` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `65302caaaf21` | `58aa398dc852` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `365abc96ead4` | `f78bf5dc1c4f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `23ce58a15ccb` | `537f0b696e7b` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `0c140f112ca1` | `5bd34dfeb0f3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `04bcc3613e5a` | `008caccba346` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `b2cf2ee8fed5` | `f8d7ad06e6e1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/technical_review.py` | `cd494d67d399` | `07dddada5e95` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `48f28de5d50e` | `bfd382013d73` |
+| modified | `control/test_local_loopback_full_cycle.py` | `5d3120e74e4e` | `a4624afe605d` |
+| modified | `docs/decisions.md` | `3bc28cbaddc4` | `7b70aafba98d` |
+| modified | `docs/runbook.md` | `fb7637f2cce5` | `ccccb494c772` |
+| modified | `scripts/local_loopback_full_cycle.py` | `30d1c85dddf1` | `73376dac9564` |
+| modified | `scripts/loop_primer_terminal.py` | `a90152a15489` | `e091accd7930` |
+
+### 2026-12-12T20:00:00Z — Registrar o relatório da execução real do perfil context-only com OmniRoute e Lean local, sem ALBERT.
+
+- Session ID: `session-963ca2804bbec3376c44`
+- Fingerprint final: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
+- Git final: `37f89b7993a0`; status relevante: 28 item(ns)
+- Delta factual: 1 adicionados, 0 modificados, 0 removidos
+
+**Mudanças**
+
+- Adicionar docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md com o plano, a ordem M6, duas rodadas do júri, consumo observado e auditoria da promoção.
+
+**Validações**
+
+- Conferidas 12 referências locais e os vínculos do plano, da correção matemática, das três provas admitidas e das 22 chamadas conciliadas com 126092 tokens reportados.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md` | `-` | `f193bdc2f74c` |
+
+### 2026-12-12T20:06:13Z — Executar uma tentativa de um ciclo com OmniRoute e ALBERT sobre uma fonte aritmética compatível.
+
+- Session ID: `session-6d5f794ad8c48ada21d8`
+- Fingerprint final: `950b3318c850744da64c6fd528343d0c76eb787014367129784368221d3e0459`
+- Git final: `9f2cab46169f`; status relevante: 0 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Validações**
+
+- Leanify com Lean 4.34.0 certificou os bytes da fonte no preflight local. A tentativa d4c68bc5-76a7-4e09-a51e-5d05ab942a86 conciliou 4 chamadas e 22067 tokens, e os cinco pacotes M6 ficaram complete após WORKERS_SETTLED.
+
+**Riscos/limites**
+
+- A síntese bloqueou antes da candidata e do gate ALBERT porque W11 declarou S20 no campo dependencies, que exige IDs de propostas. O runner registrou zero ciclos completos e preservou a tentativa como não recuperável.
+
+### 2026-12-12T20:23:45Z — ADR-105 separa encaminhamento a S20 e dependências entre propostas
+
+- Session ID: `session-757b65b8f51b71ff1c31`
+- Fingerprint final: `0ec326dbceb4613fdccbfdc96b2ddc2ae2f099d29fa632102b42a895c2952e52`
+- Git final: `9f2cab46169f`; status relevante: 28 item(ns)
+- Delta factual: 0 adicionados, 28 modificados, 0 removidos
+
+**Mudanças**
+
+- O schema de inferência dos 15 workers passou a omitir dependencies. O LOOP preenche a lista vazia na proposta canônica e as instruções indicam risk.technical_effect_possible para encaminhar mudanças técnicas a S20.
+- M7 exclui propostas com referências ausentes ou ciclos e suas dependentes. Recibos, hashes e motivos ficam congelados. Propostas independentes seguem para aplicação.
+
+**Validações**
+
+- 196 testes offline passaram, incluindo rejeição de S20 como ID, preservação de dependências válidas, replay e montagem da candidata.
+- OmniRoute e ALBERT, tentativa attempt-6caa5f3f-e391-4322-abf2-b88e01fbdea7, com quatro chamadas conciliadas e 21316 tokens. W11 retornou proposta canônica com dependencies vazio. A síntese montou a candidata c-5c8a83146972de824794e96deffe93e4.
+- A candidata parou no gate após W41 substituir paper.tex por texto sem begin{document}. A reprodução offline com os mesmos bytes confirmou a recusa de leanify check. O ALBERT certificou a fonte original como controle offline.
+
+**Riscos/limites**
+
+- A tentativa terminou em CANDIDATE_BUILT com gates_failed, sem ciclo completo ou promoção.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `5bd34dfeb0f3` | `25c9ec057e27` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `8a2f3f8a6f8a` | `5a4433f8e9ab` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `bfd382013d73` | `9b180b4f13c9` |
+| modified | `control/fixtures/m4/agent_task.json` | `5e98ba1b35e9` | `be3a76ab27cd` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `0f22ad28a322` | `68eae4d51131` |
+| modified | `control/test_adr067_proposal_screening.py` | `1d3d1f803305` | `06ecc655d0e8` |
+| modified | `control/test_adr069_failure_containment.py` | `4d9c8f514775` | `83e5cd981edd` |
+| modified | `control/test_adr075_review_contract.py` | `be2786b044fe` | `357c1a9ff929` |
+| modified | `control/test_m125_inference_routing.py` | `b7f794b00d86` | `0ffb877eed34` |
+| modified | `control/test_m4_prompts.py` | `f993d6bfed35` | `1167ae2c4ebd` |
+| modified | `docs/decisions.md` | `7b70aafba98d` | `ebe71b5dcbc0` |
+| modified | `prompts/immutable/W11.md` | `2ebd5db03463` | `252ff2b38e90` |
+| modified | `prompts/immutable/W12.md` | `628d22963904` | `7ad53b93c7d3` |
+| modified | `prompts/immutable/W13.md` | `304b43994e91` | `9280bfe8fc09` |
+| modified | `prompts/immutable/W21.md` | `b72a2f204e3d` | `35fe7e68be33` |
+| modified | `prompts/immutable/W22.md` | `6be0be1bea11` | `e57d8d21930d` |
+| modified | `prompts/immutable/W23.md` | `07e43ac1939c` | `ec1489150fbf` |
+| modified | `prompts/immutable/W31.md` | `f896d54f9269` | `eeba9c10717f` |
+| modified | `prompts/immutable/W32.md` | `aa17c2159056` | `780c944e47f0` |
+| modified | `prompts/immutable/W33.md` | `4cc8057e8f1a` | `64221c83ed9c` |
+| modified | `prompts/immutable/W41.md` | `fe2d53f0c40b` | `8f14de9ab544` |
+| modified | `prompts/immutable/W42.md` | `c8e1c9e92bf0` | `82dbac8182ae` |
+| modified | `prompts/immutable/W43.md` | `f5b843c0d6c5` | `527ef9b74332` |
+| modified | `prompts/immutable/W51.md` | `61b7b92e9eb5` | `9474a22def89` |
+| modified | `prompts/immutable/W52.md` | `9c754e8c3e51` | `4cb53fc9ea64` |
+| modified | `prompts/immutable/W53.md` | `62d26e4d6a87` | `640ef8382dc0` |
+| modified | `prompts/immutable/global.md` | `5208c566bdda` | `205e5aa2ce35` |
+| modified | `prompts/registry.json` | `eb4d84e44cf1` | `0fd06f81a699` |
+
+### 2026-12-12T20:59:43Z — ADR-106 implementa devolução justificada antes do júri
+
+- Session ID: `session-adb623b4b7122893a2eb`
+- Fingerprint final: `b5d8d83c4e1fc0221057fa1f9bc4e4c1331b721b44e7e4af0979d3b8ea9e7721`
+- Git final: `9f2cab46169f`; status relevante: 38 item(ns)
+- Delta factual: 1 adicionados, 14 modificados, 0 removidos
+
+**Mudanças**
+
+- O worker pode devolver a tarefa com motivo e pergunta. A CLI apresenta o pedido ao operador e o despacho aguarda esclarecimento ou dispensa da contribuição.
+- W21 e W22 devolvem rejeições de escopo e de operações ao worker autor e reavaliam após a réplica. A proposta original e os recibos permanecem vinculados. A auditoria verifica as respostas intermediárias.
+
+**Decisões**
+
+- M00 e departamentos continuam coordenadores locais no runner. O fluxo de devolução é anterior ao júri e conserva as guardas de origem, contexto e reconciliação.
+
+**Validações**
+
+- As duas baterias locais executaram 288 testes com sucesso. A regressão simulada confirmou espera do W11, réplica de W51 para W22, conclusão auditada do ciclo e rejeição de evidência adulterada.
+
+**Riscos/limites**
+
+- Nenhuma tentativa real com OmniRoute foi iniciada nesta alteração.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/prejury_feedback.py` | `-` | `9e06d1d9e432` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `f78bf5dc1c4f` | `b89f23cc9046` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `537f0b696e7b` | `0c92fd605afd` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `25c9ec057e27` | `06c7e3387f89` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `d35adf0ff443` | `a9c905fe915a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `6edec7db4a7d` | `4d974aa2c034` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `9b180b4f13c9` | `14cb893d7277` |
+| modified | `config/schemas/agent-proposal.schema.json` | `f6d1f7dadcf0` | `f390eb32b7f1` |
+| modified | `control/fixtures/m4/agent_task.json` | `be3a76ab27cd` | `9a2ac0609e44` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `68eae4d51131` | `39fbffef0c3d` |
+| modified | `control/test_local_loopback_full_cycle.py` | `a4624afe605d` | `b8b56d4878a6` |
+| modified | `docs/decisions.md` | `ebe71b5dcbc0` | `63fa7f810c45` |
+| modified | `docs/runbook.md` | `ccccb494c772` | `0ba22e0264ff` |
+| modified | `scripts/local_loopback_full_cycle.py` | `73376dac9564` | `04d3bef18b37` |
+| modified | `scripts/loop_primer_terminal.py` | `e091accd7930` | `51bb4ed92e78` |
+
+### 2026-12-12T21:27:57Z — ADR-107 adiciona agente Terra de manutenção para paradas registradas
+
+- Session ID: `session-69bf8b8a240f3537b228`
+- Fingerprint final: `9929f765c0dc53b8becfb03d287ad5f768e3e53823e33f5ae55a3cd20b47dc04`
+- Git final: `338e58591cc6`; status relevante: 12 item(ns)
+- Delta factual: 4 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- O runner registra uma janela móvel de cinco minutos. O plano do terminal pode autorizar um diagnóstico via OmniRoute isolado com chatgpt/gpt-6.1-terra. O incidente e a disposição são preservados em state/maintenance.
+- A devolução vincula o recibo e a tarefa originais. Uma nova tentativa autorizada reapresenta a contribuição do mesmo worker ao gate usando a mesma fonte, o mesmo escopo e o mesmo verificador.
+
+**Decisões**
+
+- Usar a referência de monitoramento do ZIP. O agente opera sobre metadados estruturados, sem edição de código ou retomada da tentativa congelada.
+
+**Validações**
+
+- 66 testes offline passaram. No teste integrado, respostas de IA simuladas reproduziram a recusa real do ALBERT ao TeX de W41, reapresentação em tentativa nova e CYCLE_COMPLETE certificado. A primeira tentativa foi preservada.
+
+**Riscos/limites**
+
+- A atribuição automática está ligada à alteração estrutural comprovada do TeX principal. Término abrupto do processo sem registro não aciona o monitor. O transporte remoto não foi exercitado ao vivo.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/__init__.py` | `-` | `7ad7aecf52f8` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/monitor.py` | `-` | `1dc1c576cf8e` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/transport.py` | `-` | `ecbbf1cc91c1` |
+| added | `control/test_maintenance_harness.py` | `-` | `1581e8c95900` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `0c92fd605afd` | `bcd1b774e918` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `14cb893d7277` | `2b22e1832fe9` |
+| modified | `control/test_albert.py` | `aa4fd22fb1b6` | `e51d37df6221` |
+| modified | `control/test_local_loopback_full_cycle.py` | `b8b56d4878a6` | `ce8ce9b2c96b` |
+| modified | `docs/decisions.md` | `63fa7f810c45` | `e09d92e55c27` |
+| modified | `docs/runbook.md` | `0ba22e0264ff` | `547a1f80cffc` |
+| modified | `scripts/local_loopback_full_cycle.py` | `04d3bef18b37` | `71043d5d551f` |
+| modified | `scripts/loop_primer_terminal.py` | `51bb4ed92e78` | `f729f820404a` |
+
+### 2026-12-12T21:39:42Z — Execução real de limites_matematica com manutenção Terra e teto de dez ciclos
+
+- Session ID: `session-505bda6eb9089e2760d1`
+- Fingerprint final: `9929f765c0dc53b8becfb03d287ad5f768e3e53823e33f5ae55a3cd20b47dc04`
+- Git final: `338e58591cc6`; status relevante: 12 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Decisões**
+
+- Usar o PDF e o TeX de Downloads cujos hashes coincidem com o ensaio anterior. Usar OmniRoute com a seleção do repositório, ALBERT, manutenção habilitada e sem limite por sequência sem champion.
+
+**Validações**
+
+- Tentativa attempt-26f9411c-0064-4a3e-8104-76136b3bc8be. Catálogo autenticado confirmou GPT-6 Luna, GPT-5.6 Luna e GPT-6.1 Terra. Pré-verificação aprovada e PDF congelado conferido.
+- Zero ciclos completos. W31 e W51 foram descartados por saída inválida. W21 e W22 excederam o contexto antes de chamar a API. W11 e W41 ficaram sem aprovação S20. A síntese vazia foi registrada e a construção falhou em source_proposal_ids e proposal_ids, que exigem pelo menos um item na candidata.
+- Quatro chamadas científicas conciliadas, 49420 tokens reportados, zero reservas abertas. Uma chamada de manutenção Terra com 557 tokens reportados registrou diagnóstico inconclusivo. Nenhuma candidata, verificação ALBERT, júri ou PDF final foi produzido.
+
+### 2026-12-12T22:11:05Z — ADR-108 usa LaTeX como fonte operacional com três cópias vinculadas
+
+- Session ID: `session-21186ec477109f9ec78a`
+- Fingerprint final: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
+- Git final: `338e58591cc6`; status relevante: 43 item(ns)
+- Delta factual: 2 adicionados, 37 modificados, 0 removidos
+
+**Mudanças**
+
+- A CLI e o runner operacionais recebem paper.tex. O plano e os eventos registram backup, contexto e base para edição com caminhos e SHA-256 próprios.
+- M3 indexa o conteúdo do TeX. Os gates e a entrega vinculam o TeX da candidata ao destino da disposição.
+
+**Decisões**
+
+- O PDF permanece como derivado da verificação de apresentação. As tentativas históricas em PDF mantêm o contrato de auditoria original.
+
+**Validações**
+
+- 106 testes de regressão passaram. Dois ciclos com ALBERT e Lean reais e inferência simulada passaram, incluindo reapresentação pela manutenção.
+- O backup em PDF de uma tentativa anterior foi verificado em leitura, e o teste da evidência final rejeitou alteração no TeX publicado.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/latex_source.py` | `-` | `f441a20d8c0c` |
+| added | `control/test_latex_source.py` | `-` | `f56e6f7e1f7e` |
+| modified | `.prime/agent/prompts/article-bootstrap.md` | `e2c6a78b7ba5` | `1b46103551a0` |
+| modified | `.prime/agent/skills/article-loop/SKILL.md` | `55244b7db9d4` | `42568954836d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/__init__.py` | `3ef7ad262fc4` | `e1e4437fede2` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `b89f23cc9046` | `862714e7d4eb` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `bcd1b774e918` | `6a8cfc62124f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `1c0a283ee0fe` | `69236e4b36be` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/ingestion.py` | `fccf4779068a` | `77ffeb8f9b09` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `a9c905fe915a` | `192c08dced52` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/policy.py` | `d2dcca719019` | `e655e793d572` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `2b22e1832fe9` | `6ceda78beff4` |
+| modified | `config/schemas/final-gate-report.schema.json` | `ede3c466919b` | `2bec8f45a66f` |
+| modified | `config/schemas/final-report.schema.json` | `dd19b7227a10` | `15071d9abf1c` |
+| modified | `control/amkl_cumulative_integration.py` | `c187a515ac71` | `06c95d2bf7d5` |
+| modified | `control/amkl_operational_integration.py` | `b5fa7499d725` | `4081522c6f53` |
+| modified | `control/m13_fixture.py` | `17c44619e227` | `547e993d4176` |
+| modified | `control/test_adr070_input.py` | `8ef2b049da03` | `c8b5a411f062` |
+| modified | `control/test_adr070_rehearsal.py` | `c86a68fba208` | `f344e56e3fdc` |
+| modified | `control/test_albert.py` | `e51d37df6221` | `f6870237d495` |
+| modified | `control/test_amkl_experiment.py` | `9b2242953816` | `f7b24efd93b6` |
+| modified | `control/test_amkl_luna_local.py` | `ebeb72b17842` | `cf9f20ea9ffb` |
+| modified | `control/test_amkl_study.py` | `848453e51814` | `59a128bd5cfa` |
+| modified | `control/test_local_loopback_full_cycle.py` | `ce8ce9b2c96b` | `1e8c9b61d81a` |
+| modified | `control/test_loop_primer_terminal.py` | `e8560f047e9a` | `6e1ab744e0f3` |
+| modified | `control/test_m11_commands.py` | `1afbd8467529` | `308eb4863cfe` |
+| modified | `control/test_m1251_dual_execution.py` | `5b6ebdd44c63` | `c45a0cf315ff` |
+| modified | `control/test_m3_ingestion.py` | `b0874f8c8e3b` | `68d2f271d879` |
+| modified | `control/test_m6_orchestration.py` | `f97275a91230` | `fd3e2fc7b923` |
+| modified | `control/test_m7_synthesis_gates.py` | `ec72f7eb6556` | `0a3802952f14` |
+| modified | `control/test_m8_evaluation.py` | `7af2e9b4f682` | `8782685f9923` |
+| modified | `control/test_m9_diagnosis.py` | `fc822010cc37` | `3c2ba880144c` |
+| modified | `docs/architecture.md` | `4e54526111fe` | `36ff405697a6` |
+| modified | `docs/decisions.md` | `e09d92e55c27` | `7a9f20792912` |
+| modified | `docs/runbook.md` | `547a1f80cffc` | `37b593122fd4` |
+| modified | `docs/templates-entrada.md` | `457922b85ee5` | `93c7a40094df` |
+| modified | `scripts/article_loop_command.py` | `3a628f0c127e` | `d1a414410548` |
+| modified | `scripts/local_loopback_full_cycle.py` | `71043d5d551f` | `ffea729f6115` |
+| modified | `scripts/loop_primer_terminal.py` | `f729f820404a` | `a84d2793c393` |

@@ -14,10 +14,8 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import textwrap
 import time
-from zipfile import ZipFile
-
-import yaml
 
 if __package__:
     from . import local_loopback_full_cycle as runner
@@ -25,7 +23,8 @@ else:
     import local_loopback_full_cycle as runner
 from article_loop.gateway_evidence import luna_model_group
 from article_loop.inference import credential_usable
-from article_loop.ingestion import IngestionError, _latex_structurally_valid, _zip_info
+from article_loop.ingestion import IngestionError
+from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text
 
 
 ROLE_IDS = (*runner.WORKER_ROLES, *runner.AMKL_REVIEW_ROLES)
@@ -60,16 +59,17 @@ def draw(screen, title, lines, footer=""):
     screen.refresh()
 
 
-def field(screen, title, label, *, lines=(), secret=False, hint="", initial=""):
+def field(screen, title, label, *, lines=(), secret=False, hint="", initial="", scroll_lines=False):
     buffer = list(initial)
     cursor = len(buffer)
+    line_offset = 0
     while True:
         width = screen.getmaxyx()[1]
         value = "*" * len(buffer) if secret else "".join(buffer)
         if len(value) > max(1, width - 5):
             offset = max(0, cursor - max(1, width - 5))
             value = value[offset:]
-        draw(screen, title, [label, "> " + value, *lines], hint or "Enter confirma · Esc sai")
+        draw(screen, title, [label, "> " + value, *lines[line_offset:]], hint or "Enter confirma · Esc sai")
         key = screen.get_wch()
         if key in ("\n", "\r", curses.KEY_ENTER):
             return "".join(buffer)
@@ -91,6 +91,10 @@ def field(screen, title, label, *, lines=(), secret=False, hint="", initial=""):
             cursor = 0
         elif key == curses.KEY_END:
             cursor = len(buffer)
+        elif scroll_lines and key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+            page = max(1, screen.getmaxyx()[0] - 7)
+            movement = page if key == curses.KEY_NPAGE else -page
+            line_offset = min(max(0, len(lines) - page), max(0, line_offset + movement))
         elif isinstance(key, str) and key.isprintable() and len(buffer) < 4096:
             buffer.insert(cursor, key)
             cursor += 1
@@ -237,24 +241,12 @@ def stage_file(source, destination, maximum):
     destination.write_bytes(data)
 
 
-def stage_sources(directory, pdf, archive, latex, limits):
-    stage_file(pdf, directory / "artigo.pdf", limits["maximum_pdf_bytes"])
-    source_zip = directory / "source.zip"
-    if archive is not None:
-        stage_file(archive, source_zip, 2 * limits["maximum_zip_total_bytes"])
-        _zip_info(source_zip, limits)
-    if latex is not None:
-        staged_tex = directory / "paper.tex"
-        stage_file(latex, staged_tex, limits["maximum_zip_member_bytes"])
-        raw = staged_tex.read_bytes()
-        if not _latex_structurally_valid(raw.decode("utf-8")):
-            raise TerminalError("Selecione um .tex principal completo em UTF-8.")
-        with ZipFile(source_zip, "a") as packed:
-            if "paper.tex" not in packed.namelist():
-                packed.write(staged_tex, "paper.tex")
-            elif packed.read("paper.tex") != raw:
-                raise TerminalError("O .tex selecionado diverge do paper.tex que já está no ZIP.")
-        _zip_info(source_zip, limits)
+def stage_latex(directory, latex):
+    if latex.suffix.lower() != ".tex":
+        raise TerminalError("Selecione um arquivo .tex.")
+    staged = directory / TEX_INPUT.name
+    stage_file(latex, staged, MAX_TEX_BYTES)
+    checked_text(staged.read_bytes())
 
 
 def ask_limit(screen, label, *, total=False, previous=None):
@@ -294,8 +286,28 @@ def show_progress(attempt, elapsed):
     if reasons:
         lines.append("Parada  " + " e ".join(STOP_LABELS.get(item, item) for item in reasons))
     else:
-        lines.append(f"Acompanhando ciclo {completed + 1}")
+        attempt_root = runner._attempt_dir(attempt)
+        incident = attempt_root / "state/maintenance/incident.json"
+        lines.append("Agente de manutenção avaliando a parada" if incident.is_file()
+                     else f"Acompanhando ciclo {completed + 1}")
     return lines
+
+
+def reply_to_return(screen, attempt, request, api_key):
+    width = max(1, screen.getmaxyx()[1] - 2)
+    lines = []
+    for label, name in (("Motivo", "reason"), ("Pedido", "question")):
+        safe = "".join(char if char.isprintable() else " " for char in request[name])
+        sanitized = " ".join(safe.replace(api_key, "[oculto]").split())
+        lines.extend(textwrap.wrap(f"{label} — {sanitized}", width))
+    try:
+        answer = field(screen, "06  Entrada devolvida",
+                       f"{request['from_role']} aguarda esclarecimento",
+                       lines=lines, scroll_lines=True, hint="Enter envia · PgUp/PgDn rola · Esc dispensa").strip()
+    except Cancelled:
+        answer = None
+    if answer != "":
+        runner.reply_to_input(attempt, request["id"], answer)
 
 
 def run_child(screen, title, arguments, key, *, attempt=None):
@@ -305,6 +317,13 @@ def run_child(screen, title, arguments, key, *, attempt=None):
         while not pending.done():
             elapsed = int(time.monotonic() - started)
             try:
+                if attempt and (returns := runner.pending_inputs(attempt)):
+                    try:
+                        reply_to_return(screen, attempt, returns[0], key)
+                    except runner.LocalCycleError as error:
+                        if not pending.done():
+                            notice(screen, title, [str(error)])
+                    continue
                 lines = show_progress(attempt, elapsed) if attempt else ["Verificando entradas e congelando o plano."]
                 draw(screen, title, lines, "Ctrl+C solicita interrupção")
                 time.sleep(0.35)
@@ -334,12 +353,23 @@ def prepare_and_run(screen, arguments, key, total, without):
     attempt, digest = plan["attempt_id"], plan["plan_sha256"]
     frozen = plan["limits"]
     summary = [f"Ciclos completos  {total if total is not None else 'sem teto'}",
-               f"Sem champion    {without if without is not None else 'sem limite'}",
-               f"Teto técnico    {frozen['max_calls']} chamadas · {frozen['max_tokens']} tokens",
-               f"Prazo técnico   {frozen['max_wall_seconds']} segundos",
-               f"Tentativa       {attempt}"]
+               f"Sem champion    {without if without is not None else 'sem limite'}"]
+    if frozen["max_calls"] is None:
+        summary.append("Inferência      Dimensionada pelo contexto")
+    else:
+        summary.extend([f"Teto técnico    {frozen['max_calls']} chamadas · {frozen['max_tokens']} tokens",
+                        f"Prazo técnico   {frozen['max_wall_seconds']} segundos"])
+    summary.append(f"Tentativa       {attempt}")
+    if runner.maintenance_harness.authorized(plan):
+        summary.append("Em caso de bloqueio, uma consulta ao GPT-6.1 Terra pode usar 5 min de eventos.")
+    if plan.get("maintenance_handoff"):
+        summary.append(f"Devolução       {plan['maintenance_handoff']['role']} vai reapresentar a tarefa original")
+    if source_copies := plan.get("source_copies"):
+        for role, label in (("original", "Original congelado"), ("context", "Contexto dos workers"),
+                            ("editable", "Base para edição")):
+            summary.extend((label, source_copies[role]["sha256"]))
     confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
-                         lines=summary)
+                         lines=summary, scroll_lines=True, hint="Enter confirma · PgUp/PgDn revê o plano · Esc sai")
     if confirmation != "INICIAR":
         raise Cancelled(f"Tentativa preparada: {attempt}")
     code, outcome = run_child(screen, "06  Execução", ["run", "--attempt-id", attempt, "--plan-sha256", digest],
@@ -364,9 +394,7 @@ def wizard(screen, options):
                for role in ROLE_IDS}
     pick_models(screen, models, choices)
 
-    pdf = ask_path(screen, "03  Arquivos de entrada", "Caminho do PDF")
-    archive = ask_path(screen, "03  Arquivos de entrada", "Caminho do ZIP de fontes (opcional)", optional=True)
-    latex = ask_path(screen, "03  Arquivos de entrada", "Caminho do .tex principal (opcional)", optional=True)
+    latex = ask_path(screen, "03  Fonte LaTeX", "Caminho do arquivo .tex")
     total = ask_limit(screen, "Total de ciclos completos", total=True, previous=previous_cycles.max_completed_cycles)
     without = ask_limit(screen, "Ciclos consecutivos sem novo champion para parar",
                         previous=previous_cycles.max_cycles_without_champion)
@@ -381,14 +409,17 @@ def wizard(screen, options):
     else:
         formalization = ["--albert-root", str(options.albert_root.expanduser().absolute())]
 
-    limits = yaml.safe_load((root / "config/gates.yaml").read_bytes())["source_ready"]
     with TemporaryDirectory(prefix="loop-primer-entrada-") as temporary:
         directory = Path(temporary)
-        stage_sources(directory, pdf, archive, latex, limits)
+        stage_latex(directory, latex)
         model_file = directory / "models.json"
-        arguments = ["prepare", "--luna-models", str(model_file), "--source-dir", str(directory),
+        arguments = ["prepare", "--context-only", "--luna-models", str(model_file), "--source-dir", str(directory),
                      *formalization,
                      "--cycle-limit", str(total) if total is not None else "unlimited"]
+        if not getattr(options, "no_maintenance", False):
+            arguments.append("--maintenance")
+        if previous := getattr(options, "maintenance_from", None):
+            arguments += ["--maintenance-from", previous]
         if without is not None:
             arguments += ["--championless-limit", str(without)]
         if options.formal_cooperation:
@@ -397,6 +428,20 @@ def wizard(screen, options):
             model_file.write_text(json.dumps(choices), encoding="utf-8")
             code, outcome, attempt = prepare_and_run(screen, arguments, key, total, without)
             correction = outcome.get("terminal_correction")
+            incident = outcome.get("maintenance") or {}
+            disposition = incident.get("disposition") or {}
+            if attempt is not None and disposition.get("action") == "return" and "--maintenance-from" not in arguments:
+                diagnosis = report_status({"cause": incident["diagnosis"]["reason"]}, key)
+                try:
+                    answer = field(screen, "07  Devolução da manutenção",
+                                   f"{disposition['role']} pode refazer a tarefa para {disposition['reviewer']}.",
+                                   lines=textwrap.wrap(diagnosis, max(1, screen.getmaxyx()[1] - 2)),
+                                   scroll_lines=True, hint="Digite REFAZER para preparar outra tentativa · Enter encerra")
+                except Cancelled:
+                    answer = ""
+                if answer == "REFAZER":
+                    arguments += ["--maintenance-from", attempt]
+                    continue
             if code == 0 or not isinstance(correction, dict) or correction.get("field") not in ("credential", "models"):
                 break
             is_key = correction["field"] == "credential"
@@ -416,7 +461,14 @@ def wizard(screen, options):
     if attempt is None:
         raise TerminalError(report_status(outcome, key))
     progress = show_progress(attempt, 0)
+    incident = outcome.get("maintenance") or {}
+    maintenance_summary = []
+    if incident.get("diagnosis"):
+        maintenance_summary = [report_status({"cause": incident["diagnosis"]["reason"]}, key)]
+    elif incident:
+        maintenance_summary = ["Manutenção  " + incident["status"]]
     notice(screen, "06  Resultado", [report_status(outcome, key), str(runner.RUNTIME_RELATIVE / attempt),
+                                     *maintenance_summary,
                                      *[line for line in progress if not line.startswith(("Tempo", "Acompanhando"))]])
     return code
 
@@ -429,6 +481,8 @@ def main(argv=None):
     parser.add_argument("--albert-root", type=Path, default=runner.albert.DEFAULT_ROOT,
                         help="pasta da instalação local do ALBERT")
     parser.add_argument("--formal-cooperation", action="store_true", help="preparar um apêndice com cooperação formal")
+    parser.add_argument("--no-maintenance", action="store_true", help="executar sem o diagnóstico Terra")
+    parser.add_argument("--maintenance-from", help="tentativa anterior com devolução")
     options = parser.parse_args(argv)
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         parser.error("execute loop-primer em um terminal interativo")

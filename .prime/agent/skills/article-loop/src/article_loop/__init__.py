@@ -1,4 +1,6 @@
 """Public API."""
+from pathlib import Path
+
 from .state_machine import State, TransitionError
 from .store import DurableStore, IntegrityError, StopRequested, StoreError
 from .ingestion import IngestionError, SourceReadyError, ingest, validate_source_ready
@@ -66,7 +68,11 @@ from .m6_smoke import (
 
 __version__ = "0.7.0"
 
-async def bootstrap(pdf_path, root="."): return await Orchestrator(root).bootstrap(pdf_path)
+async def bootstrap(tex_path, root="."):
+    source = Path(tex_path)
+    if source.suffix.lower() != ".tex":
+        raise OrchestrationError("bootstrap requires the canonical LaTeX inbox file")
+    return await Orchestrator(root).bootstrap(source)
 async def preflight(root="."): return await Orchestrator(root).preflight()
 async def run_cycle(root=".", cycle_id=None, dry_run=False): return await Orchestrator(root).run_cycle(cycle_id=cycle_id, dry_run=dry_run)
 async def status(root="."): return await Orchestrator(root).status()

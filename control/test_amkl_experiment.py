@@ -158,7 +158,7 @@ class ExperimentPlanTests(unittest.TestCase):
         with patch.object(runner, "ROOT", project), \
                 patch.object(runner.RunSettings, "verifier", lambda self: None):
             prepared = runner.prepare(
-                producer_model="producer-local", juror_model="juror-local",
+                _legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                 attempt_id=produced["attempt_id"], amkl_config=self.out / "cell/amkl.json",
                 amkl_cycles=2, math_policy=self.out / "cell/math-policy.json",
                 source_dir=self.out / "cell/source",

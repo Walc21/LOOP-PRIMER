@@ -87,6 +87,10 @@ class InferenceRoutingError(InferenceError):
     """No authorized deterministic route exists."""
 
 
+class InferenceContextExceeded(InferenceRoutingError):
+    """The compiled messages cannot fit the model's declared context."""
+
+
 class InferenceIntegrityError(InferenceError):
     """A route or receipt is unsafe, corrupt, or conflicting."""
 
@@ -126,6 +130,9 @@ class InferenceSchemaRejected(InferenceOutputError):
     def __init__(self, message: str, *, call_id: str, receipt_id: str, response_hash: str | None):
         super().__init__(message)
         self.call_id, self.receipt_id, self.response_hash = call_id, receipt_id, response_hash
+
+
+DISCARDABLE_PROVIDER_FAILURES = frozenset({"PROVIDER_COMPLETION_INCOMPLETE", "PROVIDER_TOKEN_OVERRUN"})
 
 
 def credential_usable(value: str | None) -> bool:
@@ -420,11 +427,15 @@ class ModelRegistry:
     }
 
     def __init__(self, policy: Mapping[str, Any], *, privacy_mode: str | None = None):
-        if not isinstance(policy, Mapping) or set(policy) - {"generation", "observe_cost_only"} != self._POLICY_FIELDS:
+        if not isinstance(policy, Mapping) or set(policy) - {"generation", "observe_cost_only", "context_only"} != self._POLICY_FIELDS:
             raise InferenceConfigError("inference policy fields are invalid")
         self.observe_cost_only = policy.get("observe_cost_only", False)
         if type(self.observe_cost_only) is not bool:
             raise InferenceConfigError("inference.observe_cost_only must be boolean")
+        self.context_only = policy.get("context_only", False)
+        if type(self.context_only) is not bool or self.context_only and (
+                not self.observe_cost_only or "generation" not in policy):
+            raise InferenceConfigError("context-only admission requires observation-only generation")
         if policy.get("schema_version") != SCHEMA_VERSION or policy.get("routing_mode") != "deterministic":
             raise InferenceConfigError("inference policy version/mode is invalid")
         for field in ("enabled", "allow_local", "allow_remote", "allow_paid"):
@@ -573,7 +584,7 @@ class ModelRegistry:
         context_limit = _bounded_int(raw.get("context_limit"), "context_limit", positive=True)
         max_output_tokens = _bounded_int(raw.get("max_output_tokens"), "max_output_tokens", positive=True)
         timeout_seconds = _bounded_int(raw.get("timeout_seconds"), "timeout_seconds", positive=True)
-        if max_output_tokens > min(context_limit, MAX_OUTPUT_TOKENS):
+        if max_output_tokens > context_limit or (not self.context_only and max_output_tokens > MAX_OUTPUT_TOKENS):
             raise InferenceConfigError("target output limit exceeds context limit")
         group = _safe_id(raw.get("independence_group"), "independence_group")
         endpoint = raw.get("endpoint")
@@ -781,6 +792,13 @@ class ModelRegistry:
         return self.luna_local_generation and self.observe_cost_only
 
     def output_limit(self, role: str, target: InferenceTarget) -> int:
+        if self.context_only:
+            from .inference_providers import AMKL_REVIEW_ROLES
+
+            meta = AMKL_REVIEW_ROLES["meta-reviewer"]
+            jurors = set(AMKL_REVIEW_ROLES.values()) - {meta}
+            receiver = self.role_routes.get(meta) if role in jurors else None
+            return min(target.context_limit, self.target(receiver["targets"][0]).context_limit) if receiver else target.context_limit
         if self.generation is None:
             return target.max_output_tokens
         return min(
@@ -874,13 +892,10 @@ class InferenceRequest:
         _bounded_int(self.cycle_id, "request.cycle_id")
         _bounded_int(self.estimate_tokens, "request.estimate_tokens")
         _bounded_int(self.max_output_tokens, "request.max_output_tokens", positive=True)
-        if self.max_output_tokens > MAX_OUTPUT_TOKENS or (
-            self.requested_output_tokens is not None and (
-                type(self.requested_output_tokens) is not int
-                or not self.max_output_tokens <= self.requested_output_tokens <= MAX_OUTPUT_TOKENS
-            )
-        ):
-            raise InferenceConfigError("request generation ceiling is invalid")
+        if self.requested_output_tokens is not None:
+            _bounded_int(self.requested_output_tokens, "request.requested_output_tokens", positive=True)
+            if self.max_output_tokens > self.requested_output_tokens:
+                raise InferenceConfigError("request generation ceiling is invalid")
         _bounded_int(self.attempt, "request.attempt")
         if type(self.extra_judgment) is not bool or type(self.jury) is not bool:
             raise InferenceConfigError("request flags are invalid")
@@ -1156,7 +1171,8 @@ def agent_proposal_payload_schema(
     fields = set(properties)
     base = _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS
     # Frozen attempts carry the earlier schema, which has no proof field.
-    if fields - {_LEAN_PROOF_FIELD, "scope_reviews"} != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
+    optional = {_LEAN_PROOF_FIELD, "scope_reviews", "technical_reviews", "input_return"}
+    if fields - optional != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
         raise InferenceIntegrityError("AgentProposal field ownership is incomplete")
     if any(not isinstance(properties[field], dict) or "$ref" in properties[field]
            for field in fields):
@@ -1280,14 +1296,23 @@ def _run_claims(root: str | Path, run_id: str | None) -> list[str]:
 
 def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
                    cycle_id: int | None = None) -> dict[str, Any]:
-    """Fields the protocol fills under the scientific profile (ADR-075).
+    """Fields the protocol fills in a worker's proposal (ADRs 075 and 105).
 
-    `dependencies` name other proposals of the cycle, whose identifiers no role can know.
+    Workers do not receive the identifiers of other proposals in the cycle.
     Only W22 may raise the canonical verification request, which approves nothing.
     """
+    owned: dict[str, Any] = {"dependencies": []}
     if not _scientific(root):
-        return {}
-    owned: dict[str, Any] = {"dependencies": [], "requested_validations": []}
+        from . import albert
+        from .technical_review import request_view
+        if (role_id == "W22" and run_id is not None and cycle_id is not None
+                and albert.configured(Path(root)) is not None
+                and (request_view(root, run_id, cycle_id) or {}).get("requests")):
+            view = _review_view(root, role_id, run_id, cycle_id)
+            if view and view["claims"]:
+                owned.update(affected_claims=view["claims"], requested_validations=["correctness_math"])
+        return owned
+    owned["requested_validations"] = []
     view = _review_view(root, role_id, run_id, cycle_id)
     # The cycle's claims; a view without any falls back to the claims of the run's board.
     claims = list(view["claims"]) or _run_claims(root, run_id) if view is not None else []
@@ -1303,32 +1328,44 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
                                 cycle_id: int | None = None) -> dict[str, Any]:
     """The payload schema the validator applies to a role's model output."""
     from . import albert
+    from .prejury_feedback import enabled
+    from .technical_review import REVIEWERS, request_view
 
     canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
     amkl = (Path(root) / "config/amkl.json").is_file()
     proof_role = role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
     scientific = _scientific(root)
+    technical_view = (request_view(root, run_id, cycle_id)
+                      if role_id in REVIEWERS and run_id is not None and cycle_id is not None else None)
+    technical_ids = [item["id"] for item in technical_view["requests"]] if technical_view else []
     schema = agent_proposal_payload_schema(
         canonical, lean_proofs=proof_role and amkl and albert.configured(Path(root)) is None,
-        no_op_only=scientific and role_id in _NO_OP_ONLY_ROLES,
+        no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
     )
-    if not scientific:
-        return schema
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
         properties.pop(name, None)
+    if enabled(Path(root)):
+        properties["input_return"] = {
+            "anyOf": [deepcopy(canonical["properties"]["input_return"]), {"type": "null"}],
+        }
+    if not scientific and not technical_ids:
+        schema["required"] = sorted(properties)
+        return schema
     claims = _run_claims(root, run_id)
     if claims and "affected_claims" in properties:
         properties["affected_claims"]["items"] = {"type": "string", "enum": claims}
     view = _review_view(root, role_id, run_id, cycle_id)
-    if view is not None and view["extracts"] and _SCOPE_FIELD in canonical.get("properties", {}):
-        identifiers = [item["id"] for item in view["extracts"]]
-        decision = {"type": "object", "additionalProperties": False, "required": ["verdict", "reason"],
-                    "properties": {"verdict": {"type": "string", "enum": list(_VERDICTS)},
-                                   "reason": {"type": "string", "minLength": 1, "maxLength": 1024}}}
-        properties[_SCOPE_FIELD] = {
-            "type": "object", "additionalProperties": False, "required": identifiers,
-            "properties": {item: deepcopy(decision) for item in identifiers}}
+    scope_ids = [item["id"] for item in view["extracts"]] if scientific and view else []
+    decision = {"type": "object", "additionalProperties": False, "required": ["verdict", "reason"],
+                "properties": {"verdict": {"type": "string", "enum": list(_VERDICTS)},
+                               "reason": {"type": "string", "minLength": 1, "maxLength": 1024,
+                                          "pattern": r"\S"}}}
+    for name, identifiers in ((_SCOPE_FIELD, scope_ids), ("technical_reviews", technical_ids)):
+        if identifiers and name in canonical.get("properties", {}):
+            properties[name] = {
+                "type": "object", "additionalProperties": False, "required": identifiers,
+                "properties": {item: deepcopy(decision) for item in identifiers}}
     schema["required"] = sorted(properties)
     return schema
 
@@ -1429,10 +1466,23 @@ def compose_agent_proposal(
                 raise InferenceOutputError("model payload names an unknown claim")
         elif supplied != value:
             raise InferenceOutputError("model payload sets a protocol-owned field")
+    schema = model_output_schema(root, request)
+    if "input_return" in schema["properties"]:
+        payload.setdefault("input_return", None)
     try:
-        validator(model_output_schema(root, request)).validate(payload)
+        validator(schema).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
+    if payload.get("input_return") is None:
+        payload.pop("input_return", None)
+    else:
+        returned = payload["input_return"]
+        if (not all(value.strip() for value in returned.values())
+                or payload["patch_or_operations"]["kind"] != "no_op"
+                or payload.get("lean_proofs")
+                or any(item["verdict"] != "abstain" for field in ("scope_reviews", "technical_reviews")
+                       for item in payload.get(field, {}).values())):
+            raise InferenceOutputError("a returned input requires a reason and question, without changes or verdicts")
     if payload.get("lean_proofs"):
         from .amkl.proof_support import PROOF_SUPPORT, load_proof_support, proof_prelude
 
@@ -2076,6 +2126,8 @@ class InferenceStore:
         if filename is None:
             raise InferenceIntegrityError("inference format has no M6 workspace destination")
         loaded = self.output_for_receipt(receipt)
+        if loaded["document"].get("input_return") is not None:
+            raise InferenceIntegrityError("a returned input cannot become an M6 delivery")
         if request is not None and (
             (receipt["run_id"], receipt["task_id"], schema_name)
             != (request.run_id, request.task_id, request.requested_output_schema)
@@ -2354,7 +2406,9 @@ class InferenceRuntime:
                            + GENERATION_INPUT_OVERHEAD)
         estimated_input = max(request.estimate_tokens, estimated_input)
         effective = min(ceiling, target.context_limit - estimated_input)
-        if effective < 1 or estimated_input > config["max_input_tokens"]:
+        if self.registry.context_only and effective < 1:
+            raise InferenceContextExceeded("compiled messages exceed the model context")
+        if effective < 1 or (not self.registry.context_only and estimated_input > config["max_input_tokens"]):
             raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
         prompt, system_prompt = render(effective)
         return replace(request, prompt=prompt, system_prompt=system_prompt,
@@ -2602,7 +2656,7 @@ class InferenceRuntime:
                 cost_microunits = provider_debit(evidence)
                 currency = "USD" if cost_microunits is not None else None
                 failure = provider_failure(result, target, request.max_output_tokens, evidence,
-                                           generation=generation)
+                                           generation=generation, context_only=self.registry.context_only)
                 if failure is not None:
                     document, finish_reason, validation_reason = None, "error", failure
                 evidence["failure"] = failure
@@ -2747,11 +2801,15 @@ class InferenceRuntime:
             (settled if projected["status"] == "RECONCILED" else unresolved).append(call_id)
         return {"reconciled": sorted(settled), "unresolved": sorted(unresolved)}
 
-    @staticmethod
-    def _require_usable(receipt: Mapping[str, Any], reservation: Mapping[str, Any]) -> None:
+    def _require_usable(self, receipt: Mapping[str, Any], reservation: Mapping[str, Any]) -> None:
         evidence = receipt.get("provider_evidence")
         if evidence is not None:
             if evidence["failure"] is not None:
+                if (self.registry.context_only and reservation["status"] == "RECONCILED"
+                        and evidence["failure"] in DISCARDABLE_PROVIDER_FAILURES):
+                    raise InferenceSchemaRejected(
+                        evidence["failure"], call_id=receipt["call_id"], receipt_id=receipt["receipt_id"],
+                        response_hash=receipt.get("response_hash"))
                 raise InferenceOutputError("provider response rejected: " + evidence["failure"])
             if reservation["status"] != "RECONCILED":
                 raise InferenceOutputError("provider usage is unresolved")
@@ -2864,10 +2922,11 @@ def validate_provider_receipt(
                     target.context_limit - estimate)
         if (dict(routed) != {key: generation.get(key) for key in routed}
                 or routed["contract_sha256"] != registry.generation["contract_sha256"]
-                or not 0 < estimate <= registry.generation["max_input_tokens"]
+                or not 0 < estimate < target.context_limit
+                or (not registry.context_only and estimate > registry.generation["max_input_tokens"])
                 or not 0 < limit == output_limit == routed["effective_output_tokens"]
                 or generation["wire_output_parameter"] != generation_parameter(target)
-                or routed["requested_output_tokens"] > MAX_OUTPUT_TOKENS
+                or (not registry.context_only and routed["requested_output_tokens"] > MAX_OUTPUT_TOKENS)
                 or reservation["estimate_tokens"] != generation_reserve(estimate, limit, target)):
             raise InferenceIntegrityError("generation receipt, forwarded ceiling or reservation differs")
         if target.luna_local_generation:
@@ -2895,7 +2954,8 @@ def validate_provider_receipt(
     )
     computed = InferenceRuntime.provider_evidence(observed, target, reserve, output_limit,
                                                   observe_cost_only=registry.observe_cost_only)
-    computed["failure"] = provider_failure(observed, target, output_limit, computed, generation=generation)
+    computed["failure"] = provider_failure(observed, target, output_limit, computed, generation=generation,
+                                           context_only=registry.context_only)
     recorded = dict(evidence)
     digest = recorded.pop("transport_schema_sha256", None)
     gateway_receipt = recorded.pop("gateway_receipt", None)
@@ -2941,9 +3001,10 @@ def provider_debit(evidence: Mapping[str, Any]) -> int | None:
 
 
 def provider_failure(result: InferenceResult, target: InferenceTarget, output_limit: int,
-                     evidence: Mapping[str, Any], *, generation: Mapping[str, Any] | None = None) -> str | None:
+                     evidence: Mapping[str, Any], *, generation: Mapping[str, Any] | None = None,
+                     context_only: bool = False) -> str | None:
     if generation is not None and result.usage_available and (
-        result.usage_inconsistent or (not target.luna_local_generation and (
+        result.usage_inconsistent or (not context_only and not target.luna_local_generation and (
             result.input_tokens > generation["estimated_input_tokens"] or result.output_tokens > output_limit
         ))
         or result.cache_tokens > result.input_tokens or (target.local and result.cache_tokens != 0)
@@ -2975,7 +3036,7 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
         return "PROVIDER_USAGE_UNAVAILABLE"
     if (result.input_tokens > target.context_limit or result.output_tokens > output_limit
             or result.cache_tokens > result.input_tokens
-            or (target.luna_local_generation and generation is not None
+            or (not context_only and target.luna_local_generation and generation is not None
                 and result.input_tokens > generation["estimated_input_tokens"])):
         return "PROVIDER_TOKEN_OVERRUN"
     if result.wall_time_seconds > target.timeout_seconds:

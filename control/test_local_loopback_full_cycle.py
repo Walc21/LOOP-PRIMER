@@ -35,18 +35,29 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         self.assertEqual(path.read_text(encoding="utf-8"), BASE_SOURCE)
 
     def test_synthetic_cycle_reaches_audited_completion_with_bounded_context(self):
+        self._exercise_synthetic_cycle()
+
+    def test_prejury_returns_wait_for_clarification_and_reach_unchanged_jury(self):
+        self._exercise_synthetic_cycle(with_returns=True)
+
+    def _exercise_synthetic_cycle(self, *, with_returns=False):
         from article_loop.inference import InferenceResult
+        from article_loop.technical_review import request_view
         from control.m13_fixture import remove_fixture, synthetic_pdf
         from control.test_m131_routed_evaluation import JudgmentBackend
 
         (self.root / "input/inbox/artigo.pdf").write_bytes(synthetic_pdf())
         with ZipFile(self.root / "input/inbox/source.zip", "x") as archive:
             archive.writestr("paper.tex", runner.BASE_SOURCE)
-        plan = self.prepare(context_recovery=True)
+        with patch.object(runner, "MAX_CALLS", 15 if with_returns else runner.MAX_CALLS):
+            plan = self.prepare(context_recovery=True)
         attempt = self.root / runner.RUNTIME_RELATIVE / plan["attempt_id"]
         self.addCleanup(remove_fixture, attempt)
         jury = JudgmentBackend()
         roles = []
+        return_reason = "The notation for the two sides is ambiguous."
+        operator_reply = "Use the conventional notation from page one."
+        technical_reply = "The note changes the presentation only."
         registry = runner.ModelRegistry.from_project(attempt)
         from article_loop.inference import ModelRouter
         router = ModelRouter(registry)
@@ -60,6 +71,8 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 self.assertEqual(request.max_output_tokens, target.max_output_tokens)
                 self.assertEqual(request.max_output_tokens, 4096)
                 self.assertEqual(target.target_id, "juror")
+                self.assertNotIn("input_return", request.prompt)
+                self.assertNotIn(technical_reply, request.prompt)
                 return jury.complete(request, target)
             role = request.role_id
             self.assertEqual(target.target_id, "producer")
@@ -78,19 +91,66 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
                 "confidence": 1, "requested_validations": ["correctness_math"] if role == "W22" else [],
             }
+            if with_returns and role == "W11":
+                if roles.count("W11") == 1:
+                    payload["input_return"] = {"reason": return_reason, "question": "Which notation is intended?"}
+                    payload["patch_or_operations"] = {"kind": "no_op", "justification": "Awaiting clarification."}
+                else:
+                    self.assertIn(operator_reply, request.prompt)
+            if with_returns and role == "W51":
+                if roles.count("W51") == 1:
+                    payload["risk"]["technical_effect_possible"] = True
+                else:
+                    self.assertIn("The scope of the note needs clarification.", request.prompt)
+                    payload["patch_or_operations"] = {"kind": "no_op", "justification": technical_reply}
+            if with_returns and role == "W22":
+                (review,) = request_view(attempt, request.run_id, request.cycle_id)["requests"]
+                first = roles.count("W22") == 1
+                if not first:
+                    self.assertIn(technical_reply, request.prompt)
+                payload["patch_or_operations"] = {"kind": "no_op", "justification": "Only a technical review."}
+                payload["technical_reviews"] = {review["id"]: {
+                    "verdict": "reject" if first else "approve", "reason": "The scope of the note needs clarification."
+                    if first else "The author's clarification preserves the technical meaning.",
+                }}
             return InferenceResult(json.dumps(payload), 50, 10, 0, True, finish_reason="stop")
+
+        async def reply_while_waiting(_seconds):
+            self.assertEqual(roles, ["W11"])
+            self.assertFalse(list((attempt / "workspaces").glob("*/*/W11/agent-proposal.json")))
+            (returned,) = runner.pending_inputs(plan["attempt_id"])
+            self.assertEqual(returned["from_role"], "W11")
+            self.assertEqual(returned["reason"], return_reason)
+            runner.reply_to_input(plan["attempt_id"], returned["id"], operator_reply)
 
         deadline = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
         with patch.object(runner, "_loopback_models", return_value=[
                  "producer-local", "juror-local", "producer-local:32k", "juror-local:32k"]), \
-             patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete):
+             patch.object(runner.LocalOpenAICompatibleBackend, "complete", side_effect=complete), \
+             patch("article_loop.prejury_feedback.asyncio.sleep", side_effect=reply_while_waiting):
             outcome = runner.run(plan["attempt_id"], human_authorized=True, deadline=deadline,
                                  synthetic_article=True)
         self.assertEqual(outcome["status"], "complete", outcome.get("cause"))
         self.assertEqual(outcome["state"], "CYCLE_COMPLETE")
-        self.assertEqual(roles, ["W11", "W22", "W31", "W41", "W51"])
+        self.assertEqual(roles, ["W11", "W11", "W31", "W41", "W51", "W22", "W51", "W22"] if with_returns
+                         else ["W11", "W31", "W41", "W51", "W22"])
         self.assertEqual(len(jury.calls), 7)
-        self.assertEqual(outcome["audit"]["routed_inference"]["calls"], 12)
+        self.assertEqual(outcome["audit"]["routed_inference"]["calls"], len(roles) + 7)
+        if with_returns:
+            returned = attempt / "state/prejury-returns"
+            self.assertEqual(len(list(returned.glob("*/return.json"))), 2)
+            (reply_path,) = returned.glob("*/review-reply.json")
+            review_reply = json.loads(reply_path.read_text())
+            self.assertEqual(review_reply["reply"], technical_reply)
+            self.assertEqual(review_reply["reviewer"], "W22")
+            self.assertTrue(review_reply["reply_receipt_sha256"])
+            from article_loop.amkl.verification import canonical
+            from article_loop.delivery import DeliveryError, verify_delivery
+
+            review_reply["reply"] = "A different reply"
+            reply_path.write_bytes(canonical(review_reply))
+            with self.assertRaisesRegex(DeliveryError, "pre-jury feedback evidence differs"):
+                verify_delivery(attempt, outcome["run_id"])
 
     def test_same_attempt_recovers_a_reconciled_m8_output_ceiling_failure(self):
         from article_loop.inference import InferenceResult
@@ -182,7 +242,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 "juror_context_32k": "juror-local:32k",
             }
         return runner.prepare(
-            producer_model="producer-local",
+            _legacy_pdf=True, producer_model="producer-local",
             juror_model="juror-local",
             attempt_id="attempt-" + str(uuid4()),
             **kwargs,
@@ -249,7 +309,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
             patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}) as catalog,
         ):
-            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=policy)
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=policy)
             selection.write_text("{}", encoding="utf-8")
             result = runner.preflight(plan["attempt_id"])
         self.assertTrue(result["configuration_ready"])
@@ -257,6 +317,51 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         for role, target_id in result["inference_selection"]["roles"].items():
             self.assertEqual(plan["models"][target_id], choices[role])
         catalog.assert_called_once_with(tuple(sorted(set(choices.values()))))
+
+    def test_context_only_plan_admits_without_token_call_or_runtime_quotas(self):
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        settings, policy = self._amkl_inputs()
+        with (
+            patch.object(runner.RunSettings, "verifier", return_value=None),
+            patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+            patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+            patch.object(runner, "_run", return_value={"status": "simulated"}) as execute,
+        ):
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=policy,
+                                  skip_luna_catalog=True, context_only=True, maintenance=True)
+            self.assertTrue(runner.maintenance_harness.authorized(plan))
+            for field in ("max_calls", "max_retries", "max_tokens", "max_wall_seconds",
+                          "external_cost_microunits"):
+                self.assertIsNone(plan["limits"][field])
+            self.assertTrue(runner.preflight(plan["attempt_id"])["configuration_ready"])
+            self.assertEqual(runner.run(plan["attempt_id"]), {"status": "simulated"})
+            self.assertEqual(execute.call_args.args[3:5], (None, None))
+
+        attempt = runner._attempt_dir(plan["attempt_id"])
+        registry = runner.ModelRegistry.from_project(attempt)
+        target = registry.target(registry.role_routes["W11"]["targets"][0])
+
+        @dataclass(frozen=True)
+        class Request:
+            prompt: str = "texto " * 6500
+            system_prompt: str = "Check the source."
+            effective_routing_role_id: str = "W11"
+            activation_mode: str = "RUN"
+            max_output_tokens: int = target.context_limit
+            estimate_tokens: int = 1
+            prompt_hash: str = ""
+            requested_output_tokens: int | None = None
+
+        runtime = SimpleNamespace(registry=registry, contract_root=attempt)
+        with patch("article_loop.inference.transport_schema", return_value={}):
+            compiled = runner.InferenceRuntime.compile_request(runtime, Request())
+        self.assertGreater(compiled.estimate_tokens, 32768)
+        self.assertEqual(compiled.estimate_tokens + compiled.max_output_tokens, target.context_limit)
 
     def test_terminal_policy_binds_an_open_or_extended_technical_window(self):
         for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
@@ -274,7 +379,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         ):
             for ceiling, calls, seconds in ((None, 66, 23_400), (4, 88, 46_800)):
                 with self.subTest(ceiling=ceiling):
-                    plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=math,
+                    plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=math,
                                           cycle_policy=runner.CyclePolicy(ceiling, 2))
                     self.assertEqual(plan["cycle_policy"], {"max_completed_cycles": ceiling,
                                                           "max_cycles_without_champion": 2})
@@ -304,7 +409,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             patch.object(runner, "inspect_luna_catalog") as catalog,
             patch.object(runner, "_run") as dispatch,
         ):
-            plan = runner.prepare(luna_models=selection, amkl_config=settings, math_policy=math,
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings, math_policy=math,
                                   cycle_policy=runner.CyclePolicy(1))
             missing = "chatgpt/gpt-5.6-luna"
             for report, field, models in (
@@ -334,7 +439,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
               patch.object(runner, "_implementation_sha256", return_value="b" * 64),
               patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
               patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"})):
-            plan = runner.prepare(luna_models=selection, albert_root=self.root)
+            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, albert_root=self.root)
             attempt = runner._attempt_dir(plan["attempt_id"])
             self.assertFalse((attempt / runner.MATH_POLICY_PATH).exists())
             self.assertEqual(runner._amkl_settings(attempt, plan).source_claim["text"], runner.albert.SOURCE_CLAIM)
@@ -351,7 +456,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
     def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
         settings_path, policy_path = self._amkl_inputs()
         with patch.object(runner.RunSettings, "verifier", lambda self: None):
-            plan = runner.prepare(producer_model="producer-local", juror_model="juror-local",
+            plan = runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                                   attempt_id="attempt-" + str(uuid4()),
                                   amkl_config=settings_path, math_policy=policy_path)
             attempt = self.root / "runtime/local-full-cycle" / plan["attempt_id"]
@@ -374,12 +479,12 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 settings_path, policy_path = self._amkl_inputs(environment=environment, mode=mode)
                 with patch.object(runner.RunSettings, "verifier", lambda self: None):
                     with self.assertRaises(runner.LocalCycleError):
-                        runner.prepare(producer_model="producer-local", juror_model="juror-local",
+                        runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                                        attempt_id="attempt-" + str(uuid4()),
                                        amkl_config=settings_path, math_policy=policy_path)
         _, policy_path = self._amkl_inputs()
         with self.assertRaises(runner.LocalCycleError):
-            runner.prepare(producer_model="producer-local", juror_model="juror-local",
+            runner.prepare(_legacy_pdf=True, producer_model="producer-local", juror_model="juror-local",
                            attempt_id="attempt-" + str(uuid4()), math_policy=policy_path)
         parent = self.root / "runtime/local-full-cycle"
         self.assertFalse(parent.exists() and any(parent.iterdir()))
@@ -401,7 +506,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
 
     def test_one_model_is_rejected_before_writing_an_attempt(self):
         with self.assertRaises(runner.LocalCycleError):
-            runner.prepare(producer_model="same", juror_model="same", attempt_id="attempt-" + str(uuid4()))
+            runner.prepare(_legacy_pdf=True, producer_model="same", juror_model="same", attempt_id="attempt-" + str(uuid4()))
 
     def test_run_command_admits_a_new_plan_without_additional_approval(self):
         plan = self.prepare()

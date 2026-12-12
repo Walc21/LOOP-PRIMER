@@ -9,17 +9,14 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 from unittest import TestCase, mock, skipUnless
-from zipfile import ZipFile
-
-import yaml
-
-from control.m13_fixture import SyntheticCycle, remove_fixture, synthetic_pdf
+from control.m13_fixture import SyntheticCycle, remove_fixture
 from control.test_local_loopback_full_cycle import REPOSITORY, runner
 from control.test_m131_routed_evaluation import JudgmentBackend
 from article_loop.blackboard import Blackboard
 from article_loop.claim_revalidation import require_claims, revalidate_claims
 from article_loop.inference import InferenceResult, generation_parameter
-from scripts.loop_primer_terminal import stage_sources
+from article_loop.maintenance_harness import monitor
+from scripts.loop_primer_terminal import stage_latex
 
 albert = runner.albert
 REAL_ALBERT_ROOT = os.environ.get("LOOP_PRIMER_TEST_ALBERT_ROOT")
@@ -140,6 +137,12 @@ class AlbertVerificationTests(TestCase):
 @skipUnless(REAL_ALBERT_ROOT, "set LOOP_PRIMER_TEST_ALBERT_ROOT to run with the local Leanifier")
 class AlbertFullCycleTests(TestCase):
     def test_terminal_cycle_with_real_converter_and_kernel(self):
+        self._exercise_terminal_cycle()
+
+    def test_maintenance_returns_the_original_task_and_retests_real_albert(self):
+        self._exercise_terminal_cycle(with_maintenance=True)
+
+    def _exercise_terminal_cycle(self, *, with_maintenance=False):
         workspace = TemporaryDirectory(prefix="loop-primer-albert-smoke-")
         self.addCleanup(workspace.cleanup)
         root = Path(workspace.name) / "project"
@@ -167,15 +170,13 @@ $1+1=2$.
 \end{document}
 """
         revision = source.replace(r"\begin{theorem}", "An arithmetic identity.\n" + r"\begin{theorem}")
-        pdf, latex, archive, stage = (root / name for name in ("fixture.pdf", "fixture.tex", "assets.zip", "input-stage"))
-        pdf.write_bytes(synthetic_pdf())
+        latex, stage = (root / name for name in ("fixture.tex", "input-stage"))
         latex.write_text(source, encoding="utf-8")
-        with ZipFile(archive, "x") as assets:
-            assets.write(Path(REAL_ALBERT_ROOT) / "leanify/tex/leanify.sty", "leanify.sty")
         stage.mkdir()
-        limits = yaml.safe_load((root / "config/gates.yaml").read_bytes())["source_ready"]
-        stage_sources(stage, pdf, archive, latex, limits)
+        stage_latex(stage, latex)
         jury = JudgmentBackend()
+        revised_requests = []
+        broken = with_maintenance
 
         def complete(request, target):
             if request.actor_kind == "evaluator":
@@ -184,7 +185,9 @@ $1+1=2$.
                 role = request.role_id
                 self.assertNotEqual(role, "W22", "W22's request should be generated locally without AMKL extracts")
                 if role == "W41":
-                    operation = {"op": "replace", "target": "latex-source/paper.tex", "value": revision}
+                    revised_requests.append("Devolução da manutenção do LOOP" in request.prompt)
+                    operation = {"op": "replace", "target": "latex-source/paper.tex",
+                                 "value": "Only a fragment.\n" if broken else revision}
                 else:
                     operation = {"op": "add", "target": f"evidence/{role.lower()}.txt", "value": "Source reviewed.\n"}
                 proposal = {
@@ -200,20 +203,50 @@ $1+1=2$.
 
         ready = {"ready": True, "blockers": []}
         implementation = runner._implementation_sha256()
+
+        def diagnose(context):
+            self.assertEqual(context["phase"], "gates")
+            self.assertIn("correctness_math", context["failed_gates"])
+            self.assertEqual(context["attribution"]["role"], "W41")
+            return {"action": "return", "reason": "O documento perdeu a estrutura LaTeX.",
+                    "evidence_id": context["attribution"]["id"]}, {"prompt_tokens": 123, "completion_tokens": 32}
+
         with (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
               mock.patch.object(runner, "ROOT", root),
               mock.patch.object(runner, "_implementation_sha256", return_value=implementation),
               mock.patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
               mock.patch.object(runner.RemoteOpenAICompatibleBackend, "preflight", return_value=ready),
               mock.patch.object(runner.RemoteOpenAICompatibleBackend, "gateway_status", return_value="listed"),
-              mock.patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete)):
-            plan = runner.prepare(luna_models=selection, source_dir=stage, albert_root=Path(REAL_ALBERT_ROOT),
-                                  cycle_policy=runner.CyclePolicy(1))
+              mock.patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete),
+              mock.patch.object(monitor, "diagnose", side_effect=diagnose) as maintenance):
+            options = {"luna_models": selection, "source_dir": stage, "albert_root": Path(REAL_ALBERT_ROOT),
+                       "cycle_policy": runner.CyclePolicy(1), "context_only": with_maintenance,
+                       "maintenance": with_maintenance}
+            plan = runner.prepare(**options)
             attempt = runner._attempt_dir(plan["attempt_id"])
             result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
+            if with_maintenance:
+                self.assertEqual(result["status"], "gates_failed", result)
+                self.assertEqual(result["maintenance"]["disposition"]["role"], "W41")
+                self.assertEqual(jury.calls, [])
+                original_outcome = (attempt / "outcome.json").read_bytes()
+                broken = False
+                retry = runner.prepare(**options, maintenance_from=plan["attempt_id"])
+                result = runner.run(retry["attempt_id"], approved_plan_sha256=retry["plan_sha256"])
+                self.assertEqual(original_outcome, (attempt / "outcome.json").read_bytes())
+                self.assertEqual(revised_requests, [False, True], result.get("cause"))
+                maintenance.assert_called_once()
+                attempt = runner._attempt_dir(retry["attempt_id"])
 
         self.assertEqual(result["status"], "complete", result.get("cause"))
         self.assertEqual(result["audit"]["state"], "CYCLE_COMPLETE")
+        reported = result["audit"]["original_tex"]["copies"]
+        self.assertEqual({item["sha256"] for item in reported.values()}, {albert._digest(source.encode())})
+        for item in reported.values():
+            self.assertEqual((attempt / item["relative_path"]).read_bytes(), source.encode())
+        published = result["audit"]["artifact"]["tex"]
+        self.assertEqual((attempt / published["locator"]).read_bytes(), revision.encode())
+        self.assertEqual(published["sha256"], albert._digest(revision.encode()))
         self.assertEqual(result["cycle_progress"]["completed_cycles"], 1)
         self.assertEqual(len(jury.calls), 7)
         dossier, = (attempt / "state/albert").iterdir()

@@ -4071,3 +4071,148 @@ Linux e têm contagem própria.
 Os subprocessos do ALBERT têm core dumps desativados. O gate registra o
 estouro de prazo ou memória com diagnósticos padronizados. A compilação
 local das dependências pode rodar em um grupo com limites de RAM e swap.
+
+## ADR-102 — Continuidade da síntese após falta de parecer técnico
+
+A consolidação imutável de S20 pode anteceder a geração de propostas
+técnicas. Um DepartmentPacket bloqueado exclusivamente pela ausência de
+aprovação de propostas pode registrar `unapproved_technical_proposal_ids`.
+O campo é restrito a pacotes bloqueados e vincula a disposição a propostas
+congeladas. Os IDs ficam retidos de forma definitiva para esse ciclo.
+
+M7 confere a lista com os recibos dos workers e os pareceres do pacote,
+vinculados ao pacote de S20. A síntese determina a rejeição das propostas
+sem aprovação e de suas dependentes transitivas. Propostas independentes
+seguem pelas validações normais. Pacotes bloqueados anteriores, sem esse
+campo, e divergências de identidade ou integridade continuam impedindo a
+síntese. A revisão de escopo AMKL, os gates matemáticos e os limites de
+inferência conservam sua autoridade.
+
+## ADR-103 — Parecer S20 antes do fechamento coletivo
+
+Nos ciclos dos runners routed, a admissão inicia uma fase de workers
+registrada no journal. Nenhum pacote final de departamento pode ser
+publicado até que todos os W ativos tenham recibo válido ou falha
+individual registrada. FREEZE dispensa o papel, não a publicação do
+respectivo pacote no fechamento coletivo. Recibos pendentes e reserva
+incerta continuam bloqueando o progresso correspondente.
+
+S30, S10, S40, S50 e W23 podem produzir sem depender de pacote S20.
+W21 e W22 recebem os pedidos técnicos a partir dos recibos congelados.
+Os pedidos usam chaves distintas das de extratos AMKL, vinculam proposta,
+base e operação e reservam até 8 KiB no lote para os dados editáveis
+exatos oferecidos aos revisores. Requisições fora desse limite continuam
+registradas sem aprovação. A dupla concordância positiva comprova a disposição
+de S20 para aquele ID. Abstenção, discordância, material inelegível ou
+ausência de parecer não aprovam operação. O parecer imutável fica
+disponível antes de publicar os DepartmentPackets, sem chamada fora
+do plano e sem reabrir pacote. A publicação AMKL continua auditando
+seus próprios pareceres de escopo e recibos.
+
+Um departamento pode encaminhar propostas admitidas mesmo quando uma
+irmã ficou sem aprovação, conforme o ADR-102. O pacote da fase coletiva
+tem status `complete` e registra os IDs recusados no campo
+`unapproved_technical_proposal_ids`, substituindo o formato descrito no
+ADR-102 para essa fase. No M7, operações sem
+parecer e suas dependentes ficam fora da aplicação. A autoridade final
+de escrita e os gates científicos continuam nos módulos canônicos.
+
+## ADR-104 — Inferência dimensionada pelo contexto
+
+Novas tentativas do terminal usam um perfil sem cotas de tokens, gasto
+ou número de chamadas. A contabilidade permanece no ledger. O contexto
+declarado para cada modelo determina quanto cabe na chamada, incluindo
+o espaço ocupado pelo prompt e pelo schema. Na entrega dos pareceres
+ao meta-revisor, a janela desse destinatário também limita a saída.
+O lote de edição de S20 usa o contexto declarado de W21/W22 em lugar
+da cota fixa do ADR-103. O gateway pode aplicar suas restrições upstream.
+
+Um worker com resposta recusada e consumo conciliado fica sem
+contribuição nesse ciclo. Os demais continuam e o worker pode ser
+ativado no ciclo seguinte. Não há nova inferência para corrigir a mesma
+proposta. Reservas incertas continuam bloqueando novo despacho.
+Os gates científicos e o isolamento de processos locais continuam em
+vigor. Configurações históricas preservam a leitura e a auditoria.
+
+## ADR-105 — Dependências entre propostas e encaminhamento a S20
+
+No despacho por inferência, o LOOP omite `dependencies` do schema enviado
+a todos os workers e preenche a lista vazia na proposta canônica. O
+worker usa `risk.technical_effect_possible` para sinalizar a necessidade
+de revisão técnica. S20 recebe o pedido pelo protocolo de parecer e as
+aprovações continuam vinculadas à proposta e à operação. O schema
+canônico conserva o campo para propostas com IDs de dependência
+explícitos. A composição de provas mantém seu contrato próprio.
+
+M7 valida a identidade dos pacotes e recibos antes de resolver as
+dependências. Uma referência ausente, um ciclo ou a dependência de
+proposta descartada exclui a proposta da ordem de aplicação. Seus
+recibos e hashes permanecem na síntese junto com o motivo da exclusão.
+As demais propostas seguem pelas validações normais. Divergências de
+identidade ou integridade continuam bloqueando a síntese.
+
+## ADR-106 — Devolução de insumos antes do júri
+
+Em novas tentativas do runner, a proposta routed pode devolver a tarefa
+recebida com motivo, evidência e um pedido pontual de esclarecimento. Esse
+resultado gera um recibo de inferência e um pedido local vinculado ao recibo.
+O departamento fica com o worker pendente enquanto espera o retorno pelo
+terminal ou pelo comando local. O retorno esclarece a tarefa no contexto
+autorizado. A identidade, os arquivos e o escopo do plano permanecem fixos.
+
+Os pareceres de escopo e os pedidos técnicos explícitos de W21/W22 que
+recebem veredito `reject` são devolvidos ao worker autor pelo mesmo protocolo
+de inferência antes da entrega final do parecer. A réplica esclarece a
+proposta recebida e passa pela validação normal. O autor da réplica não
+ganha permissão para substituir a proposta congelada. Se for necessária
+uma proposta diferente, a rejeição da proposta atual continua válida.
+O revisor recebe a réplica no contexto da tarefa e reavalia a evidência
+original. A negativa mantém seu efeito se o esclarecimento for insuficiente.
+
+Cada chamada adicional tem identidade própria e exige as reservas
+anteriores conciliadas. O estado registra o motivo da devolução, o
+destinatário e o vínculo com o retorno. Formato inválido, erro operacional
+e consumo incerto mantêm o tratamento da rota e do ledger. Gates locais,
+júri, meta-revisão, diagnóstico e finalização mantêm seus contratos.
+
+## ADR-107 — Agente de manutenção após parada
+
+O runner pode autorizar no plano até um diagnóstico operacional separado
+por tentativa. O agente usa `chatgpt/gpt-6.1-terra` no OmniRoute isolado
+e recebe os marcos estruturados dos cinco minutos anteriores à parada.
+O monitor é iniciado com o ciclo e grava um snapshot da janela no
+incidente. A projeção contém metadados operacionais e evidência
+reproduzível de autoria. A fonte, as respostas brutas, o material cego e
+as credenciais ficam fora dessa projeção.
+
+Uma parada inesperada em etapa determinística ou um bloqueio durante ou
+depois do júri ativa a manutenção. Término normal e ordens do operador
+conservam o fluxo existente. O STOP, prazos e reservas abertas ou incertas
+impedem novo despacho. O registro local é publicado antes de enviar e
+conserva o resultado e uso reportado sem repetir a chamada.
+
+O agente escolhe entre devolver, descartar a contribuição apontada ou
+registrar diagnóstico inconclusivo. Um vínculo determinístico entre
+artefato, proposta e autor é condição para atribuir a interrupção ao
+worker. A devolução constitui um recado com motivo para uma nova
+tentativa autorizada com a mesma fonte. O descarte refere-se à
+contribuição que causou a interrupção. O agente não altera código,
+júri, gates ou estado científico congelado e não reinicia a tentativa.
+
+## ADR-108 — Fonte LaTeX e cópias vinculadas
+
+Novas tentativas operacionais recebem um único `paper.tex` UTF-8. A extensão
+do arquivo selecionado no terminal é `.tex`. O plano e os eventos M3 vinculam
+três destinos com nomes, tamanhos e SHA-256 próprios: `original` é o backup
+congelado, `context` é a cópia somente para leitura e `editable` é a fonte
+inicial sob `latex-source/paper.tex` do champion `v0000`. Os hashes iniciais
+coincidem porque as cópias começam com os mesmos bytes. O merge cria outra
+árvore para aplicar as operações e vincula o TeX resultante pelo inventário
+da candidata. Promoção, Pareto e rejeição conservam os destinos existentes.
+
+M3 extrai linhas e identifica elementos diretamente no LaTeX. Os workers
+recebem a cópia de contexto, com seu hash verificado antes de materializar
+o prompt. A compilação e verificação visual continuam locais. Qualquer PDF
+de verificação é um derivado, fora da identidade da fonte. O ALBERT continua
+verificando a cópia exata da candidata. Evidências históricas em PDF
+continuam verificáveis pelo contrato antigo.

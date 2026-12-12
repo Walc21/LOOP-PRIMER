@@ -17,6 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
 
+from article_loop.ingestion import ingest_legacy_pdf as ingest
 from article_loop import (  # noqa: E402
     BudgetExceeded, BudgetIntegrityError, BudgetLedger, BudgetLimits,
     ContextMaterializer, DualExecutionAdapter, DualExecutionController,
@@ -24,7 +25,7 @@ from article_loop import (  # noqa: E402
     InferenceBackendError, InferenceIntegrityError, InferenceRequest,
     InferenceResult, InferenceRuntime, ModelRegistry, ModelRouter,
     Orchestrator, RoutedControlAdapter, RunAuthorization, TargetPricing,
-    RemoteOpenAICompatibleBackend, execution_readiness, ingest, load_budget_config,
+    RemoteOpenAICompatibleBackend, execution_readiness, load_budget_config,
 )
 from article_loop.activation import ActivationPlanner  # noqa: E402
 from article_loop.blackboard import Impact  # noqa: E402

@@ -704,9 +704,10 @@ class M125SchemaIdentityBindingTests(M125Base):
     def test_composition_owns_identity_and_is_deterministic(self):
         request = self.request()
         payload = scientific_payload()
+        del payload["dependencies"]
         original = json.loads(json.dumps(payload))
         first = compose_agent_proposal(self.root, request, payload)
-        second = compose_agent_proposal(self.root, request, payload)
+        second = compose_agent_proposal(self.root, request, {**payload, "dependencies": []})
         self.assertEqual(payload, original)
         self.assertEqual(first, second)
         self.assertEqual(first["schema_version"], "1.1.0")
@@ -714,6 +715,7 @@ class M125SchemaIdentityBindingTests(M125Base):
         self.assertEqual(first["cycle_id"], request.cycle_id)
         self.assertEqual(first["base_hash"], request.base_hash)
         self.assertEqual(first["prompt_version"], request.prompt_version)
+        self.assertEqual(first["dependencies"], [])
         self.assertTrue(first["proposal_id"].startswith("p-"))
         self.assertEqual(first["proposal_id"], trusted_protocol_envelope(self.root, request, payload)["proposal_id"])
         self.assertTrue(output_identity_matches(request, first))

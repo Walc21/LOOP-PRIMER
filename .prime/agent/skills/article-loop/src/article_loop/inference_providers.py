@@ -367,7 +367,7 @@ def _validate_gateway_scope(registry, scope, roles):
         raise InferenceConfigError("Luna generation control differs from its frozen operating scope")
     if not luna_20128 and "gateway_endpoint" in scope:
         raise InferenceConfigError("unexpected endpoint on historical gateway scope")
-    if (not isinstance(operational, Mapping) or set(operational) != {
+    if not registry.context_only and (not isinstance(operational, Mapping) or set(operational) != {
         "max_calls", "max_tokens", "max_wall_seconds", "max_concurrency", "max_retries",
     } or any(type(value) is not int for value in operational.values())
             or not 1 <= operational["max_calls"] <= (66 if luna_20128 else 2**31 - 1)
@@ -391,8 +391,9 @@ def _validate_gateway_scope(registry, scope, roles):
         if ((not chatgpt_luna and target.model != expected) or target.gateway_policy != first.gateway_policy
                 or target.billing is None or target.serving is None
                 or target.serving.reported_upstream != upstream
-                or target.timeout_seconds > operational["max_wall_seconds"]
-                or target.max_output_tokens >= operational["max_tokens"]):
+                or (not registry.context_only and (
+                    target.timeout_seconds > operational["max_wall_seconds"]
+                    or target.max_output_tokens >= operational["max_tokens"]))):
             raise InferenceConfigError("AMKL gateway role, policy, or timeout differs from the authorized scope")
 
 
@@ -400,6 +401,8 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
     """Recheck the configuration frozen into the authorized attempt."""
     if not isinstance(scope, Mapping):
         raise InferenceConfigError("AMKL inference scope is invalid")
+    if scope.get("context_only", False) is not registry.context_only:
+        raise InferenceConfigError("AMKL context-only mode differs from its routing policy")
     roles = scope.get("roles")
     if (not isinstance(roles, Mapping) or set(roles) != {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
             or not all(isinstance(value, str) and value in registry.targets for value in roles.values())

@@ -40,7 +40,7 @@ from .verification import (
 
 _PRODUCERS = ("W31", "W32", "W33")
 _REVIEWERS = ("W21", "W22")
-_FORMAL_DEPARTMENT_ORDER = ("S30", "S20", "S10", "S40", "S50")
+_FORMAL_DEPARTMENT_ORDER = ("S30", "S10", "S40", "S50", "S20")
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _LIMIT = 524288
 _APPLICATION_LIMIT = 2
@@ -537,7 +537,11 @@ class OperationalAMKL:
                     raise IntegrityError("AMKL active root is outside the preceding published cycle")
         route_ids = []
         initial_roles = {*impact.roles, *(target["worker"] for target in targets)}
-        if initial_roles.intersection(_PRODUCERS) or (mode.adaptive and reductions):
+        if cycle and self.ledger.context_only:
+            previous = orchestrator._state(self.run)["children_by_cycle"].get(str(cycle - 1), {})
+            initial_roles.update(role for role, child in previous.items()
+                                 if role.startswith("W") and child["status"] == "FAILED")
+        if uses_albert or initial_roles.intersection(_PRODUCERS) or (mode.adaptive and reductions):
             initial_roles.update(_REVIEWERS)
         impact = Impact(tuple(sorted({*impact.claims, *(target["claim"] for target in targets)})),
                         impact.sections, impact.equations, impact.references,
@@ -559,6 +563,8 @@ class OperationalAMKL:
 
         def surplus():
             available = self.ledger.status(read_only=True)["available"]["wall_time_seconds"]
+            if available is None and self.ledger.context_only:
+                return sum(max(item.estimate_seconds, routine_seconds) for item in reductions) + _APPLICATION_SECONDS + 122
             if type(available) is not int:
                 raise AMKLError("AMKL requires a finite planning balance")
             return max(0, available - routine_seconds)
@@ -1011,6 +1017,9 @@ class OperationalAMKL:
                        formal_revisions: int = 0, formal_cooperation: bool = False):
         """Run the existing routed M6 admission with the producer/reviewer dependency."""
         from ..math_attestation import load_policy
+        from ..inference import InferenceSchemaRejected
+        from ..execution import WorkerPrerequisiteDiscarded
+        from ..technical_review import freeze_requests
 
         if runtime.ledger is not self.ledger:
             raise AMKLError("Lean and inference must share the same budget ledger")
@@ -1023,11 +1032,31 @@ class OperationalAMKL:
                                                  allow_test_doubles=allow_test_doubles)
         if state["paused"]:
             raise BudgetStateError("M5 paused the AMKL cycle")
+        orchestrator.begin_worker_phase(self.run)
+        state = await orchestrator.status(self.run)
         formal_plan = cycle_binding(self.root, self.run, self.cycle, activation_sha256=state["activation_hash"])
+        champion = self.root / "versions" / "champion" / formal_plan["champion"]
         helpers = {} if formal_cooperation else None
         certified_appendix = (load_policy(self.root) or {}).get("certified_appendix", False)
 
+        context_only = getattr(getattr(runtime, "registry", None), "context_only", False)
+
         def refine_producer(current, request, outcome):
+            if context_only:
+                receipt = outcome["receipt"]
+                document = runtime.store.output_for_receipt(receipt)["document"]
+                with self.phase("verification"):
+                    feedback, matching = self._formal_feedback(
+                        formal_plan, current, request.role_id, document, helpers=helpers or {})
+                if feedback is not None:
+                    if outcome["reconciled"]["status"] != "RECONCILED":
+                        raise BudgetStateError("formal proposal has unresolved consumption")
+                    raise InferenceSchemaRejected(
+                        "submitted proof failed formal verification", call_id=receipt["call_id"],
+                        receipt_id=receipt["receipt_id"], response_hash=receipt["response_hash"])
+                if helpers is not None:
+                    helpers[request.role_id] = {**matching, "output_sha256": receipt["output_sha256"]}
+                return outcome
             return self._refine_producer(runtime, current, formal_plan, request, outcome,
                                          formal_revisions, live=live, allow_test_doubles=allow_test_doubles,
                                          helpers=helpers)
@@ -1097,6 +1126,8 @@ class OperationalAMKL:
                 certified = helpers.get(helper)
                 envelope = current["receipts"].get(helper)
                 if certified is None or envelope is None or envelope["sha256"] != certified["output_sha256"]:
+                    if context_only:
+                        raise WorkerPrerequisiteDiscarded(f"W31 requires a verified delivery from {helper}")
                     raise AMKLTargetSubmissionMissing(f"W31 requires a verified delivery from {helper}")
                 rows.append({"role": helper, "lemma_id": certified["lemma"],
                              "name": certified["core"]["name"], "statement": certified["core"]["statement"],
@@ -1154,37 +1185,45 @@ class OperationalAMKL:
             plan = cycle_binding(self.root, self.run, self.cycle,
                                  activation_sha256=current["activation_hash"])
             view = _read(_location(self.root, self.run, self.cycle, role + ".json"), sealed=True)
-            if _producer_material(orchestrator, current, plan):
+            if technical_view["requests"] or _producer_material(orchestrator, current, plan):
                 return None
             return no_review_proposal(role, self.cycle, task["base_hash"], task["prompt_version"],
                                       view["claims"])
 
         for department in _FORMAL_DEPARTMENT_ORDER:
             self._guard()
-            if department == "S20" and require_target_submission:
-                with self.phase("verification"):
-                    self._check_target_submissions(orchestrator, state)
-            if state["activation"][department] == "FREEZE":
-                await orchestrator.publish_frozen_department(self.run, department)
-                state = await orchestrator.status(self.run)
-            else:
+            if state["activation"][department] != "FREEZE":
                 manager = orchestrator.adapter.department_adapter(state["children"][department])
-                with self.phase("review" if department == "S20" else "generation"):
+                cooperative = department == "S30" and formal_cooperation
+                worker_order = ("W32", "W33", "W31") if cooperative else None
+                if department == "S20":
+                    worker_order = ("W23",)
+                with self.phase("generation"):
                     state = await controller.execute_routed_department(
                         orchestrator, self.run, department, manager, runtime, live=live,
-                        allow_test_doubles=allow_test_doubles, consolidate=department != "S30",
-                        local_output=no_review if department == "S20" else None,
-                        refine_output=refine_producer if department == "S30" and formal_revisions else None,
-                        worker_order=("W32", "W33", "W31") if department == "S30" and formal_cooperation else None,
-                        extra_context=producer_context if department == "S30" and formal_cooperation else None,
+                        allow_test_doubles=allow_test_doubles, consolidate=False,
+                        refine_output=(refine_producer if department == "S30" and (
+                            formal_revisions or (context_only and formal_plan.get("targets"))) else None),
+                        worker_order=worker_order,
+                        extra_context=producer_context if cooperative else None,
                     )
-            if department == "S20" and state["activation"]["S30"] != "FREEZE":
-                with self.phase("review"):
-                    producer = orchestrator.adapter.department_adapter(state["children"]["S30"])
-                    state = await orchestrator.consolidate_department(self.run, "S30", adapter=producer)
+            if department == "S30" and require_target_submission:
+                with self.phase("verification"):
+                    self._check_target_submissions(orchestrator, state)
+        with self.phase("review"):
+            technical_view = freeze_requests(orchestrator, state, champion)
+            if state["activation"]["S20"] != "FREEZE":
+                manager = orchestrator.adapter.department_adapter(state["children"]["S20"])
+                state = await controller.execute_routed_department(
+                    orchestrator, self.run, "S20", manager, runtime, live=live,
+                    allow_test_doubles=allow_test_doubles, consolidate=False,
+                    local_output=no_review, worker_order=_REVIEWERS,
+                )
+            state = await controller.close_routed_departments(
+                orchestrator, self.run, champion, guard=self._guard)
         with self.phase("verification"):
             publication = self.publish(orchestrator)
-        if helpers is not None:
+        if helpers is not None and not context_only:
             admitted = set(publication["admitted"])
             excluded = [role for role in _PRODUCERS if helpers.get(role, {}).get("lemma") not in admitted]
             if excluded:

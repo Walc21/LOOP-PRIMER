@@ -165,14 +165,26 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
                 else tree_hash(base, exclude={"manifest.json"})) != manifest.get("base_hash")):
         raise IntegrityError("base champion identity/content differs")
     ingestion, _ = _read_json(base / "ingestion-manifest.json")
-    baseline = base / "baseline.pdf"
-    _regular(baseline)
-    if _sha(baseline.read_bytes()) != ingestion.get("input_sha256"):
-        raise IntegrityError("baseline PDF hash differs from ingestion provenance")
     identity = ingestion.get("source_identity")
     if (not isinstance(identity, dict) or identity.get("input_sha256") != ingestion.get("input_sha256")
             or identity.get("source_mode") != ingestion.get("source_mode")):
         raise IntegrityError("ingestion source identity differs")
+    from .latex_source import MODE, verify
+
+    protected = "baseline.pdf"
+    original = protected
+    if identity["source_mode"] == MODE:
+        run_id = manifest["run_id"]
+        evidence = verify(root, run_id, DurableStore(root, read_only=True).read_events(run_id))
+        if evidence["source_identity"] != identity:
+            raise IntegrityError("LaTeX source identity differs from M3")
+        original = identity["source_copies"]["original"]["relative_path"]
+        protected = "ingestion-manifest.json"
+    else:
+        baseline = base / protected
+        _regular(baseline)
+        if _sha(baseline.read_bytes()) != ingestion.get("input_sha256"):
+            raise IntegrityError("baseline PDF hash differs from ingestion provenance")
     proposals = _proposals(root, manifest, synthesis)
     touched = {
         operation["target"]
@@ -197,10 +209,9 @@ def _source_provenance(root: Path, candidate: Path, manifest: Mapping[str, Any],
             other = candidate_files.get(rel)
             if other is None or _sha(path.read_bytes()) != _sha(other.read_bytes()):
                 raise IntegrityError(f"unchanged base artifact diverged: {rel}")
-    for protected in ("baseline.pdf", "ingestion-manifest.json"):
-        if protected in touched:
-            raise IntegrityError("proposal attempts to alter ingestion provenance")
-    return ["versions/champion/%s/manifest.json" % manifest["base_candidate_id"], "ingestion-manifest.json", "baseline.pdf"]
+    if touched & {protected, "ingestion-manifest.json"}:
+        raise IntegrityError("proposal attempts to alter ingestion provenance")
+    return ["versions/champion/%s/manifest.json" % manifest["base_candidate_id"], "ingestion-manifest.json", original]
 
 
 def _entrypoint(candidate: Path) -> Path:

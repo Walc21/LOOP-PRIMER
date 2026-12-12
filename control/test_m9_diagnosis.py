@@ -21,6 +21,7 @@ SRC = ROOT / ".prime/agent/skills/article-loop/src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from article_loop.ingestion import ingest_legacy_pdf as ingest
 from article_loop import (
     DurableStore,
     FakeRLMAdapter,
@@ -29,7 +30,6 @@ from article_loop import (
     Orchestrator,
     PromptRegistry,
     State,
-    ingest,
 )
 from article_loop.activation import ActivationPlanner
 from article_loop.blackboard import Blackboard, Impact

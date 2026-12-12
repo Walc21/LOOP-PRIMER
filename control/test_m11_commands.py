@@ -98,7 +98,7 @@ class M11CommandBridgeTests(unittest.TestCase):
 
     def test_commands_route_to_one_existing_public_api(self):
         cases = [
-            ("bootstrap", "bootstrap", ["--pdf", str(ROOT / "README.md")]),
+            ("bootstrap", "bootstrap", ["--tex", str(ROOT / "control/fixtures/artigo-sintetico.tex")]),
             ("preflight", "preflight", []),
             ("run", "run_cycle", ["--dry-run"]),
             ("status", "status", []),

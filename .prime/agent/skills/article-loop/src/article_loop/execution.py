@@ -27,10 +27,11 @@ from .scientific_brief import compile_brief
 from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
 from .inference import (
-    InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
+    InferenceContextExceeded, InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
     canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
+from .prejury_feedback import INPUT_CONTRACT, PreJuryFeedback
 from .prompts import PromptRegistry
 
 
@@ -42,6 +43,14 @@ _ROLE_SUFFIX = re.compile(r"-(s[1-5]0|w[1-5][1-3])\Z")
 
 class ExecutionError(RuntimeError):
     """Execution configuration, context, or dual-layer integration failed."""
+
+
+class WorkerPrerequisiteDiscarded(ExecutionError):
+    """An input worker was discarded, so this dependent work cannot start."""
+
+
+class ContextMaterializationExceeded(ExecutionError):
+    """The authorized source material does not fit the declared context."""
 
 
 @dataclass(frozen=True)
@@ -171,13 +180,13 @@ class ContextMaterializer:
             raise ExecutionError("context source byte bound is invalid")
         try:
             if path.stat().st_size > maximum_bytes:
-                raise ExecutionError("context source exceeds the materialization byte bound")
+                raise ContextMaterializationExceeded("context source exceeds the materialization byte bound")
             data = path.read_bytes()
             text = data.decode("utf-8")
         except (OSError, UnicodeError) as error:
             raise ExecutionError("context text is unreadable") from error
         if len(data) > maximum_bytes:
-            raise ExecutionError("context source exceeds the materialization byte bound")
+            raise ContextMaterializationExceeded("context source exceeds the materialization byte bound")
         if "\x00" in text:
             raise ExecutionError("context text contains a NUL byte")
         return text
@@ -217,7 +226,11 @@ class ContextMaterializer:
             return result, False
         text = self._read_text(path, maximum_bytes=maximum_bytes)
         source = str(path.relative_to(self.root))
-        return [ContextItem(locator, source, sha256(text.encode("utf-8")), text)], False
+        digest = sha256(text.encode("utf-8"))
+        if path.name == "context.tex" and path.parent.parent == self.root / "artifacts/extracted":
+            if digest != path.parent.name or path.stat().st_mode & 0o222:
+                raise ExecutionError("LaTeX context copy differs from its frozen SHA-256")
+        return [ContextItem(locator, source, digest, text)], False
 
     def _blackboard_item(
         self, run_id: str, locator: str, view: Mapping[str, Any], *, maximum_bytes: int,
@@ -240,7 +253,7 @@ class ContextMaterializer:
                 try:
                     data = path.read_bytes()
                     if len(data) > remaining_bytes:
-                        raise ExecutionError("blackboard source exceeds the materialization byte bound")
+                        raise ContextMaterializationExceeded("blackboard source exceeds the materialization byte bound")
                     remaining_bytes -= len(data)
                     for line in data.decode("utf-8").splitlines():
                         value = json.loads(line)
@@ -253,7 +266,7 @@ class ContextMaterializer:
                     raise ExecutionError("blackboard ledger is unreadable") from error
         text = canonical_bytes(matching).decode("ascii")
         if len(text.encode("ascii")) > maximum_bytes:
-            raise ExecutionError("blackboard context exceeds the materialization byte bound")
+            raise ContextMaterializationExceeded("blackboard context exceeds the materialization byte bound")
         return ContextItem(locator, source, sha256(text.encode("ascii")), text)
 
     def materialize(
@@ -346,7 +359,7 @@ class ContextMaterializer:
         context_hash = sha256(canonical_bytes(identity))
         estimated = (len(canonical_bytes(identity)) + 3) // 4
         if estimated + max_output_tokens + overhead_tokens > context_limit:
-            raise ExecutionError("materialized context exceeds the target context limit")
+            raise ContextMaterializationExceeded("materialized context exceeds the target context limit")
         return MaterializedContext(
             task["task_id"], privacy_mode, tuple(items), tuple(omitted),
             context_hash, estimated,
@@ -577,11 +590,14 @@ class DualExecutionAdapter(M6OperationalAdapter):
 class DualExecutionController:
     """Bridge routed Wxx output back into the unchanged M6 receipt flow."""
 
-    def __init__(self, root: str | Path, policy: ExecutionPolicy, registry: ModelRegistry):
+    def __init__(self, root: str | Path, policy: ExecutionPolicy, registry: ModelRegistry,
+                 *, feedback: PreJuryFeedback | None = None, maintenance_handoff=None):
         self.root = Path(root).resolve()
         self.policy = policy
         self.registry = registry
         self.materializer = ContextMaterializer(self.root)
+        self.feedback = feedback
+        self.maintenance_handoff = maintenance_handoff
 
     def _workspace_inputs(
         self, run_id: str, role: str, child: Mapping[str, Any],
@@ -679,9 +695,10 @@ class DualExecutionController:
         if self.policy.layer(department) != "routed":
             raise ExecutionError("department is not configured for routed execution")
         workers = (f"W{department[1]}1", f"W{department[1]}2", f"W{department[1]}3")
-        if worker_order is not None and (len(worker_order) != len(workers) or set(worker_order) != set(workers)):
+        if worker_order is not None and (not worker_order or len(worker_order) != len(set(worker_order))
+                                         or not set(worker_order) <= set(workers)):
             raise ExecutionError("worker order does not match the department")
-        state = await orchestrator.advance_department(run_id, department, adapter=adapter)
+        state = await orchestrator.advance_department(run_id, department, adapter=adapter, workers=worker_order)
         for role in worker_order or workers:
             if (state["activation"].get(role) == "FREEZE" or role in state["receipts"]
                     or state["children"][role]["status"] == "FAILED"):
@@ -712,10 +729,16 @@ class DualExecutionController:
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
             managed_generation = self.registry.generation is not None
-            context = self.materializer.materialize(
-                task, view, privacy_mode=self.policy.remote_content_mode,
-                context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
-            )
+            try:
+                context = self.materializer.materialize(
+                    task, view, privacy_mode=self.policy.remote_content_mode,
+                    context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
+                )
+            except ContextMaterializationExceeded:
+                if not self.registry.context_only:
+                    raise
+                state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
+                continue
             system_prompt = None
             if self.registry.uses_luna_messages:
                 prompts = PromptRegistry(self.root)
@@ -725,6 +748,13 @@ class DualExecutionController:
                     raise ExecutionError("compiled worker prompt differs from its immutable instructions")
                 compiled_prompt = compiled_prompt[len(prefix):]
             prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
+            if state.get("source_copies"):
+                prompt += (
+                    "\n\n# LaTeX source\n"
+                    "The frozen context.tex supplies the original source. Cite its physical lines "
+                    "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
+                    "in the current base. The context copy is read-only.\n"
+                )
             if task["requested_output_schema"] == "agent-proposal.schema.json":
                 output_instruction = (
                     "\n\n# Routed model output contract\n"
@@ -735,13 +765,26 @@ class DualExecutionController:
                     "no change to the article, set patch_or_operations to kind no_op "
                     "with a justification; never invent an edit.\n"
                 )
+                if self.feedback is not None:
+                    output_instruction += "\n" + INPUT_CONTRACT + "\n"
                 if system_prompt is None:
                     prompt += output_instruction
                 else:
                     system_prompt += output_instruction
                 prompt += compile_brief(self.root, task)
             context_hash = context.context_hash
-            supplement = extra_context(state, role) if extra_context is not None else ""
+            if self.maintenance_handoff is not None:
+                from .maintenance_harness import worker_context
+
+                handoff = worker_context(self.root, self.maintenance_handoff, task)
+                if handoff:
+                    prompt += "\n\n" + handoff
+                    context_hash = sha256(canonical_bytes([context_hash, handoff]))
+            try:
+                supplement = extra_context(state, role) if extra_context is not None else ""
+            except WorkerPrerequisiteDiscarded as error:
+                state = await orchestrator.mark_failed(run_id, role, str(error))
+                continue
             if supplement:
                 prompt += "\n\n" + supplement
                 context_hash = sha256(canonical_bytes([context_hash, supplement]))
@@ -767,18 +810,30 @@ class DualExecutionController:
                 target = self.registry.target(str(decision.target_id))
             self.materializer.enforce_remote_policy(context, target_local=target.local)
             try:
-                outcome = runtime.execute(
-                    request, live=live, allow_test_doubles=allow_test_doubles,
-                )
-                if refine_output is not None:
-                    outcome = refine_output(state, request, outcome)
+                options = {"live": live, "allow_test_doubles": allow_test_doubles}
+                outcome = runtime.execute(request, **options)
+                if self.feedback is not None:
+                    request, outcome = await self.feedback.clarify_input(runtime, request, outcome, options)
+                if outcome is not None and refine_output is not None:
+                    refined = refine_output(state, request, outcome)
+                    if self.feedback is not None and refined is not outcome:
+                        request, refined = await self.feedback.clarify_input(runtime, request, refined, options)
+                    outcome = refined
+                if outcome is not None and self.feedback is not None:
+                    request, outcome = await self.feedback.clarify_reviews(runtime, state, request, outcome, options)
+                if outcome is None:
+                    state = await orchestrator.mark_failed(run_id, role, "operator_declined_input_clarification")
+                    continue
+            except InferenceContextExceeded:
+                state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
+                continue
             except InferenceSchemaRejected as rejected:
                 # ADR-069: an individually invalid answer is a failure of this role only.
                 # Its receipt is reconciled (consumption counted) and its bytes are kept;
                 # nothing is repaired, retried or promoted to a proposal.
+                reason = "discarded" if self.registry.context_only else "schema_invalid"
                 state = await orchestrator.mark_failed(
-                    run_id, role,
-                    f"schema_invalid receipt={rejected.receipt_id} call={rejected.call_id} "
+                    run_id, role, f"{reason} receipt={rejected.receipt_id} call={rejected.call_id} "
                     f"response_sha256={rejected.response_hash}")
                 continue
             receipt = outcome["receipt"]
@@ -790,8 +845,22 @@ class DualExecutionController:
                 path=published["path"], sha256=published["sha256"],
                 schema_version=M6_SCHEMA_VERSION,
             )
+            if self.feedback is not None:
+                self.feedback.remember_delivery(request, outcome)
         if consolidate:
             return await orchestrator.consolidate_department(run_id, department, adapter=adapter)
+        return state
+
+    async def close_routed_departments(self, orchestrator, run_id, champion, *, guard):
+        guard()
+        state = orchestrator.settle_worker_phase(run_id, champion)
+        for department in ("S20", "S30", "S10", "S40", "S50"):
+            guard()
+            if state["activation"][department] == "FREEZE":
+                state = await orchestrator.publish_frozen_department(run_id, department)
+            else:
+                manager = orchestrator.adapter.department_adapter(state["children"][department])
+                state = await orchestrator.consolidate_department(run_id, department, adapter=manager)
         return state
 
 

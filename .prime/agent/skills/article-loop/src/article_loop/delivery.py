@@ -18,8 +18,8 @@ from .evaluation import EVALUATION_SCHEMA, META_VERDICT_SCHEMA
 from .finalization import TransactionalFinalizer
 from .ingestion import _verify_artifacts, _verify_champion
 from .policy import _contained, _read_canonical_json, _validate_schema
-from .store import DurableStore
-from .synthesis import M7Pipeline, tree_hash
+from .store import DurableStore, StoreError
+from .synthesis import M7Pipeline, SynthesisError, tree_hash
 
 
 class DeliveryError(RuntimeError):
@@ -82,6 +82,15 @@ def _verify_input(root, events, run_id):
     identity = ingested["payload"]["source_identity"]
     digest = identity["input_sha256"]
     _require(run_id == f"ingest-{digest}" and ready["payload"]["source_identity"] == identity, "input event identity differs")
+    from .latex_source import MODE, verify
+
+    if identity["source_mode"] == MODE:
+        evidence = verify(root, run_id, events)
+        baseline = json.loads((Path(evidence["champion_path"]) / "manifest.json").read_bytes())
+        _validate_schema(root, "candidate-manifest.schema.json", baseline)
+        source_copies = evidence["source_identity"]["source_copies"]
+        return {"kind": "latex", **source_copies["original"], "unchanged": True,
+                "copies": source_copies}, baseline
     pdf = _contained(root, "input/inbox/artigo.pdf", exists=True)
     _require(_hash(pdf) == digest and pdf.stat().st_size == ingested["payload"]["input_size_bytes"], "original PDF was modified")
     original_locator = f"artifacts/original/{digest}/document.pdf"
@@ -264,13 +273,19 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     _require(bool(receipts), "routed evidence has no receipts")
     calls = {item["call_id"] for item in receipts}
     _require(len(calls) == len(receipts) == len(reservations), "budget/inference call coverage differs")
+    from .prejury_feedback import audited_intermediates
+
+    try:
+        feedback_receipts = audited_intermediates(root, receipts, storage)
+    except (InferenceError, StoreError, SynthesisError, OSError, TypeError, ValueError, KeyError) as error:
+        raise DeliveryError("pre-jury feedback evidence differs") from error
     from .amkl.operational import (
         FORMAL_REPLACEMENT_COUNT, MAX_FORMAL_REVISIONS, formal_revision_chain, producer_assistance,
     )
 
     _require(type(revision_limit) is int and 0 <= revision_limit <= MAX_FORMAL_REVISIONS,
              "invalid formal revision limit")
-    _require(type(formal_cooperation) is bool and (not formal_cooperation or revision_limit > 0),
+    _require(type(formal_cooperation) is bool and (not formal_cooperation or revision_limit > 0 or registry.context_only),
              "invalid formal cooperation mode")
     batch_review = revision_limit == FORMAL_REPLACEMENT_COUNT
     _require(not batch_review or formal_cooperation, "formal replacement batches require verified cooperation")
@@ -280,6 +295,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         receipt_by_id = {item["receipt_id"]: item for item in receipts}
         settled_order = [receipt_by_id.get(event["payload"]["receipt_id"]) for event in budget_events
                          if event["event_type"] == "RECONCILED"]
+        settled_order = [item for item in settled_order if item is not None
+                         and item["receipt_hash"] not in feedback_receipts]
         frozen_plan = plan_digest(root)
         for cycle in range(cycle_id + 1):
             if formal_cooperation:
@@ -317,6 +334,21 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                                    "drafts": hashes[:-1], "final": hashes[-1]},
                          "formal revision chain differs from settled inference")
                 draft_receipts.update(hashes[:-1])
+    discards = {}
+    if registry.context_only:
+        from .orchestrator import Orchestrator
+
+        cycle = None
+        for event in Orchestrator(root)._events(run_id):
+            payload = event["payload"]
+            if event["event_type"] == "PLAN":
+                cycle = payload["cycle_id"]
+            elif event["event_type"] == "FAILED":
+                if match := re.fullmatch(r"discarded receipt=(\S+) call=(\S+) response_sha256=(\S+)", payload["reason"]):
+                    discards[match[2]] = (cycle, payload["role_id"], match[1], match[3])
+        discards = {call: value for call, value in discards.items() if value[0] <= cycle_id}
+        _require(discards.keys() <= calls, "a discarded worker lacks a reconciled receipt")
+
     contexts = {cycle_id: (synthesis, record)}
     if settings is not None and cycle_id:
         for relative in ("state/checkpoints", "state/decisions", "state/locks", "state/snapshots",
@@ -360,6 +392,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                     if locally_skipped_review(root, run_id, cycle, proposal):
                         expected.discard(envelope["sender_role"])
         observed = {item["role_id"] for item in receipts if item.get("actor_kind") != "evaluator"
+                    and item["call_id"] not in discards
+                    and item["receipt_hash"] not in feedback_receipts
                     and item["cycle_id"] == cycle}
         _require(observed == expected, "routed role coverage differs")
         if cycle_record is None:
@@ -420,6 +454,15 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 judgments[(cycle, META_VERDICT_SCHEMA, sha256(canonical_bytes(prior_meta) + b"\n"))] = prior_meta["meta_reviewer_id"]
             formal["extra_judgment_rounds"] = formal.get("extra_judgment_rounds", 0) + len(prior_dirs)
     for receipt in receipts:
+        discard = discards.get(receipt["call_id"])
+        feedback = receipt["receipt_hash"] in feedback_receipts
+        if discard is not None:
+            _require(receipt.get("actor_kind") is None and discard == (
+                receipt["cycle_id"], receipt["role_id"], receipt["receipt_id"], str(receipt.get("response_hash"))),
+                "discarded worker receipt identity differs")
+            _require(not any(proposal["sender_role"] == receipt["role_id"]
+                             for proposal in proposals_by_cycle[receipt["cycle_id"]].values()),
+                     "discarded worker still delivered an M6 proposal")
         route = routes.get(receipt["route_decision_hash"])
         _require(route is not None and route["routing_policy_hash"] == ledger.routing_policy_hash, "inference route binding differs")
         for field in ("target_id", "provider", "model", "routing_policy_hash", "backend_type", "context_hash", "privacy_mode", "attempt", "independence_group"):
@@ -432,8 +475,10 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 raise DeliveryError("raw response receipt evidence differs") from error
         if output is None:
             _require(
-                receipt.get("actor_kind") == "evaluator"
-                and receipt.get("finish_reason") == "schema_invalid"
+                (discard is not None or (
+                    (feedback or receipt.get("actor_kind") == "evaluator")
+                    and receipt.get("finish_reason") == "schema_invalid"
+                ))
                 and receipt.get("output_sha256") is None
                 and receipt.get("output_locator") is None,
                 "inference output binding differs",
@@ -452,7 +497,12 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 )
             else:
                 m6 = proposals_by_cycle[receipt["cycle_id"]].get(output["document"].get("proposal_id"))
-                if receipt["receipt_hash"] in draft_receipts:
+                if discard is not None:
+                    _require(m6 is None, "discarded worker output entered M6")
+                elif feedback:
+                    _require(m6 is None or m6["sha256"] == receipt["output_sha256"],
+                             "pre-jury feedback entered M6 as a different artifact")
+                elif receipt["receipt_hash"] in draft_receipts:
                     _require(m6 is None or (receipt["receipt_hash"] in duplicate_draft_receipts
                                            and m6["sha256"] == receipt["output_sha256"]),
                              "a formal draft was published as an M6 proposal")
@@ -476,7 +526,15 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             except InferenceError as error:
                 raise DeliveryError("provider receipt is invalid") from error
             evidence = receipt["provider_evidence"]
-            _require(evidence["failure"] is None and output is not None and receipt["usage_available"]
+            from .inference import DISCARDABLE_PROVIDER_FAILURES
+
+            serving_ok = (
+                evidence["failure"] is None
+                and (output is not None or feedback and receipt["finish_reason"] == "schema_invalid")
+            ) if discard is None else (
+                evidence["failure"] in DISCARDABLE_PROVIDER_FAILURES or
+                (evidence["failure"] is None and receipt["finish_reason"] in {"stop", "schema_invalid"}))
+            _require(serving_ok and receipt["usage_available"]
                      and settled[0]["payload"].get("inference_receipt_sha256") == receipt["receipt_hash"],
                      "inference output is not backed by accepted serving evidence")
             state = evidence["cost_status"]
@@ -559,7 +617,7 @@ def verify_amkl_gate_checkpoint(root: str | Path, run_id: str, *, cycle_id: int 
         return {
             "schema_version": "1.0.0", "milestone": "M13", "scope": "amkl_gate_checkpoint",
             "status": "pass", "run_id": run_id, "cycle_id": cycle_id,
-            "original_pdf": input_identity,
+            ("original_tex" if input_identity.get("kind") == "latex" else "original_pdf"): input_identity,
             "baseline": {"candidate_id": baseline["candidate_id"], "content_hash": baseline["content_hash"]},
             "candidate": {"candidate_id": manifest["candidate_id"], "content_hash": manifest["content_hash"],
                           "manifest_sha256": _hash(candidate / "manifest.json")},
@@ -675,13 +733,18 @@ def _verify_completed_cycle(root: str | Path, run_id: str, *, cycle_id: int, jud
         else:
             # An operational checkpoint is not a scientific deliverable.
             raise DeliveryError("delivery audit supports PROMOTE, ARCHIVE_PARETO, REJECT and explicit continuation")
+        if input_identity.get("kind") == "latex":
+            manuscript_root = root / destination if decision["action"] == "PROMOTE" else candidate
+            manuscript = _contained(root, (manuscript_root / "latex-source/paper.tex").relative_to(root).as_posix(),
+                                    exists=True)
+            artifact["tex"] = {"locator": manuscript.relative_to(root).as_posix(), "sha256": _hash(manuscript)}
         routed = _verify_routed(root, run_id, synthesis, record, events)
         _require(finalizer.store.read_events(run_id) == events, "event log changed during delivery audit")
         return {
             "schema_version": "1.0.0", "milestone": "M13", "status": "pass",
             **({"scope": "extra_judgment_checkpoint"} if judgment_checkpoint else {}),
             "run_id": run_id, "cycle_id": cycle_id,
-            "original_pdf": input_identity,
+            ("original_tex" if input_identity.get("kind") == "latex" else "original_pdf"): input_identity,
             "baseline": {
                 "candidate_id": baseline["candidate_id"],
                 "content_hash": baseline["content_hash"],

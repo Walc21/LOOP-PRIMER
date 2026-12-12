@@ -24,6 +24,7 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 EXTRACTS = ["a" * 64, "b" * 64]
 CLAIMS = ["clm-0123456789abcdef01234567"]
 VIEW = {"claims": CLAIMS, "extracts": [{"id": item} for item in EXTRACTS]}
+WORKERS = tuple(f"W{department}{worker}" for department in range(1, 6) for worker in range(1, 4))
 # Shapes observed in the real attempts (identifiers replaced).
 W11_D3A6 = {"dependencies": ["S20"]}                         # a department is not a proposal id
 W21_D3A6 = {"evidence_locators": ["blackboard:clm-x", "readonly:amkl:digest:view"]}  # prose, no decision
@@ -51,7 +52,7 @@ class ContractTests(unittest.TestCase):
         return I.project_schema(self.schema(role), "json_schema_subset_v1")
 
     def test_dependencies_are_not_offered_and_are_filled_empty(self):
-        for role in ("W11", "W21", "W22", "W31", "W32", "W33", "W41", "W51"):
+        for role in WORKERS:
             self.assertNotIn("dependencies", self.sent(role)["properties"], role)
             self.assertEqual(I.protocol_owned(self.root, role, "run", 0)["dependencies"], [])
         self.assertNotEqual(W11_D3A6["dependencies"], I.protocol_owned(self.root, "W11")["dependencies"])
@@ -208,12 +209,29 @@ class ContractTests(unittest.TestCase):
         del documents["W21"]["scope_reviews"]
         self.assertTrue(bind_extract(orchestrator, **binding).review["approved"])
 
-    def test_outside_the_scientific_profile_nothing_changes(self):
+    def test_routed_workers_cannot_put_s20_in_dependencies_outside_scientific_profile(self):
         (self.root / "config/math-evidence-policy.json").unlink()
-        schema = self.schema("W22")
-        self.assertEqual(I.protocol_owned(self.root, "W22", "run", 0), {})
-        self.assertIn("dependencies", schema["properties"])
-        self.assertNotIn("scope_reviews", schema["properties"])
+        for role in WORKERS:
+            with self.subTest(role=role):
+                schema = self.schema(role)
+                self.assertEqual(I.protocol_owned(self.root, role, "run", 0), {"dependencies": []})
+                self.assertNotIn("dependencies", self.sent(role)["properties"])
+                self.assertNotIn("dependencies", schema["required"])
+                self.assertNotIn("scope_reviews", schema["properties"])
+
+        request = I.InferenceRequest(
+            "run", 0, "run-W11-c0000", "W11", "S10", "RUN",
+            I.sha256(b"fixture"), "test", "c" * 64, "agent-proposal.schema.json",
+            ("language", "structured_output"), 20, 100, 0, False, False,
+            None, None, "fixture",
+        )
+        payload = {key: proposal("W11")[key] for key in self.schema("W11")["properties"]}
+        payload["risk"]["technical_effect_possible"] = True
+        document = I.compose_agent_proposal(self.root, request, payload)
+        self.assertEqual(document["dependencies"], [])
+        self.assertTrue(document["risk"]["technical_effect_possible"])
+        with self.assertRaisesRegex(I.InferenceOutputError, "protocol-owned field"):
+            I.compose_agent_proposal(self.root, request, {**payload, **W11_D3A6})
 
 
 if __name__ == "__main__":

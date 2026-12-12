@@ -18,7 +18,8 @@ import jsonschema
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".prime/agent/skills/article-loop/src"))
-from article_loop import IngestionError, SourceReadyError, ingest
+from article_loop.ingestion import ingest_legacy_pdf as ingest
+from article_loop import IngestionError, SourceReadyError
 from article_loop.store import DurableStore
 from article_loop.state_machine import State
 

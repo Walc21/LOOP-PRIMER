@@ -10,8 +10,7 @@ ilustrativos. Substitua locators, IDs e conclusões pelos dados reais.
 
 | Destino ou consumidor | Template aceito e condição de uso |
 | --- | --- |
-| `input/inbox/artigo.pdf` ou `<source-dir>/artigo.pdf` | PDF regular, legível por Poppler, sem symlink. O gate de entrada confere páginas, texto extraível, referências, equações e renderização conforme a política. O limite versionado do PDF é 50 MiB. [Limites M3](../config/gates.yaml) |
-| `input/inbox/source.zip` ou `<source-dir>/source.zip` | ZIP LaTeX opcional. A árvore típica contém `paper.tex` e, quando usados, bibliografia, classes, estilos e figuras. Use caminhos relativos, sem duplicatas, arquivos especiais ou entradas criptografadas. Textuais `.tex`, `.bib`, `.sty` e `.cls` em UTF-8. Para M3 preferir o ZIP, cada `.tex` tem de passar o verificador de documento completo, com `\\documentclass` e um ambiente `document` balanceado. Um ZIP seguro com fonte estruturalmente incompleta cai na reconstrução por PDF. Um ZIP inseguro bloqueia a ingestão. [LaTeX de exemplo](../control/fixtures/artigo-sintetico.tex) · [Validador M3](../.prime/agent/skills/article-loop/src/article_loop/ingestion.py) |
+| `input/inbox/paper.tex` ou `<source-dir>/paper.tex` | LaTeX completo em UTF-8, regular e sem symlink. M3 congela original, contexto de leitura e base editável e registra o SHA-256 de cada cópia. [Validador M3](../.prime/agent/skills/article-loop/src/article_loop/latex_source.py) |
 | `scripts/local_loopback_full_cycle.py prepare --luna-models` | [JSON de modelos Luna](examples/luna-models.json), com 19 campos e um ID `chatgpt/<modelo>` por papel. `validate-luna-models` valida essa entrada offline. |
 | `scripts/local_loopback_full_cycle.py prepare --inference-config` e `scripts/amkl_study.py register --inference` | YAML de seleção de inferência. As versões e os exemplos estão na tabela abaixo. O registro de estudo material requer modalidade local e os materiais dos modelos. |
 | `--amkl-config` → `<tentativa>/config/amkl.json` | JSON `RunSettings`. Pode ser gerado pelo planejador experimental. Veja o template AMKL abaixo. |
@@ -116,18 +115,17 @@ Inclua `"certified_appendix": true` e uma única formalização. Use
 `verbatim`, com o enunciado Lean em uma única linha ASCII. A âncora
 aponta para a linha em que esse bloco começa em `latex-source/paper.tex`.
 `source_sha256` guarda o hash da árvore de fonte com um arquivo, calculado
-a partir dos bytes arquivados em `source.zip`.
+a partir dos bytes de `paper.tex`.
 
 ```bash
 PYTHONPATH=.prime/agent/skills/article-loop/src \
-    .venv/bin/python -B - "$SOURCE_DIR/source.zip" <<'PY'
+    .venv/bin/python -B - "$SOURCE_DIR/paper.tex" <<'PY'
 import sys
-from zipfile import ZipFile
+from pathlib import Path
 
 from article_loop.claim_source import single_file_source_hash
 
-with ZipFile(sys.argv[1]) as archive:
-    print(single_file_source_hash("paper.tex", archive.read("paper.tex")))
+print(single_file_source_hash("paper.tex", Path(sys.argv[1]).read_bytes()))
 PY
 ```
 
@@ -386,15 +384,15 @@ O plano executável é o resultado de `prepare`.
 | `state/evaluations/<run>/c<NNNN>/{evaluation,manifest}.json` | Avaliador M8 compõe os pareceres já aceitos. [EvaluationReport](../config/schemas/evaluation-report.schema.json) · [EvaluationManifest](../config/schemas/evaluation-manifest.schema.json) |
 | `state/diagnosis/<run>/c<NNNN>/{diagnosis,manifest}.json` e `state/refocus/<run>/c<NNNN>/refocus-plan.json` | M9. [Diagnosis](../config/schemas/diagnosis.schema.json) · [DiagnosisManifest](../config/schemas/diagnosis-manifest.schema.json) · [RefocusPlan](../config/schemas/refocus-plan.schema.json) |
 | `state/decisions/<run>/c<NNNN>/{decision,finalization-receipt}.json` | M10. [Decision](../config/schemas/decision.schema.json) · [FinalizationReceipt](../config/schemas/finalization-receipt.schema.json) |
-| `state/final-gates/<run>/c<NNNN>/*.json` | Um JSON imutável por papel, W22 para `correctness_math`, W51 para `manifest_integrity` e W53 para `pdf_valid`. Cada um referencia o mesmo manifesto, PDF e relatório final por `{"locator":"<path>","sha256":"<hash>"}`. Os gates correspondentes precisam já ter passado. [FinalGateReport](../config/schemas/final-gate-report.schema.json) |
-| `reports/<run>/c<NNNN>/<arquivo>.json` | Relatório final em JSON canônico, com os IDs e hashes do mesmo candidato avaliado. Verificado com o PDF renderizado e os três relatórios de papel. [FinalReport](../config/schemas/final-report.schema.json) · [Validador do pacote final](../.prime/agent/skills/article-loop/src/article_loop/policy.py) |
+| `state/final-gates/<run>/c<NNNN>/*.json` | Um JSON imutável por papel, W22 para `correctness_math`, W51 para `manifest_integrity` e W53 para `pdf_valid`. Cada um referencia o mesmo manifesto, TeX e relatório final por `{"locator":"<path>","sha256":"<hash>"}`. Os gates correspondentes precisam já ter passado. [FinalGateReport](../config/schemas/final-gate-report.schema.json) |
+| `reports/<run>/c<NNNN>/<arquivo>.json` | Relatório final em JSON canônico, com os IDs e hashes do mesmo candidato avaliado. Verificado com o TeX da candidata e os três relatórios de papel. [FinalReport](../config/schemas/final-report.schema.json) · [Validador do pacote final](../.prime/agent/skills/article-loop/src/article_loop/policy.py) |
 | `state/events/<run>.jsonl` e `state/snapshots/<run>.json` | Escritores canônicos de estado. [Event](../config/schemas/event.schema.json) · [Snapshot](../config/schemas/snapshot.schema.json) |
 | Identidade de manifesto de run | [RunManifest](../config/schemas/run-manifest.schema.json). |
 | `state/budgets/<run>.jsonl`, `logs/<run>.jsonl` e `state/inference/<run>/receipts/<call_id>.json` | Runtime e ledger. [BudgetEvent](../config/schemas/budget-event.schema.json) · [ObservabilityEvent](../config/schemas/observability-event.schema.json) · [InferenceReceipt](../config/schemas/inference-receipt.schema.json) |
 | `state/control-center/drafts/<id>.json` e `state/control-center/audit.jsonl` | Central. [ControlCenterDraft](../config/schemas/control-center-draft.schema.json) · [ControlCenterAudit](../config/schemas/control-center-audit.schema.json) |
 
 `FINALIZE` tem uma dependência adicional. M10 reabre o pacote com os três
-relatórios, o manifesto e o PDF em `artifacts/rendered/<run>/c<NNNN>/*.pdf`.
+relatórios, o manifesto e o `latex-source/paper.tex` da candidata.
 O código de produção consultado valida esse pacote. O exemplo que monta os
 relatórios está na suíte M10. Um JSON solto ou a solicitação de finalização
 pela CLI não produz o pacote. [Validador](../.prime/agent/skills/article-loop/src/article_loop/policy.py) · [Exemplo de montagem em teste](../control/test_m10_policy_finalization.py)

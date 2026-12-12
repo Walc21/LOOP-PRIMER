@@ -9,9 +9,6 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
-from zipfile import ZipFile
-
-import yaml
 
 from control.test_local_loopback_full_cycle import REPOSITORY, runner
 from scripts import loop_primer_terminal as terminal
@@ -71,7 +68,7 @@ class CycleProgressTests(unittest.TestCase):
             attempt.mkdir()
             mocks = {
                 "ROOT": Path(directory), "plan_digest": Mock(return_value="b" * 64),
-                "ingest": Mock(return_value={"run_id": run_id}), "ExecutionPolicy": Mock(),
+                "ingest_legacy_pdf": Mock(return_value={"run_id": run_id}), "ExecutionPolicy": Mock(),
                 "DualExecutionAdapter": Mock(), "Orchestrator": Mock(return_value=orchestrator),
                 "_activation_inputs": Mock(return_value=(claim, None, None)),
                 "BudgetLedger": SimpleNamespace(from_project=Mock(return_value=ledger)),
@@ -162,7 +159,7 @@ class TerminalSettingsTests(unittest.TestCase):
             patch.object(terminal, "configured_key", return_value="fixture-first-key"),
             patch.object(terminal, "ask_key", side_effect=["fixture-first-key", "fixture-replacement-key"]) as ask_key,
             patch.object(terminal, "load_preset", return_value=({}, runner.CyclePolicy(4, 2))),
-            patch.object(terminal, "save_preset"), patch.object(terminal, "stage_sources"),
+            patch.object(terminal, "save_preset"), patch.object(terminal, "stage_latex"),
             patch.object(terminal, "ask_path", return_value=None),
             patch.object(terminal, "ask_limit", side_effect=[4, 2]) as limits,
             patch.object(terminal, "pick_models", side_effect=pick) as picker,
@@ -183,21 +180,16 @@ class TerminalSettingsTests(unittest.TestCase):
 
 
 class SourcePreparationTests(unittest.TestCase):
-    def test_preserves_pdf_and_zipped_assets_while_adding_the_selected_latex(self):
-        limits = yaml.safe_load((REPOSITORY / "config/gates.yaml").read_bytes())["source_ready"]
+    def test_stages_only_the_selected_tex(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)
             stage = root / "stage"
             stage.mkdir()
-            pdf, latex, archive = (root / name for name in ("Input manuscript.pdf", "original.tex", "assets.zip"))
+            pdf, latex = (root / name for name in ("Input manuscript.pdf", "original.tex"))
             pdf.write_bytes(b"%PDF-1.4\n%%EOF\n")
             shutil.copyfile(REPOSITORY / "control/fixtures/artigo-sintetico.tex", latex)
-            with ZipFile(archive, "w") as packed:
-                packed.writestr("bibliography.bib", "% synthetic fixture")
-            original = archive.read_bytes()
-            terminal.stage_sources(stage, pdf, archive, latex, limits)
-            self.assertEqual((stage / "artigo.pdf").read_bytes(), pdf.read_bytes())
-            self.assertEqual(archive.read_bytes(), original)
-            with ZipFile(stage / "source.zip") as packed:
-                self.assertEqual(packed.read("paper.tex"), latex.read_bytes())
-                self.assertIn("bibliography.bib", packed.namelist())
+            with self.assertRaisesRegex(terminal.TerminalError, "\\.tex"):
+                terminal.stage_latex(stage, pdf)
+            terminal.stage_latex(stage, latex)
+            self.assertEqual(list(stage.iterdir()), [stage / "paper.tex"])
+            self.assertEqual((stage / "paper.tex").read_bytes(), latex.read_bytes())

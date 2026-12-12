@@ -4,7 +4,8 @@
   "title": "FinalGateReport",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "report_id", "run_id", "cycle_id", "candidate_id", "candidate_content_hash", "gate_report_id", "role_id", "gate_id", "overall_pass", "candidate_manifest", "rendered_pdf", "final_report"],
+  "required": ["schema_version", "report_id", "run_id", "cycle_id", "candidate_id", "candidate_content_hash", "gate_report_id", "role_id", "gate_id", "overall_pass", "candidate_manifest", "final_report"],
+  "oneOf": [{"required": ["rendered_pdf"]}, {"required": ["source_tex"]}],
   "properties": {
     "schema_version": {"const": "1.0.0"},
     "report_id": {"type": "string", "pattern": "^fg-[a-f0-9]{32}$"},
@@ -18,6 +19,7 @@
     "overall_pass": {"const": true},
     "candidate_manifest": {"$ref": "#/$defs/artifact"},
     "rendered_pdf": {"$ref": "#/$defs/artifact"},
+    "source_tex": {"$ref": "#/$defs/artifact"},
     "final_report": {"$ref": "#/$defs/artifact"}
   },
   "$defs": {

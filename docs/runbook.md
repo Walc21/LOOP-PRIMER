@@ -2,7 +2,7 @@
 
 Este runbook descreve as camadas operacionais M11, M12, M12.5 e M12.5.1. O estado durável do
 produto continua no repositório; a sessão Prime Agent é apenas um executor
-externo. O PDF de entrada e versões publicadas são imutáveis.
+externo. O LaTeX original de novas execuções e as versões publicadas são imutáveis.
 
 ## Preparação e verificação
 
@@ -39,10 +39,12 @@ Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no
 `.env` local, Enter conserva a chave. O preset em `runtime/loop-primer-preset.json`
 lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
 
-Informe o PDF, o ZIP de fontes se tiver um, e opcionalmente o `.tex` principal.
-Se o ZIP não contiver `paper.tex`, a interface adiciona o `.tex` como
-`paper.tex` à cópia preparada. Um `paper.tex` já presente deve ter os mesmos
-bytes que o `.tex` selecionado.
+Informe um arquivo `.tex` completo em UTF-8. A tela de autorização apresenta os
+SHA-256 do original congelado, da cópia de contexto e da base para edição.
+Use PgUp e PgDn para percorrer o plano. Os hashes começam iguais porque os
+três arquivos têm os mesmos bytes. Os modelos recebem `context.tex` em modo
+somente leitura e propõem operações sobre `latex-source/paper.tex`. M3
+indexa diretamente as linhas, seções, equações e referências do TeX.
 
 O terminal usa a instalação local do ALBERT por padrão. O runner gera a
 configuração AMKL baseline e envia ao ALBERT o `.tex` canônico de cada candidata
@@ -56,8 +58,9 @@ Use `--formal-cooperation` para o perfil de apêndice certificado em um ciclo.
 Sem opção `vocab`, o Leanify usa `math`, que carrega o vocabulário de todos os
 campos e pode atingir o limite de memória da auditoria. Declare no `.tex` os
 campos que o artigo usa. O exemplo de aritmética usa
-`\usepackage[vocab=core]{leanify}` e inclui `leanify.sty` no ZIP para a
-compilação do PDF. O gate distingue `memory_limit` de prova aberta.
+`\usepackage[vocab=core]{leanify}`. O runner congela o `leanify.sty` da
+instalação do ALBERT quando disponível. O gate distingue `memory_limit`
+de prova aberta.
 Durante a verificação, o adaptador acompanha a memória residente anônima e
 compartilhada do grupo de processos e o encerra ao medir 3 GiB nessa contagem.
 
@@ -97,14 +100,58 @@ LOOP_PRIMER_TEST_ALBERT_ROOT=/home/victor/Projetos/ALBERT \
   .venv/bin/python -m unittest control.test_albert.AlbertFullCycleTests
 ```
 
-Deixe o total em branco para rodar sem teto por contagem. A tentativa conserva
-a janela técnica de chamadas, tokens e tempo. O segundo limite conta ciclos
+Deixe o total em branco para rodar sem teto por contagem. O terminal usa
+`--context-only`, com contabilidade de uso e geração dimensionada pelo contexto.
+O segundo limite conta ciclos
 completos consecutivos sem promoção. Revise o envelope e digite `INICIAR`
 para autorizar o despacho. A interface acompanha a finalização de cada ciclo.
 Ao atingir um dos limites, o runner encerra antes de abrir outro ciclo.
 Se o catálogo ou o despacho recusar a chave ou um modelo, a interface volta
 ao campo correspondente. A tentativa anterior é preservada. Para iniciar a
 tentativa corrigida, confirme novamente com `INICIAR`.
+
+Antes do júri, se um worker devolver a tarefa, o terminal mostra o motivo
+e o que precisa de esclarecimento. Enter envia a resposta ao mesmo papel
+dentro da rota autorizada. Esc encerra a contribuição desse worker no
+ciclo. A resposta esclarece o material já admitido. Para substituir a
+fonte, prepare outra tentativa. Use PgUp e PgDn para ler justificativas
+longas.
+
+Ao executar diretamente pelo runner, liste as devoluções pendentes com
+`.venv/bin/python scripts/local_loopback_full_cycle.py input-returns --attempt-id ID`.
+Envie o esclarecimento pela entrada padrão de
+`.venv/bin/python scripts/local_loopback_full_cycle.py reply-input --attempt-id ID --return-id HASH`.
+Use `--decline` para dispensar a contribuição. Os comandos de resposta
+operam localmente. O runner já em execução recebe a resposta e decide o
+próximo despacho.
+
+W21 e W22 devolvem rejeições de operações técnicas e de escopo ao worker
+autor para esclarecimento. A réplica e a reavaliação ficam vinculadas à
+proposta original. O júri recebe somente a candidata que passar pelos
+gates canônicos.
+
+### Manutenção após uma interrupção
+
+A confirmação `INICIAR` no terminal cobre um diagnóstico com
+`chatgpt/gpt-6.1-terra` se ocorrer uma parada inesperada em uma etapa
+local, no júri ou depois dele. O agente recebe os marcos operacionais
+estruturados dos últimos cinco minutos. Ele pode devolver ou descartar
+uma contribuição quando os recibos e o artefato ligam a falha a um
+worker. Quando a autoria da falha não pode ser comprovada, o resultado
+fica inconclusivo. A atribuição automática implementada verifica a
+operação exata que deixou o TeX principal incompleto ou o removeu.
+Use `--no-maintenance` para desabilitar a consulta.
+O relatório fica em `state/maintenance/result.json` da tentativa.
+
+Quando houver devolução, use `REFAZER` no terminal para preparar uma
+nova tentativa. A nova autorização vem na tela seguinte. O worker
+recebe a tarefa vinculada à fonte e à base originais, com a falha concreta
+a corrigir. A nova proposta passa pelos departamentos e pela validação
+que recusou a anterior. Também é possível usar `--maintenance-from ID`
+com os mesmos arquivos de entrada. O diagnóstico não reabre a execução
+anterior. Uma parada normal por limite de ciclos não aciona o agente.
+O monitor acompanha paradas registradas pelo runner. Uma morte abrupta
+do processo sem registro não produz diagnóstico automático.
 
 O progresso também pode ser consultado pelo comando
 `.venv/bin/python scripts/local_loopback_full_cycle.py cycle-status --attempt-id ID`.
@@ -119,8 +166,8 @@ fixado na configuração AMKL e os comandos `unshare`, `ip` e `setpriv`.
 Forneça `OMNIROUTE_API_KEY` no ambiente do processo pelo seu meio local de
 credenciais. Execute a partir da raiz do checkout.
 
-Defina `SOURCE_DIR` como o diretório de entrada com `artigo.pdf` e, se
-disponível, `source.zip`. Aponte `AMKL_CONFIG` e `MATH_POLICY` para os
+Defina `SOURCE_DIR` como o diretório de entrada com `paper.tex`. Aponte
+`AMKL_CONFIG` e `MATH_POLICY` para os
 dois JSON da tentativa. A política matemática atestada precisa identificar
 uma formalização e o mesmo ambiente Lean da configuração AMKL. Os
 [templates de entrada](templates-entrada.md#entradas-fornecidas-pelo-operador)
@@ -157,6 +204,9 @@ geração offline. `prepare` congela as rotas no plano. Para declarar toda a
 política em YAML, passe o [perfil Luna v6](examples/amkl-inference-omniroute-luna-direct.yaml)
 a `--inference-config` em vez de `--luna-models`.
 `preflight` verifica a admissão e pode consultar o catálogo do gateway.
+Passe `--context-only` em novas preparações manuais quando quiser usar
+o mesmo perfil do terminal. Ele dispensa cotas de execução e deixa respostas
+recusadas com consumo conciliado fora do ciclo atual.
 Se a rota declarada deve chamar diretamente os modelos configurados,
 inclua `--skip-luna-catalog` no `prepare`. O plano congela essa escolha.
 Para o perfil de apêndice certificado em um ciclo, habilite
@@ -164,8 +214,8 @@ Para o perfil de apêndice certificado em um ciclo, habilite
 `complete` em AMKL e configure um alvo para cada um de W31, W32 e W33, na
 mesma claim. Registre a claim e sua âncora nos dois JSON. Use
 `--formal-cooperation --formal-revisions 3` no `prepare` para o regime
-de três propostas substitutas. Esse perfil exige `source.zip` com um
-único `paper.tex` e a âncora descrita no
+de três propostas substitutas. Esse perfil exige um `paper.tex` autônomo
+e a âncora descrita no
 [ADR-089](decisions.md#adr-089--apêndice-reproduzível-a-partir-de-provas-certificadas).
 
 ```bash

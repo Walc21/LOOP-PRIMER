@@ -47,6 +47,70 @@ integração Prime Agent continua sendo `docs/compatibility.md`.
   localmente a conclusão de uma revisão sem extratos. Usar o esquema de
   propostas sobre o manuscrito para os autores no modo ALBERT.
 
+## ADR-102 — Continuidade da síntese após falta de parecer técnico
+
+- Registrar no pacote M6 os IDs de propostas técnicas sem aprovação de S20.
+  Preservar os recibos e a ordem do despacho.
+- No M7, verificar a lista contra as propostas e os pareceres congelados,
+  recusar as operações afetadas e suas dependentes e aproveitar as demais.
+- Cobrir em teste offline a consolidação após S20, o descarte no merge e o
+  bloqueio de pacotes sem motivo verificável.
+
+## ADR-103 — Parecer S20 antes do fechamento coletivo
+
+- Executar a produção dos workers routed antes de publicar qualquer
+  DepartmentPacket. Verificar a condição no orquestrador e no recebimento.
+- Entregar a W21 e W22 solicitações técnicas com identidade e material
+  exato, além da revisão de escopo AMKL quando aplicável. Selar a
+  disposição de S20 enquanto os departamentos ainda estão abertos.
+- Manter a exigência de aprovação por proposta para operações técnicas,
+  usando a exclusão individual do ADR-102 no merge.
+- Exercitar localmente a ordem de despacho, aprovação, ausência de
+  parecer e tentativa de publicação antecipada.
+
+## ADR-104 — Inferência dimensionada pelo contexto
+
+- Retirar cotas de gasto, de chamadas e de tokens da admissão de novas
+  tentativas do terminal. Dimensionar a geração pela janela de contexto.
+- Descartar respostas conciliadas recusadas no mesmo ciclo e manter
+  independentes os demais workers e gates.
+- Validar offline e executar uma tentativa autorizada com OmniRoute.
+
+## ADR-105 — Dependências entre propostas e encaminhamento a S20
+
+- Reservar o campo `dependencies` do payload dos workers ao LOOP. Explicitar
+  no prompt a flag de risco usada para encaminhar mudanças técnicas a S20.
+- Excluir na síntese propostas com dependências ausentes, cíclicas ou
+  rejeitadas, preservando os recibos e o processamento das independentes.
+- Testar o caso `dependencies: ["S20"]` e executar um ciclo com OmniRoute e
+  certificação ALBERT.
+
+## ADR-106 — Devolução de insumos antes do júri
+
+- Dar aos workers um retorno estruturado de tarefa com motivo e pedido
+  de esclarecimento. A devolução fica pendente até o LOOP receber a resposta.
+- Fazer W21/W22 devolverem pareceres negativos ao autor da proposta para
+  esclarecimento antes de entregar o parecer final do ciclo.
+- Vincular devoluções e respostas aos recibos, manter o contexto autorizado
+  e testar o fluxo com backend simulado. Preservar o júri e as etapas seguintes.
+
+## ADR-107 — Agente de manutenção após parada
+
+- Instrumentar o ciclo com uma janela móvel de cinco minutos de eventos
+  operacionais estruturados. Preservar o resultado canônico da parada.
+- Usar um único agente `chatgpt/gpt-6.1-terra` no OmniRoute isolado para
+  diagnosticar paradas inesperadas em etapas locais ou a partir do júri.
+- Vincular atribuições e devoluções à evidência do ciclo interrompido.
+  Validar a integração offline com transporte simulado.
+
+## ADR-108 — Fonte LaTeX e cópias vinculadas
+
+- Trocar a entrada operacional para um único TeX. Identificar e verificar
+  no início o original congelado, a cópia de contexto e a cópia de edição.
+- Extrair as evidências diretamente do TeX por linhas e manter a compilação
+  local como gate de apresentação. Manter os destinos canônicos para o TeX.
+- Preservar leitura das evidências PDF antigas e testar o novo ciclo offline.
+
 ## Piloto operacional P02 — custódia local de respostas
 
 - Persistir o corpo recebido pelo adaptador Ollama antes da normalização, sob

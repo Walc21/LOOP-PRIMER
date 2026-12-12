@@ -3,12 +3,13 @@ from __future__ import annotations
 import hashlib, json, os, re, shutil, stat, tempfile, unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
-from .activation import DEPARTMENTS
+from .activation import CHILDREN, DEPARTMENTS
 import jsonschema
 from .prompts import PromptContractError, validate_output
 from .schema_validation import validator
 from .store import DurableStore, IntegrityError
 from .state_machine import State
+from .technical_review import approves, needs_review, read_dispositions, request_id
 
 class SynthesisError(RuntimeError): pass
 def _json(v: Any) -> bytes: return json.dumps(v, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
@@ -165,6 +166,71 @@ def candidate_edit_scope(champion: str|Path) -> dict[str,Any]:
         except UnicodeDecodeError: continue
         existing.append(rel)
     return {"existing":sorted(existing),"create_roots":list(EDIT_ROOTS),"annotation_root":ANNOTATION_ROOT}
+
+
+def _technical_rejections(root, packets, proposals, hashes):
+    s20 = next(packet for packet in packets if packet["department_id"] == "S20")
+    commitments = [locator.removeprefix("technical:dispositions:") for locator in s20["evidence_locators"]
+                   if locator.startswith("technical:dispositions:")]
+    if not commitments and not any("unapproved_technical_proposal_ids" in packet for packet in packets):
+        return {}
+    if commitments and (len(commitments) != 1 or read_dispositions(root, s20, commitments[0])
+                        != s20["dependency_reviews"]):
+        raise SynthesisError("S20 packet differs from the live technical dispositions")
+    if not commitments and s20["dependency_reviews"]:
+        raise SynthesisError("S20 approvals lack a live technical disposition")
+    reviews = {item["proposal_id"]: item for item in s20["dependency_reviews"]}
+    if len(reviews) != len(s20["dependency_reviews"]):
+        raise SynthesisError("duplicate technical reviews in S20 packet")
+    excluded = {}
+    for packet in packets:
+        unapproved = set()
+        for proposal_id in packet["proposal_ids"]:
+            proposal = proposals[proposal_id]
+            if proposal["role_id"] not in CHILDREN[packet["department_id"]]:
+                raise SynthesisError("department packet claims a proposal from another department")
+            if not needs_review(proposal):
+                continue
+            review = reviews.get(proposal_id)
+            if review is None or not approves(review, proposal):
+                unapproved.add(proposal_id)
+            elif f"technical:request:{request_id(proposal, hashes[proposal_id], s20['run_id'])}" not in review["evidence_locators"]:
+                raise SynthesisError("S20 approval is bound to different technical proposal bytes")
+        if unapproved != set(packet.get("unapproved_technical_proposal_ids", [])):
+            raise SynthesisError("department dispositions disagree with technical approvals")
+        excluded.update(dict.fromkeys(unapproved, "technical proposal has no compatible S20 approval"))
+    return excluded
+
+
+def _proposal_order(proposals: Mapping[str, Mapping[str, Any]], rejections: dict[str, str]) -> list[str]:
+    """Order applicable proposals and record invalid dependency chains (ADR-105)."""
+    dependencies = {proposal_id: set(proposal["dependencies"]) for proposal_id, proposal in proposals.items()}
+    for proposal_id, required in dependencies.items():
+        missing = sorted(required - proposals.keys())
+        if missing:
+            rejections.setdefault(proposal_id, "unknown proposal dependency " + missing[0])
+
+    remaining = set(proposals) - rejections.keys()
+    order = []
+    while remaining:
+        dependent = {}
+        for proposal_id in remaining:
+            blocked = sorted(dependencies[proposal_id] & rejections.keys())
+            if blocked:
+                dependent[proposal_id] = "depends on rejected proposal " + blocked[0]
+        if dependent:
+            rejections.update(dependent)
+            remaining.difference_update(dependent)
+            continue
+        ready = sorted(proposal_id for proposal_id in remaining if not dependencies[proposal_id] & remaining)
+        if not ready:
+            rejections.update(dict.fromkeys(remaining, "cyclic proposal dependency or dependency on a cycle"))
+            break
+        order.extend(ready)
+        remaining.difference_update(ready)
+    return order
+
+
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
     def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
@@ -195,8 +261,8 @@ class M7Pipeline:
     def synthesize(self,receipts: Mapping[str,Mapping[str,Any]],*,run_id: str,rejections: Mapping[str,str]|None=None):
         """Derive packets and proposals solely from the M6 receipt registry.
 
-        ADR-067: ``rejections`` maps proposal ids to the reason the proposal was
-        refused by :meth:`screen_proposals`.  A rejected proposal stays in the
+        ADRs 067 and 105: ``rejections`` records screening results. Synthesis also
+        excludes proposals with invalid dependencies. A rejected proposal stays in the
         frozen evidence (receipt and hash) but is excluded from the order of
         application; it is never corrected or reinterpreted."""
         rejections=dict(rejections or {})
@@ -222,14 +288,9 @@ class M7Pipeline:
         if set(proposals)!=set(accepted): raise SynthesisError("accepted proposals are not exactly M6 receipts")
         for proposal in proposals.values():
             if proposal["cycle_id"]!=cycle_id or proposal["base_hash"]!=base_hash or proposal["schema_version"]!=schema_version: raise SynthesisError("proposal identity differs")
-            if any(dep not in proposals for dep in proposal["dependencies"]): raise SynthesisError("proposal dependency is absent")
         if set(rejections)-set(proposals) or any(not isinstance(r,str) or not r for r in rejections.values()): raise SynthesisError("rejection names an unknown proposal or lacks a reason")
-        if any(dep in rejections for item,p in proposals.items() if item not in rejections for dep in p["dependencies"]): raise SynthesisError("accepted proposal depends on a rejected proposal")
-        todo=set(proposals)-set(rejections); order=[]
-        while todo:
-            ready=sorted(item for item in todo if not(set(proposals[item]["dependencies"])&todo))
-            if not ready: raise SynthesisError("cyclic proposal dependencies")
-            order.extend(ready); todo.difference_update(ready)
+        rejections.update(_technical_rejections(self.root, packets, proposals, hashes))
+        order = _proposal_order(proposals, rejections)
         decision={"accepted":order,"rejected":[{"proposal_id":x,"reason":rejections[x]} for x in sorted(rejections)],"deferred":[],"conflicts":[],"justifications":{**{x:"accepted departmental proposal" for x in order},**{x:"rejected before admission: "+rejections[x] for x in sorted(rejections)}},"packet_hashes":packet_hashes,"packet_receipts":packet_receipts,"proposal_hashes":hashes,"proposal_receipts":proposal_receipts,"application_order":order,"dependencies":{x:proposals[x]["dependencies"] for x in order},"validations":{x:proposals[x]["requested_validations"] for x in order},"obsolete_claims":[],"effective_operation_count":sum(len(proposals[x]["patch_or_operations"].get("operations",[])) for x in order if proposals[x]["patch_or_operations"].get("kind")=="operations")}
         body={"schema_version":"1.1.0","run_id":run_id,"cycle_id":cycle_id,"base_hash":base_hash,"packets":packets,"packet_hashes":packet_hashes,"decision":decision}; raw=_json(body)
         return {**body,"synthesis_hash":_sha(raw),"frozen_bytes":raw}
@@ -239,7 +300,8 @@ class M7Pipeline:
         Read-only against the champion tree.  Returns ``{proposal_id: reason}``;
         the caller passes it to :meth:`synthesize`.  Nothing is repaired."""
         draft=self.synthesize(receipts,run_id=run_id)
-        return self._screen(self._frozen_proposals(draft),Path(champion))
+        rejected = {item["proposal_id"]: item["reason"] for item in draft["decision"]["rejected"]}
+        return {**rejected, **self._screen(self._frozen_proposals(draft), Path(champion))}
     def _screen(self,proposals,champion: Path) -> dict[str,str]:
         rejected={}; touched={}; scope=candidate_edit_scope(champion)
         scope["_existing"]=set(scope["existing"])
