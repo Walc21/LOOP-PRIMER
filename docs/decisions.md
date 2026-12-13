@@ -4216,3 +4216,98 @@ o prompt. A compilação e verificação visual continuam locais. Qualquer PDF
 de verificação é um derivado, fora da identidade da fonte. O ALBERT continua
 verificando a cópia exata da candidata. Evidências históricas em PDF
 continuam verificáveis pelo contrato antigo.
+
+## ADR-109 — Substituição de trechos na fonte editorial
+
+O contrato editorial dos workers aceita `replace_text` com caminho de
+arquivo editável, `match` literal da base e `value` substituto. A triagem
+e a aplicação em staging exigem uma ocorrência única, inclusive quando
+ocorrências se sobrepõem. O conflito existente por arquivo continua a valer.
+Somente o merge canônico aplica a operação. A revisão técnica recebe a
+operação e o conteúdo anterior pelos mesmos vínculos de proveniência.
+
+`replace` substitui o arquivo inteiro. A admissão de respostas de modelo
+sob o novo schema rejeita `replace` do TeX principal quando o valor não
+contém um documento completo. A checagem estrutural não substitui os gates
+de compilação, correção matemática e renderização. Schemas congelados e
+operações históricas conservam a interpretação anterior.
+
+Os prompts por papel e o contrato gerado seguem o schema da fase. O runner
+continua responsável pelos campos de protocolo que o schema do modelo omite.
+
+A distribuição dos prompts por papel usa os arquivos fornecidos em sua
+íntegra. A compatibilidade de operações continua no contrato gerado e
+nos validadores. O M6 usa a janela declarada pelo operador e rejeita
+admissão quando o pedido completo excede essa janela.
+
+## ADR-110 — Mensagens de API com contexto por tarefa
+
+As chamadas OmniRoute enviam o papel integral no sistema e usam o schema
+de transporte como a referência estrutural da resposta. O briefing
+conserva instruções semânticas de provas, revisões e edição. A descrição
+estática do schema fica fora da mensagem de tarefa nesse perfil.
+
+Na entrada LaTeX, W41 recebe apenas um trecho da cópia de contexto
+autorizada. O materializador verifica o arquivo congelado, seleciona um
+trecho de cerca de 3.200 bytes alternado pelo ciclo, preserva as linhas físicas
+e vincula o trecho ao hash do contexto da chamada. A instrução limita W41
+a um `replace_text` no trecho ou `no_op` quando não houver correção.
+Os outros papéis conservam suas entradas e os pareceres continuam
+vinculados à evidência canônica. Nenhuma chamada extra busca contexto.
+
+## ADR-111 — Ciclo rejeitado e retorno ao champion
+
+Uma tentativa terminal com ALBERT pode encerrar um ciclo em
+`CYCLE_REJECTED` após um relatório M7 válido de falha recuperável. O evento
+vincula a candidata e o hash do relatório, mantém o champion publicado e
+não cria avaliação, decisão ou promoção. O próximo ciclo tem outro
+identificador, recebe os IDs dos gates e inclui na ativação os papéis
+responsáveis por corrigir essas falhas. O teto do
+plano continua limitando os ciclos iniciados, inclusive os rejeitados.
+STOP, reservas não conciliadas, falhas de integridade ou infraestrutura
+não autorizam nova chamada. Tentativas já encerradas ficam congeladas.
+
+O pdflatex pode fazer uma segunda passagem no mesmo diretório temporário
+quando a primeira pede resolução de referências, dentro do prazo do
+gate. O ALBERT preserva relatórios com cobertura insuficiente e registra
+uma leitura incompleta sem promover ou certificar o manuscrito.
+
+O payload OmniRoute mantém um lembrete dos nomes obrigatórios e dos
+campos mínimos de `no_op`. A estrutura completa continua no
+`response_format`. Os locators permanecem limitados à tarefa. O log de
+validação registra a regra e, quando conhecida, o nome do campo do schema.
+A resposta rejeitada não é exposta nesse log.
+
+## ADR-112 — Normalização de operações vazias e reparo do W31
+
+O schema de transporte admite `{"kind":"operations","operations":[]}`
+como representação de ausência de edição. A admissão converte exatamente
+esse objeto em `no_op` antes da validação canônica. O receipt preserva o
+hash da resposta recebida. A proposta publicada conserva o schema
+canônico, no qual um lote de operações precisa ser não vazio.
+
+Para a execução com ALBERT, uma edição de W31 ou W41 no manuscrito usa
+`replace_text` com trecho literal da base. W31 recebe instruções da
+gramática Leanify e, após leitura incompleta, um resumo limitado e
+vinculado ao recibo de leitura da candidata anterior. Um `no_op` registra
+ausência de correção. Uma proposta de correção só produz evidência
+matemática depois de o ALBERT certificar a candidata canônica. Os prompts
+imutáveis continuam sendo os arquivos fornecidos pelo operador.
+
+O briefing próprio de W31 no modo ALBERT autoriza o reparo do manuscrito
+mesmo quando não existe alvo AMKL registrado e informa o uso de IDs de
+gate em `requested_validations`.
+
+## ADR-113 — Escrita verificável de W31 no perfil ALBERT
+
+W31 trabalha sobre a cópia somente leitura do TeX do champion da tarefa,
+com identidade conferida antes do despacho. O contrato gerado exige
+inglês controlado em cada enunciado e passo de prova editado. A edição
+preserva hipóteses, quantificadores, conclusões, argumento, rótulos
+e referências. Mudanças na sintaxe LaTeX necessárias à leitura devem
+fazer parte da mesma operação localizada.
+
+Um teste de gramática isolado verifica a leitura e certificação pelo
+ALBERT e Lean antes do teste real. Na execução, a revisão técnica
+continua avaliando a equivalência matemática e a compatibilidade
+LaTeX. O gate do ALBERT continua avaliando a candidata integral.

@@ -1324,6 +1324,28 @@ def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
     return owned
 
 
+_WORKER_EDIT_REVISION = "ADR-112 worker operations"
+_EMPTY_OPERATIONS = {"kind": "operations", "operations": []}
+
+
+def _worker_edit_schema(schema: dict[str, Any], *, local_tex_only: bool) -> None:
+    patch = schema["properties"]["patch_or_operations"]
+    variants = patch.get("oneOf", [])
+    if not variants:  # Review or formal production under a no-op-only contract.
+        return
+    operations = next(option for option in variants
+                      if option["properties"]["kind"].get("const") == "operations")
+    batch = operations["properties"]["operations"]
+    batch["minItems"] = 0  # Compatibility at the model boundary only.
+    if local_tex_only:
+        item = next(option for option in batch["items"]["oneOf"]
+                    if option["properties"]["op"].get("const") == "replace_text")
+        item["properties"]["target"] = {"const": "latex-source/paper.tex"}
+        batch.update(maxItems=1, items=item)
+        patch["oneOf"] = [option for option in variants
+                          if option["properties"]["kind"].get("const") != "unified_diff"]
+
+
 def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | None = None,
                                 cycle_id: int | None = None) -> dict[str, Any]:
     """The payload schema the validator applies to a role's model output."""
@@ -1334,14 +1356,17 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
     canonical = load_requested_output_schema(root, "agent-proposal.schema.json")
     amkl = (Path(root) / "config/amkl.json").is_file()
     proof_role = role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
+    uses_albert = albert.configured(Path(root)) is not None if amkl else False
     scientific = _scientific(root)
     technical_view = (request_view(root, run_id, cycle_id)
                       if role_id in REVIEWERS and run_id is not None and cycle_id is not None else None)
     technical_ids = [item["id"] for item in technical_view["requests"]] if technical_view else []
     schema = agent_proposal_payload_schema(
-        canonical, lean_proofs=proof_role and amkl and albert.configured(Path(root)) is None,
+        canonical, lean_proofs=proof_role and amkl and not uses_albert,
         no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
     )
+    if canonical.get("$comment") == _WORKER_EDIT_REVISION:
+        _worker_edit_schema(schema, local_tex_only=uses_albert and role_id in {"W31", "W41"})
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
         properties.pop(name, None)
@@ -1441,6 +1466,15 @@ def trusted_protocol_envelope(
     }
 
 
+def supports_replace_text(schema: Mapping[str, Any]) -> bool:
+    for variant in schema["properties"]["patch_or_operations"].get("oneOf", ()):
+        items = variant.get("properties", {}).get("operations", {}).get("items", {})
+        if any(option.get("properties", {}).get("op", {}).get("const") == "replace_text"
+               for option in items.get("oneOf", (items,))):
+            return True
+    return False
+
+
 def compose_agent_proposal(
     root: str | Path, request: InferenceRequest, payload: Mapping[str, Any],
 ) -> dict[str, Any]:
@@ -1469,10 +1503,25 @@ def compose_agent_proposal(
     schema = model_output_schema(root, request)
     if "input_return" in schema["properties"]:
         payload.setdefault("input_return", None)
+    if (canonical.get("$comment") == _WORKER_EDIT_REVISION
+            and payload.get("patch_or_operations") == _EMPTY_OPERATIONS):
+        payload["patch_or_operations"] = {
+            "kind": "no_op", "justification": "Nenhuma operação de edição foi fornecida.",
+        }
     try:
         validator(schema).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
+    if supports_replace_text(schema):
+        from .ingestion import _latex_structurally_valid
+
+        for operation in payload["patch_or_operations"].get("operations", ()):
+            if (operation["target"] == "latex-source/paper.tex" and operation["op"] == "replace"
+                    and (not isinstance(operation["value"], str)
+                         or not _latex_structurally_valid(operation["value"]))):
+                raise InferenceOutputError(
+                    "replace of paper.tex requires a complete LaTeX document; use replace_text for a fragment"
+                )
     if payload.get("input_return") is None:
         payload.pop("input_return", None)
     else:
@@ -2259,7 +2308,24 @@ class InferenceRuntime:
             self.store.persist_route(decision)
         return decision
 
-    def _validated_document(self, request: InferenceRequest, response: str) -> tuple[dict[str, Any] | None, str | None]:
+    @staticmethod
+    def _schema_diagnostic(error: jsonschema.ValidationError) -> str:
+        """Describe a validator failure using schema vocabulary, never response text."""
+        rule = error.validator
+        rules = {"required", "additionalProperties", "type", "oneOf", "anyOf", "enum",
+                 "const", "minLength", "maxLength", "minItems", "maxItems", "uniqueItems",
+                 "minimum", "maximum", "pattern"}
+        rule = rule if isinstance(rule, str) and rule in rules else "other"
+        fields = (_AGENT_PROPOSAL_MODEL_FIELDS | _AGENT_PROPOSAL_PROTOCOL_FIELDS
+                  | {"lean_proofs", "input_return", "scope_reviews", "technical_reviews"})
+        field = next(iter(error.absolute_path), None)
+        if field is None and rule == "required" and isinstance(error.instance, dict):
+            field = next((name for name in error.validator_value
+                          if name in fields and name not in error.instance), None)
+        return f"{rule}:{field}" if isinstance(field, str) and field in fields else rule
+
+    def _validated_document(self, request: InferenceRequest, response: str, *,
+                            diagnostics: dict[str, str] | None = None) -> tuple[dict[str, Any] | None, str | None]:
         contract_root = getattr(self, "contract_root", self.root)
         if degenerate_repetition(response):
             return None, "OUTPUT_REPETITION_DETECTED"
@@ -2279,10 +2345,11 @@ class InferenceRuntime:
                 return compose_judgment(contract_root, request, value), None
             schema = load_requested_output_schema(contract_root, request.requested_output_schema)
             validator(schema).validate(value)
-        except jsonschema.ValidationError:
-            return None, "OUTPUT_SCHEMA_INVALID"
-        except InferenceOutputError as error:
-            if isinstance(error.__cause__, jsonschema.ValidationError):
+        except (jsonschema.ValidationError, InferenceOutputError) as error:
+            schema_error = error if isinstance(error, jsonschema.ValidationError) else error.__cause__
+            if isinstance(schema_error, jsonschema.ValidationError):
+                if diagnostics is not None:
+                    diagnostics["detail"] = InferenceRuntime._schema_diagnostic(schema_error)
                 return None, "OUTPUT_SCHEMA_INVALID"
             return None, "OUTPUT_CONTRACT_INVALID"
         if not isinstance(value, dict) or not output_identity_matches(request, value):
@@ -2645,7 +2712,8 @@ class InferenceRuntime:
                     and len(result.response.encode("utf-8")) > max(4096, response_limit * 32)):
                 self._keep_rejected(call_id, result.response.encode("utf-8"))
                 raise InferenceBackendError("BACKEND_FAILURE", "backend content exceeds the routed output bound", sent=True)
-            document, validation_reason = self._validated_document(request, result.response)
+            diagnostics: dict[str, str] = {}
+            document, validation_reason = self._validated_document(request, result.response, diagnostics=diagnostics)
             schema_valid = document is not None
             finish_reason = result.finish_reason if schema_valid else "schema_invalid"
             created_at = self.clock.now_utc() if self.clock is not None else _now()
@@ -2704,6 +2772,7 @@ class InferenceRuntime:
                 "model": target.model, "backend_type": target.backend_type,
                 "finish_reason": finish_reason,
                 **({"reason_code": validation_reason} if validation_reason else {}),
+                **diagnostics,
                 "usage_available": result.usage_available,
                 "input_tokens": result.input_tokens,
                 "output_tokens": result.output_tokens,

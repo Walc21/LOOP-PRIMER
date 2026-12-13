@@ -34,6 +34,18 @@ class CycleProgressTests(unittest.TestCase):
         final = progress.finish(3, completed("REJECT"))
         self.assertEqual(final["stop_reasons"], ["max_completed_cycles", "max_cycles_without_champion"])
 
+    def test_rejected_cycle_consumes_a_slot_without_counting_as_a_completion(self):
+        progress = runner.CycleProgress(runner.CyclePolicy(2))
+        rejected = progress.reject(0, {
+            "event_hash": "a" * 64, "cycle_id": 0, "state_to": "CYCLE_REJECTED",
+        })
+        self.assertEqual(rejected["completed_cycles"], 0)
+        self.assertEqual(rejected["stop_reasons"], [])
+        final = progress.finish(1, completed("PROMOTE"))
+        self.assertEqual(final["rejected_cycles"], 1)
+        self.assertEqual(final["completed_cycles"], 1)
+        self.assertEqual(final["stop_reasons"], ["max_started_cycles"])
+
     def test_unlimited_total_can_stop_for_lack_of_champion(self):
         progress = runner.CycleProgress(runner.CyclePolicy(None, 1))
         for cycle_id in range(4):

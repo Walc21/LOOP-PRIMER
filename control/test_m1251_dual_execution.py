@@ -183,6 +183,35 @@ class ContextAndConfigurationTests(unittest.TestCase):
         self.assertEqual(context.omitted_binary_locators, (f"readonly:{pdf}",))
         self.assertEqual(len(context.context_hash), 64)
 
+    def test_editorial_excerpt_uses_only_the_frozen_source_and_changes_with_cycle(self):
+        source = ("Primeiro trecho. α\n" * 190 + "Segundo trecho. β\n" * 190).encode()
+        digest = hashlib.sha256(source).hexdigest()
+        origin = self.root / "artifacts" / "extracted" / digest / "context.tex"
+        origin.parent.mkdir(parents=True)
+        origin.write_bytes(source)
+        origin.chmod(0o444)
+        locator = f"readonly:{origin}"
+        admitted = task(self.root, locator=locator)
+        extra = f"readonly:{self.root / 'allowed.txt'}"
+        admitted["input_locators"].append(extra)
+        view = {"task": admitted, "excerpts": [locator, extra]}
+        options = dict(privacy_mode="scoped_remote", context_limit=2000, max_output_tokens=10,
+                       overhead_tokens=0, editorial_source=locator)
+        materializer = ContextMaterializer(self.root)
+        initial = materializer.materialize(admitted, view, **options)
+        self.assertEqual(len(initial.items), 1)
+        self.assertIn("Linhas 1–", initial.items[0].text)
+        self.assertNotIn("Segundo trecho", initial.items[0].text)
+        self.assertNotIn("authorized context", initial.prompt_fragment())
+        admitted["cycle_id"] = 1
+        following = materializer.materialize(admitted, view, **options)
+        self.assertIn("Segundo trecho", following.items[0].text)
+        self.assertNotEqual(initial.context_hash, following.context_hash)
+        origin.chmod(0o644)
+        origin.write_bytes(source + b"tampered")
+        with self.assertRaisesRegex(ExecutionError, "frozen SHA-256"):
+            materializer.materialize(admitted, view, **options)
+
     def test_materializer_rejects_changed_worker_history(self):
         history = self.root / "history-W11.json"
         history.write_bytes(b'{"role_id":"W11","receipts":[]}')

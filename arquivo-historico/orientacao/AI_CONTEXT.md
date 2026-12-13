@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
-- Baseline da última sessão: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
-- Inventário: 491 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (839553 bytes; SHA-256 `a2f3f04a32135272`).
+- Fingerprint atual das fontes: `8efecb642e903947a0fa0420a7a965f9ff4315694bc733165b4e48bb447250c8`
+- Baseline da última sessão: `8efecb642e903947a0fa0420a7a965f9ff4315694bc733165b4e48bb447250c8`
+- Inventário: 494 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (862006 bytes; SHA-256 `694237bdafc4764c`).
 
 ## Estado e limites atuais
 
@@ -30,16 +30,15 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 202.
-- `session-69bf8b8a240f3537b228` — ADR-107 adiciona agente Terra de manutenção para paradas registradas
-  - mudança: O runner registra uma janela móvel de cinco minutos. O plano do terminal pode autorizar um diagnóstico via OmniRoute isolado com chatgpt/gpt-6.1-terra. O incidente e a disposição são preservados em state/maintenance.
-  - decisão: Usar a referência de monitoramento do ZIP. O agente opera sobre metadados estruturados, sem edição de código ou retomada da tentativa congelada.
-  - risco: A atribuição automática está ligada à alteração estrutural comprovada do TeX principal. Término abrupto do processo sem registro não aciona o monitor. O transporte remoto não foi exercitado ao vivo.
-- `session-505bda6eb9089e2760d1` — Execução real de limites_matematica com manutenção Terra e teto de dez ciclos
-  - decisão: Usar o PDF e o TeX de Downloads cujos hashes coincidem com o ensaio anterior. Usar OmniRoute com a seleção do repositório, ALBERT, manutenção habilitada e sem limite por sequência sem champion.
-- `session-21186ec477109f9ec78a` — ADR-108 usa LaTeX como fonte operacional com três cópias vinculadas
-  - mudança: A CLI e o runner operacionais recebem paper.tex. O plano e os eventos registram backup, contexto e base para edição com caminhos e SHA-256 próprios.
-  - decisão: O PDF permanece como derivado da verificação de apresentação. As tentativas históricas em PDF mantêm o contrato de auditoria original.
+- Sessões estruturadas registradas: 215.
+- `session-a83c35512960f6057313` — Validação do briefing atualizado de W31 pela API real
+  - mudança: Evidência local em runtime/teste-api-brief-w31-Tn05jT/relatorio.md, com monitor ativo e esclarecimentos em escopo.
+- `w31-ingles-albert-a09f6711` — W31 em inglês controlado com leitura ALBERT e dez ciclos reais auditados
+  - mudança: Vincula o pedido W31 ao LaTeX do champion e exige inglês controlado na substituição com preservação matemática.
+  - decisão: ADR-113 mantém a autoridade do merge e dos gates sobre mudanças sugeridas pelo W31.
+  - risco: No ciclo 2 o LaTeX falhou pela falta de declaração de theorem, e a inclusão da declaração em cópia diagnóstica não resolveu a leitura da prova. Cinco de sete propostas de edição do W31 não tiveram aprovação compatível de S20.
+- `relatorio-w31-versionado-a09f6711` — Relatório dos dez ciclos OmniRoute com ALBERT versionado junto das correções de workers
+  - mudança: Adiciona docs/execucoes/relatorio-w31-albert-2026-12-13.md com os resultados por ciclo, o diagnóstico do Leanify e os locators das evidências locais.
 
 ## Roteamento obrigatório por escopo
 

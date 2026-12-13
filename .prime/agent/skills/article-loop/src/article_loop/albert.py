@@ -39,6 +39,10 @@ class AlbertError(IntegrityError):
     pass
 
 
+class AlbertUncertified(AlbertError):
+    """The verifier produced evidence without certifying the candidate."""
+
+
 class _ResourceLimit(AlbertError):
     pass
 
@@ -186,13 +190,27 @@ def _run(command: list[str], work: Path, env: dict, deadline: float) -> None:
 
 
 def _ready_reading(report: dict) -> bool:
-    coverage = report["coverage"]
-    results, proofs = coverage["results"], coverage["proofs"]
+    coverage = report.get("coverage") if isinstance(report, dict) else None
+    if not isinstance(coverage, dict):
+        return False
+    results, proofs = coverage.get("results"), coverage.get("proofs")
+    for row in (results, proofs):
+        if not isinstance(row, dict) or any(
+            type(row.get(key)) is not int or row[key] < 0 for key in ("compiled", "prose", "failed")
+        ):
+            return False
+    totals = [coverage.get(key) for key in ("proofsComplete", "proofsTotal")]
+    lists = [report.get(key) for key in ("notDefined", "takenAsGiven", "inputs", "sentences")]
+    if any(type(value) is not int or value < 0 for value in totals) or any(
+        not isinstance(value, list) for value in lists
+    ):
+        return False
     return (results["compiled"] > 0 and results["prose"] == results["failed"] == 0
-            and proofs["prose"] == proofs["failed"] == 0
-            and coverage["proofsComplete"] == coverage["proofsTotal"]
-            and not report["notDefined"] and not report["takenAsGiven"]
-            and not report["inputs"] and not any(row["outcome"] == "failed" for row in report["sentences"]))
+            and proofs["prose"] == proofs["failed"] == 0 and totals[0] == totals[1]
+            and not any(lists[:3]) and all(
+                isinstance(row, dict) and row.get("outcome") in {"compiled", "prose"}
+                for row in lists[3]
+            ))
 
 
 def _source_pin(source: bytes) -> str:
@@ -318,6 +336,48 @@ def _verify_source(source: bytes, policy_json: bytes):
     return convert(source, json.loads(policy_json), certify=True)
 
 
+def reading_feedback(root: Path, candidate: str) -> str:
+    """Project the failed reader's coverage without copying the candidate's prose."""
+    if re.fullmatch(r"c-[0-9a-f]{32}", candidate) is None:
+        raise AlbertError("invalid ALBERT feedback candidate")
+    directory = _contained(root, f"state/albert/{candidate}", True)
+    receipt = json.loads(_read(directory / "receipt.json"))
+    if receipt["candidate_id"] != candidate or receipt["outcome"] != "incomplete_reading":
+        return ""
+    source_path = _contained(root, f"versions/challengers/{candidate}/latex-source/paper.tex", True)
+    if receipt["source_sha256"] != _digest(_read(source_path, MAX_TEX)):
+        raise AlbertError("ALBERT feedback differs from the manuscript")
+    raw = _read(directory / "reading.json")
+    if receipt["artifacts"].get("reading.json") != _digest(raw):
+        raise AlbertError("ALBERT feedback differs from the recorded reading")
+    report = json.loads(raw)
+    report = report if isinstance(report, dict) else {}
+    coverage = report.get("coverage")
+    coverage = coverage if isinstance(coverage, dict) else {}
+    results, proofs = coverage.get("results"), coverage.get("proofs")
+    results = results if isinstance(results, dict) else {}
+    proofs = proofs if isinstance(proofs, dict) else {}
+    findings = report.get("findings")
+    findings = findings if isinstance(findings, list) else []
+    lines = sorted({
+        row["line"] for row in findings
+        if isinstance(row, dict) and type(row.get("line")) is int and row["line"] > 0
+    })
+
+    def count(value):
+        return str(value) if type(value) is int and value >= 0 else "sem contagem"
+
+    guides = ", ".join(map(str, lines[:8])) or "sem linhas reportadas"
+    return (
+        "Diagnóstico da candidata anterior, cujos números de linha podem diferir da base atual. "
+        f"Resultados lidos: {count(results.get('compiled', 0))}. "
+        f"Provas completas: {count(coverage.get('proofsComplete'))} "
+        f"de {count(coverage.get('proofsTotal'))}. "
+        f"Passos de prova lidos como prosa: {count(proofs.get('prose'))}. "
+        f"Primeiras linhas com diagnóstico: {guides}."
+    )
+
+
 def verify_candidate(root: Path, candidate: Path, manifest: dict, *, publish: bool, timeout: float = TIMEOUT) -> list[str]:
     policy = configured(root)
     if policy is None:
@@ -353,5 +413,5 @@ def verify_candidate(root: Path, candidate: Path, manifest: dict, *, publish: bo
         _fsync(dossier.parent)
         _fsync(dossier.parent.parent)
     if outcome != "verified":
-        raise AlbertError(f"ALBERT {outcome}; see {locator}/receipt.json")
+        raise AlbertUncertified(f"ALBERT {outcome}; see {locator}/receipt.json")
     return [f"{locator}/receipt.json"]

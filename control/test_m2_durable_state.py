@@ -138,6 +138,8 @@ class DurableStateTests(unittest.TestCase):
         allowed |= {(current, State.PAUSED) for current in State if current not in {State.PAUSED, State.FINALIZED, State.TECHNICAL_FAILURE}}
         allowed |= {(current, State.TECHNICAL_FAILURE) for current in State if current not in {State.FINALIZED, State.TECHNICAL_FAILURE}}
         allowed |= {(State.CYCLE_COMPLETE, State.CYCLE_PLANNED), (State.CYCLE_COMPLETE, State.FINALIZED), (State.COMMITTING, State.FINALIZED)}
+        allowed |= {(State.CANDIDATE_BUILT, State.CYCLE_REJECTED),
+                    (State.CYCLE_REJECTED, State.CYCLE_PLANNED)}
         allowed.add((State.PAUSED, State.NEW))
         for current in State:
             for target in State:

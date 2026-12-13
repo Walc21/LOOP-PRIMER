@@ -206,7 +206,7 @@ class OfficialM6SmokeTests(unittest.TestCase):
             "model": "operator-model", "endpoint": "http://127.0.0.1:11434/v1/chat/completions",
             "structured_output_dialect": OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA,
             "deadline_utc": "2026-01-01T00:10:00Z", "timeout_seconds": 30,
-            "context_limit": 8192, "max_output_tokens": W11_MIN_OUTPUT_TOKENS,
+            "context_limit": 12_288, "max_output_tokens": W11_MIN_OUTPUT_TOKENS,
             "max_calls": 1, "max_concurrency": 1, "max_retries": 0,
             "max_cycles": 1, "max_cost_microunits": 0, "deny_remote": True,
         }
@@ -1035,10 +1035,10 @@ class OfficialM6SmokeTests(unittest.TestCase):
             "\n\n# Contrato routed de saída", 1,
         )[0]
         projected = json.loads(projected_text)
-        self.assertEqual(set(_scientific_payload()), set(projected["properties"]))
+        self.assertEqual(set(_scientific_payload()) - {"dependencies"}, set(projected["properties"]))
         self.assertFalse({
             "schema_version", "proposal_id", "role_id", "cycle_id",
-            "base_hash", "prompt_version",
+            "base_hash", "prompt_version", "dependencies",
         } & set(projected["properties"]))
         self.assertIn("exatamente um objeto JSON", prompt_text)
         self.assertIn("nenhum texto, Markdown ou bloco", prompt_text)

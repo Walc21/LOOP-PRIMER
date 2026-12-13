@@ -155,7 +155,31 @@ do processo sem registro não produz diagnóstico automático.
 
 O progresso também pode ser consultado pelo comando
 `.venv/bin/python scripts/local_loopback_full_cycle.py cycle-status --attempt-id ID`.
-O status é uma projeção da última finalização auditada da tentativa.
+O status mostra separadamente os ciclos concluídos e rejeitados. Em uma
+tentativa terminal com ALBERT no modo `--context-only`, uma falha
+recuperável da candidata fecha o ciclo como `CYCLE_REJECTED`. A tentativa
+preserva o relatório, usa o mesmo champion no próximo ciclo e informa
+aos workers os gates que falharam. O limite de ciclos inclui as
+rejeições. STOP, reservas abertas ou incertas e falhas de integridade
+continuam bloqueando novos despachos.
+
+### Monitorar uma tentativa
+
+Em outro terminal, use o ID devolvido pelo `prepare`.
+
+```bash
+.venv/bin/python scripts/watch_loop_cycles.py --attempt-id "$ATTEMPT_ID" --follow
+```
+
+Sem `--follow`, o comando gera uma fotografia da tentativa já existente.
+O relatório fica em `runtime/monitoramento/<attempt-id>/snapshot.json`.
+Ele indexa os arquivos da tentativa e todas as fontes de log encontradas,
+inclusive as rotações. Por ciclo, mostra transições, ativações, chamadas
+e rejeições de schema, pacotes departamentais e gates. Para uma resposta
+rejeitada com cópia privada, o relatório traz o locator, o hash e se
+houve truncamento. O conteúdo bruto permanece no arquivo de origem.
+O monitor acompanha o lock e o desfecho da execução, sem iniciar o
+runner nem escrever na árvore da tentativa.
 
 ### Preparação por argumentos
 

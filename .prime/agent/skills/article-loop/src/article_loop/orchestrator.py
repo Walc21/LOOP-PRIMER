@@ -25,7 +25,7 @@ from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .prompts import PromptContractError, compile_prompt, expected_prompt_version, validate_output
 from .store import DurableStore, StoreError, TransitionError
 from .ingestion import validate_source_ready
-from .state_machine import State
+from .state_machine import CYCLE_BOUNDARIES, State
 from .technical_review import REVIEWERS, approves, needs_review, pending_workers
 
 SCHEMA_VERSION = "1.1.0"
@@ -556,7 +556,7 @@ class Orchestrator:
                 context = {"champion": champion, "base_hash": base_hash}
             if not old_hash:
                 if (committed is None and cycle != state["cycle_id"]
-                        and store.snapshot(run)["state"] != State.CYCLE_COMPLETE.value):
+                        and store.snapshot(run)["state"] not in CYCLE_BOUNDARIES):
                     raise OrchestrationError("prior cycle is not complete")
                 plan_file=self._file(run, f"activation-c{cycle:04d}.json")
                 if plan_file.exists() and plan_file.read_bytes() != _bytes(raw) + b"\n": raise OrchestrationError("immutable PLAN artifact conflicts")
@@ -670,8 +670,21 @@ class Orchestrator:
         entry=next(item for item in plan_inputs if item["role_id"] == role)
         scope=sorted(set([f"role:{role}", *entry["inputs"]]))
         if state.get("source_copies"):
-            context = self.root / state["source_copies"]["context"]["relative_path"]
-            source_inputs = [f"readonly:{context}"]
+            from . import albert
+
+            if role == "W31" and albert.configured(self.root) is not None:
+                from .evaluation import _candidate_content_hash
+                from .synthesis import _contained
+
+                tex = _contained(champion, "latex-source/paper.tex", True)
+                digest = _hash(albert._read(tex, albert.MAX_TEX))
+                manifest = json.loads(_contained(champion, "manifest.json", True).read_bytes())
+                if _candidate_content_hash(champion, manifest) != state["base_hash"]:
+                    raise OrchestrationError("W31 source differs from the admitted champion")
+                source_inputs = [f"readonly:amkl:{digest}:{tex}"]
+            else:
+                context = self.root / state["source_copies"]["context"]["relative_path"]
+                source_inputs = [f"readonly:{context}"]
         else:
             extracted = self.root / "artifacts/extracted" / state["pdf_sha256"]
             rendered = self.root / "artifacts/rendered" / state["pdf_sha256"]

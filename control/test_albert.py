@@ -142,7 +142,10 @@ class AlbertFullCycleTests(TestCase):
     def test_maintenance_returns_the_original_task_and_retests_real_albert(self):
         self._exercise_terminal_cycle(with_maintenance=True)
 
-    def _exercise_terminal_cycle(self, *, with_maintenance=False):
+    def test_rejected_first_cycle_keeps_champion_and_second_cycle_can_complete(self):
+        self._exercise_terminal_cycle(reject_first=True)
+
+    def _exercise_terminal_cycle(self, *, with_maintenance=False, reject_first=False):
         workspace = TemporaryDirectory(prefix="loop-primer-albert-smoke-")
         self.addCleanup(workspace.cleanup)
         root = Path(workspace.name) / "project"
@@ -169,7 +172,11 @@ $1+1=2$.
 \end{proof}
 \end{document}
 """
-        revision = source.replace(r"\begin{theorem}", "An arithmetic identity.\n" + r"\begin{theorem}")
+        formal_block = source[source.index(r"\begin{theorem}"):source.index(r"\end{document}")].rstrip()
+        english_block = formal_block.replace("$1+1=2$.", "We have $1+1=2$.")
+        revision = source.replace(formal_block, english_block) if not with_maintenance and not reject_first else (
+            source.replace(r"\begin{theorem}", "An arithmetic identity.\n" + r"\begin{theorem}")
+        )
         latex, stage = (root / name for name in ("fixture.tex", "input-stage"))
         latex.write_text(source, encoding="utf-8")
         stage.mkdir()
@@ -183,16 +190,43 @@ $1+1=2$.
                 result = jury.complete(request, target)
             else:
                 role = request.role_id
+                self.assertNotIn("# Output payload contract", request.prompt)
                 self.assertNotEqual(role, "W22", "W22's request should be generated locally without AMKL extracts")
+                operation = None
                 if role == "W41":
+                    self.assertIn("Revise somente ortografia e gramática neste trecho", request.prompt)
+                    self.assertIn("Linhas 1–", request.prompt)
+                    self.assertNotIn("Materialized authorized context", request.prompt)
+                    self.assertIn("# W41", request.system_prompt)
+                    if reject_first and request.cycle_id == 0:
+                        match = r"\begin{theorem}"
+                        operation = {"op": "replace_text", "target": "latex-source/paper.tex",
+                                     "match": match, "value": r"See \ref{missing}." + "\n" + match}
+                elif role == "W31":
+                    self.assertIn("Correção verificável pelo ALBERT", request.prompt)
+                    self.assertIn("o ALBERT deriva a obrigação formal do LaTeX", request.prompt)
+                    self.assertIn("controlled English", request.system_prompt)
+                    self.assertIn("every edited mathematical statement", request.system_prompt)
+                    self.assertIn("every proof step", request.system_prompt)
+                    self.assertIn("the exact editable base", request.prompt)
+                    self.assertNotIn("/context.tex", request.prompt)
+                    self.assertNotIn("submitted as Lean proof terms", request.prompt)
+                    self.assertIn("requested_validations: []", request.system_prompt)
+                    if not with_maintenance and not reject_first:
+                        operation = {"op": "replace_text", "target": "latex-source/paper.tex",
+                                     "match": formal_block, "value": english_block}
+                elif role == "W51" and with_maintenance:
                     revised_requests.append("Devolução da manutenção do LOOP" in request.prompt)
-                    operation = {"op": "replace", "target": "latex-source/paper.tex",
-                                 "value": "Only a fragment.\n" if broken else revision}
+                    operation = {"op": "remove" if broken else "replace", "target": "latex-source/paper.tex",
+                                 "value": None if broken else revision}
+                elif reject_first and role == "W51" and request.cycle_id == 1:
+                    self.assertIn("references_labels", request.prompt)
+                    operation = {"op": "replace", "target": "latex-source/paper.tex", "value": revision}
                 else:
                     operation = {"op": "add", "target": f"evidence/{role.lower()}.txt", "value": "Source reviewed.\n"}
                 proposal = {
                     "scope": ["source"], "evidence_locators": ["page:1"],
-                    "patch_or_operations": {"kind": "operations", "operations": [operation]},
+                    "patch_or_operations": {"kind": "operations", "operations": [operation] if operation else []},
                     "affected_claims": [], "dependencies": [],
                     "risk": {"level": "low", "factors": [], "technical_effect_possible": False}, "confidence": 1,
                     "requested_validations": [],
@@ -207,7 +241,7 @@ $1+1=2$.
         def diagnose(context):
             self.assertEqual(context["phase"], "gates")
             self.assertIn("correctness_math", context["failed_gates"])
-            self.assertEqual(context["attribution"]["role"], "W41")
+            self.assertEqual(context["attribution"]["role"], "W51")
             return {"action": "return", "reason": "O documento perdeu a estrutura LaTeX.",
                     "evidence_id": context["attribution"]["id"]}, {"prompt_tokens": 123, "completion_tokens": 32}
 
@@ -220,14 +254,15 @@ $1+1=2$.
               mock.patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete),
               mock.patch.object(monitor, "diagnose", side_effect=diagnose) as maintenance):
             options = {"luna_models": selection, "source_dir": stage, "albert_root": Path(REAL_ALBERT_ROOT),
-                       "cycle_policy": runner.CyclePolicy(1), "context_only": with_maintenance,
+                       "cycle_policy": runner.CyclePolicy(2 if reject_first else 1),
+                       "context_only": with_maintenance or reject_first,
                        "maintenance": with_maintenance}
             plan = runner.prepare(**options)
             attempt = runner._attempt_dir(plan["attempt_id"])
             result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
             if with_maintenance:
                 self.assertEqual(result["status"], "gates_failed", result)
-                self.assertEqual(result["maintenance"]["disposition"]["role"], "W41")
+                self.assertEqual(result["maintenance"]["disposition"]["role"], "W51")
                 self.assertEqual(jury.calls, [])
                 original_outcome = (attempt / "outcome.json").read_bytes()
                 broken = False
@@ -249,10 +284,25 @@ $1+1=2$.
         self.assertEqual(published["sha256"], albert._digest(revision.encode()))
         self.assertEqual(result["cycle_progress"]["completed_cycles"], 1)
         self.assertEqual(len(jury.calls), 7)
-        dossier, = (attempt / "state/albert").iterdir()
+        dossiers = list((attempt / "state/albert").iterdir())
+        if reject_first:
+            from article_loop.store import DurableStore
+
+            events = DurableStore(attempt, read_only=True).read_events(result["run_id"])
+            rejected, = [event for event in events if event["state_to"] == "CYCLE_REJECTED"]
+            self.assertEqual(rejected["cycle_id"], 0)
+            self.assertEqual(result["cycle_progress"]["rejected_cycles"], 1)
+            planned = [event for event in events if event["event_type"] == "M6_CYCLE_PLANNED"]
+            self.assertEqual([event["payload"]["base_hash"] for event in planned],
+                             [planned[0]["payload"]["base_hash"]] * 2)
+            self.assertFalse(any(event["cycle_id"] == 0 and event["state_to"] == "GATES_PASSED"
+                                 for event in events))
+            dossiers = [path for path in dossiers if path.name != rejected["payload"]["candidate_id"]]
+        dossier, = dossiers
         candidate = attempt / "versions/challengers" / dossier.name / "latex-source/paper.tex"
         self.assertEqual(candidate.read_bytes(), (dossier / "paper.tex").read_bytes())
-        self.assertIn(b"An arithmetic identity.", candidate.read_bytes())
+        expected = b"We have $1+1=2$." if not with_maintenance and not reject_first else b"An arithmetic identity."
+        self.assertIn(expected, candidate.read_bytes())
         self.assertEqual(json.loads((dossier / "receipt.json").read_bytes())["outcome"], "verified")
         certificate = json.loads((dossier / "certificate.json").read_bytes())
         self.assertTrue(albert._certified(certificate, candidate.read_bytes()))

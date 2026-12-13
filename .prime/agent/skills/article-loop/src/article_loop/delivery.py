@@ -356,7 +356,19 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
             _require(_contained(root, relative, exists=True).is_dir(), "missing historical delivery directory")
         finalizer = TransactionalFinalizer(root)
         current_store = finalizer.store
+        rejected = {event["cycle_id"]: event for event in events if event["state_to"] == "CYCLE_REJECTED"}
         for cycle in range(cycle_id):
+            if cycle in rejected:
+                from .gates import verify_cycle_rejection
+
+                report = verify_cycle_rejection(root, rejected[cycle])
+                candidate = _contained(root, f"versions/challengers/{report['candidate_id']}", exists=True)
+                manifest = _read_canonical_json(candidate / "manifest.json", "rejected candidate manifest")
+                path = _contained(root, manifest["merge_receipt_locator"], exists=True)
+                prior = M7Pipeline(root)._validated_synthesis(
+                    {"synthesis_hash": manifest["synthesis_hash"], "frozen_bytes": path.read_bytes()})
+                contexts[cycle] = prior, None
+                continue
             decision, decision_hash = finalizer._load_decision(run_id, cycle)
             finalizer.store = _HistoricalStore(current_store, cycle)
             past, manifest, _ = finalizer._revalidate_evidence(decision, run_id, cycle)

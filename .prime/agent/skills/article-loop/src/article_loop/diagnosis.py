@@ -27,7 +27,7 @@ from .evaluation import (
 )
 from .gates import verify_gate_report
 from .state_machine import State
-from .store import DurableStore
+from .store import DurableStore, StoreError
 from .synthesis import (
     _contained,
     _fsync,
@@ -311,8 +311,21 @@ def load_history_series(
                 raise DiagnosisError(f"duplicate EVALUATED event for cycle c{cid:04d}")
             evaluated_events[cid] = event
 
+    rejected = {event["cycle_id"]: event for event in events if event["state_to"] == State.CYCLE_REJECTED}
     records: list[CycleRecord] = []
     for cid in range(target_cycle_id + 1):
+        if cid in rejected:
+            from .gates import verify_cycle_rejection
+            from .synthesis import SynthesisError
+
+            try:
+                verify_cycle_rejection(root, rejected[cid])
+            except (StoreError, SynthesisError, OSError, ValueError, KeyError) as error:
+                raise DiagnosisError(f"cycle c{cid:04d} rejection evidence is invalid") from error
+            if cid in evaluated_events or cid == target_cycle_id:
+                raise DiagnosisError("rejected cycle cannot carry an evaluation")
+            records.clear()
+            continue
         eval_dir = root / "state" / "evaluations" / run_id / f"c{cid:04d}"
         if not eval_dir.is_dir():
             label = "target cycle" if cid == target_cycle_id else "historical series gap"

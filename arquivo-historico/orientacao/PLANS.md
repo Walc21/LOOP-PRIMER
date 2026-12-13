@@ -2184,3 +2184,51 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   atualizar os caminhos das ferramentas de checkpoint.
 - Verificar o preflight e um ciclo M13 em uma cópia de validação sem
   acervo. Preservar a evidência offline e conferir também M11 e M14.
+
+## ADR-109 — Contratos dos workers e edição localizada
+
+- Integrar os prompts expandidos à árvore imutável e recomputar os hashes
+  do registro e os snapshots de compilação.
+- Adicionar uma operação de substituição literal única, preservar os
+  formatos legados e validar a integridade estrutural de substituições
+  integrais do TeX principal na admissão de respostas de modelo.
+- Exercitar offline a compilação dos prompts, a projeção do schema,
+  a triagem e a aplicação em staging, incluindo o caso observado no W41.
+- Substituir os arquivos imutáveis byte a byte pelos fornecidos. Ajustar
+  as verificações de layout e os cenários com janelas simuladas, mantendo
+  a guarda de contexto de produção.
+
+## ADR-110 — Enxugar chamadas roteadas
+
+- Usar o schema de transporte uma vez nas chamadas OmniRoute e preservar
+  instruções que o schema não expressa.
+- Exercitar primeiro W41 com recorte determinístico e identidade de contexto
+  auditável. Manter as entradas matemáticas e os limites do plano.
+- Validar offline o payload, o vínculo com a fonte congelada e a execução
+  com ALBERT e respostas simuladas.
+
+## ADR-111 — Continuação após rejeição auditável
+
+- Tratar relatórios de cobertura parcial do ALBERT como leitura incompleta,
+  com artefato local, sem reduzir o critério de certificação.
+- Compilar novamente quando o TeX pedir resolução de referências.
+- Registrar rejeições recuperáveis separadamente de ciclos aprovados.
+  Conferir saldo, idempotência, reinício no champion e limites do plano.
+- Identificar a ativação de W43, manter o schema estrito e testar a
+  instrução de saída mínima com os nomes exigidos pela fase.
+
+## ADR-112 — Corrigir o formato de saída dos workers
+
+- Normalizar a lista vazia no compositor, sem criar edição nem modificar
+  recibos ou propostas congeladas.
+- Projetar o schema de edição localizada e passar ao W31 instruções do
+  Leanify e o diagnóstico verificável de leitura anterior.
+- Validar offline os contratos e monitorar dez novos ciclos OmniRoute
+  com o manuscrito integral.
+
+## ADR-113 — Enunciados e provas de W31 em inglês controlado
+
+- Fixar o idioma e a gramática no contrato de despacho de W31 com ALBERT.
+- Entregar o TeX da base atual ao worker por locator verificado.
+- Validar um enunciado e uma prova em inglês com o ALBERT local,
+  testar a integração offline e acompanhar dez ciclos pela API real.

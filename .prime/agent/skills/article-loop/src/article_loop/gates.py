@@ -523,12 +523,25 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
             entry = _entrypoint(candidate)
             work = Path(tempfile.mkdtemp(prefix="m7-latex-"))
             context["work"] = work
+            args = ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error",
+                    f"-output-directory={work}", entry.name]
+            env = {"HOME": str(work), "TEXINPUTS": ".:", "openin_any": "p", "openout_any": "p"}
+            deadline = time.monotonic() + timeout
             code, output, duration = _run(
-                "pdflatex", ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error",
-                             f"-output-directory={work}", entry.name],
-                candidate=candidate, cwd=entry.parent, timeout=timeout,
-                environment={"HOME": str(work), "TEXINPUTS": ".:", "openin_any": "p", "openout_any": "p"},
+                "pdflatex", args, candidate=candidate, cwd=entry.parent, timeout=timeout, environment=env,
             )
+            if code == 0 and re.search(
+                r"undefined references|undefined citations|Rerun to get cross-references right", output, re.I
+            ):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    code = 124
+                else:
+                    code, output, second_duration = _run(
+                        "pdflatex", args, candidate=candidate, cwd=entry.parent,
+                        timeout=remaining, environment=env,
+                    )
+                    duration += second_duration
             pdf = work / f"{entry.stem}.pdf"
             if code != 0 or not pdf.is_file() or pdf.is_symlink():
                 return False, "technical", "LaTeX compilation failed", code or 1, [], duration
@@ -664,6 +677,30 @@ def verify_gate_report(root: str | Path, report_locator: str | Path, *,
     return report
 
 
+def recoverable_gate_failure(report: Mapping[str, Any]) -> bool:
+    failures = [gate for gate in report["gates"] if gate["passed"] is False]
+    candidate_checks = {"latex_compile_safe", "render", "pdf_valid", "references_labels", "correctness_math"}
+    return bool(failures) and all(
+        gate["gate_id"] in candidate_checks and gate["exit_code"] == 1 for gate in failures
+    )
+
+
+def verify_cycle_rejection(root: Path, event: Mapping[str, Any]) -> dict[str, Any]:
+    payload = event["payload"]
+    report = verify_gate_report(root, payload["report_locator"])
+    events = DurableStore(root, read_only=True).read_events(report["run_id"])
+    sequence = event["sequence"]
+    if (type(sequence) is not int or not 0 < sequence < len(events)
+            or events[sequence] != event
+            or events[sequence - 1]["state_to"] != "CANDIDATE_BUILT"
+            or event["state_to"] != "CYCLE_REJECTED" or event["run_id"] != report["run_id"]
+            or event["cycle_id"] != report["cycle_id"]
+            or any(payload[key] != report[key] for key in ("candidate_id", "candidate_hash", "candidate_content_hash", "report_hash"))
+            or event["artifact_hashes"] != [report["report_hash"]] or not recoverable_gate_failure(report)):
+        raise IntegrityError("rejected cycle does not bind a recoverable gate report")
+    return report
+
+
 def run_gates(candidate: str | Path, *, adapter: Any | None = None,
               required=REQUIRED_GATES, albert_timeout: float = albert.TIMEOUT) -> dict[str, Any]:
     """Execute the exact local set. Adapters may schedule, never decide."""
@@ -687,6 +724,8 @@ def run_gates(candidate: str | Path, *, adapter: Any | None = None,
             try:
                 ok, classification, output, code, evidence, duration = _check(
                     gate_id, candidate, root, manifest, context, entry["timeout_seconds"])
+            except albert.AlbertUncertified as exc:
+                ok, classification, output, code, evidence, duration = False, "scientific", str(exc), 1, [], 0
             except IntegrityError as exc:
                 ok, classification, output, code, evidence, duration = False, "technical", str(exc), 70, [], 0
             except Exception as exc:  # verifier failure is evidence, not an absent report

@@ -15,7 +15,7 @@ from typing import Any, Mapping
 import yaml
 
 from .claim_source import CERTIFICATION_BINDING
-from .inference import agent_proposal_model_schema, load_requested_output_schema
+from .inference import agent_proposal_model_schema, load_requested_output_schema, supports_replace_text
 from .math_attestation import load_policy
 from .schema_contract import describe_schema, example_skeleton
 from .synthesis import ANNOTATION_ROOT, candidate_edit_scope
@@ -126,7 +126,8 @@ def _state(root: Path, run_id: str, cycle: int, objectives: int) -> list[str]:
     return lines
 
 
-def _contract(scope: Mapping[str, Any] | None, certified: bool = False) -> list[str]:
+def _contract(scope: Mapping[str, Any] | None, certified: bool = False, *,
+              localized: bool = False) -> list[str]:
     lines = [
         "# Operations and `target`",
         "`target` is a path in the candidate tree taken from the lists below, never a "
@@ -135,6 +136,15 @@ def _contract(scope: Mapping[str, Any] | None, certified: bool = False) -> list[
         f"note to `{ANNOTATION_ROOT}/<target>.md`); add needs a new path under a creation "
         "root. `unified_diff` is rejected. An invalid operation rejects the whole proposal.",
     ]
+    if localized:
+        lines.append(
+            "For a localized edit, use `replace_text` on an existing editable file. "
+            "Copy the exact, unique source fragment into `match` and put only the new "
+            "fragment in `value`. Extend the literal fragment with surrounding text "
+            "if it occurs more than once. Submit at most one mutating operation per file. "
+            "`replace` overwrites the whole file: its `value` for paper.tex must be a "
+            "complete LaTeX document, including the preamble and document environment."
+        )
     if certified:
         lines.insert(1, "Certification binding: " + " ".join(CERTIFICATION_BINDING))
     if scope is None:
@@ -184,7 +194,6 @@ def _payload_contract(root: Path, role_id: str, run_id: str | None = None, cycle
             for name in payload["properties"]}}
     except Exception:  # the validator would reject the same condition before any call
         return ["# Output payload contract", "The payload schema is unavailable; emit no payload."]
-    skeleton = example_skeleton(schema)
     lines = ["# Output payload contract (derived from the validator's schema)",
              "One JSON object, checked against this schema. Any violation rejects the whole "
              "answer (kept as a failure of your role, budget consumed, no repair or retry).",
@@ -257,7 +266,8 @@ def _no_op_contract(proofs: bool = False) -> list[str]:
             "justification. " + where + "Certification binding: " + " ".join(CERTIFICATION_BINDING)]
 
 
-def compile_brief(root: str | Path, task: Mapping[str, Any]) -> str:
+def compile_brief(root: str | Path, task: Mapping[str, Any], *,
+                  schema_in_transport: bool = False) -> str:
     root = Path(root)
     role_id = str(task["role_id"])
     policy = load_policy(root)
@@ -271,7 +281,12 @@ def compile_brief(root: str | Path, task: Mapping[str, Any]) -> str:
         _assignment(root, role_id),
         _admission_rules(root, str(task["run_id"]), role_id),
         _review_contract(root, role_id, str(task["run_id"]), int(task["cycle_id"])),
-        _payload_contract(root, role_id, str(task["run_id"]), int(task["cycle_id"])),
-        _no_op_contract(role_id in {"W31", "W32", "W33"}) if _no_op_only(root, role_id) else _contract(scope, bool(objectives)),
+        [] if schema_in_transport else _payload_contract(
+            root, role_id, str(task["run_id"]), int(task["cycle_id"])
+        ),
+        _no_op_contract(role_id in {"W31", "W32", "W33"}) if _no_op_only(root, role_id) else _contract(
+            scope, bool(objectives),
+            localized=supports_replace_text(load_requested_output_schema(root, "agent-proposal.schema.json")),
+        ),
     ]
     return "\n\n# Scientific brief (deterministic; contains no results)\n" + "\n\n".join("\n".join(part) for part in sections if part) + "\n"

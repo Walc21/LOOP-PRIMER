@@ -28,7 +28,7 @@ from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
 from .inference import (
     InferenceContextExceeded, InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
-    canonical_bytes, load_requested_output_schema, sha256,
+    agent_proposal_model_schema, canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
 from .prejury_feedback import INPUT_CONTRACT, PreJuryFeedback
@@ -269,10 +269,41 @@ class ContextMaterializer:
             raise ContextMaterializationExceeded("blackboard context exceeds the materialization byte bound")
         return ContextItem(locator, source, sha256(text.encode("ascii")), text)
 
+    def _editorial_excerpt(self, locator: str, cycle: int) -> ContextItem:
+        from .latex_source import MAX_TEX_BYTES
+
+        items, binary = self._path_items(
+            locator, locator.removeprefix("readonly:"), maximum_bytes=MAX_TEX_BYTES,
+        )
+        if binary or len(items) != 1:
+            raise ExecutionError("editorial excerpt must come from one frozen LaTeX source")
+        source = items[0]
+        data = source.text.encode("utf-8")
+        width = 3_200
+        sections = max(1, (len(data) + width - 1) // width)
+        offset = (cycle % sections) * width
+
+        def boundary(position: int) -> int:
+            if position in {0, len(data)}:
+                return position
+            newline = data.rfind(b"\n", max(0, position - 256), position)
+            if newline >= 0:
+                return newline + 1
+            while data[position] & 0xC0 == 0x80:
+                position -= 1
+            return position
+
+        start = boundary(offset)
+        end = boundary(min(offset + width, len(data)))
+        first = data.count(b"\n", 0, start) + 1
+        last = first + data[start:end].rstrip(b"\r\n").count(b"\n")
+        text = f"Linhas {first}–{last} da fonte congelada.\n\n" + data[start:end].decode("utf-8")
+        return ContextItem(source.locator, source.source, sha256(text.encode("utf-8")), text)
+
     def materialize(
         self, task: Mapping[str, Any], view: Mapping[str, Any], *,
         privacy_mode: str, context_limit: int, max_output_tokens: int,
-        overhead_tokens: int = 512,
+        overhead_tokens: int = 512, editorial_source: str | None = None,
     ) -> MaterializedContext:
         if privacy_mode not in PRIVACY_MODES:
             raise ExecutionError("privacy mode is invalid")
@@ -314,7 +345,12 @@ class ContextMaterializer:
             raise ExecutionError("closed view widens AgentTask locators")
         items: list[ContextItem] = []
         omitted: list[str] = []
-        for locator in sorted(view_locators):
+        if editorial_source is not None:
+            if editorial_source not in view_locators or not editorial_source.startswith("readonly:"):
+                raise ExecutionError("editorial source is outside the authorized view")
+            excerpt = self._editorial_excerpt(editorial_source, task["cycle_id"])
+            items.append(excerpt)
+        for locator in sorted(view_locators) if editorial_source is None else ():
             if locator.startswith("readonly:history:sha256:"):
                 _, _, _, digest, path = locator.split(":", 4)
                 resolved, binary = self._path_items(locator, path, maximum_bytes=remaining_source_bytes)
@@ -598,6 +634,8 @@ class DualExecutionController:
         self.materializer = ContextMaterializer(self.root)
         self.feedback = feedback
         self.maintenance_handoff = maintenance_handoff
+        self.prior_rejected_gates: tuple[str, ...] = ()
+        self.albert_reading_feedback = ""
 
     def _workspace_inputs(
         self, run_id: str, role: str, child: Mapping[str, Any],
@@ -729,10 +767,15 @@ class DualExecutionController:
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
             managed_generation = self.registry.generation is not None
+            editorial_source = None
+            if role == "W41" and self.registry.uses_luna_messages and state.get("source_copies"):
+                source_path = self.root / state["source_copies"]["context"]["relative_path"]
+                editorial_source = f"readonly:{source_path}"
             try:
                 context = self.materializer.materialize(
                     task, view, privacy_mode=self.policy.remote_content_mode,
                     context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
+                    editorial_source=editorial_source,
                 )
             except ContextMaterializationExceeded:
                 if not self.registry.context_only:
@@ -747,13 +790,27 @@ class DualExecutionController:
                 if not compiled_prompt.startswith(prefix):
                     raise ExecutionError("compiled worker prompt differs from its immutable instructions")
                 compiled_prompt = compiled_prompt[len(prefix):]
-            prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
-            if state.get("source_copies"):
-                prompt += (
-                    "\n\n# LaTeX source\n"
-                    "The frozen context.tex supplies the original source. Cite its physical lines "
-                    "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
-                    "in the current base. The context copy is read-only.\n"
+            from . import albert
+
+            repairs_manuscript = role == "W31" and albert.configured(self.root) is not None
+            if editorial_source is None:
+                prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
+                if state.get("source_copies") and not repairs_manuscript:
+                    prompt += (
+                        "\n\n# LaTeX source\n"
+                        "The frozen context.tex supplies the original source. Cite its physical lines "
+                        "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
+                        "in the current base. The context copy is read-only.\n"
+                    )
+            else:
+                item = context.items[0]
+                prompt = (
+                    "Revise somente ortografia e gramática neste trecho. Para uma correção, "
+                    "use uma operação `replace_text` com o caminho `latex-source/paper.tex`, "
+                    "o trecho literal e único em `match` e a correção em `value`. Cite o locator e as "
+                    "linhas em `evidence_locators`. Use `no_op` com justificativa se não houver "
+                    "correção objetiva ou se o schema da fase só permitir `no_op`.\n\n"
+                    f"Fonte: {item.locator}\n{item.text}"
                 )
             if task["requested_output_schema"] == "agent-proposal.schema.json":
                 output_instruction = (
@@ -767,11 +824,76 @@ class DualExecutionController:
                 )
                 if self.feedback is not None:
                     output_instruction += "\n" + INPUT_CONTRACT + "\n"
+                if self.registry.uses_luna_messages:
+                    payload = agent_proposal_model_schema(self.root, role, run_id, task["cycle_id"])
+                    output_instruction += (
+                        "\nCampos obrigatórios, mesmo em uma resposta curta: "
+                        + ", ".join(payload["required"]) + ". "
+                        "Em `no_op`, informe `kind` e uma `justification` com pelo menos 10 caracteres. "
+                        "Inclua ao menos um item em `scope` e um locator em `evidence_locators`.\n"
+                    )
+                if repairs_manuscript:
+                    output_instruction += (
+                        "\nO gate local do ALBERT já está habilitado. Use requested_validations: [] "
+                        "se não precisar de outro gate. Se precisar, informe apenas IDs de gates, "
+                        "sem justificativas nesse campo.\n"
+                        "Mandatory for W31: write the text of every edited mathematical statement "
+                        "and every proof step in controlled English. This includes the full statement "
+                        "and proof of each selected result, even in a Portuguese manuscript. "
+                        "Apply this requirement inside the LaTeX replacement (value). "
+                        "Preserve every hypothesis, quantifier, conclusion, label and proof argument.\n"
+                    )
                 if system_prompt is None:
                     prompt += output_instruction
                 else:
                     system_prompt += output_instruction
-                prompt += compile_brief(self.root, task)
+                if editorial_source is None and not repairs_manuscript:
+                    prompt += compile_brief(
+                        self.root, task, schema_in_transport=self.registry.uses_luna_messages,
+                    )
+                if repairs_manuscript:
+                    prompt += (
+                        "\n\n# Correção verificável pelo ALBERT\n"
+                        "Edit the selected result and its proof in the authorized manuscript. "
+                        "The ALBERT scope includes those blocks even with an empty AMKL target list: "
+                        "o ALBERT deriva a obrigação formal do LaTeX. Prioritize the first unread proof "
+                        "identified by the diagnostic, or the first proof in the current champion. "
+                        "The materialized latex-source/paper.tex is the exact editable base, supplied "
+                        "read-only for copying match. Use one replace_text operation against that path. "
+                        "Copy the unique original region verbatim into match. If the preamble must "
+                        "change too, cover both edits with the same region and copy all intervening "
+                        "content verbatim. Keep the title and prose outside the selected result and "
+                        "proof in their original language. "
+                        "Leanify recognizes theorem, lemma and proof. If the result uses a localized "
+                        "environment such as teorema or exemplo, use a recognized environment and "
+                        "declare it in the preamble if it is missing. Check every begin/end pair. "
+                        "Place the proof immediately after its result. "
+                        "Write one explicit mathematical assertion per sentence, with math in dollar "
+                        "delimiters. State types and bind variables before use, e.g. "
+                        "Let $x$ be a real number. Assume that $x>0$. Then $x^2>0$. "
+                        "Spell out the original quantifiers and conditions. Use English forms such as "
+                        "There exists ... such that ..., and We have ... . Keep the witness and "
+                        "intermediate inequalities of the original proof. Preserve labels, citations, "
+                        "and references. Do not add assumptions, omit proof steps, or use axioms, sorry or admit. "
+                        "Uma lista vazia registra ausência de correção. "
+                    )
+                    if self.albert_reading_feedback:
+                        prompt += "\n" + self.albert_reading_feedback
+
+            if self.prior_rejected_gates:
+                prompt += (
+                    "\n\nA candidata anterior foi rejeitada. Trabalhe a partir do champion preservado. "
+                    "Gates a corrigir dentro do seu papel: "
+                    + ", ".join(self.prior_rejected_gates) + "."
+                )
+                if role in {"W31", "W32", "W33"} and "correctness_math" in self.prior_rejected_gates:
+                    prompt += (
+                        " Em uma edição matemática, preserve hipóteses e conclusões. "
+                        "Use a gramática que o Leanify consegue verificar em resultados e provas."
+                    )
+                if role == "W51" and "references_labels" in self.prior_rejected_gates:
+                    prompt += " Confira chaves de citações e rótulos referenciados no documento."
+
             context_hash = context.context_hash
             if self.maintenance_handoff is not None:
                 from .maintenance_harness import worker_context

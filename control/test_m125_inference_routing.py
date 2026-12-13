@@ -701,6 +701,31 @@ class M125SchemaIdentityBindingTests(M125Base):
         with self.assertRaises(jsonschema.ValidationError):
             validator.validate(injected)
 
+    def test_empty_operation_list_is_normalized_without_an_edit(self):
+        request = self.request()
+        payload = scientific_payload()
+        original = {"kind": "operations", "operations": []}
+        payload["patch_or_operations"] = original
+        proposal = compose_agent_proposal(self.root, request, payload)
+        self.assertEqual(proposal["patch_or_operations"]["kind"], "no_op")
+        self.assertEqual(payload["patch_or_operations"], original)
+        self.assertEqual(proposal["scope"], payload["scope"])
+        canonical = load_requested_output_schema(self.root, request.requested_output_schema)
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.Draft202012Validator(canonical).validate({**proposal, "patch_or_operations": original})
+
+    def test_composition_requires_complete_manuscript_for_whole_file_replace(self):
+        request = self.request()
+        payload = scientific_payload()
+        operation = {"op": "replace", "target": "latex-source/paper.tex",
+                     "value": "Ambas as trajetórias se aproximam da origem"}
+        payload["patch_or_operations"] = {"kind": "operations", "operations": [operation]}
+        with self.assertRaisesRegex(InferenceOutputError, "complete LaTeX document"):
+            compose_agent_proposal(self.root, request, payload)
+        operation.update(op="replace_text", match="Ambas as trajetórias aproximam-se da origem")
+        proposal = compose_agent_proposal(self.root, request, payload)
+        self.assertEqual(proposal["patch_or_operations"]["operations"], [operation])
+
     def test_composition_owns_identity_and_is_deterministic(self):
         request = self.request()
         payload = scientific_payload()
@@ -742,6 +767,13 @@ class M125SchemaIdentityBindingTests(M125Base):
             InferenceRuntime._validated_document(runtime, request, "{"),
             (None, "OUTPUT_INVALID_JSON"),
         )
+        del malformed["scope"]
+        diagnostic = {}
+        self.assertEqual(
+            InferenceRuntime._validated_document(runtime, request, json.dumps(malformed), diagnostics=diagnostic),
+            (None, "OUTPUT_SCHEMA_INVALID"),
+        )
+        self.assertEqual(diagnostic, {"detail": "required:scope"})
 
     def test_model_content_accepts_one_json_object_inside_an_exact_fence(self):
         request = self.request()

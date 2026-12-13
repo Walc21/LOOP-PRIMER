@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from .journal_io import journal_lines
-from .state_machine import State, TransitionError, require_transition
+from .state_machine import CYCLE_BOUNDARIES, State, TransitionError, require_transition
 
 SCHEMA_VERSION = "1.1.0"
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
@@ -301,7 +301,7 @@ class DurableStore:
         if event["state_from"] != current.value:
             raise IntegrityError("event state_from does not match prior state")
         expected_cycle = previous["cycle_id"] + int(
-            current is State.CYCLE_COMPLETE and target is State.CYCLE_PLANNED
+            current in CYCLE_BOUNDARIES and target is State.CYCLE_PLANNED
         )
         if event["cycle_id"] != expected_cycle:
             raise IntegrityError("event cycle_id transition is invalid")
@@ -322,6 +322,20 @@ class DurableStore:
                 raise IntegrityError("pause event has invalid resume_state") from error
             if resume_state is not current:
                 raise IntegrityError("pause event resume_state does not match prior state")
+        if target is State.CYCLE_REJECTED:
+            payload = event["payload"]
+            candidate = previous["payload"]
+            report_hash = payload.get("report_hash")
+            candidate_id = candidate.get("candidate_id")
+            if (event["actor_id"] != "M7" or event["event_type"] != "M7_ARTIFACT"
+                    or set(payload) != {"candidate_id", "candidate_hash", "candidate_content_hash",
+                                        "report_hash", "report_locator"}
+                    or not isinstance(report_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", report_hash)
+                    or event["artifact_hashes"] != [report_hash]
+                    or payload["candidate_id"] != candidate_id
+                    or payload["candidate_content_hash"] != candidate.get("candidate_hash")
+                    or payload["report_locator"] != f"state/gates/{candidate_id}/{report_hash}.json"):
+                raise IntegrityError("rejected cycle evidence differs from its candidate or report")
         try:
             require_transition(current, target, resume_to=resume_to)
         except TransitionError as error:
@@ -401,7 +415,7 @@ class DurableStore:
                 resume_to = State(events[-1]["payload"]["resume_state"]) if current is State.PAUSED else None
                 require_transition(current, target, resume_to=resume_to)
                 cycle = events[-1]["cycle_id"] + int(
-                    current is State.CYCLE_COMPLETE and target is State.CYCLE_PLANNED
+                    current in CYCLE_BOUNDARIES and target is State.CYCLE_PLANNED
                 )
             event_payload = dict(payload or {})
             if target is State.PAUSED:
@@ -419,6 +433,8 @@ class DurableStore:
             self._validate_event(
                 event, run_id, len(events), events[-1]["event_hash"] if events else None,
             )
+            if target is State.CYCLE_REJECTED:
+                self._validate_replay_transition(event, events)
             log = self._log(run_id)
             prior = b"".join(self._journal_lines(run_id))
             self._atomic_bytes(log, prior + _bytes(event) + b"\n")

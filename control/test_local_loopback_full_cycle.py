@@ -75,7 +75,11 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 self.assertNotIn(technical_reply, request.prompt)
                 return jury.complete(request, target)
             role = request.role_id
-            self.assertEqual(target.target_id, "producer")
+            if with_returns and role in {"W11", "W51"} and role in roles:
+                # Clarifications can exceed the primary model's context and use the frozen fallback.
+                self.assertIn(target.target_id, {"producer", "producer-32k"})
+            else:
+                self.assertEqual(target.target_id, "producer")
             roles.append(role)
             self.assertNotIn("/snapshot.json", request.prompt)
             self.assertIn("latex-source/paper.tex", request.prompt)

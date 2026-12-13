@@ -231,6 +231,36 @@ def _proposal_order(proposals: Mapping[str, Mapping[str, Any]], rejections: dict
     return order
 
 
+def _operation_allowed(operation: Mapping[str, Any]) -> bool:
+    op = operation.get("op")
+    if op == "replace_text":
+        return set(operation) == {"op", "target", "match", "value"}
+    return op in {"add", "replace", "remove", "annotate"} and not (
+        set(operation) - {"op", "target", "value"}
+    )
+
+
+def _replace_text(path: Path, operation: Mapping[str, Any]) -> str:
+    match, replacement = operation["match"], operation["value"]
+    if not isinstance(match, str) or not match or not isinstance(replacement, str):
+        raise SynthesisError("replace_text requires a nonempty literal match and a text value")
+    _regular(path)
+    try:
+        source = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise SynthesisError("replace_text target must be UTF-8") from error
+    offset = source.find(match)
+    if offset < 0 or source.find(match, offset + 1) >= 0:
+        raise SynthesisError("replace_text match must occur exactly once in the base")
+    result = source[:offset] + replacement + source[offset + len(match):]
+    if operation["target"] == "latex-source/paper.tex":
+        from .ingestion import _latex_structurally_valid
+
+        if not _latex_structurally_valid(result):
+            raise SynthesisError("replace_text must preserve a complete LaTeX document")
+    return result
+
+
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
     def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
@@ -319,7 +349,7 @@ class M7Pipeline:
         if change.get("kind")!="operations": return "text patch needs audited adapter"
         local={}
         for operation in change["operations"]:
-            if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: return "operation not allowlisted"
+            if not _operation_allowed(operation): return "operation not allowlisted"
             op=operation["op"]; target=operation.get("target")
             if not isinstance(target,str) or not _PATH.fullmatch(target): return "target is not a relative candidate path (natural-language, claim or blackboard reference)"
             try: _rel(target)
@@ -334,6 +364,11 @@ class M7Pipeline:
             else:
                 if target not in scope["_existing"]: return "target is not an existing editable file in the champion tree"
             if op!="remove" and not isinstance(operation.get("value"),str): return "operation value must be text"
+            if op == "replace_text":
+                try:
+                    _replace_text(path, operation)
+                except SynthesisError as exc:
+                    return str(exc)
             if op=="annotate": continue  # ADR-068: appends to a separate record, never mutates the target
             key=_rel(target).as_posix().casefold()
             if key in local or key in touched: return "overlapping operation on "+target
@@ -362,8 +397,8 @@ class M7Pipeline:
             if change.get("kind")=="no_op": continue
             if change.get("kind")!="operations": raise SynthesisError("text patch needs audited adapter")
             for operation in change["operations"]:
-                if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: raise SynthesisError("operation not allowlisted")
-                target=_contained(stage,operation["target"],operation["op"] in {"replace","remove","annotate"}); key=_rel(operation["target"]).as_posix().casefold()
+                if not _operation_allowed(operation): raise SynthesisError("operation not allowlisted")
+                target=_contained(stage,operation["target"],operation["op"] != "add"); key=_rel(operation["target"]).as_posix().casefold()
                 if operation["op"]=="annotate":
                     # ADR-068: an annotation never rewrites its target; it is appended,
                     # with provenance, to a separate record inside the candidate.
@@ -379,7 +414,12 @@ class M7Pipeline:
                 if not isinstance(operation.get("value"),str): raise SynthesisError("operation value must be text")
                 target.parent.mkdir(parents=True,exist_ok=True)
                 if target.exists(): _regular(target)
-                with target.open("w",encoding="utf-8",newline="") as file: file.write(operation["value"]); file.flush(); os.fsync(file.fileno())
+                content = (_replace_text(target, operation) if operation["op"] == "replace_text"
+                           else operation["value"])
+                with target.open("w", encoding="utf-8", newline="") as file:
+                    file.write(content)
+                    file.flush()
+                    os.fsync(file.fileno())
     def _existing(self,path,candidate_id,synthesis,hashes):
         try: root_mode=stat.S_IMODE(Path(path).lstat().st_mode)
         except OSError as e: raise IntegrityError("published challenger is unavailable") from e
@@ -493,6 +533,18 @@ class M7Pipeline:
         if report["overall_pass"] is not True or report["correctness_math_pass"] is not True:
             raise SynthesisError("failed or inconclusive gates cannot advance")
         return self._record(store,report["run_id"],report["cycle_id"],State.GATES_PASSED,report["report_hash"],{"candidate_id":report["candidate_id"],"candidate_hash":report["candidate_hash"],"report_locator":report["report_locator"]})
+    def record_rejected_cycle(self, store: DurableStore, report_locator: str | Path):
+        from .gates import recoverable_gate_failure, verify_gate_report
+
+        report = verify_gate_report(self.root, report_locator, store=store, require_candidate_built=True)
+        if not recoverable_gate_failure(report):
+            raise SynthesisError("gate failure is not a recoverable candidate rejection")
+        return self._record(
+            store, report["run_id"], report["cycle_id"], State.CYCLE_REJECTED, report["report_hash"],
+            {key: report[key] for key in ("candidate_id", "candidate_hash", "candidate_content_hash",
+                                         "report_locator", "report_hash")},
+        )
+
     def execute_and_record_gates(self,store: DurableStore,candidate: str|Path):
         from .gates import run_gates
         report=run_gates(candidate)

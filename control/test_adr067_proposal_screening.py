@@ -96,6 +96,28 @@ class ProposalScreeningTests(base.M7ReceiptIntegrationTests):
             {"op": "replace", "target": "latex-source/paper.tex", "value": "\\documentclass{article}\n"}))
         self.assertEqual(rejected, {})
 
+    def test_replace_text_preserves_the_rest_of_the_manuscript(self):
+        target = "latex-source/paper.tex"
+        operation = {"op": "replace_text", "target": target,
+                     "match": "Fixture $x=1$.", "value": "Example $x=1$."}
+        state, pipe, champion, rejected = self._screen(W41=self._operations(operation))
+        self.assertEqual(rejected, {})
+        before = (champion / target).read_bytes()
+        synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id, rejections=rejected)
+        manifest = pipe.build(synthesis, champion)
+        candidate = self.root / "versions/challengers" / manifest["candidate_id"]
+        self.assertEqual((candidate / target).read_bytes(),
+                         before.replace(b"Fixture $x=1$.", b"Example $x=1$."))
+        self.assertEqual((champion / target).read_bytes(), before)
+
+    def test_replace_text_rejects_absent_or_ambiguous_match(self):
+        for match in ("absent", "}"):
+            with self.subTest(match=match):
+                operation = {"op": "replace_text", "target": "latex-source/paper.tex",
+                             "match": match, "value": ""}
+                _, _, _, rejected = self._screen(W41=self._operations(operation))
+                self.assertIn("exactly once", rejected["p-W41"])
+
     def test_overlap_and_dependency_cascade(self):
         shared = {"op": "add", "target": "evidence/shared.txt", "value": "a"}
         _, _, _, rejected = self._screen(

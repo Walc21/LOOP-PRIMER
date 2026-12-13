@@ -2016,6 +2016,12 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         "event_tip_sha256": tip, "phase_ns": phases,
                         "formal_publication": publication_timing})
 
+    def publish_cycle_progress(result, metrics):
+        snapshot = {"version": 1, "run_id": run_id, "plan_sha256": frozen_plan, **metrics}
+        snapshot["sha256"] = _hash_bytes(_canonical(snapshot))
+        _atomic_config(_contained(attempt, CYCLE_PROGRESS), _canonical(snapshot) + b"\n")
+        result["cycle_progress"] = snapshot
+
     def publish_outcome(result):
         record_timing(result)
         if timing is not None:
@@ -2131,6 +2137,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         feedback = PreJuryFeedback(attempt, guard) if plan.get("prejury_returns") is True else None
         handoff = plan.get("maintenance_handoff")
         controller = DualExecutionController(attempt, policy, registry, feedback=feedback, maintenance_handoff=handoff)
+        prior_rejected_gates: tuple[str, ...] = ()
         cycle_ceiling = plan["limits"]["max_cycles"] if settings else 1
         for cycle in (count() if cycle_ceiling is None else range(cycle_ceiling)):
             mark("cycle")
@@ -2178,7 +2185,15 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     amkl_impact = (replace(amkl_impact, claims=(source_claim_id,)) if synthetic_article
                                    else board.impact(run_id, [source_claim_id]))
                 formal = OperationalAMKL(ledger, settings, cycle, guard, phase=phase, material_timing=material)
-                bound = formal.prepare(orchestrator, impact=amkl_impact, planner=amkl_planner)
+                cycle_impact = amkl_impact
+                if prior_rejected_gates:
+                    corrective_roles = {
+                        "latex_compile_safe": "W51", "references_labels": "W51",
+                        "render": "W52", "pdf_valid": "W53", "correctness_math": "W31",
+                    }
+                    roles = {*cycle_impact.roles, *(corrective_roles[gate] for gate in prior_rejected_gates)}
+                    cycle_impact = replace(cycle_impact, roles=tuple(sorted(roles)))
+                bound = formal.prepare(orchestrator, impact=cycle_impact, planner=amkl_planner)
                 champion = bound["champion"]
                 if cycle == 0 and handoff:
                     maintenance_harness.check_source(handoff, attempt / "versions/champion" / champion)
@@ -2252,7 +2267,32 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 if using_albert and not report["correctness_math_pass"]:
                     outcome["cause"] = next(gate["output"] for gate in report["gates"]
                                             if gate["gate_id"] == "correctness_math")
-                break
+                if not (using_albert and progress is not None and ledger.context_only):
+                    break
+                guard()
+                ledger.assert_new_inference_permitted()
+                if ledger.status(read_only=True, current_cycle=cycle)["open_reservations"]:
+                    break
+                try:
+                    rejection = pipe.record_rejected_cycle(store, report["report_locator"])
+                except SynthesisError:
+                    break
+                outcome["state"] = rejection["state_to"]
+                outcome["rejection_event_sha256"] = rejection["event_hash"]
+                prior_rejected_gates = tuple(
+                    gate["gate_id"] for gate in report["gates"] if not gate["passed"]
+                )
+                controller.prior_rejected_gates = prior_rejected_gates
+                controller.albert_reading_feedback = (
+                    albert.reading_feedback(attempt, candidate["candidate_id"])
+                    if "correctness_math" in prior_rejected_gates else ""
+                )
+                record_timing(outcome)
+                metrics = progress.reject(cycle, rejection)
+                publish_cycle_progress(outcome, metrics)
+                if metrics["stop_reasons"]:
+                    break
+                continue
             if timing is not None:
                 timing.switch("review")
             mark("jury")
@@ -2311,12 +2351,11 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             if outcome["status"] != "complete":
                 break
             mark("complete", "finished")
+            prior_rejected_gates = controller.prior_rejected_gates = ()
+            controller.albert_reading_feedback = ""
             if progress is not None:
                 metrics = progress.finish(cycle, outcome)
-                snapshot = {"version": 1, "run_id": run_id, "plan_sha256": frozen_plan, **metrics}
-                snapshot["sha256"] = _hash_bytes(_canonical(snapshot))
-                _atomic_config(_contained(attempt, CYCLE_PROGRESS), _canonical(snapshot) + b"\n")
-                outcome["cycle_progress"] = snapshot
+                publish_cycle_progress(outcome, metrics)
                 if metrics["stop_reasons"]:
                     break
     except Exception as error:
@@ -2331,7 +2370,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 outcome["status_error"] = f"{type(status_error).__name__}: {status_error}"
     finally:
         signal.signal(signal.SIGINT, previous)
-    if monitor is not None and outcome["status"] != "complete":
+    normal_cycle_limit = bool((outcome.get("cycle_progress") or {}).get("stop_reasons"))
+    if monitor is not None and outcome["status"] != "complete" and not normal_cycle_limit:
         try:
             proposals = pipe._frozen_proposals(synthesis) if synthesis and report is not None else ()
             maintenance = monitor.stop(outcome, cycle=cycle, guard=guard, ledger=ledger,

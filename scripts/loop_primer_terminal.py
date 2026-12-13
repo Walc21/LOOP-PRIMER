@@ -33,6 +33,7 @@ PRESET = Path("runtime/loop-primer-preset.json")
 API_KEY_ENV = "OMNIROUTE_API_KEY"
 _DOTENV_KEY = re.compile(r"^\s*(?:export[ \t]+)?OMNIROUTE_API_KEY[ \t]*=(.*)$")
 STOP_LABELS = {
+    "max_started_cycles": "limite de ciclos iniciados",
     "max_completed_cycles": "limite total de ciclos",
     "max_cycles_without_champion": "limite de ciclos sem champion",
 }
@@ -282,6 +283,9 @@ def show_progress(attempt, elapsed):
              f"Sem champion         {progress.get('cycles_without_champion', 0)} consecutivos",
              f"Champions promovidos {progress.get('champion_promotions', 0)}",
              f"Tempo de sessão      {elapsed}s"]
+    rejected = progress.get("rejected_cycles", 0)
+    if rejected:
+        lines.insert(1, f"Ciclos rejeitados    {rejected}")
     reasons = progress.get("stop_reasons", [])
     if reasons:
         lines.append("Parada  " + " e ".join(STOP_LABELS.get(item, item) for item in reasons))
@@ -289,7 +293,7 @@ def show_progress(attempt, elapsed):
         attempt_root = runner._attempt_dir(attempt)
         incident = attempt_root / "state/maintenance/incident.json"
         lines.append("Agente de manutenção avaliando a parada" if incident.is_file()
-                     else f"Acompanhando ciclo {completed + 1}")
+                     else f"Acompanhando ciclo {completed + rejected + 1}")
     return lines
 
 
