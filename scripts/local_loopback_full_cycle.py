@@ -76,7 +76,7 @@ from article_loop.inference_backends import (
     OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, LocalOpenAICompatibleBackend, RemoteOpenAICompatibleBackend,
     build_openai_structured_request, inspect_luna_catalog, luna_catalog_status,
 )
-from article_loop import maintenance_harness
+from article_loop import latex_translation, maintenance_harness
 from article_loop.m6_smoke import CONTEXT_OVERHEAD_TOKENS, REQUEST_BYTES_PER_TOKEN, REQUEST_TOKEN_SAFETY_MULTIPLIER
 from article_loop.ingestion import IngestionError, ingest, ingest_legacy_pdf
 from article_loop.latex_source import ASSET as LATEX_ASSET, MAX_TEX_BYTES, TEX_INPUT, checked_text, copies, require_single_input
@@ -819,6 +819,18 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         except IngestionError as error:
             raise LocalCycleError(str(error)) from error
         source_relative = TEX_INPUT
+    translate_input = (not legacy_pdf and albert_root is not None and context_only
+                       and selection is not None and registry.uses_luna_messages)
+    translation_parent = None
+    if translate_input and maintenance_from is not None:
+        previous_attempt = _attempt_dir(maintenance_from)
+        prior_plan = _read_plan(previous_attempt)
+        translate_input = "translation" in prior_plan
+        if translate_input:
+            _, prior_translation = latex_translation.verify(previous_attempt, data, plan_digest(previous_attempt))
+            translation_parent = {"attempt": maintenance_from, "receipt_sha256": prior_translation["receipt_sha256"]}
+    if translate_input:
+        latex_translation.validate_input(checked_text(data))
     if (type(amkl_cycles) is not int or not 1 <= amkl_cycles <= 10
             or (amkl_config is None and albert_root is None and amkl_cycles != 1)):
         raise LocalCycleError("invalid configured AMKL cycle ceiling")
@@ -993,6 +1005,11 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         }
         if not legacy_pdf:
             plan["source_copies"] = copies(digest, size)
+            if translate_input:
+                plan["source_copies"] = {"original": plan["source_copies"]["original"]}
+                plan["translation"] = latex_translation.policy()
+                if translation_parent:
+                    plan["translation_parent"] = translation_parent
             (staging / TEX_INPUT).chmod(0o444)
             if albert_policy is not None:
                 style = Path(albert_policy["root"]) / "leanify/tex/leanify.sty"
@@ -1256,8 +1273,10 @@ def preflight(attempt_id: str) -> dict[str, Any]:
     if latex_source:
         try:
             require_single_input(attempt / TEX_INPUT.parent)
-            if (plan["source_copies"] != copies(plan["source"]["sha256"], plan["source"]["size_bytes"])
-                    or plan.get("source_zip") is not None):
+            expected_copies = copies(plan["source"]["sha256"], plan["source"]["size_bytes"])
+            if "translation" in plan:
+                expected_copies = {"original": expected_copies["original"]}
+            if plan["source_copies"] != expected_copies or plan.get("source_zip") is not None:
                 raise IngestionError("LaTeX copy identities differ from plan")
         except (IngestionError, KeyError, TypeError) as error:
             raise LocalCycleError("invalid frozen LaTeX input") from error
@@ -1281,6 +1300,23 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                              cycles=plan["limits"]["max_cycles"], source_zip=_contained(attempt, ZIP_RELATIVE),
                              latex=_contained(attempt, TEX_INPUT) if latex_source else None)
     registry = ModelRegistry.from_project(attempt)
+    translation = plan.get("translation")
+    if "translation" in plan and (
+        translation != latex_translation.policy() or not latex_source or albert_policy is None
+        or not direct_start or not context_only or not registry.uses_luna_messages
+        or not registry.allow_remote or not registry.allow_paid or "experiment" in plan
+    ):
+        raise LocalCycleError("invalid frozen LaTeX translator route")
+    if "translation_parent" in plan:
+        parent = plan["translation_parent"]
+        if (not translation or not isinstance(parent, dict) or set(parent) != {"attempt", "receipt_sha256"}
+                or parent["attempt"] != (plan.get("maintenance_handoff") or {}).get("attempt")):
+            raise LocalCycleError("invalid translation reuse in maintenance plan")
+        prior_attempt = _attempt_dir(parent["attempt"])
+        _, binding = latex_translation.verify(
+            prior_attempt, _contained(attempt, TEX_INPUT).read_bytes(), plan_digest(prior_attempt))
+        if binding["receipt_sha256"] != parent["receipt_sha256"]:
+            raise LocalCycleError("maintenance translation receipt changed")
     skip_luna_catalog = plan.get("skip_luna_catalog", False)
     if type(skip_luna_catalog) is not bool or skip_luna_catalog and (
         not direct_start or scope is None or not registry.uses_luna_messages
@@ -1350,7 +1386,10 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         checked_local = [targets[target_id].get("model_context_tokens") is not None
                          for target_id, target in registry.targets.items() if target.local]
         # ADR-072: an authenticated catalog check; it never sends an inference.
-        gateway = (inspect_luna_catalog(_luna_models(registry))
+        models = set(_luna_models(registry))
+        if translation and not plan.get("translation_parent"):
+            models.add(latex_translation.MODEL)
+        gateway = (inspect_luna_catalog(tuple(sorted(models)))
                    if not skip_luna_catalog and scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
                    else None)
         return {
@@ -1358,6 +1397,7 @@ def preflight(attempt_id: str) -> dict[str, Any]:
             **({"gateway_catalog": gateway} if gateway is not None else {}),
             **({"gateway_catalog_check": "skipped_by_plan"} if skip_luna_catalog else {}),
             "attempt_id": attempt_id, "plan_sha256": plan_digest(attempt),
+            **({"translation": translation} if translation else {}),
             "inference_selection": scope, "targets": targets,
             "configuration_ready": (all(value["ready"] for value in targets.values())
                                     and (gateway is None or gateway["catalog_status"] == "listed")),
@@ -1926,7 +1966,10 @@ def _admitted_run(attempt, plan, parsed_deadline, deadline, synthetic_article, a
             if "cycle_policy" in plan and catalog:
                 status = luna_catalog_status(catalog)
                 if status == "missing_or_ambiguous_model":
-                    missing = tuple(sorted(set(plan["models"].values()) - set(catalog["listed_models"])))
+                    planned = set(plan["models"].values())
+                    if plan.get("translation") and not plan.get("translation_parent"):
+                        planned.add(latex_translation.MODEL)
+                    missing = tuple(sorted(planned - set(catalog["listed_models"])))
                     raise TerminalInputRejected("models", models=missing)
                 if rejection := _terminal_gateway_rejection(status):
                     raise rejection
@@ -2036,10 +2079,26 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         _require_no_stop(ROOT)
         _require_no_stop(attempt)
         latex_source = plan.get("source_copies") is not None
+        if plan.get("translation"):
+            if synthetic_article:
+                raise LocalCycleError("fixed synthetic manuscripts cannot use translation")
+            guard()
+            timeout = latex_translation.TIMEOUT
+            if parsed_deadline is not None:
+                timeout = min(timeout, int((parsed_deadline - datetime.now(timezone.utc)).total_seconds()))
+            if timeout < 1:
+                raise LocalCycleError("authorization deadline reached before LaTeX translation")
+            original = _contained(attempt, TEX_INPUT).read_bytes()
+            if parent := plan.get("translation_parent"):
+                latex_translation.reuse(attempt, _attempt_dir(parent["attempt"]), original, frozen_plan,
+                                        parent["receipt_sha256"])
+            else:
+                latex_translation.translate(attempt, plan, original, frozen_plan, guard, timeout=timeout)
         m3 = ingest(attempt) if latex_source else ingest_legacy_pdf(attempt)
         if m3["run_id"] != run_id:
             raise LocalCycleError("M3 run identity differs from the frozen input")
-        if latex_source and m3["source_copies"] != plan["source_copies"]:
+        if latex_source and any(m3["source_copies"].get(name) != descriptor
+                               for name, descriptor in plan["source_copies"].items()):
             raise LocalCycleError("M3 LaTeX copies differ from the frozen plan")
         policy = ExecutionPolicy.from_project(attempt)
         adapter = DualExecutionAdapter(attempt, run_id, policy)
@@ -2371,7 +2430,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     finally:
         signal.signal(signal.SIGINT, previous)
     normal_cycle_limit = bool((outcome.get("cycle_progress") or {}).get("stop_reasons"))
-    if monitor is not None and outcome["status"] != "complete" and not normal_cycle_limit:
+    if (monitor is not None and outcome["status"] != "complete" and not normal_cycle_limit
+            and (not plan.get("translation") or orchestrator is not None)):
         try:
             proposals = pipe._frozen_proposals(synthesis) if synthesis and report is not None else ()
             maintenance = monitor.stop(outcome, cycle=cycle, guard=guard, ledger=ledger,

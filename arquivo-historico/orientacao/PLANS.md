@@ -2253,3 +2253,25 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   `requested_validations` para todos os workers no perfil Luna.
 - Validar offline (incluindo `affine-v2.tex` certificado no kernel Lean e
   `AlbertFullCycleTests`) e executar dez ciclos pela API OmniRoute.
+
+## ADR-115 — Reduzir o trabalho por chamada de W31 e instruir S20
+
+- Vincular o diagnóstico ao ledger e aos pareceres W21/W22 originais.
+- Enxugar o briefing e explicitar a parada após blocos completos. Proibir
+  a redefinição de `proof` quando `amsthm` já o oferece. Corrigir o limite
+  de uma operação no schema de transporte de W31.
+- Materializar uma prévia LaTeX local e limitada do efeito exato da edição
+  de W31 para S20. Explicitar que a adaptação deve preservar a matemática
+  válida e reservar o pedido do gate matemático ao W22.
+- Testar a aprovação técnica com revisão sintética e ALBERT local, então
+  monitorar uma nova tentativa autorizada de dez ciclos.
+
+## ADR-116 — Entrada em inglês antes de M3
+
+- Congelar a seleção de Luna 6 e o contrato de tradução sem despachar no prepare.
+- Proteger fórmulas, estrutura e locators, validar e publicar o derivado
+  com recibo antes do bootstrap. Ligar original e derivado a M3/M7/M13.
+- Preservar a interface de verificação exata do ALBERT e retirar a
+  responsabilidade de tradução integral da tarefa de W31.
+- Validar localmente a montagem, o bloqueio e a propagação da fonte, com
+  respostas simuladas e sem registrar credenciais ou o payload bruto da API.

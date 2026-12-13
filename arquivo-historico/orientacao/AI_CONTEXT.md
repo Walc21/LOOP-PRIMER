@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `b23005a59084df2b26e76cea14c826310e119ff68b3623bb7053e12496e5d97a`
-- Baseline da última sessão: `b23005a59084df2b26e76cea14c826310e119ff68b3623bb7053e12496e5d97a`
-- Inventário: 494 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (865260 bytes; SHA-256 `6ceca6b08b58d8bc`).
+- Fingerprint atual das fontes: `bd73912e4ad88bd1ed57a07264bc91a9b733f63724cbdd1e0434b80dc791fbd9`
+- Baseline da última sessão: `bd73912e4ad88bd1ed57a07264bc91a9b733f63724cbdd1e0434b80dc791fbd9`
+- Inventário: 495 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (870914 bytes; SHA-256 `2d79f19cb00cd053`).
 
 ## Estado e limites atuais
 
@@ -30,18 +30,15 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 216.
-- `w31-ingles-albert-a09f6711` — W31 em inglês controlado com leitura ALBERT e dez ciclos reais auditados
-  - mudança: Vincula o pedido W31 ao LaTeX do champion e exige inglês controlado na substituição com preservação matemática.
-  - decisão: ADR-113 mantém a autoridade do merge e dos gates sobre mudanças sugeridas pelo W31.
-  - risco: No ciclo 2 o LaTeX falhou pela falta de declaração de theorem, e a inclusão da declaração em cópia diagnóstica não resolveu a leitura da prova. Cinco de sete propostas de edição do W31 não tiveram aprovação compatível de S20.
-- `relatorio-w31-versionado-a09f6711` — Relatório dos dez ciclos OmniRoute com ALBERT versionado junto das correções de workers
-  - mudança: Adiciona docs/execucoes/relatorio-w31-albert-2026-12-13.md com os resultados por ciclo, o diagnóstico do Leanify e os locators das evidências locais.
-- `session-ab2f87089ac102159fb3` — ADR-114: operações replace_text disjuntas, testemunhos ALBERT e diagnóstico estruturado de W31
-  - mudança: Permite múltiplas operações replace_text disjuntas no mesmo arquivo dentro de uma mesma proposta em synthesis.py (triagem e aplicação simultânea), mantendo bloqueio contra sobreposição entre propostas distintas.
-  - decisão: ADR-114 registrado em docs/decisions.md e arquivo-historico/orientacao/PLANS.md preservando fail-closed, isolamento entre propostas e verificação integral pelo kernel Lean.
-  - risco: A execução live de 10 ciclos com OmniRoute ficou bloqueada neste ambiente sandbox porque unshare falha ao gravar /proc/self/uid_map (Operação não permitida), impedindo scripts/amkl_gateway_isolation.py e acionando gateway_namespace_required no runner.
-  - próximo: Executar prepare/preflight/run com scripts/amkl_gateway_isolation.py em um terminal local do host onde unshare --user seja permitido.
+- Sessões estruturadas registradas: 219.
+- `adr115-w31-s20-a7901779` — ADR-115 corrige despacho de W31 e revisão S20, com dez ciclos reais auditados
+  - mudança: Reduz W31 a blocos completos, orienta geração de até 6.000 tokens, corrige lote replace_text e apresenta ao S20 prévia LaTeX vinculada à proposta exata.
+  - risco: Sete propostas chegaram à prévia com ambiente theorem indefinido. Uma ficou inelegível porque match não ocorria exatamente uma vez. A tentativa anterior com timeout foi preservada.
+- `adr116-tradutor-luna-tex` — ADR-116 traduz a prosa LaTeX para inglês com Luna 6 antes de M3
+  - mudança: Congela o contrato de tradutor no plano Luna context-only com ALBERT. Preserva bytes matemáticos e sintaxe protegida. Registra a chamada, o recibo e o derivado inglês, e mantém o original com identidade própria.
+  - risco: A interpretação de prosa matemática em inglês depende da saída do tradutor e da leitura integral do Leanify. Não houve despacho pela API real nesta implementação.
+- `traducao-luna-real-74ec66ca` — Teste real do ADR-116 com tradução Luna 6 e dez ciclos auditados
+  - risco: A tradução inglesa ainda contém construções fora da gramática Leanify. A leitura inicial obteve uma frase de enunciado e um passo de prova.
 
 ## Roteamento obrigatório por escopo
 

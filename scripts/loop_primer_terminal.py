@@ -371,7 +371,12 @@ def prepare_and_run(screen, arguments, key, total, without):
     if source_copies := plan.get("source_copies"):
         for role, label in (("original", "Original congelado"), ("context", "Contexto dos workers"),
                             ("editable", "Base para edição")):
-            summary.extend((label, source_copies[role]["sha256"]))
+            if role in source_copies:
+                summary.extend((label, source_copies[role]["sha256"]))
+    if plan.get("translation_parent"):
+        summary.append("Tradução        Reutiliza o mesmo TeX em inglês da tentativa devolvida.")
+    elif plan.get("translation"):
+        summary.append("Tradução        Uma chamada ao GPT-6 Luna antes dos workers. O original é preservado.")
     confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
                          lines=summary, scroll_lines=True, hint="Enter confirma · PgUp/PgDn revê o plano · Esc sai")
     if confirmation != "INICIAR":

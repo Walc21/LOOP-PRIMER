@@ -535,6 +535,11 @@ consolidam propostas e aplicam as dependências obrigatórias com S20. Filhos RL
 futuros retornam resumo ou referência por `agent_message` compatível e artefato
 detalhado em arquivo canônico; `rlm(...)` nunca devolve resposta.
 
+No modo Luna com ALBERT e LaTeX autônomo, a entrada do ciclo passa primeiro
+pelo tradutor de prosa do ADR-116. O M3 indexa o derivado inglês e liga
+o original ao recibo de tradução. O ALBERT e o Leanify verificam a candidata
+integral depois do merge.
+
 O merge é o único escritor que constrói o challenger em workspace isolado. Ele
 ocorre antes dos gates determinísticos e do júri cego. A decisão canônica só
 opera sobre um challenger já construído e avaliado. O finalizador transacional

@@ -173,8 +173,10 @@ class Orchestrator:
             from .latex_source import copies
 
             try:
-                if payload["source_copies"] != copies(payload["source_sha256"],
-                                                      payload["source_copies"]["original"]["size_bytes"]):
+                descriptors = payload["source_copies"]
+                context = descriptors["context"]
+                if descriptors != copies(payload["source_sha256"], descriptors["original"]["size_bytes"],
+                                         edited=(context["sha256"], context["size_bytes"])):
                     raise ValueError("source copies differ")
             except (KeyError, TypeError, ValueError) as error:
                 raise OrchestrationError("invalid LaTeX bootstrap identity") from error

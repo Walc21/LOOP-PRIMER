@@ -280,8 +280,8 @@ def _produce(source: bytes, policy: dict, *, certify: bool, timeout: float) -> t
         (work / "paper.tex").write_bytes(source)
         env = {"HOME": directory, "TMPDIR": directory, "PATH": str(Path(paths["lean"]).parent) + ":/usr/bin",
                "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
-        # ALBERT's exact input entry here uses its existing check/init functions
-        # on the frozen bytes. The default Opus/normalization path is bypassed.
+        # The runner owns translation. Only Leanify check/init operate on this
+        # exact candidate, followed by local kernel verification.
         convert = (
             "import json, pathlib, runpy, sys\n"
             "engine = runpy.run_path(sys.argv[1])\n"

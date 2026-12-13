@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `b23005a59084df2b26e76cea14c826310e119ff68b3623bb7053e12496e5d97a`
-- Registrado em: `2026-12-13T18:16:43Z`
-- Git: branch `arrumar-workers`, HEAD `1ebef5049897`
-- Arquivos relevantes: 494
+- Fingerprint das fontes: `bd73912e4ad88bd1ed57a07264bc91a9b733f63724cbdd1e0434b80dc791fbd9`
+- Registrado em: `2026-12-13T19:59:44Z`
+- Git: branch `arrumar-workers`, HEAD `51a0ab08e5a0`
+- Arquivos relevantes: 495
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-13 | 204 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-13 | 205 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -343,6 +343,7 @@
 | `8959712ee` | 2026-12-12 | sem marco explícito | Adota LaTeX como fonte e integra o agente de manutenção | .prime/agent/prompts/article-bootstrap.md, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-lo… |
 | `b4c9c0ebc` | 2026-12-12 | sem marco explícito | Merge pull request #85 from Walc21/sanitização-afrouxamento |  |
 | `1ebef5049` | 2026-12-13 | sem marco explícito | Corrige contratos dos workers e registra teste real com ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
+| `51a0ab08e` | 2026-12-13 | sem marco explícito | Corrige W31, replace_text disjunto e certificação ALBERT (ADR-114) | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/scie… |
 
 ## Decisões arquiteturais
 
@@ -459,6 +460,8 @@
 - ADR-112 — Normalização de operações vazias e reparo do W31
 - ADR-113 — Escrita verificável de W31 no perfil ALBERT
 - ADR-114 — Operações `replace_text` disjuntas, testemunhos ALBERT e diagnóstico estruturado
+- ADR-115 — Resposta compacta de W31 e prévia LaTeX para S20
+- ADR-116 — Tradução de LaTeX antes da ingestão
 
 ## Atualizações de sessão
 
@@ -10325,3 +10328,88 @@
 | modified | `control/test_adr067_proposal_screening.py` | `91cb7a191d58` | `70c700c2293e` |
 | modified | `control/test_albert.py` | `73a376dbbd38` | `fd40c3da7821` |
 | modified | `docs/decisions.md` | `a5c76c9ad6bc` | `2f8fe91cdf6f` |
+
+### 2026-12-13T19:21:22Z — ADR-115 corrige despacho de W31 e revisão S20, com dez ciclos reais auditados
+
+- Session ID: `adr115-w31-s20-a7901779`
+- Fingerprint final: `6c0478b41ed4989f72b04ed6437a64b4507a764afdf3b24b7414958206bb2706`
+- Git final: `51a0ab08e5a0`; status relevante: 6 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Reduz W31 a blocos completos, orienta geração de até 6.000 tokens, corrige lote replace_text e apresenta ao S20 prévia LaTeX vinculada à proposta exata.
+- Impede que pedidos de correctness_math de outros papéis invalidem o pedido canônico de W22 no modo ALBERT.
+
+**Validações**
+
+- Check do projeto, 38 testes de gates e triagem no desenvolvimento e 25 testes direcionados na versão final, com ALBERT real e respostas sintéticas para a integração.
+- Tentativa a7901779-c937-4968-b78a-16ec5a67a360: dez ciclos iniciados e rejeitados por leitura incompleta, 51 chamadas conciliadas, zero incertas, zero promoções. S20 aprovou nos ciclos 4 e 8.
+
+**Riscos/limites**
+
+- Sete propostas chegaram à prévia com ambiente theorem indefinido. Uma ficou inelegível porque match não ocorria exatamente uma vez. A tentativa anterior com timeout foi preservada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `6ec9e3596a07` | `c6fda2f19cef` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `493be74c889f` | `7c49166217c1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/technical_review.py` | `07dddada5e95` | `f68f9d382ab9` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `29b5e0688c17` | `2538f5d019a9` |
+| modified | `control/test_albert.py` | `fd40c3da7821` | `f5bc4f2e0126` |
+| modified | `docs/decisions.md` | `2f8fe91cdf6f` | `e450d21e0dc7` |
+
+### 2026-12-13T19:41:18Z — ADR-116 traduz a prosa LaTeX para inglês com Luna 6 antes de M3
+
+- Session ID: `adr116-tradutor-luna-tex`
+- Fingerprint final: `bd73912e4ad88bd1ed57a07264bc91a9b733f63724cbdd1e0434b80dc791fbd9`
+- Git final: `51a0ab08e5a0`; status relevante: 15 item(ns)
+- Delta factual: 1 adicionados, 12 modificados, 0 removidos
+
+**Mudanças**
+
+- Congela o contrato de tradutor no plano Luna context-only com ALBERT. Preserva bytes matemáticos e sintaxe protegida. Registra a chamada, o recibo e o derivado inglês, e mantém o original com identidade própria.
+- M3 entrega o derivado a todos os papéis. W31 preserva o inglês e ALBERT só usa Leanify e Lean na candidata exata. A manutenção reutiliza a tradução anterior pelo recibo.
+
+**Validações**
+
+- 49 testes selecionados passaram, incluindo três integrações com ALBERT e Lean locais e respostas de modelo simuladas. Uma nova execução do teste de ciclo completo e bin/check.sh passaram. Verificada a projeção e remontagem byte a byte do manuscrito integral sem acesso à API.
+
+**Riscos/limites**
+
+- A interpretação de prosa matemática em inglês depende da saída do tradutor e da leitura integral do Leanify. Não houve despacho pela API real nesta implementação.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/latex_translation.py` | `-` | `3bcfffad2553` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/albert.py` | `18e9146f7d7e` | `a61d7297bdf0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `c6fda2f19cef` | `f37c0f1c5002` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/latex_source.py` | `f441a20d8c0c` | `dbcd1b07a0d8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `2efc12baf254` | `582c9a2fe199` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `2538f5d019a9` | `a5c6bd933bc0` |
+| modified | `control/test_albert.py` | `f5bc4f2e0126` | `4a0132110334` |
+| modified | `docs/architecture.md` | `36ff405697a6` | `fb037c9527f4` |
+| modified | `docs/decisions.md` | `e450d21e0dc7` | `a8570be1582f` |
+| modified | `docs/runbook.md` | `5a1379a3a4c6` | `b65eba686696` |
+| modified | `scripts/local_loopback_full_cycle.py` | `3aa8e9e31443` | `36b11da76c58` |
+| modified | `scripts/loop_primer_terminal.py` | `3712748a4dce` | `9b2387120a20` |
+| modified | `scripts/watch_loop_cycles.py` | `113270221af1` | `2ac8072ff88d` |
+
+### 2026-12-13T19:59:44Z — Teste real do ADR-116 com tradução Luna 6 e dez ciclos auditados
+
+- Session ID: `traducao-luna-real-74ec66ca`
+- Fingerprint final: `bd73912e4ad88bd1ed57a07264bc91a9b733f63724cbdd1e0434b80dc791fbd9`
+- Git final: `51a0ab08e5a0`; status relevante: 15 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Validações**
+
+- Na tentativa 74ec66ca-cf6c-4026-b179-07ecc6181a66, uma chamada de tradução do manuscrito integral validada, seguida de 32 chamadas dos ciclos. Dez rejeições por leitura incompleta no ALBERT, nenhuma prova lida integralmente e zero promoções.
+
+**Riscos/limites**
+
+- A tradução inglesa ainda contém construções fora da gramática Leanify. A leitura inicial obteve uma frase de enunciado e um passo de prova.

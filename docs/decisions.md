@@ -4339,3 +4339,59 @@ ambientes/vocabulário no preâmbulo e reescrever todos os resultados e
 provas não lidos na gramática Leanify. No perfil Luna, todos os workers
 recebem lembrete objetivo de que `requested_validations` aceita apenas
 lista vazia ou IDs curtos de gate.
+
+## ADR-115 — Resposta compacta de W31 e prévia LaTeX para S20
+
+No perfil Luna com ALBERT, W31 recebe uma instrução de geração de até
+6.000 tokens para entregar alterações completas e independentes. O
+manuscrito integral continua disponível. W31 corrige primeiro um resultado
+com a prova correspondente e pode incluir outros blocos completos no mesmo
+lote. Ele deve usar o ambiente `proof` fornecido por `amsthm` e só editar o
+preâmbulo quando a mesma proposta corrige um bloco que precisa daquela
+mudança. O schema de transporte de W31 admite o lote disjunto do ADR-114,
+com o limite canônico de operações. W41 continua limitado a uma edição.
+A instrução de geração não é um teto imposto pelo gateway.
+
+A visão técnica de S20 identifica o compilador local e o estilo Leanify
+congelado no champion. Para operações localizadas de W31 sobre o TeX
+principal no modo ALBERT, o LOOP registra a compilação de uma cópia
+temporária com as substituições exatas, usando o mesmo comando limitado
+do gate LaTeX. O registro vincula a revisão ao hash da fonte proposta,
+indica se o corpo mudou e inclui o código de saída, sem texto bruto da
+compilação. A prévia é congelada junto da solicitação técnica. Os dois
+pareceres continuam obrigatórios para aprovar a proposta, e o ALBERT
+certifica a candidata integral depois do merge.
+
+Na revisão de uma conversão para Leanify, preservar um argumento válido
+é objetivo expresso. W21 e W22 verificam a equivalência e a efetividade
+da adaptação, sem exigir mudança matemática. A admissão de propostas
+ALBERT remove `correctness_math` de pedidos feitos por outros papéis. O
+pedido formal e seu vínculo canônico com a fonte continuam sendo do W22.
+
+Um timeout pós-admissão sem recibo mantém a chamada `UNCERTAIN`. A
+tentativa afetada permanece congelada. A nova configuração só é usada
+em nova tentativa explicitamente autorizada.
+
+## ADR-116 — Tradução de LaTeX antes da ingestão
+
+Novas tentativas Luna `context-only` com ALBERT e manuscrito LaTeX
+autônomo incluem uma etapa de tradução em inglês antes do M3. O plano
+congela o contrato, o modelo `chatgpt/gpt-6-luna`, a rota OmniRoute e o
+limite de uma chamada. Somente o início autorizado no namespace isolado
+permite o despacho. Uma interrupção após o despacho congela a tentativa.
+
+O tradutor recebe a prosa com marcadores que representam regiões
+protegidas de TeX, incluindo os blocos matemáticos, comandos, chaves de
+referências e delimitadores. O runner reconstitui o documento usando os
+bytes protegidos do original, exige o mesmo conjunto e ordem de marcadores
+e rejeita sintaxe LaTeX nova na prosa. Os nomes impressos dos ambientes
+de resultado e os títulos são prosa traduzível. A política preserva os
+identificadores dos ambientes e as relações entre contadores.
+
+O M3 mantém o original e o identificador da tentativa vinculados ao
+arquivo entregue. As cópias de contexto e de edição do champion inicial
+usam o derivado inglês e a identidade do M3 vincula o recibo da tradução.
+O ALBERT recebe a candidata canônica para leitura e certificação pelo
+Leanify e pelo kernel. Ele não executa tradução por IA. W31 mantém a
+responsabilidade por correções formais localizadas no manuscrito em
+inglês. O gate do artigo integral continua obrigatório.

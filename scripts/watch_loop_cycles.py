@@ -192,6 +192,11 @@ def collect(attempt: Path) -> dict:
     return {
         "attempt": attempt.name, "run_id": run_id, "execution_status": phase,
         "outcome": result.get("status"), "cycles": rows,
+        **({"translation": (
+            "published" if runner.latex_translation.RECEIPT in files else
+            "unfinished" if runner.latex_translation.DISPATCH in files and phase in {"finished", "interrupted"} else
+            "dispatched" if runner.latex_translation.DISPATCH in files else "waiting"
+        )} if plan.get("translation") else {}),
         "log_records": dict(Counter(event["event_type"] for event in logs)),
         "log_timeline": [{
             **{key: event[key] for key in ("sequence", "occurred_at", "event_type", "level", "event_hash")},
@@ -209,6 +214,8 @@ def print_progress(snapshot: dict) -> None:
              "waiting": "aguardando início", "interrupted": "interrompida"}[snapshot["execution_status"]]
     print(f'{snapshot["attempt"]} · {phase} · '
           f'{counts["CYCLE_COMPLETE"]} concluídos, {counts["CYCLE_REJECTED"]} rejeitados', flush=True)
+    if status := snapshot.get("translation"):
+        print(f'Tradução LaTeX · {status}', flush=True)
     for row in snapshot["cycles"]:
         failures = sorted({gate for report in row["gate_reports"] for gate in report["failed"]})
         rejected = sum(call["finish_reason"] == "schema_invalid" for call in row["calls"])
@@ -257,7 +264,7 @@ def main() -> int:
                 if encoded != last:
                     observed = datetime.now(timezone.utc).isoformat()
                     runner._atomic_config(destination, canonical_bytes({"observed_at": observed, **snapshot}) + b"\n")
-                    current_summary = (snapshot["execution_status"], snapshot["cycles"])
+                    current_summary = (snapshot["execution_status"], snapshot.get("translation"), snapshot["cycles"])
                     if current_summary != summary:
                         print_progress(snapshot)
                         summary = current_summary

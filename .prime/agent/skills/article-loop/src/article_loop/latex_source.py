@@ -24,18 +24,41 @@ ASSET = "config/latex/leanify.sty"
 _INPUTS = ("artigo.pdf", "source.zip")
 
 
-def copies(digest: str, size: int) -> dict:
-    """Commit each path and purpose even when the initial bytes are identical."""
-    if re.fullmatch(r"[a-f0-9]{64}", digest) is None or type(size) is not int or not 0 < size <= MAX_TEX_BYTES:
-        raise IngestionError("invalid LaTeX source identity")
+def copies(digest: str, size: int, *, edited: tuple[str, int] | None = None) -> dict:
+    """Commit the original separately from the context and editable derivatives."""
+    context_digest, context_size = edited if edited is not None else (digest, size)
+    for checksum, length in ((digest, size), (context_digest, context_size)):
+        if (re.fullmatch(r"[a-f0-9]{64}", checksum) is None or type(length) is not int
+                or not 0 < length <= MAX_TEX_BYTES):
+            raise IngestionError("invalid LaTeX source identity")
     return {
-        name: {"relative_path": relative, "sha256": digest, "size_bytes": size}
-        for name, relative in (
-            ("original", f"artifacts/original/{digest}/document.tex"),
-            ("context", f"artifacts/extracted/{digest}/context.tex"),
-            ("editable", "versions/champion/v0000/latex-source/paper.tex"),
+        name: {"relative_path": relative, "sha256": checksum, "size_bytes": length}
+        for name, relative, checksum, length in (
+            ("original", f"artifacts/original/{digest}/document.tex", digest, size),
+            ("context", f"artifacts/extracted/{context_digest}/context.tex", context_digest, context_size),
+            ("editable", "versions/champion/v0000/latex-source/paper.tex", context_digest, context_size),
         )
     }
+
+
+def _working_source(root: Path, original: Path, digest: str, size: int) -> tuple[Path, dict]:
+    from . import latex_translation
+    from .amkl.timing import plan_digest
+
+    path = _managed_child(root, "run-plan.json")
+    plan = _read_json(path) if path.is_file() else {}
+    translation = None
+    working = original
+    if "translation" in plan:
+        if plan["translation"] != latex_translation.policy():
+            raise IngestionError("unrecognized frozen LaTeX translation policy")
+        working, translation = latex_translation.verify(root, original.read_bytes(), plan_digest(root))
+    edited = (translation["sha256"], translation["size_bytes"]) if translation else None
+    identity = {"input_sha256": digest, "source_mode": MODE,
+                "source_copies": copies(digest, size, edited=edited)}
+    if translation:
+        identity["translation"] = translation
+    return working, identity
 
 
 def require_single_input(directory: Path) -> None:
@@ -104,8 +127,8 @@ def verify(root: Path, run: str, events: list[dict]) -> dict:
         raise IngestionError("canonical LaTeX input is missing or too large")
     require_single_input(source.parent)
     digest, size = _sha256(source), source.stat().st_size
-    descriptors = copies(digest, size)
-    identity = {"input_sha256": digest, "source_mode": MODE, "source_copies": descriptors}
+    _, identity = _working_source(root, source, digest, size)
+    descriptors = identity["source_copies"]
     if (run != f"ingest-{digest}" or any(event.get("source_identity") != identity for event in (ingested, ready))
             or ingested.get("original_locator") != descriptors["original"]["relative_path"]
             or ingested.get("input_size_bytes") != size):
@@ -159,9 +182,10 @@ def ingest_tex(root: Path, *, fault=None) -> dict:
         stage = Path(temporary)
         frozen = stage / "paper.tex"
         digest, size = _freeze(source, frozen, fault=fault, label="input")
-        descriptors = copies(digest, size)
-        text = checked_text(frozen.read_bytes())
-        identity = {"input_sha256": digest, "source_mode": MODE, "source_copies": descriptors}
+        checked_text(frozen.read_bytes())
+        working, identity = _working_source(root, frozen, digest, size)
+        descriptors = identity["source_copies"]
+        text = checked_text(working.read_bytes())
         run = f"ingest-{digest}"
         store = DurableStore(root)
         store.create_run(run, actor_id="m3", event_id=f"{run}:new")
@@ -181,7 +205,7 @@ def ingest_tex(root: Path, *, fault=None) -> dict:
             current = stage / key
             current.mkdir()
             target = destination[role]
-            _readonly_copy(frozen, current / target.name)
+            _readonly_copy(frozen if role == "original" else working, current / target.name)
             if role == "context":
                 _write_json(current / "normalized.json", _index(text))
                 _write_json(current / "source_ready.json", gate)
@@ -201,7 +225,7 @@ def ingest_tex(root: Path, *, fault=None) -> dict:
                      artifact_hashes=sorted(hashes.values()))
         candidate = stage / "candidate"
         (candidate / "latex-source").mkdir(parents=True)
-        _readonly_copy(frozen, candidate / "latex-source/paper.tex")
+        _readonly_copy(working, candidate / "latex-source/paper.tex")
         local_style = _managed_child(root, ASSET)
         if local_style.exists():
             _readonly_copy(local_style, candidate / "latex-source/leanify.sty")

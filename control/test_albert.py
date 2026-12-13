@@ -13,9 +13,11 @@ from control.m13_fixture import SyntheticCycle, remove_fixture
 from control.test_local_loopback_full_cycle import REPOSITORY, runner
 from control.test_m131_routed_evaluation import JudgmentBackend
 from article_loop.blackboard import Blackboard
+from article_loop import latex_translation
 from article_loop.claim_revalidation import require_claims, revalidate_claims
-from article_loop.inference import InferenceResult, generation_parameter
+from article_loop.inference import InferenceResult, generation_parameter, model_output_schema
 from article_loop.maintenance_harness import monitor
+from article_loop.technical_review import _latex_preview
 from scripts.loop_primer_terminal import stage_latex
 
 albert = runner.albert
@@ -23,6 +25,76 @@ REAL_ALBERT_ROOT = os.environ.get("LOOP_PRIMER_TEST_ALBERT_ROOT")
 
 
 class AlbertVerificationTests(TestCase):
+    def test_luna_translates_only_prose_and_preserves_math_and_references(self):
+        source = r"""\documentclass{article}
+\newtheorem{teorema}{Teorema}
+\begin{document}
+\begin{teorema}[Identidade]
+Temos $x^2-1=(x-1)(x+1)$.
+\label{eq:identity}
+\begin{equation*}
+  x=x \quad\text{para todo } x
+\end{equation*}
+\end{teorema}
+\end{document}
+"""
+        wire, prose, protected = latex_translation._request(source)
+        template = json.loads(json.loads(wire)["messages"][1]["content"])["template"]
+        template = template.replace("Teorema", "Theorem").replace("Identidade", "Identity").replace("Temos", "We have")
+        output = latex_translation._restore(template, prose, protected).decode("utf-8")
+        self.assertEqual(output, source.replace("Teorema", "Theorem").replace(
+            "Identidade", "Identity").replace("Temos", "We have"))
+        for invalid in (template.replace("⟦LPT0⟧", ""), template + "⟦LPT0⟧",
+                        template.replace("We have", r"\input{new.tex}")):
+            with self.assertRaises(latex_translation.TranslationError):
+                latex_translation._restore(invalid, prose, protected)
+
+    def test_ambiguous_translator_dispatch_cannot_be_repeated_or_enter_m3(self):
+        source = b"\\documentclass{article}\n\\begin{document}Texto.\\end{document}\n"
+        with TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            (root / "state").mkdir()
+            inbox = root / "input/inbox"
+            inbox.mkdir(parents=True)
+            (inbox / "paper.tex").write_bytes(source)
+            plan = {"translation": latex_translation.policy(), "source": {"sha256": albert._digest(source)}}
+            (root / "run-plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            with (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
+                  mock.patch.object(latex_translation, "gateway_network_isolated", return_value=True),
+                  mock.patch.object(latex_translation, "_exchange", side_effect=TimeoutError) as exchange):
+                for _ in range(2):
+                    with self.assertRaises(latex_translation.TranslationError):
+                        latex_translation.translate(root, plan, source, "f" * 64, lambda: None, timeout=1)
+                exchange.assert_called_once()
+            self.assertTrue((root / latex_translation.DISPATCH).is_file())
+            self.assertFalse((root / latex_translation.RECEIPT).exists())
+            with self.assertRaises(FileNotFoundError):
+                runner.ingest(root)
+            self.assertFalse((root / "versions/champion/v0000").exists())
+
+    @skipUnless(shutil.which("pdflatex"), "requires pdflatex")
+    def test_s20_preview_distinguishes_proof_collision_from_valid_edit(self):
+        with TemporaryDirectory() as workspace:
+            champion = Path(workspace)
+            path = champion / "latex-source/paper.tex"
+            path.parent.mkdir()
+            source = (r"\documentclass{article}" "\n" r"\usepackage{amsthm}" "\n"
+                      r"\begin{document}\begin{proof}Original.\end{proof}\end{document}")
+            path.write_text(source, encoding="utf-8")
+            operations = [{"op": "replace_text", "target": "latex-source/paper.tex",
+                           "match": "Original.", "value": "We have $1+1=2$."}]
+            valid = _latex_preview(REPOSITORY, champion, operations, source)
+            self.assertTrue(valid["latex_compile_safe"])
+            self.assertTrue(valid["body_changed"])
+            duplicate = [{"op": "replace_text", "target": "latex-source/paper.tex",
+                          "match": r"\usepackage{amsthm}",
+                          "value": r"\usepackage{amsthm}\newtheorem{proof}{Proof}"}]
+            invalid = _latex_preview(REPOSITORY, champion, duplicate, source)
+            self.assertFalse(invalid["latex_compile_safe"])
+            self.assertFalse(invalid["body_changed"])
+            self.assertNotEqual(valid["paper_sha256"], invalid["paper_sha256"])
+            self.assertEqual(path.read_text(encoding="utf-8"), source)
+
     def test_vocab_is_read_from_the_source_without_rewriting_it(self):
         self.assertEqual(albert._vocabulary(r"\usepackage[vocab={analysis,numbers}]{leanify}"), "analysis,numbers")
         self.assertIsNone(albert._vocabulary(r"%\usepackage[vocab=core]{leanify}"))
@@ -209,11 +281,21 @@ $1+1=2$.
 \end{proof}
 \end{document}
 """
-        formal_block = source[source.index(r"\begin{theorem}"):source.index(r"\end{document}")].rstrip()
-        english_block = formal_block.replace("$1+1=2$.", "We have $1+1=2$.")
-        revision = source.replace(formal_block, english_block) if not with_maintenance and not reject_first else (
-            source.replace(r"\begin{theorem}", "An arithmetic identity.\n" + r"\begin{theorem}")
-        )
+        source = source.replace(r"\begin{document}", r"\begin{document}" "\n" r"\section{Introdução}")
+        translated_source = source.replace("Introdução", "Introduction")
+        test_repair = not with_maintenance and not reject_first
+        if test_repair:
+            source = source.replace("{theorem}", "{teorema}")
+            translated_source = translated_source.replace("{theorem}", "{teorema}")
+            old_declaration = r"\newtheorem{teorema}{Theorem}"
+            new_declaration = old_declaration + "\n" + r"\newtheorem{theorem}[teorema]{Theorem}"
+            formal_block = source[source.index(r"\begin{teorema}"):source.index(r"\end{document}")].rstrip()
+            english_block = formal_block.replace("{teorema}", "{theorem}").replace(
+                "$1+1=2$.", "We have $1+1=2$."
+            )
+            revision = translated_source.replace(old_declaration, new_declaration).replace(formal_block, english_block)
+        else:
+            revision = translated_source.replace(r"\begin{theorem}", "An arithmetic identity.\n" + r"\begin{theorem}")
         latex, stage = (root / name for name in ("fixture.tex", "input-stage"))
         latex.write_text(source, encoding="utf-8")
         stage.mkdir()
@@ -228,8 +310,9 @@ $1+1=2$.
             else:
                 role = request.role_id
                 self.assertNotIn("# Output payload contract", request.prompt)
-                self.assertNotEqual(role, "W22", "W22's request should be generated locally without AMKL extracts")
                 operation = None
+                preamble_operation = None
+                technical_reviews = {}
                 if role == "W41":
                     self.assertIn("Revise somente ortografia e gramática neste trecho", request.prompt)
                     self.assertIn("Linhas 1–", request.prompt)
@@ -240,6 +323,8 @@ $1+1=2$.
                         operation = {"op": "replace_text", "target": "latex-source/paper.tex",
                                      "match": match, "value": r"See \ref{missing}." + "\n" + match}
                 elif role == "W31":
+                    self.assertIn("Introduction", request.prompt)
+                    self.assertNotIn("Introdu\\u00e7\\u00e3o", request.prompt)
                     self.assertIn("Correção verificável pelo ALBERT", request.prompt)
                     self.assertIn("o ALBERT deriva a obrigação formal do LaTeX", request.prompt)
                     self.assertIn("controlled English", request.system_prompt)
@@ -249,9 +334,31 @@ $1+1=2$.
                     self.assertNotIn("/context.tex", request.prompt)
                     self.assertNotIn("submitted as Lean proof terms", request.prompt)
                     self.assertIn("requested_validations: []", request.system_prompt)
-                    if not with_maintenance and not reject_first:
+                    self.assertIn("never redeclare proof", request.prompt)
+                    self.assertLessEqual(request.requested_output_tokens, 6_000)
+                    if test_repair:
+                        preamble_operation = {"op": "replace_text", "target": "latex-source/paper.tex",
+                                              "match": old_declaration, "value": new_declaration}
                         operation = {"op": "replace_text", "target": "latex-source/paper.tex",
                                      "match": formal_block, "value": english_block}
+                elif role in {"W21", "W22"}:
+                    schema = model_output_schema(attempt, request)
+                    technical = schema["properties"].get("technical_reviews", {})
+                    if technical:
+                        raw_context = request.prompt.split("# Materialized authorized context\n", 1)[1]
+                        context, _ = json.JSONDecoder().raw_decode(raw_context)
+                        view, = [json.loads(item["text"]) for item in context["items"]
+                                 if item["source"].endswith("/technical-requests.json")]
+                        preview, = [item["latex_preview"] for item in view["requests"]]
+                        self.assertEqual(len(view["requests"][0]["operations"]), 2)
+                        self.assertTrue(preview["latex_compile_safe"])
+                        self.assertTrue(preview["body_changed"])
+                        self.assertIn("ALBERT gate on the merged manuscript", request.prompt)
+                        self.assertIn("Preserving a valid original proof is required", request.prompt)
+                        technical_reviews = {
+                            key: {"verdict": "approve", "reason": "Preview compiles and the original identity is preserved."}
+                            for key in technical["required"]
+                        }
                 elif role == "W51" and with_maintenance:
                     revised_requests.append("Devolução da manutenção do LOOP" in request.prompt)
                     operation = {"op": "remove" if broken else "replace", "target": "latex-source/paper.tex",
@@ -263,11 +370,23 @@ $1+1=2$.
                     operation = {"op": "add", "target": f"evidence/{role.lower()}.txt", "value": "Source reviewed.\n"}
                 proposal = {
                     "scope": ["source"], "evidence_locators": ["page:1"],
-                    "patch_or_operations": {"kind": "operations", "operations": [operation] if operation else []},
+                    "patch_or_operations": {"kind": "operations",
+                                            "operations": [op for op in (preamble_operation, operation) if op]},
                     "affected_claims": [], "dependencies": [],
-                    "risk": {"level": "low", "factors": [], "technical_effect_possible": False}, "confidence": 1,
+                    "risk": {"level": "low", "factors": [], "technical_effect_possible": role == "W31" and operation is not None},
+                    "confidence": 1,
                     "requested_validations": [],
                 }
+                if technical_reviews:
+                    proposal["patch_or_operations"] = {"kind": "no_op", "justification": "Technical review only."}
+                    proposal["technical_reviews"] = technical_reviews
+                    if role == "W22":
+                        claim, = Blackboard(attempt).claims(request.run_id)
+                        proposal.update(affected_claims=[claim], requested_validations=["correctness_math"])
+                else:
+                    self.assertNotEqual(role, "W22", "W22 without technical requests is generated locally")
+                    if role == "W11" and test_repair:
+                        proposal["requested_validations"] = ["correctness_math"]
                 result = InferenceResult(json.dumps(proposal), 50, 10, 0, True, finish_reason="stop")
             return replace(result, served_model=target.model.removeprefix("chatgpt/"), provider_cost="0",
                            provider_currency="USD", wire_output_parameter=generation_parameter(target))
@@ -282,7 +401,18 @@ $1+1=2$.
             return {"action": "return", "reason": "O documento perdeu a estrutura LaTeX.",
                     "evidence_id": context["attribution"]["id"]}, {"prompt_tokens": 123, "completion_tokens": 32}
 
+        def translate(wire, _credential, _request_id, _timeout):
+            request = json.loads(wire)
+            self.assertEqual(request["model"], "chatgpt/gpt-6-luna")
+            payload = json.loads(request["messages"][1]["content"])
+            self.assertIn("Introdução", payload["template"])
+            return payload["template"].replace("Introdução", "Introduction"), {
+                "prompt_tokens": 100, "completion_tokens": 20,
+            }
+
         with (mock.patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
+              mock.patch.object(latex_translation, "gateway_network_isolated", return_value=True),
+              mock.patch.object(latex_translation, "_exchange", side_effect=translate) as translator,
               mock.patch.object(runner, "ROOT", root),
               mock.patch.object(runner, "_implementation_sha256", return_value=implementation),
               mock.patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
@@ -292,7 +422,7 @@ $1+1=2$.
               mock.patch.object(monitor, "diagnose", side_effect=diagnose) as maintenance):
             options = {"luna_models": selection, "source_dir": stage, "albert_root": Path(REAL_ALBERT_ROOT),
                        "cycle_policy": runner.CyclePolicy(2 if reject_first else 1),
-                       "context_only": with_maintenance or reject_first,
+                       "context_only": True,
                        "maintenance": with_maintenance}
             plan = runner.prepare(**options)
             attempt = runner._attempt_dir(plan["attempt_id"])
@@ -309,13 +439,15 @@ $1+1=2$.
                 self.assertEqual(revised_requests, [False, True], result.get("cause"))
                 maintenance.assert_called_once()
                 attempt = runner._attempt_dir(retry["attempt_id"])
+            translator.assert_called_once()
 
         self.assertEqual(result["status"], "complete", result.get("cause"))
         self.assertEqual(result["audit"]["state"], "CYCLE_COMPLETE")
         reported = result["audit"]["original_tex"]["copies"]
-        self.assertEqual({item["sha256"] for item in reported.values()}, {albert._digest(source.encode())})
-        for item in reported.values():
-            self.assertEqual((attempt / item["relative_path"]).read_bytes(), source.encode())
+        for name, item in reported.items():
+            expected_source = source if name == "original" else translated_source
+            self.assertEqual(item["sha256"], albert._digest(expected_source.encode()))
+            self.assertEqual((attempt / item["relative_path"]).read_bytes(), expected_source.encode())
         published = result["audit"]["artifact"]["tex"]
         self.assertEqual((attempt / published["locator"]).read_bytes(), revision.encode())
         self.assertEqual(published["sha256"], albert._digest(revision.encode()))

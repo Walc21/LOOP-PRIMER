@@ -39,18 +39,28 @@ Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no
 `.env` local, Enter conserva a chave. O preset em `runtime/loop-primer-preset.json`
 lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
 
-Informe um arquivo `.tex` completo em UTF-8. A tela de autorização apresenta os
-SHA-256 do original congelado, da cópia de contexto e da base para edição.
-Use PgUp e PgDn para percorrer o plano. Os hashes começam iguais porque os
-três arquivos têm os mesmos bytes. Os modelos recebem `context.tex` em modo
-somente leitura e propõem operações sobre `latex-source/paper.tex`. M3
-indexa diretamente as linhas, seções, equações e referências do TeX.
+Informe um arquivo `.tex` completo em UTF-8. Use PgUp e PgDn para percorrer o
+plano e conferir o SHA-256 do original congelado. No perfil Luna com ALBERT
+e `--context-only`, a confirmação `INICIAR` autoriza uma chamada a
+`chatgpt/gpt-6-luna` para traduzir a prosa para inglês antes do M3. A
+tradução preserva fórmulas, comandos, chaves e identificadores dos
+ambientes. O TeX em inglês vira a cópia de contexto e a base para edição.
+O original continua arquivado com seus bytes. Os metadados da chamada
+e a identidade da tradução ficam em `state/latex-translation/` na tentativa.
+Caso o tradutor falhe ou modifique regiões protegidas, a tentativa para
+antes de abrir o ciclo. Uma devolução de manutenção reutiliza a tradução
+já verificada da tentativa de origem.
+
+Os workers recebem `context.tex` em modo somente leitura e propõem
+operações sobre `latex-source/paper.tex`. M3 indexa as linhas, seções,
+equações e referências da fonte de trabalho.
 
 O terminal usa a instalação local do ALBERT por padrão. O runner gera a
 configuração AMKL baseline e envia ao ALBERT o `.tex` canônico de cada candidata
 no gate matemático. O modo automático admite um `.tex` autônomo em UTF-8,
-com os enunciados e as provas na gramática do Leanify. O verificador preserva
-os bytes de entrada. Uma leitura incompleta ou uma prova aberta impede a
+com os enunciados e as provas na gramática do Leanify. O ALBERT verifica
+os bytes canônicos da candidata pelo Leanify e pelo kernel do Lean.
+Uma leitura incompleta ou uma prova aberta impede a
 aprovação. Os arquivos gerados ficam em `state/albert/<id-da-candidata>/`
 na tentativa. Para fornecer seus próprios JSONs, use `loop-primer --manual-lean`.
 Use `--formal-cooperation` para o perfil de apêndice certificado em um ciclo.

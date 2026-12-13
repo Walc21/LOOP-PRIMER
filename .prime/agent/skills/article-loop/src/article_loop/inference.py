@@ -1328,7 +1328,7 @@ _WORKER_EDIT_REVISION = "ADR-112 worker operations"
 _EMPTY_OPERATIONS = {"kind": "operations", "operations": []}
 
 
-def _worker_edit_schema(schema: dict[str, Any], *, local_tex_only: bool) -> None:
+def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None) -> None:
     patch = schema["properties"]["patch_or_operations"]
     variants = patch.get("oneOf", [])
     if not variants:  # Review or formal production under a no-op-only contract.
@@ -1337,11 +1337,13 @@ def _worker_edit_schema(schema: dict[str, Any], *, local_tex_only: bool) -> None
                       if option["properties"]["kind"].get("const") == "operations")
     batch = operations["properties"]["operations"]
     batch["minItems"] = 0  # Compatibility at the model boundary only.
-    if local_tex_only:
+    if latex_role in {"W31", "W41"}:
         item = next(option for option in batch["items"]["oneOf"]
                     if option["properties"]["op"].get("const") == "replace_text")
         item["properties"]["target"] = {"const": "latex-source/paper.tex"}
-        batch.update(maxItems=1, items=item)
+        batch["items"] = item
+        if latex_role == "W41":
+            batch["maxItems"] = 1
         patch["oneOf"] = [option for option in variants
                           if option["properties"]["kind"].get("const") != "unified_diff"]
 
@@ -1366,7 +1368,7 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
         no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
     )
     if canonical.get("$comment") == _WORKER_EDIT_REVISION:
-        _worker_edit_schema(schema, local_tex_only=uses_albert and role_id in {"W31", "W41"})
+        _worker_edit_schema(schema, latex_role=role_id if uses_albert else None)
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
         properties.pop(name, None)
@@ -1512,6 +1514,13 @@ def compose_agent_proposal(
         validator(schema).validate(payload)
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
+    from . import albert
+
+    if (request.role_id != "W22" and "correctness_math" in payload.get("requested_validations", ())
+            and albert.configured(Path(root)) is not None):
+        payload["requested_validations"] = [
+            gate for gate in payload["requested_validations"] if gate != "correctness_math"
+        ]
     if supports_replace_text(schema):
         from .ingestion import _latex_structurally_valid
 

@@ -767,6 +767,11 @@ class DualExecutionController:
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
             managed_generation = self.registry.generation is not None
+            from . import albert
+
+            repairs_manuscript = role == "W31" and albert.configured(self.root) is not None
+            if repairs_manuscript and self.registry.uses_luna_messages:
+                max_output = min(max_output, 6_000)
             editorial_source = None
             if role == "W41" and self.registry.uses_luna_messages and state.get("source_copies"):
                 source_path = self.root / state["source_copies"]["context"]["relative_path"]
@@ -790,15 +795,12 @@ class DualExecutionController:
                 if not compiled_prompt.startswith(prefix):
                     raise ExecutionError("compiled worker prompt differs from its immutable instructions")
                 compiled_prompt = compiled_prompt[len(prefix):]
-            from . import albert
-
-            repairs_manuscript = role == "W31" and albert.configured(self.root) is not None
             if editorial_source is None:
                 prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
                 if state.get("source_copies") and not repairs_manuscript:
                     prompt += (
                         "\n\n# LaTeX source\n"
-                        "The frozen context.tex supplies the original source. Cite its physical lines "
+                        "The frozen context.tex supplies the manuscript context. Cite its physical lines "
                         "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
                         "in the current base. The context copy is read-only.\n"
                     )
@@ -813,6 +815,9 @@ class DualExecutionController:
                     f"Fonte: {item.locator}\n{item.text}"
                 )
             if task["requested_output_schema"] == "agent-proposal.schema.json":
+                from .latex_translation import RECEIPT as TRANSLATION_RECEIPT
+
+                translated_manuscript = (self.root / TRANSLATION_RECEIPT).is_file()
                 output_instruction = (
                     "\n\n# Routed model output contract\n"
                     "Return the scientific proposal payload as one JSON object. Do not emit protocol "
@@ -834,16 +839,19 @@ class DualExecutionController:
                         "Em `requested_validations`, informe [] ou apenas IDs curtos de gate "
                         "(máx. 128 caracteres cada), nunca frases explicativas.\n"
                     )
+                if role != "W22" and albert.configured(self.root) is not None:
+                    output_instruction += "O pedido do gate correctness_math é feito pelo W22.\n"
+                if translated_manuscript:
+                    output_instruction += "Keep the prose of manuscript edits in English.\n"
                 if repairs_manuscript:
                     output_instruction += (
                         "\nO gate local do ALBERT já está habilitado. Use requested_validations: [] "
                         "se não precisar de outro gate. Se precisar, informe apenas IDs de gates, "
                         "sem justificativas nesse campo.\n"
-                        "Mandatory for W31: write the text of every edited mathematical statement "
-                        "and every proof step in controlled English. This includes the full statement "
-                        "and proof of each selected result, even in a Portuguese manuscript. "
-                        "Apply this requirement inside the LaTeX replacement (value). "
-                        "Preserve every hypothesis, quantifier, conclusion, label and proof argument.\n"
+                        "For this ALBERT task, repair the existing LaTeX. Write every edited mathematical "
+                        "statement and every proof step in controlled English inside the replacement value. "
+                        "Preserve hypotheses, quantifiers, conclusions, labels and the proof argument. "
+                        "ALBERT checks the merged TeX. Do not generate Lean proof terms for this task.\n"
                     )
                 if system_prompt is None:
                     prompt += output_instruction
@@ -854,39 +862,34 @@ class DualExecutionController:
                         self.root, task, schema_in_transport=self.registry.uses_luna_messages,
                     )
                 if repairs_manuscript:
+                    if translated_manuscript:
+                        prompt += (
+                            "\n\n# English source\n"
+                            "The admitted manuscript is already translated. Do not retranslate the article. "
+                            "Repair only a local result or proof that Leanify cannot read.\n"
+                        )
                     prompt += (
                         "\n\n# Correção verificável pelo ALBERT\n"
-                        "ALBERT checks the entire manuscript at once and requires every result and "
-                        "every proof block in latex-source/paper.tex to be read completely. "
-                        "The ALBERT scope includes those blocks even with an empty AMKL target list: "
-                        "o ALBERT deriva a obrigação formal do LaTeX. "
-                        "The materialized latex-source/paper.tex is the exact editable base, supplied "
-                        "read-only for copying match. You may submit multiple non-overlapping "
-                        "replace_text operations on latex-source/paper.tex in the same proposal: "
-                        "use one replace_text on the preamble (to add \\usepackage[vocab=core]{leanify} "
-                        "if missing and declare every Leanify-recognized environment you use, such as "
-                        "\\newtheorem{theorem}[teorema]{Theorem}) and separate disjoint replace_text "
-                        "operations for all unread result+proof blocks. Copy each unique original "
-                        "region verbatim into match without overlapping ranges. Keep the title and "
-                        "prose outside the edited result and proof blocks in their original language. "
-                        "Leanify recognizes theorem, lemma, proposition, corollary, definition and proof "
-                        "(not teorema, exemplo, definicao or proposicao). Always declare any added "
-                        "environment in the preamble in the same proposal so LaTeX compiles cleanly "
-                        "and S20 can approve. Check every begin/end pair. "
-                        "Place each proof immediately after its result. "
-                        "Write one explicit mathematical assertion per sentence, with math in dollar "
-                        "delimiters. State types and bind variables before use, e.g. "
+                        "The task covers existing unread results even with no AMKL targets: "
+                        "o ALBERT deriva a obrigação formal do LaTeX. Start with a short, self-contained "
+                        "unread result and its entire existing proof. Submit that complete repair promptly. "
+                        "Include further complete blocks if ready within this response. ALBERT checks the "
+                        "entire candidate after merge. Record any blocks still pending briefly in scope. "
+                        "The materialized latex-source/paper.tex is the exact editable base. "
+                        "Use disjoint replace_text operations with literal unique matches. "
+                        "Include a separate preamble operation only when a changed result or proof needs it. "
+                        "Keep the existing environment if its printed name in \\newtheorem is a recognized "
+                        "English kind such as Theorem or Lemma. Put proof immediately after the result. "
+                        "Reuse proof from amsthm and never redeclare proof. For any new environment name, "
+                        "declare it once in the preamble, sharing the original counter. The runner provides the frozen "
+                        "Leanify style when available. Use the appropriate vocabulary if adding the package. "
+                        "Keep surrounding prose in its original language. "
+                        "Write one assertion per sentence. Bind variables before use: "
                         "Let $x$ be a real number. Assume that $x>0$. Then $x^2>0$. "
-                        "Do not use undefined prose nouns such as 'accumulation point' or 'has limits' "
-                        "or 'Assume, for contradiction, that' or 'This contradicts'; express conditions "
-                        "directly with formulas (e.g. $\\forall r>0, \\exists x\\in D: 0<|x-a|<r$, "
-                        "$\\lim_{x\\to a} f(x)=L$, or explicit $\\varepsilon$-$\\delta$ quantifiers). "
-                        "Use English forms such as There exists $\\delta>0$ such that ..., "
-                        "We have ..., Then ..., and Hence ... . For local definitions use \\coloneqq "
-                        "(not Let $\\varepsilon=...$). Keep each algebraic and inequality step atomic "
-                        "so Lean's leanify_step closes every obligation. Preserve labels, citations, "
-                        "and references. Do not add assumptions, omit proof steps, or use axioms, sorry or admit. "
-                        "Uma lista vazia registra ausência de correção. "
+                        "Use explicit quantified formulas in place of prose such as 'has limits' or "
+                        "'accumulation point', and use \\coloneqq for local definitions. "
+                        "Keep all steps. Use technical_effect_possible: true for a manuscript edit so "
+                        "S20 can review it. Return no_op if you have no complete block to submit. "
                     )
                     if self.albert_reading_feedback:
                         prompt += "\n" + self.albert_reading_feedback
