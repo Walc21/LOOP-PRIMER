@@ -98,6 +98,43 @@ class AlbertVerificationTests(TestCase):
                     albert.verify_candidate(root, source.parents[1], manifest, publish=True)
             self.assertTrue((root / "state/albert/candidate/receipt.json").is_file())
 
+    def test_reading_feedback_projects_categories_without_copying_prose(self):
+        with TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            cand = "c-" + "a" * 32
+            tex = root / f"versions/challengers/{cand}/latex-source/paper.tex"
+            tex.parent.mkdir(parents=True)
+            tex.write_bytes(b"\\documentclass{article}\\begin{document}secret prose\\end{document}")
+            reading = {
+                "coverage": {"results": {"compiled": 1, "failed": 1, "prose": 0},
+                             "proofs": {"compiled": 0, "failed": 1, "prose": 2},
+                             "proofsComplete": 0, "proofsTotal": 2},
+                "findings": [
+                    {"line": 10, "message": "unknown noun: an accumulation point"},
+                    {"line": 12, "message": "\\varepsilon is not defined"},
+                    {"line": 14, "message": "proof sentence not read: secret prose"},
+                ],
+            }
+            reading_bytes = albert._json(reading)
+            alb_dir = root / f"state/albert/{cand}"
+            alb_dir.mkdir(parents=True)
+            (alb_dir / "reading.json").write_bytes(reading_bytes)
+            receipt = {
+                "candidate_id": cand, "outcome": "incomplete_reading",
+                "source_sha256": albert._digest(tex.read_bytes()),
+                "artifacts": {"reading.json": albert._digest(reading_bytes)},
+            }
+            (alb_dir / "receipt.json").write_bytes(albert._json(receipt))
+            feedback = albert.reading_feedback(root, cand)
+            self.assertIn("L10 (substantivo não reconhecido)", feedback)
+            self.assertIn("L12 (símbolo não definido)", feedback)
+            self.assertIn("L14 (sentença de prova não lida)", feedback)
+            self.assertNotIn("secret prose", feedback)
+            receipt["outcome"] = "open_or_rejected_proof"
+            (alb_dir / "receipt.json").write_bytes(albert._json(receipt))
+            open_feedback = albert.reading_feedback(root, cand)
+            self.assertIn("kernel Lean", open_feedback)
+
     def test_audited_gate_allows_promotion_and_rebinds_only_the_source_scope(self):
         workspace = TemporaryDirectory()
         self.addCleanup(workspace.cleanup)

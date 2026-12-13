@@ -141,7 +141,8 @@ def _contract(scope: Mapping[str, Any] | None, certified: bool = False, *,
             "For a localized edit, use `replace_text` on an existing editable file. "
             "Copy the exact, unique source fragment into `match` and put only the new "
             "fragment in `value`. Extend the literal fragment with surrounding text "
-            "if it occurs more than once. Submit at most one mutating operation per file. "
+            "if it occurs more than once. You may submit multiple non-overlapping "
+            "`replace_text` operations on the same file within one proposal. "
             "`replace` overwrites the whole file: its `value` for paper.tex must be a "
             "complete LaTeX document, including the preamble and document environment."
         )

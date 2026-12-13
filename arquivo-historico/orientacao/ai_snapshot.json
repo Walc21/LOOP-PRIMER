@@ -163,10 +163,10 @@
       "sha256": "862ef378f7752c68c77b40e9e2ad519586bf9c3badadfe6b8fe70eeaa0977a4e"
     },
     ".prime/agent/skills/article-loop/src/article_loop/albert.py": {
-      "bytes": 20390,
+      "bytes": 22395,
       "kind": "text",
-      "lines": 417,
-      "sha256": "5688d3f1b2d77d9542cf4ac65213c78d6238e732e750f3dad0d41e235f72a6f6"
+      "lines": 463,
+      "sha256": "18e9146f7d7e463f40f22667c68c799f1a7afa57d32e37625abd2ce462d67bbe"
     },
     ".prime/agent/skills/article-loop/src/article_loop/amkl/Verify.lean": {
       "bytes": 10752,
@@ -331,10 +331,10 @@
       "sha256": "176069b71bd605ee6a98e5bd254b51b57f4905a14df2b5f8f4d0a3e78c99d5ae"
     },
     ".prime/agent/skills/article-loop/src/article_loop/execution.py": {
-      "bytes": 54747,
+      "bytes": 55827,
       "kind": "text",
-      "lines": 1036,
-      "sha256": "310426082342d3655240659ba41460fe2c64700505a00b5974dd4be0d760c7dd"
+      "lines": 1047,
+      "sha256": "6ec9e3596a079e7ddb4b1ab14392060447504f2e14cf4ca382d7f2829e001938"
     },
     ".prime/agent/skills/article-loop/src/article_loop/finalization.py": {
       "bytes": 29837,
@@ -487,10 +487,10 @@
       "sha256": "176c0d9fabacc32102c9fc9256dbf87fc6cbbd99b772c253072a5816a0a0b7a1"
     },
     ".prime/agent/skills/article-loop/src/article_loop/scientific_brief.py": {
-      "bytes": 15344,
+      "bytes": 15415,
       "kind": "text",
-      "lines": 292,
-      "sha256": "2624e250d84b76650ca30e33244d0b448b62fb21b9695bc58b02c883798fb1fe"
+      "lines": 293,
+      "sha256": "c7abc3866905ebadcb3b2d287666642f244e3b3691298168eb5fe87de36e24ec"
     },
     ".prime/agent/skills/article-loop/src/article_loop/state_machine.py": {
       "bytes": 2870,
@@ -505,10 +505,10 @@
       "sha256": "3c9d0a78524f29fced917dc2c6b86583c76c051b0a6ff6c51de5938a5076af8c"
     },
     ".prime/agent/skills/article-loop/src/article_loop/synthesis.py": {
-      "bytes": 37918,
+      "bytes": 39826,
       "kind": "text",
-      "lines": 552,
-      "sha256": "dbc23f247582953a35849de248c9fe8fbdb00084b65499bdeb9df98d94aaaa21"
+      "lines": 588,
+      "sha256": "f8f237d2e136b5e83c25e6b1924fa60835bb7d78b24038472bd76d5dfd13e073"
     },
     ".prime/agent/skills/article-loop/src/article_loop/technical_review.py": {
       "bytes": 8181,
@@ -763,10 +763,10 @@
       "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
     },
     "arquivo-historico/orientacao/PLANS.md": {
-      "bytes": 149625,
+      "bytes": 151006,
       "kind": "text",
-      "lines": 2234,
-      "sha256": "e9b8ae04fea906954175cb6eac55e36438cafee9f06459ffb14cdacbebbf5a5c"
+      "lines": 2255,
+      "sha256": "29b5e0688c17660578276d0921185ae28ea51be91e7d86ef73bd2124d91815dc"
     },
     "arquivo-historico/relatorios/amkl-adr-062.md": {
       "bytes": 93535,
@@ -1339,10 +1339,10 @@
       "sha256": "547e993d41767a0716991d7ae09a0698df10a1cf8b4d300de1bfde5ce7781072"
     },
     "control/test_adr067_proposal_screening.py": {
-      "bytes": 10186,
+      "bytes": 12357,
       "kind": "text",
-      "lines": 191,
-      "sha256": "91cb7a191d5823c6e8accd2e5fc7bfce31342a6e491b2f3f48f98afcdce5af3d"
+      "lines": 223,
+      "sha256": "70c700c2293e9d6131fda0dd8e0bfc6d9828275bd3dc3bedbb68500c81e8780a"
     },
     "control/test_adr068_scientific_alignment.py": {
       "bytes": 9875,
@@ -1405,10 +1405,10 @@
       "sha256": "615a7ed229112ee1c8a2dd12ad6fbdb769d499593bf66cefd9e58a0eb555ea8e"
     },
     "control/test_albert.py": {
-      "bytes": 18853,
+      "bytes": 20957,
       "kind": "text",
-      "lines": 308,
-      "sha256": "73a376dbbd3889300c183f5527fc4a51288e6a594e22a9e5a3ef7409e08cd520"
+      "lines": 345,
+      "sha256": "fd40c3da78217c0fc56b75b90935354a4c045d5557e53a91d5631fe3e6ec2d2f"
     },
     "control/test_amkl.py": {
       "bytes": 11390,
@@ -1759,10 +1759,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 257681,
+      "bytes": 259360,
       "kind": "text",
-      "lines": 4313,
-      "sha256": "a5c76c9ad6bcf76c9b800fd398f38b9552e784b74942d4faef01586323519211"
+      "lines": 4341,
+      "sha256": "2f8fe91cdf6f6f8ddd127f0385fbbd8b0d948467c830f2533da9ccd132841aae"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3778,
@@ -2965,72 +2965,23 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "8efecb642e903947a0fa0420a7a965f9ff4315694bc733165b4e48bb447250c8",
+  "fingerprint": "b23005a59084df2b26e76cea14c826310e119ff68b3623bb7053e12496e5d97a",
   "git": {
     "available": true,
     "branch": "arrumar-workers",
-    "head": "b4c9c0ebc9ff3c39f453749a115f89e442bd91b5",
+    "head": "1ebef50498974e883686fb76d49c39d13d0651cc",
     "status": [
-      "M  .prime/agent/skills/article-loop/src/article_loop/albert.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/claim_revalidation.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/cycle_progress.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/delivery.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/diagnosis.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/execution.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/gates.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/inference.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/orchestrator.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/scientific_brief.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/state_machine.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/store.py",
-      "M  .prime/agent/skills/article-loop/src/article_loop/synthesis.py",
-      "M  arquivo-historico/orientacao/PLANS.md",
-      "M  config/schemas/agent-proposal.schema.json",
-      "M  config/schemas/event.schema.json",
-      "M  control/fixtures/m4/agent_task.json",
-      "M  control/fixtures/m4/prompt-snapshots.json",
-      "M  control/test_adr067_proposal_screening.py",
-      "M  control/test_albert.py",
-      "M  control/test_local_loopback_full_cycle.py",
-      "M  control/test_loop_primer_terminal.py",
-      "M  control/test_m1251_dual_execution.py",
-      "M  control/test_m125_inference_routing.py",
-      "M  control/test_m2_durable_state.py",
-      "M  control/test_m4_prompts.py",
-      "M  control/test_m6_official_smoke.py",
-      "A  control/test_watch_loop_cycles.py",
-      "M  docs/decisions.md",
-      "A  docs/execucoes/relatorio-w31-albert-2026-12-13.md",
-      "M  docs/runbook.md",
-      "M  prompts/immutable/M00.md",
-      "M  prompts/immutable/S10.md",
-      "M  prompts/immutable/S20.md",
-      "M  prompts/immutable/S30.md",
-      "M  prompts/immutable/S40.md",
-      "M  prompts/immutable/S50.md",
-      "M  prompts/immutable/W11.md",
-      "M  prompts/immutable/W12.md",
-      "M  prompts/immutable/W13.md",
-      "M  prompts/immutable/W21.md",
-      "M  prompts/immutable/W22.md",
-      "M  prompts/immutable/W23.md",
-      "M  prompts/immutable/W31.md",
-      "M  prompts/immutable/W32.md",
-      "M  prompts/immutable/W33.md",
-      "M  prompts/immutable/W41.md",
-      "M  prompts/immutable/W42.md",
-      "M  prompts/immutable/W43.md",
-      "M  prompts/immutable/W51.md",
-      "M  prompts/immutable/W52.md",
-      "M  prompts/immutable/W53.md",
-      "M  prompts/registry.json",
-      "M  scripts/local_loopback_full_cycle.py",
-      "M  scripts/loop_primer_terminal.py",
-      "A  scripts/watch_loop_cycles.py"
+      " M .prime/agent/skills/article-loop/src/article_loop/albert.py",
+      " M .prime/agent/skills/article-loop/src/article_loop/execution.py",
+      " M .prime/agent/skills/article-loop/src/article_loop/scientific_brief.py",
+      " M .prime/agent/skills/article-loop/src/article_loop/synthesis.py",
+      " M arquivo-historico/orientacao/PLANS.md",
+      " M control/test_adr067_proposal_screening.py",
+      " M control/test_albert.py",
+      " M docs/decisions.md"
     ]
   },
-  "recorded_at": "2026-12-13T17:43:01Z",
+  "recorded_at": "2026-12-13T18:16:43Z",
   "schema_version": "1.0.0",
-  "session_id": "relatorio-w31-versionado-a09f6711"
+  "session_id": "session-ab2f87089ac102159fb3"
 }

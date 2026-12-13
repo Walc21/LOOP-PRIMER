@@ -233,6 +233,16 @@ def _certified(report: dict, source: bytes) -> bool:
                     == f"{NAMESPACE}.Proofs.defined{definition['index']}" for definition in report["definitions"]))
 
 
+_SATISFIABLE_TACTICS = (
+    "first | decide"
+    " | leanify_values 1 | leanify_values 0 | leanify_values 2"
+    " | leanify_values (1 / 2) | leanify_values (-1)"
+    " | leanify_values 1 2 | leanify_values 2 1 | leanify_values 0 1"
+    " | leanify_values 1 6 | leanify_values 3 6 | leanify_values (5 / 2) 2"
+    " | leanify_values 1 2 3 | leanify_values 3 2 1 | leanify_values (-1) 0 1"
+)
+
+
 def _fill_standard_tactics(path: Path) -> None:
     original = _read(path).decode("utf-8")
     compiled = re.sub(
@@ -242,7 +252,7 @@ def _fill_standard_tactics(path: Path) -> None:
     )
     compiled = re.sub(
         r"(theorem satisfied(\d+) : satisfiable\2 := by\n)  unfold satisfiable\2\n  sorry\b",
-        r"\1  first | decide | leanify_values 1 | leanify_values 0", compiled,
+        rf"\1  {_SATISFIABLE_TACTICS}", compiled,
     )
     path.write_text(compiled, encoding="utf-8")
 
@@ -336,13 +346,29 @@ def _verify_source(source: bytes, policy_json: bytes):
     return convert(source, json.loads(policy_json), certify=True)
 
 
+def _finding_category(message: str) -> str:
+    lowered = message.lower()
+    if "unknown noun:" in lowered:
+        return "substantivo não reconhecido"
+    if "is not defined" in lowered:
+        return "símbolo não definido"
+    if "no form reads" in lowered or "is only partly checked" in lowered:
+        return "forma não reconhecida"
+    if "is not read completely" in lowered:
+        return "prova incompleta"
+    if "proof sentence not read" in lowered:
+        return "sentença de prova não lida"
+    return "diagnóstico de leitura"
+
+
 def reading_feedback(root: Path, candidate: str) -> str:
     """Project the failed reader's coverage without copying the candidate's prose."""
     if re.fullmatch(r"c-[0-9a-f]{32}", candidate) is None:
         raise AlbertError("invalid ALBERT feedback candidate")
     directory = _contained(root, f"state/albert/{candidate}", True)
     receipt = json.loads(_read(directory / "receipt.json"))
-    if receipt["candidate_id"] != candidate or receipt["outcome"] != "incomplete_reading":
+    outcome = receipt.get("outcome")
+    if receipt["candidate_id"] != candidate or outcome not in {"incomplete_reading", "open_or_rejected_proof"}:
         return ""
     source_path = _contained(root, f"versions/challengers/{candidate}/latex-source/paper.tex", True)
     if receipt["source_sha256"] != _digest(_read(source_path, MAX_TEX)):
@@ -359,22 +385,42 @@ def reading_feedback(root: Path, candidate: str) -> str:
     proofs = proofs if isinstance(proofs, dict) else {}
     findings = report.get("findings")
     findings = findings if isinstance(findings, list) else []
-    lines = sorted({
-        row["line"] for row in findings
-        if isinstance(row, dict) and type(row.get("line")) is int and row["line"] > 0
-    })
 
     def count(value):
         return str(value) if type(value) is int and value >= 0 else "sem contagem"
 
-    guides = ", ".join(map(str, lines[:8])) or "sem linhas reportadas"
+    if outcome == "open_or_rejected_proof":
+        return (
+            "Diagnóstico da candidata anterior: o Leanify leu os enunciados e provas "
+            f"(resultados lidos: {count(results.get('compiled', 0))}; "
+            f"provas completas: {count(coverage.get('proofsComplete'))} "
+            f"de {count(coverage.get('proofsTotal'))}), mas o kernel Lean deixou "
+            "uma ou mais obrigações abertas ou rejeitadas. Divida as provas em passos "
+            "algébricos e desigualdades mais explícitos e evite hipóteses sem testemunho simples."
+        )
+
+    items: list[str] = []
+    seen: set[tuple[int, str]] = set()
+    for row in findings:
+        if not isinstance(row, dict) or type(row.get("line")) is not int or row["line"] <= 0:
+            continue
+        category = _finding_category(str(row.get("message", "")))
+        key = (row["line"], category)
+        if key not in seen:
+            seen.add(key)
+            items.append(f"L{row['line']} ({category})")
+        if len(items) >= 12:
+            break
+    guides = ", ".join(items) or "sem linhas reportadas"
     return (
         "Diagnóstico da candidata anterior, cujos números de linha podem diferir da base atual. "
-        f"Resultados lidos: {count(results.get('compiled', 0))}. "
+        f"Resultados lidos: {count(results.get('compiled', 0))} "
+        f"(falhas: {count(results.get('failed', 0))}, prosa: {count(results.get('prose', 0))}). "
         f"Provas completas: {count(coverage.get('proofsComplete'))} "
         f"de {count(coverage.get('proofsTotal'))}. "
-        f"Passos de prova lidos como prosa: {count(proofs.get('prose'))}. "
-        f"Primeiras linhas com diagnóstico: {guides}."
+        f"Passos de prova lidos como prosa: {count(proofs.get('prose'))}, "
+        f"falhas em prova: {count(proofs.get('failed', 0))}. "
+        f"Primeiros diagnósticos: {guides}."
     )
 
 

@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `8efecb642e903947a0fa0420a7a965f9ff4315694bc733165b4e48bb447250c8`
-- Registrado em: `2026-12-13T17:43:01Z`
-- Git: branch `arrumar-workers`, HEAD `b4c9c0ebc9ff`
+- Fingerprint das fontes: `b23005a59084df2b26e76cea14c826310e119ff68b3623bb7053e12496e5d97a`
+- Registrado em: `2026-12-13T18:16:43Z`
+- Git: branch `arrumar-workers`, HEAD `1ebef5049897`
 - Arquivos relevantes: 494
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-12 | 203 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-13 | 204 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -342,6 +342,7 @@
 | `338e58591` | 2026-12-12 | sem marco explícito | Adiciona devolução justificada antes do júri | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/in… |
 | `8959712ee` | 2026-12-12 | sem marco explícito | Adota LaTeX como fonte e integra o agente de manutenção | .prime/agent/prompts/article-bootstrap.md, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-lo… |
 | `b4c9c0ebc` | 2026-12-12 | sem marco explícito | Merge pull request #85 from Walc21/sanitização-afrouxamento |  |
+| `1ebef5049` | 2026-12-13 | sem marco explícito | Corrige contratos dos workers e registra teste real com ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
 
 ## Decisões arquiteturais
 
@@ -457,6 +458,7 @@
 - ADR-111 — Ciclo rejeitado e retorno ao champion
 - ADR-112 — Normalização de operações vazias e reparo do W31
 - ADR-113 — Escrita verificável de W31 no perfil ALBERT
+- ADR-114 — Operações `replace_text` disjuntas, testemunhos ALBERT e diagnóstico estruturado
 
 ## Atualizações de sessão
 
@@ -10281,3 +10283,45 @@
 | Tipo | Caminho | SHA anterior | SHA final |
 |---|---|---|---|
 | added | `docs/execucoes/relatorio-w31-albert-2026-12-13.md` | `-` | `994eeb08395a` |
+
+### 2026-12-13T18:16:43Z — ADR-114: operações replace_text disjuntas, testemunhos ALBERT e diagnóstico estruturado de W31
+
+- Session ID: `session-ab2f87089ac102159fb3`
+- Fingerprint final: `b23005a59084df2b26e76cea14c826310e119ff68b3623bb7053e12496e5d97a`
+- Git final: `1ebef5049897`; status relevante: 8 item(ns)
+- Delta factual: 0 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Permite múltiplas operações replace_text disjuntas no mesmo arquivo dentro de uma mesma proposta em synthesis.py (triagem e aplicação simultânea), mantendo bloqueio contra sobreposição entre propostas distintas.
+- Amplia _fill_standard_tactics em albert.py para metas satisfiableK de múltiplas variáveis e projeta categorias estruturadas em reading_feedback (incluindo open_or_rejected_proof) sem copiar prosa bruta.
+- Atualiza briefing de W31 no perfil ALBERT em execution.py e scientific_brief.py para operações disjuntas (preâmbulo + todos os blocos não lidos) e regras concretas do Leanify; adiciona lembrete curto de requested_validations para todos os workers no perfil Luna.
+
+**Decisões**
+
+- ADR-114 registrado em docs/decisions.md e arquivo-historico/orientacao/PLANS.md preservando fail-closed, isolamento entre propostas e verificação integral pelo kernel Lean.
+
+**Validações**
+
+- affine-v2.tex certificado como verified pelo ALBERT e kernel Lean; 13/13 testes de test_adr067_proposal_screening, 10/10 AlbertVerificationTests, 3/3 AlbertFullCycleTests reais, suítes M12.5/M12.5.1 (86/86) e bin/check.sh passaram.
+
+**Riscos/limites**
+
+- A execução live de 10 ciclos com OmniRoute ficou bloqueada neste ambiente sandbox porque unshare falha ao gravar /proc/self/uid_map (Operação não permitida), impedindo scripts/amkl_gateway_isolation.py e acionando gateway_namespace_required no runner.
+
+**Próximos passos**
+
+- Executar prepare/preflight/run com scripts/amkl_gateway_isolation.py em um terminal local do host onde unshare --user seja permitido.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/albert.py` | `5688d3f1b2d7` | `18e9146f7d7e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `310426082342` | `6ec9e3596a07` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `2624e250d84b` | `c7abc3866905` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `dbc23f247582` | `f8f237d2e136` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `e9b8ae04fea9` | `29b5e0688c17` |
+| modified | `control/test_adr067_proposal_screening.py` | `91cb7a191d58` | `70c700c2293e` |
+| modified | `control/test_albert.py` | `73a376dbbd38` | `fd40c3da7821` |
+| modified | `docs/decisions.md` | `a5c76c9ad6bc` | `2f8fe91cdf6f` |

@@ -4311,3 +4311,31 @@ Um teste de gramática isolado verifica a leitura e certificação pelo
 ALBERT e Lean antes do teste real. Na execução, a revisão técnica
 continua avaliando a equivalência matemática e a compatibilidade
 LaTeX. O gate do ALBERT continua avaliando a candidata integral.
+
+## ADR-114 — Operações `replace_text` disjuntas, testemunhos ALBERT e diagnóstico estruturado
+
+Uma mesma proposta pode conter múltiplas operações `replace_text`
+direcionadas ao mesmo arquivo editável quando todas as operações sobre
+esse arquivo na proposta forem `replace_text`, cada `match` ocorrer
+exatamente uma vez no arquivo-base e os intervalos correspondentes forem
+estritamente disjuntos (sem sobreposição). A triagem e a aplicação em
+`synthesis.py` aplicam as substituições simultaneamente por deslocamento
+decrescente e validam a integridade estrutural do documento resultante
+para `latex-source/paper.tex`. Operações mutantes de propostas distintas
+sobre o mesmo arquivo, ou mistura de `replace_text` com `replace`/`remove`/`add`
+no mesmo arquivo, continuam rejeitadas como sobreposição.
+
+No adaptador local do ALBERT (`albert.py`), `_fill_standard_tactics` amplia
+a busca determinística de testemunhos `leanify_values` para metas
+`satisfiableK` de uma, duas ou três variáveis, preservando a verificação
+integral pelo kernel Lean e a lista fechada de axiomas padrão. O feedback
+`reading_feedback` projeta categorias estruturadas e limitadas dos achados
+do Leanify (sem copiar prosa bruta da candidata) e reporta também
+`open_or_rejected_proof`.
+
+No despacho roteado (`execution.py`), o briefing de W31 no perfil ALBERT
+orienta o uso de operações `replace_text` disjuntas para declarar
+ambientes/vocabulário no preâmbulo e reescrever todos os resultados e
+provas não lidos na gramática Leanify. No perfil Luna, todos os workers
+recebem lembrete objetivo de que `requested_validations` aceita apenas
+lista vazia ou IDs curtos de gate.

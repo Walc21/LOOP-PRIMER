@@ -2232,3 +2232,24 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Entregar o TeX da base atual ao worker por locator verificado.
 - Validar um enunciado e uma prova em inglês com o ALBERT local,
   testar a integração offline e acompanhar dez ciclos pela API real.
+
+## ADR-114 — Operações `replace_text` disjuntas, testemunhos ALBERT e diagnóstico de leitura
+
+- Permitir múltiplas operações `replace_text` disjuntas no mesmo arquivo
+  dentro de uma mesma proposta em `synthesis.py` (triagem e aplicação
+  simultânea determinística com validação estrutural do LaTeX), mantendo
+  o bloqueio contra sobreposição entre propostas distintas ou mistura com
+  outras operações mutantes no mesmo arquivo.
+- Ampliar o portfólio determinístico de testemunhos em `_fill_standard_tactics`
+  de `albert.py` para metas `satisfiableK` com múltiplas variáveis, sempre
+  certificadas pelo kernel Lean sem relaxar axiomas ou cobertura.
+- Enriquecer `reading_feedback` em `albert.py` com categorias estruturadas
+  de diagnóstico do Leanify e cobertura de provas/resultados sem copiar
+  prosa bruta da candidata, e cobrir também `open_or_rejected_proof`.
+- Atualizar o contrato de despacho de W31 em `execution.py` e
+  `scientific_brief.py` para orientar operações `replace_text` disjuntas
+  (preâmbulo + todos os blocos de resultados/provas não lidos) e incluir
+  regras concretas da gramática Leanify; adicionar lembrete curto de
+  `requested_validations` para todos os workers no perfil Luna.
+- Validar offline (incluindo `affine-v2.tex` certificado no kernel Lean e
+  `AlbertFullCycleTests`) e executar dez ciclos pela API OmniRoute.
