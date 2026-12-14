@@ -17,6 +17,7 @@ class State(StrEnum):
     DECIDED = "DECIDED"
     COMMITTING = "COMMITTING"
     CYCLE_COMPLETE = "CYCLE_COMPLETE"
+    CYCLE_REJECTED = "CYCLE_REJECTED"
     PAUSED = "PAUSED"
     FINALIZED = "FINALIZED"
     TECHNICAL_FAILURE = "TECHNICAL_FAILURE"
@@ -42,6 +43,7 @@ _FORWARD = {
     # revalidated final version.  Both paths are explicit and replayable.
     State.COMMITTING: State.CYCLE_COMPLETE,
 }
+CYCLE_BOUNDARIES = {State.CYCLE_COMPLETE, State.CYCLE_REJECTED}
 _TERMINAL = {State.FINALIZED, State.TECHNICAL_FAILURE}
 
 
@@ -64,6 +66,10 @@ def is_valid_transition(
         return True
     if current is State.COMMITTING and target is State.FINALIZED:
         return True
+    if current is State.CANDIDATE_BUILT and target is State.CYCLE_REJECTED:
+        return True
+    if current is State.CYCLE_REJECTED:
+        return target is State.CYCLE_PLANNED
     if current is State.CYCLE_COMPLETE:
         return target in {State.CYCLE_PLANNED, State.FINALIZED}
     return _FORWARD.get(current) is target

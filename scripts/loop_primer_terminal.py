@@ -33,6 +33,7 @@ PRESET = Path("runtime/loop-primer-preset.json")
 API_KEY_ENV = "OMNIROUTE_API_KEY"
 _DOTENV_KEY = re.compile(r"^\s*(?:export[ \t]+)?OMNIROUTE_API_KEY[ \t]*=(.*)$")
 STOP_LABELS = {
+    "max_started_cycles": "limite de ciclos iniciados",
     "max_completed_cycles": "limite total de ciclos",
     "max_cycles_without_champion": "limite de ciclos sem champion",
 }
@@ -282,6 +283,9 @@ def show_progress(attempt, elapsed):
              f"Sem champion         {progress.get('cycles_without_champion', 0)} consecutivos",
              f"Champions promovidos {progress.get('champion_promotions', 0)}",
              f"Tempo de sessão      {elapsed}s"]
+    rejected = progress.get("rejected_cycles", 0)
+    if rejected:
+        lines.insert(1, f"Ciclos rejeitados    {rejected}")
     reasons = progress.get("stop_reasons", [])
     if reasons:
         lines.append("Parada  " + " e ".join(STOP_LABELS.get(item, item) for item in reasons))
@@ -289,7 +293,7 @@ def show_progress(attempt, elapsed):
         attempt_root = runner._attempt_dir(attempt)
         incident = attempt_root / "state/maintenance/incident.json"
         lines.append("Agente de manutenção avaliando a parada" if incident.is_file()
-                     else f"Acompanhando ciclo {completed + 1}")
+                     else f"Acompanhando ciclo {completed + rejected + 1}")
     return lines
 
 
@@ -367,7 +371,8 @@ def prepare_and_run(screen, arguments, key, total, without):
     if source_copies := plan.get("source_copies"):
         for role, label in (("original", "Original congelado"), ("context", "Contexto dos workers"),
                             ("editable", "Base para edição")):
-            summary.extend((label, source_copies[role]["sha256"]))
+            if role in source_copies:
+                summary.extend((label, source_copies[role]["sha256"]))
     confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
                          lines=summary, scroll_lines=True, hint="Enter confirma · PgUp/PgDn revê o plano · Esc sai")
     if confirmation != "INICIAR":
@@ -407,7 +412,7 @@ def wizard(screen, options):
             screen, "04  Configuração do ciclo", "Caminho do JSON da política matemática atestada")
         formalization = ["--amkl-config", str(amkl), "--math-policy", str(math)]
     else:
-        formalization = ["--albert-root", str(options.albert_root.expanduser().absolute())]
+        formalization = []
 
     with TemporaryDirectory(prefix="loop-primer-entrada-") as temporary:
         directory = Path(temporary)
@@ -478,8 +483,6 @@ def main(argv=None):
     parser.add_argument("--amkl-config", type=Path, help="JSON da configuração AMKL")
     parser.add_argument("--math-policy", type=Path, help="JSON da política matemática atestada")
     parser.add_argument("--manual-lean", action="store_true", help="solicitar os JSONs AMKL e política matemática")
-    parser.add_argument("--albert-root", type=Path, default=runner.albert.DEFAULT_ROOT,
-                        help="pasta da instalação local do ALBERT")
     parser.add_argument("--formal-cooperation", action="store_true", help="preparar um apêndice com cooperação formal")
     parser.add_argument("--no-maintenance", action="store_true", help="executar sem o diagnóstico Terra")
     parser.add_argument("--maintenance-from", help="tentativa anterior com devolução")

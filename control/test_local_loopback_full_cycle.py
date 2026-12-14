@@ -5,6 +5,7 @@ import importlib.util
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -75,7 +76,11 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 self.assertNotIn(technical_reply, request.prompt)
                 return jury.complete(request, target)
             role = request.role_id
-            self.assertEqual(target.target_id, "producer")
+            if with_returns and role in {"W11", "W51"} and role in roles:
+                # Clarifications can exceed the primary model's context and use the frozen fallback.
+                self.assertIn(target.target_id, {"producer", "producer-32k"})
+            else:
+                self.assertEqual(target.target_id, "producer")
             roles.append(role)
             self.assertNotIn("/snapshot.json", request.prompt)
             self.assertIn("latex-source/paper.tex", request.prompt)
@@ -424,34 +429,108 @@ class LocalLoopbackEntryTests(unittest.TestCase):
             dispatch.assert_not_called()
             self.assertFalse((runner._attempt_dir(plan["attempt_id"]) / "execution-started.json").exists())
 
-    def test_albert_prepares_without_manual_json_and_binds_its_gate(self):
-        from article_loop.inference import agent_proposal_model_schema
+    @unittest.skipUnless(all(shutil.which(tool) for tool in ("pdflatex", "pdftoppm", "pdfinfo")),
+                         "requires LaTeX and Poppler")
+    def test_manuscript_review_reaches_audited_jury_without_translation_or_formalization(self):
+        from dataclasses import replace
 
+        from article_loop import latex_translation
+        from article_loop.inference import InferenceResult, generation_parameter, model_output_schema
+        from control.m13_fixture import remove_fixture
+        from control.test_m131_routed_evaluation import JudgmentBackend
+
+        self.addCleanup(remove_fixture, self.root)
         for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
             dest = self.root / relative
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPOSITORY / relative, dest)
         selection = self.root / "models.json"
         shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
-        installation = {"root": str(self.root), "toolchain": str(self.root)}
-        with (patch.object(runner.albert, "installation", return_value=installation),
-              patch.object(runner, "audit_verifier", return_value=SimpleNamespace(context_id="a" * 64)),
+        staging = self.root / "tex"
+        staging.mkdir()
+        source = ("\\documentclass{article}\n\\begin{document}\n"
+                  "Em aritmética, temos $1+1=2$.\n\\end{document}\n")
+        (staging / "paper.tex").write_text(source, encoding="utf-8")
+        jury = JudgmentBackend()
+        reviewed = []
+        replacement = "Em aritmética elementar, temos $1+1=2$."
+
+        def complete(request, target):
+            if request.actor_kind == "evaluator":
+                result = jury.complete(request, target)
+            else:
+                role = request.role_id
+                schema = model_output_schema(attempt, request)
+                self.assertNotIn("lean_proofs", schema["properties"])
+                self.assertNotIn("Leanify", request.prompt)
+                self.assertNotIn("submitted as Lean proof terms", request.prompt)
+                payload = {
+                    "scope": ["source"], "evidence_locators": ["line:3"],
+                    "patch_or_operations": {"kind": "no_op", "justification": "Sem outro ajuste necessário."},
+                    "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
+                    "confidence": 1, "affected_claims": [], "requested_validations": [],
+                }
+                if role == "W31" and request.cycle_id == 0:
+                    self.assertIn(r"Em aritm\u00e9tica, temos", request.prompt)
+                    payload["patch_or_operations"] = {"kind": "operations", "operations": [{
+                        "op": "replace_text", "target": "latex-source/paper.tex",
+                        "match": "Em aritmética, temos $1+1=2$.", "value": replacement,
+                    }]}
+                    payload["risk"]["technical_effect_possible"] = True
+                if "technical_reviews" in schema["properties"]:
+                    self.assertIn("Em aritmética, temos", request.prompt)
+                    self.assertIn(replacement, request.prompt)
+                    reviewed.append(role)
+                    payload["technical_reviews"] = {
+                        key: {"verdict": "approve", "reason": "O enunciado e o argumento foram preservados."}
+                        for key in schema["properties"]["technical_reviews"]["required"]
+                    }
+                result = InferenceResult(json.dumps(payload), 50, 10, 0, True, finish_reason="stop")
+            return replace(result, served_model=target.model.removeprefix("chatgpt/"), provider_cost="0",
+                           provider_currency="USD", wire_output_parameter=generation_parameter(target))
+
+        ready = {"ready": True, "blockers": []}
+        with (patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
+              patch.object(runner.albert, "configured", side_effect=AssertionError("ALBERT configuration used")),
+              patch.object(runner.albert, "installation", side_effect=AssertionError("ALBERT executed")),
+              patch.object(latex_translation, "verify", side_effect=AssertionError("translation used")),
+              patch.object(runner, "attest_formal_claims", side_effect=AssertionError("Lean executed")),
               patch.object(runner, "_implementation_sha256", return_value="b" * 64),
-              patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
-              patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"})):
-            plan = runner.prepare(_legacy_pdf=True, luna_models=selection, albert_root=self.root)
+              patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "preflight", return_value=ready),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "gateway_status", return_value="listed"),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete)):
+            plan = runner.prepare(luna_models=selection, source_dir=staging,
+                                  cycle_policy=runner.CyclePolicy(2), context_only=True)
             attempt = runner._attempt_dir(plan["attempt_id"])
-            self.assertFalse((attempt / runner.MATH_POLICY_PATH).exists())
-            self.assertEqual(runner._amkl_settings(attempt, plan).source_claim["text"], runner.albert.SOURCE_CLAIM)
-            self.assertEqual(runner.albert.configured(attempt), installation)
-            model_schema = agent_proposal_model_schema(attempt, "W31")
-            self.assertNotIn("lean_proofs", model_schema["properties"])
-            self.assertIn("oneOf", model_schema["properties"]["patch_or_operations"])
+            self.assertIsNone(runner._amkl_settings(attempt, plan))
             self.assertTrue(runner.preflight(plan["attempt_id"])["configuration_ready"])
-            gate_config = attempt / "config/gates.yaml"
-            gate_config.write_bytes(gate_config.read_bytes() + b"\n# altered\n")
-            with self.assertRaisesRegex(runner.albert.AlbertError, "frozen plan"):
-                runner.preflight(plan["attempt_id"])
+            self.assertNotIn("translation", plan)
+            self.assertNotIn("albert_sha256", plan)
+            result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
+
+        self.assertEqual(result["status"], "complete", result.get("cause"))
+        self.assertEqual(result["cycle_progress"]["completed_cycles"], 2)
+        self.assertEqual(len(jury.calls), 14)
+        self.assertCountEqual(reviewed, ["W21", "W22"])
+        self.assertEqual((attempt / "input/inbox/paper.tex").read_bytes(), source.encode("utf-8"))
+        self.assertFalse((attempt / "state/albert").exists())
+        self.assertFalse((attempt / "state/latex-translation").exists())
+        first_gate, = [
+            path for path in (attempt / "state/gates").glob("*/*.json")
+            if json.loads(path.read_bytes())["cycle_id"] == 0
+        ]
+        report = json.loads(first_gate.read_bytes())
+        candidate = attempt / "versions/challengers" / report["candidate_id"] / "latex-source/paper.tex"
+        self.assertIn(replacement, candidate.read_text(encoding="utf-8"))
+        gate = next(item for item in report["gates"] if item["gate_id"] == "correctness_math")
+        self.assertIn("S20 review", gate["output"])
+        self.assertTrue(gate["passed"])
+
+        gate_config = attempt / "config/gates.yaml"
+        gate_config.write_bytes(gate_config.read_bytes() + b"\n# altered\n")
+        with self.assertRaisesRegex(runner.IntegrityError, "frozen plan"):
+            runner.preflight(plan["attempt_id"])
 
     def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
         settings_path, policy_path = self._amkl_inputs()

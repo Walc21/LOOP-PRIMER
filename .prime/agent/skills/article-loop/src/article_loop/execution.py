@@ -28,7 +28,7 @@ from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
 from .inference import (
     InferenceContextExceeded, InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
-    canonical_bytes, load_requested_output_schema, sha256,
+    agent_proposal_model_schema, canonical_bytes, load_requested_output_schema, sha256,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
 from .prejury_feedback import INPUT_CONTRACT, PreJuryFeedback
@@ -126,15 +126,44 @@ class MaterializedContext:
     context_hash: str
     estimated_tokens: int
 
-    def prompt_fragment(self) -> str:
+    def prompt_fragment(self, *, technical_role: str | None = None) -> str:
+        items = [item.public() for item in self.items]
+        if technical_role is not None:
+            items = _review_prompt_items(items, technical_role)
         value = {
             "task_id": self.task_id,
             "privacy_mode": self.privacy_mode,
-            "items": [item.public() for item in self.items],
+            "items": items,
             "omitted_binary_locators": list(self.omitted_binary_locators),
             "context_hash": self.context_hash,
         }
+        if technical_role is not None:
+            return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return canonical_bytes(value).decode("ascii")
+
+
+def _review_prompt_items(items: list[dict], role: str) -> list[dict]:
+    from .technical_review import prompt_evidence
+
+    projected = []
+    for item in items:
+        source = item["source"]
+        locator = item["locator"]
+        if source == "closed-view" and locator.startswith("blackboard:"):
+            if json.loads(item["text"]) == [{"locator": locator}]:
+                continue
+        if source.startswith("state/formal/") and locator.startswith("readonly:history:sha256:"):
+            if source.endswith(f"/history-{role}.json") and json.loads(item["text"])["receipts"] == []:
+                continue
+        if (source.startswith("state/formal/") and locator.startswith("readonly:amkl:")
+                and source.rsplit("/", 1)[-1] in {f"{role}.json", "technical-requests.json"}):
+            data = json.loads(item["text"])
+            if source.endswith("/technical-requests.json"):
+                data = prompt_evidence(data)
+            projected.append({**{key: value for key, value in item.items() if key != "text"}, "data": data})
+        else:
+            projected.append(item)
+    return projected
 
 
 class ContextMaterializer:
@@ -269,10 +298,41 @@ class ContextMaterializer:
             raise ContextMaterializationExceeded("blackboard context exceeds the materialization byte bound")
         return ContextItem(locator, source, sha256(text.encode("ascii")), text)
 
+    def _editorial_excerpt(self, locator: str, cycle: int) -> ContextItem:
+        from .latex_source import MAX_TEX_BYTES
+
+        items, binary = self._path_items(
+            locator, locator.removeprefix("readonly:"), maximum_bytes=MAX_TEX_BYTES,
+        )
+        if binary or len(items) != 1:
+            raise ExecutionError("editorial excerpt must come from one frozen LaTeX source")
+        source = items[0]
+        data = source.text.encode("utf-8")
+        width = 3_200
+        sections = max(1, (len(data) + width - 1) // width)
+        offset = (cycle % sections) * width
+
+        def boundary(position: int) -> int:
+            if position in {0, len(data)}:
+                return position
+            newline = data.rfind(b"\n", max(0, position - 256), position)
+            if newline >= 0:
+                return newline + 1
+            while data[position] & 0xC0 == 0x80:
+                position -= 1
+            return position
+
+        start = boundary(offset)
+        end = boundary(min(offset + width, len(data)))
+        first = data.count(b"\n", 0, start) + 1
+        last = first + data[start:end].rstrip(b"\r\n").count(b"\n")
+        text = f"Linhas {first}–{last} da fonte congelada.\n\n" + data[start:end].decode("utf-8")
+        return ContextItem(source.locator, source.source, sha256(text.encode("utf-8")), text)
+
     def materialize(
         self, task: Mapping[str, Any], view: Mapping[str, Any], *,
         privacy_mode: str, context_limit: int, max_output_tokens: int,
-        overhead_tokens: int = 512,
+        overhead_tokens: int = 512, editorial_source: str | None = None,
     ) -> MaterializedContext:
         if privacy_mode not in PRIVACY_MODES:
             raise ExecutionError("privacy mode is invalid")
@@ -314,7 +374,12 @@ class ContextMaterializer:
             raise ExecutionError("closed view widens AgentTask locators")
         items: list[ContextItem] = []
         omitted: list[str] = []
-        for locator in sorted(view_locators):
+        if editorial_source is not None:
+            if editorial_source not in view_locators or not editorial_source.startswith("readonly:"):
+                raise ExecutionError("editorial source is outside the authorized view")
+            excerpt = self._editorial_excerpt(editorial_source, task["cycle_id"])
+            items.append(excerpt)
+        for locator in sorted(view_locators) if editorial_source is None else ():
             if locator.startswith("readonly:history:sha256:"):
                 _, _, _, digest, path = locator.split(":", 4)
                 resolved, binary = self._path_items(locator, path, maximum_bytes=remaining_source_bytes)
@@ -349,6 +414,16 @@ class ContextMaterializer:
             remaining_source_bytes -= sum(len(item.text.encode("utf-8")) for item in resolved)
             if binary:
                 omitted.append(locator)
+        if task["role_id"] in {"W21", "W22"}:
+            source = next((item for item in items if item.source.startswith("artifacts/extracted/")
+                           and item.source.endswith("/context.tex")), None)
+            review = next((item for item in items if item.locator.startswith("readonly:amkl:")
+                           and item.source.startswith("state/formal/")
+                           and item.source.endswith("/technical-requests.json")), None)
+            if source is not None and review is not None:
+                requests = json.loads(review.text)["requests"]
+                if requests and all(row["before"].get("latex-source/paper.tex") == source.text for row in requests):
+                    items.remove(source)
         if omitted and not items:
             raise ExecutionError("binary PDF locator has no authorized extracted text companion")
         identity = {
@@ -598,6 +673,7 @@ class DualExecutionController:
         self.materializer = ContextMaterializer(self.root)
         self.feedback = feedback
         self.maintenance_handoff = maintenance_handoff
+        self.prior_rejected_gates: tuple[str, ...] = ()
 
     def _workspace_inputs(
         self, run_id: str, role: str, child: Mapping[str, Any],
@@ -729,14 +805,27 @@ class DualExecutionController:
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
             managed_generation = self.registry.generation is not None
+            from .gates import manuscript_review_enabled
+
+            manuscript_review = manuscript_review_enabled(self.root)
+            reviews_statements = manuscript_review and role == "W31"
+            editorial_source = None
+            if role == "W41" and self.registry.uses_luna_messages and state.get("source_copies"):
+                editorial_source, = [locator for locator in task["input_locators"]
+                                     if locator.endswith(("/context.tex", "/latex-source/paper.tex"))]
             try:
                 context = self.materializer.materialize(
                     task, view, privacy_mode=self.policy.remote_content_mode,
                     context_limit=context_limit, max_output_tokens=0 if managed_generation else max_output,
+                    editorial_source=editorial_source,
                 )
             except ContextMaterializationExceeded:
                 if not self.registry.context_only:
                     raise
+                runtime.ledger.logger.emit("inference_context_blocked", {
+                    "role_id": role, "cycle_id": task["cycle_id"], "reason_code": "materialize_context",
+                    "limit": context_limit,
+                })
                 state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
                 continue
             system_prompt = None
@@ -747,13 +836,33 @@ class DualExecutionController:
                 if not compiled_prompt.startswith(prefix):
                     raise ExecutionError("compiled worker prompt differs from its immutable instructions")
                 compiled_prompt = compiled_prompt[len(prefix):]
-            prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
-            if state.get("source_copies"):
-                prompt += (
-                    "\n\n# LaTeX source\n"
-                    "The frozen context.tex supplies the original source. Cite its physical lines "
-                    "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
-                    "in the current base. The context copy is read-only.\n"
+            if editorial_source is None:
+                technical_role = role if self.registry.uses_luna_messages and role in {"W21", "W22"} else None
+                prompt = (compiled_prompt + "\n\n# Materialized authorized context\n"
+                          + context.prompt_fragment(technical_role=technical_role))
+                if technical_role is not None:
+                    prompt += (
+                        "\nIn the technical evidence, source_lines are the original lines of each literal match. "
+                        "A before entry with base_ref points to the exact file in shared_bases. "
+                        "The evidence SHA-256 identifies the original frozen view.\n"
+                    )
+                if (state.get("source_copies") and not reviews_statements
+                        and any(item.source.endswith("/context.tex") for item in context.items)):
+                    prompt += (
+                        "\n\n# LaTeX source\n"
+                        "The frozen context.tex supplies the manuscript context. Cite its physical lines "
+                        "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
+                        "in the current base. The context copy is read-only.\n"
+                    )
+            else:
+                item = context.items[0]
+                prompt = (
+                    "Revise somente ortografia e gramática neste trecho. Para uma correção, "
+                    "use uma operação `replace_text` com o caminho `latex-source/paper.tex`, "
+                    "o trecho literal e único em `match` e a correção em `value`. Cite o locator e as "
+                    "linhas em `evidence_locators`. Use `no_op` com justificativa se não houver "
+                    "correção objetiva ou se o schema da fase só permitir `no_op`.\n\n"
+                    f"Fonte: {item.locator}\n{item.text}"
                 )
             if task["requested_output_schema"] == "agent-proposal.schema.json":
                 output_instruction = (
@@ -767,11 +876,51 @@ class DualExecutionController:
                 )
                 if self.feedback is not None:
                     output_instruction += "\n" + INPUT_CONTRACT + "\n"
+                if self.registry.uses_luna_messages:
+                    payload = agent_proposal_model_schema(self.root, role, run_id, task["cycle_id"])
+                    output_instruction += (
+                        "\nCampos obrigatórios, mesmo em uma resposta curta: "
+                        + ", ".join(payload["required"]) + ". "
+                        "Em `no_op`, informe `kind` e uma `justification` com pelo menos 10 caracteres. "
+                        "Inclua ao menos um item em `scope` e um locator em `evidence_locators`. "
+                        "Em `requested_validations`, informe [] ou apenas IDs curtos de gate "
+                        "(máx. 128 caracteres cada), nunca frases explicativas.\n"
+                    )
+                if manuscript_review:
+                    output_instruction += (
+                        "Trabalhe no idioma do manuscrito. Para editar um trecho de LaTeX, "
+                        "use replace_text com um match literal e único na base atual.\n"
+                    )
+                if reviews_statements:
+                    output_instruction += (
+                        "Justifique cada reparo ou fortalecimento pelos enunciados e hipóteses "
+                        "do texto. Preserve os passos válidos da prova e explicite mudanças de "
+                        "escopo. Marque edições matemáticas com technical_effect_possible: true "
+                        "para revisão do S20.\n"
+                    )
                 if system_prompt is None:
                     prompt += output_instruction
                 else:
                     system_prompt += output_instruction
-                prompt += compile_brief(self.root, task)
+                if editorial_source is None:
+                    prompt += compile_brief(
+                        self.root, task, schema_in_transport=self.registry.uses_luna_messages,
+                    )
+
+            if self.prior_rejected_gates:
+                prompt += (
+                    "\n\nA candidata anterior foi rejeitada. Trabalhe a partir do champion preservado. "
+                    "Gates a corrigir dentro do seu papel: "
+                    + ", ".join(self.prior_rejected_gates) + "."
+                )
+                if role in {"W31", "W32", "W33"} and "correctness_math" in self.prior_rejected_gates:
+                    prompt += (
+                        " Em uma edição matemática, preserve hipóteses e conclusões. "
+                        "Justifique os passos da prova para revisão do S20."
+                    )
+                if role == "W51" and "references_labels" in self.prior_rejected_gates:
+                    prompt += " Confira chaves de citações e rótulos referenciados no documento."
+
             context_hash = context.context_hash
             if self.maintenance_handoff is not None:
                 from .maintenance_harness import worker_context
@@ -824,7 +973,11 @@ class DualExecutionController:
                 if outcome is None:
                     state = await orchestrator.mark_failed(run_id, role, "operator_declined_input_clarification")
                     continue
-            except InferenceContextExceeded:
+            except InferenceContextExceeded as error:
+                runtime.ledger.logger.emit("inference_context_blocked", {
+                    "role_id": role, "cycle_id": task["cycle_id"], "reason_code": "compile_request",
+                    "estimate_tokens": error.estimated_input, "limit": error.context_limit,
+                })
                 state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
                 continue
             except InferenceSchemaRejected as rejected:

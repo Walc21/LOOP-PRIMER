@@ -501,7 +501,7 @@ def choose_action(
 ) -> tuple[str, str | None]:
     """Pure closed disposition table over already revalidated evidence."""
     classification = diagnosis.get("classification")
-    if classification not in _CLASSIFICATIONS:
+    if classification not in _CLASSIFICATIONS and classification != "OBSERVING":
         raise PolicyError("diagnosis classification is not canonical")
     if type(budget_exhausted) is not bool:
         raise PolicyError("budget exhaustion flag is invalid")
@@ -525,6 +525,7 @@ def choose_action(
         return "PAUSE", "TECHNICAL_BLOCK"
     if classification == "OSCILLATING":
         return "REFOCUS_AND_CONTINUE", "OSCILLATING"
+    # OBSERVING has a valid evaluation and uses the ordinary candidate disposition.
     if not record.gate_report.get("overall_pass"):
         return "ABORT_TECHNICAL", "TECHNICAL_FAILURE"
     if (

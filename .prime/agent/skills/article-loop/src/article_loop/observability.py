@@ -32,7 +32,7 @@ _EVENT_TYPES = frozenset({
     "budget_progress", "budget_alert", "budget_limits_extended", "budget_paused", "budget_resumed",
     "budget_stopped", "supervisor_step",
     "inference_routed", "inference_receipt", "inference_uncertain",
-    "inference_rejected_output", "gateway_unavailable",
+    "inference_rejected_output", "inference_context_blocked", "inference_waiting_model", "gateway_unavailable",
 })
 _SAFE_KEYS = frozenset({
     "alert_code", "approval_reference", "assurance", "attempt", "available", "call_id",

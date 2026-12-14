@@ -678,6 +678,16 @@ class ConditionalContractTests(unittest.TestCase):
         diagnosis["classification"] = "PLATEAU"
         self.assert_invalid("diagnosis.schema.json", diagnosis)
 
+    def test_current_global_plateau_contract_starts_at_the_fiftieth_cycle(self):
+        for schema, fixture in (("diagnosis.schema.json", self.diagnosis),
+                                ("diagnosis-manifest.schema.json", self.diagnosis_manifest)):
+            with self.subTest(schema=schema):
+                document = fixture("GLOBAL_PLATEAU")
+                document.update(schema_version="1.2.0", cycle_id=48)
+                self.assert_invalid(schema, document)
+                document["cycle_id"] = 49
+                self.assert_valid(schema, document)
+
     def test_diagnosis_manifest_positive(self):
         self.assert_valid("diagnosis-manifest.schema.json", self.diagnosis_manifest())
 

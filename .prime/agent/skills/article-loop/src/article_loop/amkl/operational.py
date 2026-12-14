@@ -18,7 +18,7 @@ from ..activation import ActivationPlanner
 from ..blackboard import Blackboard, Impact
 from ..budget import BudgetLedger, BudgetStateError
 from ..ingestion import _directory_hash
-from ..state_machine import State
+from ..state_machine import CYCLE_BOUNDARIES, State
 from ..store import DurableStore, IntegrityError
 from ..synthesis import _contained, tree_hash
 from .evidence import (
@@ -485,7 +485,7 @@ class OperationalAMKL:
         mode, cycle = self.settings.mode, self.cycle
         canonical_state = DurableStore(self.root, read_only=True).snapshot(self.run)
         prior_ok = (cycle == 0 and canonical_state["state"] == State.SOURCE_READY
-                    or canonical_state["state"] == State.CYCLE_COMPLETE
+                    or canonical_state["state"] in CYCLE_BOUNDARIES
                     and canonical_state["cycle_id"] + 1 == cycle)
         path = _location(self.root, self.run, cycle, "plan.json")
         if path.exists() or path.is_symlink():
@@ -1310,7 +1310,14 @@ class OperationalAMKL:
 
 def locally_skipped_review(root: Path, run: str, cycle: int, proposal: Mapping[str, Any]) -> bool:
     """Recompute that a reviewer receipt is the local no-object outcome, for M13."""
+    from ..gates import manuscript_review_enabled
+    from ..technical_review import empty_review_proposal, request_view
+
     role = proposal.get("role_id")
+    if role in _REVIEWERS and manuscript_review_enabled(root):
+        view = request_view(root, run, cycle)
+        return (view is not None and view["requests"] == [] and proposal == empty_review_proposal(
+            role, cycle, proposal["base_hash"], proposal["prompt_version"]))
     path = _location(root, run, cycle, role + ".json") if role in _REVIEWERS else None
     if path is None or not path.exists():
         return False

@@ -231,6 +231,51 @@ def _proposal_order(proposals: Mapping[str, Mapping[str, Any]], rejections: dict
     return order
 
 
+def _operation_allowed(operation: Mapping[str, Any]) -> bool:
+    op = operation.get("op")
+    if op == "replace_text":
+        return set(operation) == {"op", "target", "match", "value"}
+    return op in {"add", "replace", "remove", "annotate"} and not (
+        set(operation) - {"op", "target", "value"}
+    )
+
+
+def _replace_texts(path: Path, operations: list[Mapping[str, Any]]) -> str:
+    if not operations:
+        raise SynthesisError("replace_text requires at least one operation")
+    _regular(path)
+    try:
+        source = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise SynthesisError("replace_text target must be UTF-8") from error
+    spans: list[tuple[int, int, str]] = []
+    for operation in operations:
+        match, replacement = operation["match"], operation["value"]
+        if not isinstance(match, str) or not match or not isinstance(replacement, str):
+            raise SynthesisError("replace_text requires a nonempty literal match and a text value")
+        offset = source.find(match)
+        if offset < 0 or source.find(match, offset + 1) >= 0:
+            raise SynthesisError("replace_text match must occur exactly once in the base")
+        spans.append((offset, offset + len(match), replacement))
+    spans.sort(key=lambda item: item[0])
+    for prev, curr in zip(spans, spans[1:]):
+        if prev[1] > curr[0]:
+            raise SynthesisError("overlapping operation on " + str(operations[0]["target"]))
+    result = source
+    for start, end, replacement in reversed(spans):
+        result = result[:start] + replacement + result[end:]
+    if operations[0]["target"] == "latex-source/paper.tex":
+        from .ingestion import _latex_structurally_valid
+
+        if not _latex_structurally_valid(result):
+            raise SynthesisError("replace_text must preserve a complete LaTeX document")
+    return result
+
+
+def _replace_text(path: Path, operation: Mapping[str, Any]) -> str:
+    return _replace_texts(path, [operation])
+
+
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
     def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
@@ -318,8 +363,9 @@ class M7Pipeline:
         if change.get("kind")=="no_op": return None
         if change.get("kind")!="operations": return "text patch needs audited adapter"
         local={}
+        local_replace_text: dict[str, tuple[Path, list[Mapping[str, Any]]]] = {}
         for operation in change["operations"]:
-            if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: return "operation not allowlisted"
+            if not _operation_allowed(operation): return "operation not allowlisted"
             op=operation["op"]; target=operation.get("target")
             if not isinstance(target,str) or not _PATH.fullmatch(target): return "target is not a relative candidate path (natural-language, claim or blackboard reference)"
             try: _rel(target)
@@ -336,8 +382,19 @@ class M7Pipeline:
             if op!="remove" and not isinstance(operation.get("value"),str): return "operation value must be text"
             if op=="annotate": continue  # ADR-068: appends to a separate record, never mutates the target
             key=_rel(target).as_posix().casefold()
-            if key in local or key in touched: return "overlapping operation on "+target
+            if key in touched: return "overlapping operation on "+target
+            if op == "replace_text":
+                if key in local: return "overlapping operation on "+target
+                local_replace_text.setdefault(key, (path, []))[1].append(operation)
+                continue
+            if key in local or key in local_replace_text: return "overlapping operation on "+target
             local[key]=proposal["proposal_id"]
+        for key, (path, ops) in local_replace_text.items():
+            try:
+                _replace_texts(path, ops)
+            except SynthesisError as exc:
+                return str(exc)
+            local[key] = proposal["proposal_id"]
         touched.update(local)
         return None
     def freeze_synthesis(self,synthesis: Mapping[str,Any]) -> Path:
@@ -361,9 +418,11 @@ class M7Pipeline:
             change=proposal["patch_or_operations"]
             if change.get("kind")=="no_op": continue
             if change.get("kind")!="operations": raise SynthesisError("text patch needs audited adapter")
+            local_replace_text: dict[str, tuple[Path, list[Mapping[str, Any]]]] = {}
+            local_mutated=set()
             for operation in change["operations"]:
-                if set(operation)-{"op","target","value"} or operation.get("op") not in {"add","replace","remove","annotate"}: raise SynthesisError("operation not allowlisted")
-                target=_contained(stage,operation["target"],operation["op"] in {"replace","remove","annotate"}); key=_rel(operation["target"]).as_posix().casefold()
+                if not _operation_allowed(operation): raise SynthesisError("operation not allowlisted")
+                target=_contained(stage,operation["target"],operation["op"] != "add"); key=_rel(operation["target"]).as_posix().casefold()
                 if operation["op"]=="annotate":
                     # ADR-068: an annotation never rewrites its target; it is appended,
                     # with provenance, to a separate record inside the candidate.
@@ -374,12 +433,29 @@ class M7Pipeline:
                     with record.open("a",encoding="utf-8",newline="") as file: file.write(entry); file.flush(); os.fsync(file.fileno())
                     continue
                 if key in touched: raise SynthesisError("overlapping operation")
-                touched.add(key)
+                if operation["op"]=="replace_text":
+                    if key in local_mutated: raise SynthesisError("overlapping operation")
+                    local_replace_text.setdefault(key, (target, []))[1].append(operation)
+                    continue
+                if key in local_mutated or key in local_replace_text: raise SynthesisError("overlapping operation")
+                local_mutated.add(key)
                 if operation["op"]=="remove": target.unlink(); continue
                 if not isinstance(operation.get("value"),str): raise SynthesisError("operation value must be text")
                 target.parent.mkdir(parents=True,exist_ok=True)
                 if target.exists(): _regular(target)
-                with target.open("w",encoding="utf-8",newline="") as file: file.write(operation["value"]); file.flush(); os.fsync(file.fileno())
+                with target.open("w", encoding="utf-8", newline="") as file:
+                    file.write(operation["value"])
+                    file.flush()
+                    os.fsync(file.fileno())
+            for key, (target, ops) in local_replace_text.items():
+                if target.exists(): _regular(target)
+                content = _replace_texts(target, ops)
+                with target.open("w", encoding="utf-8", newline="") as file:
+                    file.write(content)
+                    file.flush()
+                    os.fsync(file.fileno())
+                local_mutated.add(key)
+            touched.update(local_mutated)
     def _existing(self,path,candidate_id,synthesis,hashes):
         try: root_mode=stat.S_IMODE(Path(path).lstat().st_mode)
         except OSError as e: raise IntegrityError("published challenger is unavailable") from e
@@ -493,6 +569,18 @@ class M7Pipeline:
         if report["overall_pass"] is not True or report["correctness_math_pass"] is not True:
             raise SynthesisError("failed or inconclusive gates cannot advance")
         return self._record(store,report["run_id"],report["cycle_id"],State.GATES_PASSED,report["report_hash"],{"candidate_id":report["candidate_id"],"candidate_hash":report["candidate_hash"],"report_locator":report["report_locator"]})
+    def record_rejected_cycle(self, store: DurableStore, report_locator: str | Path):
+        from .gates import recoverable_gate_failure, verify_gate_report
+
+        report = verify_gate_report(self.root, report_locator, store=store, require_candidate_built=True)
+        if not recoverable_gate_failure(report):
+            raise SynthesisError("gate failure is not a recoverable candidate rejection")
+        return self._record(
+            store, report["run_id"], report["cycle_id"], State.CYCLE_REJECTED, report["report_hash"],
+            {key: report[key] for key in ("candidate_id", "candidate_hash", "candidate_content_hash",
+                                         "report_locator", "report_hash")},
+        )
+
     def execute_and_record_gates(self,store: DurableStore,candidate: str|Path):
         from .gates import run_gates
         report=run_gates(candidate)

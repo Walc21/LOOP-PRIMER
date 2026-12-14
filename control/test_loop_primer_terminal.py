@@ -34,6 +34,18 @@ class CycleProgressTests(unittest.TestCase):
         final = progress.finish(3, completed("REJECT"))
         self.assertEqual(final["stop_reasons"], ["max_completed_cycles", "max_cycles_without_champion"])
 
+    def test_rejected_cycle_consumes_a_slot_without_counting_as_a_completion(self):
+        progress = runner.CycleProgress(runner.CyclePolicy(2))
+        rejected = progress.reject(0, {
+            "event_hash": "a" * 64, "cycle_id": 0, "state_to": "CYCLE_REJECTED",
+        })
+        self.assertEqual(rejected["completed_cycles"], 0)
+        self.assertEqual(rejected["stop_reasons"], [])
+        final = progress.finish(1, completed("PROMOTE"))
+        self.assertEqual(final["rejected_cycles"], 1)
+        self.assertEqual(final["completed_cycles"], 1)
+        self.assertEqual(final["stop_reasons"], ["max_started_cycles"])
+
     def test_unlimited_total_can_stop_for_lack_of_champion(self):
         progress = runner.CycleProgress(runner.CyclePolicy(None, 1))
         for cycle_id in range(4):
@@ -143,6 +155,7 @@ class TerminalSettingsTests(unittest.TestCase):
         def child(_screen, _title, arguments, key, *, attempt=None):
             commands.append((arguments[0], key, attempt))
             if arguments[0] == "prepare":
+                self.assertTrue({"--albert-root", "--amkl-config", "--math-policy"}.isdisjoint(arguments))
                 self.assertEqual(arguments[arguments.index("--cycle-limit") + 1], "4")
                 choices = json.loads(Path(arguments[arguments.index("--luna-models") + 1]).read_bytes())
                 self.assertEqual(choices["W11"], first_model if len(commands) == 1 else other_model)
@@ -168,8 +181,7 @@ class TerminalSettingsTests(unittest.TestCase):
             patch.object(terminal, "notice"), patch.object(terminal, "show_progress", return_value=[]),
         ):
             self.assertEqual(terminal.wizard(screen, SimpleNamespace(amkl_config=None, math_policy=None,
-                                                                     formal_cooperation=False, manual_lean=False,
-                                                                     albert_root=runner.albert.DEFAULT_ROOT)), 0)
+                                                                     formal_cooperation=False, manual_lean=False)), 0)
         self.assertEqual([call.kwargs["previous"] for call in limits.call_args_list], [4, 2])
         self.assertEqual(picker.call_count, 2)
         self.assertEqual(ask_key.call_count, 2)

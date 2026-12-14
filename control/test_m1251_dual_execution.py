@@ -183,6 +183,78 @@ class ContextAndConfigurationTests(unittest.TestCase):
         self.assertEqual(context.omitted_binary_locators, (f"readonly:{pdf}",))
         self.assertEqual(len(context.context_hash), 64)
 
+    def test_editorial_excerpt_uses_only_the_frozen_source_and_changes_with_cycle(self):
+        source = ("Primeiro trecho. α\n" * 190 + "Segundo trecho. β\n" * 190).encode()
+        digest = hashlib.sha256(source).hexdigest()
+        origin = self.root / "artifacts" / "extracted" / digest / "context.tex"
+        origin.parent.mkdir(parents=True)
+        origin.write_bytes(source)
+        origin.chmod(0o444)
+        locator = f"readonly:{origin}"
+        admitted = task(self.root, locator=locator)
+        extra = f"readonly:{self.root / 'allowed.txt'}"
+        admitted["input_locators"].append(extra)
+        view = {"task": admitted, "excerpts": [locator, extra]}
+        options = dict(privacy_mode="scoped_remote", context_limit=2000, max_output_tokens=10,
+                       overhead_tokens=0, editorial_source=locator)
+        materializer = ContextMaterializer(self.root)
+        initial = materializer.materialize(admitted, view, **options)
+        self.assertEqual(len(initial.items), 1)
+        self.assertIn("Linhas 1–", initial.items[0].text)
+        self.assertNotIn("Segundo trecho", initial.items[0].text)
+        self.assertNotIn("authorized context", initial.prompt_fragment())
+        admitted["cycle_id"] = 1
+        following = materializer.materialize(admitted, view, **options)
+        self.assertIn("Segundo trecho", following.items[0].text)
+        self.assertNotEqual(initial.context_hash, following.context_hash)
+        origin.chmod(0o644)
+        origin.write_bytes(source + b"tampered")
+        with self.assertRaisesRegex(ExecutionError, "frozen SHA-256"):
+            materializer.materialize(admitted, view, **options)
+
+    def test_technical_review_omits_context_only_when_before_is_identical(self):
+        paper = "The full English manuscript."
+        digest = hashlib.sha256(paper.encode()).hexdigest()
+        source = self.root / "artifacts/extracted" / digest / "context.tex"
+        source.parent.mkdir(parents=True)
+        source.write_text(paper, encoding="utf-8")
+        source.chmod(0o444)
+        review = self.root / "state/formal/technical-requests.json"
+        review.parent.mkdir(parents=True)
+        materializer = ContextMaterializer(self.root)
+        for before, copies in ((paper, 1), (paper + " New champion.", 2)):
+            for role in ("W21", "W22"):
+                with self.subTest(role=role, copies=copies):
+                    data = json.dumps({"requests": [{"before": {"latex-source/paper.tex": before}}]})
+                    review.write_text(data, encoding="utf-8")
+                    review_hash = hashlib.sha256(data.encode()).hexdigest()
+                    admitted = task(self.root, locator=f"readonly:{source}")
+                    admitted["role_id"] = role
+                    admitted["input_locators"].append(f"readonly:amkl:{review_hash}:{review}")
+                    view = {"task": admitted, "excerpts": admitted["input_locators"]}
+                    context = materializer.materialize(admitted, view, privacy_mode="scoped_remote",
+                                                       context_limit=2000, max_output_tokens=0)
+                    self.assertEqual(len(context.items), copies)
+                    self.assertIn(paper, context.prompt_fragment())
+
+    def test_technical_prompt_reuses_identical_base_and_keeps_review_directions(self):
+        from article_loop.technical_review import prompt_evidence
+
+        target = "latex-source/paper.tex"
+        before = "Hypotheses.\nOriginal proof.\n"
+        operation = {"op": "replace_text", "target": target,
+                     "match": "Original proof.\n", "value": "Revised proof.\n"}
+        view = {"instructions": "Review the hypotheses and every proof step.",
+                "requests": [{"id": key, "before": {target: before}, "operations": [operation]}
+                             for key in ("one", "two")]}
+        projected = prompt_evidence(view)
+        self.assertEqual(projected["instructions"], view["instructions"])
+        self.assertEqual(projected["shared_bases"], {"base-1": {"target": target, "text": before}})
+        for item in projected["requests"]:
+            self.assertEqual(item["operations"], [{**operation, "source_lines": [2, 2]}])
+            self.assertEqual(item["before"], {target: {"base_ref": "base-1"}})
+        self.assertEqual(view["requests"][0]["before"][target], before)
+
     def test_materializer_rejects_changed_worker_history(self):
         history = self.root / "history-W11.json"
         history.write_bytes(b'{"role_id":"W11","receipts":[]}')

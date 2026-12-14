@@ -17,7 +17,7 @@ from .verification import identity
 
 PHASES = ("planning", "retrieval", "generation", "review", "verification")
 MATERIAL_PHASES = (*PHASES, "reactivation")
-_TERMINAL = {"complete", "stopped", "gates_failed", "blocked"}
+_TERMINAL = {"complete", "stopped", "gates_failed", "blocked", "reading_repair_pending"}
 
 
 class PhaseClock:
@@ -93,7 +93,7 @@ def _valid_phases(values, phases) -> bool:
 def _check_publication_timing(row: dict, events: dict, tip: dict | None) -> None:
     publication = row["formal_publication"]
     if publication is None:
-        if row["status"] in {"complete", "gates_failed"}:
+        if row["status"] in {"complete", "gates_failed", "reading_repair_pending"}:
             raise IntegrityError("AMKL cycle measurement omits its formal publication")
         return
     if not isinstance(publication, dict) or set(publication) != {
@@ -142,6 +142,7 @@ def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | Non
     fields = {"cycle_id", "status", "event_tip_sha256", "phase_ns"}
     if version >= 2:
         fields.add("formal_publication")
+    reading_repairs = {}
     for cycle, row in enumerate(rows):
         if not isinstance(row, dict) or set(row) != fields:
             raise IntegrityError("invalid AMKL phase row")
@@ -150,7 +151,7 @@ def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | Non
         if (type(row["cycle_id"]) is not int or row["cycle_id"] != cycle
                 or not isinstance(status, str) or status not in _TERMINAL
                 or not _valid_phases(values, MATERIAL_PHASES if version == 3 else PHASES)
-                or (cycle < len(rows) - 1 and status != "complete")):
+                or (cycle < len(rows) - 1 and status not in {"complete", "reading_repair_pending"})):
             raise IntegrityError("invalid AMKL phase duration or disposition")
         tip = row["event_tip_sha256"]
         event = events.get(tip) if isinstance(tip, str) else None
@@ -163,10 +164,22 @@ def _read_attempt_measurement(root: Path, run_id: str) -> tuple[dict, dict | Non
                 or (status == "complete" and (event["cycle_id"] != cycle
                     or event["event_type"] != "FINALIZATION_APPLIED" or event["state_to"] != "CYCLE_COMPLETE"))):
             raise IntegrityError("AMKL phase measurement lost its canonical event binding")
+        if status == "reading_repair_pending":
+            from ..gates import verify_cycle_rejection
+
+            pending = verify_cycle_rejection(attempt, event)
+            failed = [gate for gate in pending["gates"] if not gate["passed"]]
+            if (event["cycle_id"] != cycle or len(failed) != 1 or failed[0]["gate_id"] != "correctness_math"
+                    or not failed[0]["output"].startswith("ALBERT incomplete_reading;")):
+                raise IntegrityError("AMKL reading repair is not backed by an incomplete reading")
+            reading_repairs[cycle] = pending
         previous_sequence = event["sequence"]
     if rows[-1]["status"] != outcome.get("status") or previous_sequence != len(history) - 1:
         raise IntegrityError("AMKL measurement differs from the terminal attempt")
-    report = None
+    report = reading_repairs.get(len(rows) - 1)
+    if report is not None and (report["report_hash"] != outcome.get("gate_report_hash")
+                               or report["report_locator"] != outcome.get("gate_report_locator")):
+        raise IntegrityError("AMKL reading repair differs from its report")
     if rows[-1]["status"] == "gates_failed":
         from ..gates import verify_gate_report
 

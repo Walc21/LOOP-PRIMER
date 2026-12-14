@@ -25,7 +25,7 @@ from typing import Any, Mapping
 from . import albert
 from .blackboard import Blackboard
 from .claim_source import anchor_present, version_pair
-from .state_machine import State
+from .state_machine import CYCLE_BOUNDARIES, State
 from .store import DurableStore, IntegrityError
 from .synthesis import _contained, _regular, tree_hash
 
@@ -249,7 +249,7 @@ def revalidate_claims(root: str | Path, run_id: str, cycle_id: int) -> dict[str,
     root = Path(root).resolve()
     snapshot = DurableStore(root, read_only=True).snapshot(run_id)
     path = record_path(root, run_id, cycle_id)
-    if not (snapshot["state"] == State.CYCLE_COMPLETE.value and snapshot["cycle_id"] == cycle_id - 1
+    if not (snapshot["state"] in CYCLE_BOUNDARIES and snapshot["cycle_id"] == cycle_id - 1
             or snapshot["cycle_id"] == cycle_id and (path.exists() or path.is_symlink())):
         raise IntegrityError("claim revalidation requires the completed preceding cycle")
     live = not path.exists() and not path.is_symlink()

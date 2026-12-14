@@ -4216,3 +4216,333 @@ o prompt. A compilação e verificação visual continuam locais. Qualquer PDF
 de verificação é um derivado, fora da identidade da fonte. O ALBERT continua
 verificando a cópia exata da candidata. Evidências históricas em PDF
 continuam verificáveis pelo contrato antigo.
+
+## ADR-109 — Substituição de trechos na fonte editorial
+
+O contrato editorial dos workers aceita `replace_text` com caminho de
+arquivo editável, `match` literal da base e `value` substituto. A triagem
+e a aplicação em staging exigem uma ocorrência única, inclusive quando
+ocorrências se sobrepõem. O conflito existente por arquivo continua a valer.
+Somente o merge canônico aplica a operação. A revisão técnica recebe a
+operação e o conteúdo anterior pelos mesmos vínculos de proveniência.
+
+`replace` substitui o arquivo inteiro. A admissão de respostas de modelo
+sob o novo schema rejeita `replace` do TeX principal quando o valor não
+contém um documento completo. A checagem estrutural não substitui os gates
+de compilação, correção matemática e renderização. Schemas congelados e
+operações históricas conservam a interpretação anterior.
+
+Os prompts por papel e o contrato gerado seguem o schema da fase. O runner
+continua responsável pelos campos de protocolo que o schema do modelo omite.
+
+A distribuição dos prompts por papel usa os arquivos fornecidos em sua
+íntegra. A compatibilidade de operações continua no contrato gerado e
+nos validadores. O M6 usa a janela declarada pelo operador e rejeita
+admissão quando o pedido completo excede essa janela.
+
+## ADR-110 — Mensagens de API com contexto por tarefa
+
+As chamadas OmniRoute enviam o papel integral no sistema e usam o schema
+de transporte como a referência estrutural da resposta. O briefing
+conserva instruções semânticas de provas, revisões e edição. A descrição
+estática do schema fica fora da mensagem de tarefa nesse perfil.
+
+Na entrada LaTeX, W41 recebe apenas um trecho da cópia de contexto
+autorizada. O materializador verifica o arquivo congelado, seleciona um
+trecho de cerca de 3.200 bytes alternado pelo ciclo, preserva as linhas físicas
+e vincula o trecho ao hash do contexto da chamada. A instrução limita W41
+a um `replace_text` no trecho ou `no_op` quando não houver correção.
+Os outros papéis conservam suas entradas e os pareceres continuam
+vinculados à evidência canônica. Nenhuma chamada extra busca contexto.
+
+## ADR-111 — Ciclo rejeitado e retorno ao champion
+
+Uma tentativa terminal com ALBERT pode encerrar um ciclo em
+`CYCLE_REJECTED` após um relatório M7 válido de falha recuperável. O evento
+vincula a candidata e o hash do relatório, mantém o champion publicado e
+não cria avaliação, decisão ou promoção. O próximo ciclo tem outro
+identificador, recebe os IDs dos gates e inclui na ativação os papéis
+responsáveis por corrigir essas falhas. O teto do
+plano continua limitando os ciclos iniciados, inclusive os rejeitados.
+STOP, reservas não conciliadas, falhas de integridade ou infraestrutura
+não autorizam nova chamada. Tentativas já encerradas ficam congeladas.
+
+O pdflatex pode fazer uma segunda passagem no mesmo diretório temporário
+quando a primeira pede resolução de referências, dentro do prazo do
+gate. O ALBERT preserva relatórios com cobertura insuficiente e registra
+uma leitura incompleta sem promover ou certificar o manuscrito.
+
+O payload OmniRoute mantém um lembrete dos nomes obrigatórios e dos
+campos mínimos de `no_op`. A estrutura completa continua no
+`response_format`. Os locators permanecem limitados à tarefa. O log de
+validação registra a regra e, quando conhecida, o nome do campo do schema.
+A resposta rejeitada não é exposta nesse log.
+
+## ADR-112 — Normalização de operações vazias e reparo do W31
+
+O schema de transporte admite `{"kind":"operations","operations":[]}`
+como representação de ausência de edição. A admissão converte exatamente
+esse objeto em `no_op` antes da validação canônica. O receipt preserva o
+hash da resposta recebida. A proposta publicada conserva o schema
+canônico, no qual um lote de operações precisa ser não vazio.
+
+Para a execução com ALBERT, uma edição de W31 ou W41 no manuscrito usa
+`replace_text` com trecho literal da base. W31 recebe instruções da
+gramática Leanify e, após leitura incompleta, um resumo limitado e
+vinculado ao recibo de leitura da candidata anterior. Um `no_op` registra
+ausência de correção. Uma proposta de correção só produz evidência
+matemática depois de o ALBERT certificar a candidata canônica. Os prompts
+imutáveis continuam sendo os arquivos fornecidos pelo operador.
+
+O briefing próprio de W31 no modo ALBERT autoriza o reparo do manuscrito
+mesmo quando não existe alvo AMKL registrado e informa o uso de IDs de
+gate em `requested_validations`.
+
+## ADR-113 — Escrita verificável de W31 no perfil ALBERT
+
+W31 trabalha sobre a cópia somente leitura do TeX do champion da tarefa,
+com identidade conferida antes do despacho. O contrato gerado exige
+inglês controlado em cada enunciado e passo de prova editado. A edição
+preserva hipóteses, quantificadores, conclusões, argumento, rótulos
+e referências. Mudanças na sintaxe LaTeX necessárias à leitura devem
+fazer parte da mesma operação localizada.
+
+Um teste de gramática isolado verifica a leitura e certificação pelo
+ALBERT e Lean antes do teste real. Na execução, a revisão técnica
+continua avaliando a equivalência matemática e a compatibilidade
+LaTeX. O gate do ALBERT continua avaliando a candidata integral.
+
+## ADR-114 — Operações `replace_text` disjuntas, testemunhos ALBERT e diagnóstico estruturado
+
+Uma mesma proposta pode conter múltiplas operações `replace_text`
+direcionadas ao mesmo arquivo editável quando todas as operações sobre
+esse arquivo na proposta forem `replace_text`, cada `match` ocorrer
+exatamente uma vez no arquivo-base e os intervalos correspondentes forem
+estritamente disjuntos (sem sobreposição). A triagem e a aplicação em
+`synthesis.py` aplicam as substituições simultaneamente por deslocamento
+decrescente e validam a integridade estrutural do documento resultante
+para `latex-source/paper.tex`. Operações mutantes de propostas distintas
+sobre o mesmo arquivo, ou mistura de `replace_text` com `replace`/`remove`/`add`
+no mesmo arquivo, continuam rejeitadas como sobreposição.
+
+No adaptador local do ALBERT (`albert.py`), `_fill_standard_tactics` amplia
+a busca determinística de testemunhos `leanify_values` para metas
+`satisfiableK` de uma, duas ou três variáveis, preservando a verificação
+integral pelo kernel Lean e a lista fechada de axiomas padrão. O feedback
+`reading_feedback` projeta categorias estruturadas e limitadas dos achados
+do Leanify (sem copiar prosa bruta da candidata) e reporta também
+`open_or_rejected_proof`.
+
+No despacho roteado (`execution.py`), o briefing de W31 no perfil ALBERT
+orienta o uso de operações `replace_text` disjuntas para declarar
+ambientes/vocabulário no preâmbulo e reescrever todos os resultados e
+provas não lidos na gramática Leanify. No perfil Luna, todos os workers
+recebem lembrete objetivo de que `requested_validations` aceita apenas
+lista vazia ou IDs curtos de gate.
+
+## ADR-115 — Resposta compacta de W31 e prévia LaTeX para S20
+
+No perfil Luna com ALBERT, W31 recebe uma instrução de geração de até
+6.000 tokens para entregar alterações completas e independentes. O
+manuscrito integral continua disponível. W31 corrige primeiro um resultado
+com a prova correspondente e pode incluir outros blocos completos no mesmo
+lote. Ele deve usar o ambiente `proof` fornecido por `amsthm` e só editar o
+preâmbulo quando a mesma proposta corrige um bloco que precisa daquela
+mudança. O schema de transporte de W31 admite o lote disjunto do ADR-114,
+com o limite canônico de operações. W41 continua limitado a uma edição.
+A instrução de geração não é um teto imposto pelo gateway.
+
+A visão técnica de S20 identifica o compilador local e o estilo Leanify
+congelado no champion. Para operações localizadas de W31 sobre o TeX
+principal no modo ALBERT, o LOOP registra a compilação de uma cópia
+temporária com as substituições exatas, usando o mesmo comando limitado
+do gate LaTeX. O registro vincula a revisão ao hash da fonte proposta,
+indica se o corpo mudou e inclui o código de saída, sem texto bruto da
+compilação. A prévia é congelada junto da solicitação técnica. Os dois
+pareceres continuam obrigatórios para aprovar a proposta, e o ALBERT
+certifica a candidata integral depois do merge.
+
+Na revisão de uma conversão para Leanify, preservar um argumento válido
+é objetivo expresso. W21 e W22 verificam a equivalência e a efetividade
+da adaptação, sem exigir mudança matemática. A admissão de propostas
+ALBERT remove `correctness_math` de pedidos feitos por outros papéis. O
+pedido formal e seu vínculo canônico com a fonte continuam sendo do W22.
+
+Um timeout pós-admissão sem recibo mantém a chamada `UNCERTAIN`. A
+tentativa afetada permanece congelada. A nova configuração só é usada
+em nova tentativa explicitamente autorizada.
+
+## ADR-116 — Tradução de LaTeX antes da ingestão
+
+Novas tentativas Luna `context-only` com ALBERT e manuscrito LaTeX
+autônomo incluem uma etapa de tradução em inglês antes do M3. O plano
+congela o contrato, o modelo `chatgpt/gpt-6-luna`, a rota OmniRoute e o
+limite de uma chamada. Somente o início autorizado no namespace isolado
+permite o despacho. Uma interrupção após o despacho congela a tentativa.
+
+O tradutor recebe a prosa com marcadores que representam regiões
+protegidas de TeX, incluindo os blocos matemáticos, comandos, chaves de
+referências e delimitadores. O runner reconstitui o documento usando os
+bytes protegidos do original, exige o mesmo conjunto e ordem de marcadores
+e rejeita sintaxe LaTeX nova na prosa. Os nomes impressos dos ambientes
+de resultado e os títulos são prosa traduzível. A política preserva os
+identificadores dos ambientes e as relações entre contadores.
+
+O M3 mantém o original e o identificador da tentativa vinculados ao
+arquivo entregue. As cópias de contexto e de edição do champion inicial
+usam o derivado inglês e a identidade do M3 vincula o recibo da tradução.
+O ALBERT recebe a candidata canônica para leitura e certificação pelo
+Leanify e pelo kernel. Ele não executa tradução por IA. W31 mantém a
+responsabilidade por correções formais localizadas no manuscrito em
+inglês. O gate do artigo integral continua obrigatório.
+
+## ADR-117 — Diagnóstico técnico sanitizado do ALBERT e cola de gramática Leanify para W31
+
+Na execução real de dez ciclos com o ADR-116 (`attempt-74ec66ca-cf6c-4026-b179-07ecc6181a66`),
+a tradução integral preservou fórmulas e marcadores protegidos, mas o
+Leanify rejeitou todas as candidatas por `incomplete_reading` (`0/5`
+provas completas). A inspeção mostrou três lacunas operacionais no canal
+entre o ALBERT e o W31: o ciclo 1 partia sem diagnóstico da tradução
+inicial; `reading_feedback` projetava apenas linha e categoria genérica
+sem indicar ambiente (`definition`, `example`, `proof`, `text`), linhas
+das provas incompletas nem o token técnico rejeitado (notação, símbolo ou
+substantivo); e o briefing de W31 trazia instruções mínimas de gramática
+e orientava reparar apenas um bloco por vez mesmo sob gate integral.
+
+O módulo `albert.py` passa a:
+1. Projetar feedback estruturado e sanitizado (`_format_reading_feedback`,
+   usado por `reading_feedback` e por `baseline_reading_feedback`),
+   incluindo cobertura por ambiente (explicitando `example` e falhas em
+   `text`), intervalos de linhas das provas incompletas e até 20 achados
+   com token técnico estritamente filtrado por allowlist (notação LaTeX
+   simples, identificador de símbolo, substantivo alfanumérico curto ou
+   regra fixa de contradição), mantendo a proibição estrita de copiar
+   prosa bruta do manuscrito ou da candidata.
+2. Fornecer `baseline_reading_feedback(root)` usando apenas a leitura
+   determinística (`convert(..., certify=False)`, sem acionar o kernel
+   Lean) sobre o `latex-source/paper.tex` do champion inicial, para
+   alimentar `controller.albert_reading_feedback` antes do ciclo 1 em
+   `scripts/local_loopback_full_cycle.py`.
+3. Publicar `LEANIFY_GRAMMAR_GUIDE` e `LEANIFY_GRAMMAR_GUIDE_SHA256`,
+   uma cola compacta baseada em `leanify/docs/writing.md` com formas
+   aceitas de binders, definições locais, hipóteses, contradição, casos,
+   passos de prova e restrições de notação.
+
+O briefing de W31 em `execution.py` passa a incluir
+`LEANIFY_GRAMMAR_GUIDE` e remove a orientação conflitante de editar
+apenas um bloco isolado quando há múltiplos blocos não lidos ou com
+falha reportados no diagnóstico. O gate integral do ALBERT, o contrato
+de tradução do ADR-116, os prompts imutáveis (`prompts/immutable/*.md`),
+a revisão S20 e a verificação pelo kernel Lean permanecem inalterados.
+
+## ADR-118 — Geração dos workers sem teto específico por papel
+
+O perfil Luna direto usa a janela disponível do modelo para todos os
+workers no modo `context-only`, descontando as mensagens e o schema.
+Remove-se a restrição de 6.000 tokens do W31. No perfil Luna direto com
+orçamento, removem-se as cotas de saída por worker. Continuam valendo o
+teto comum do perfil, o orçamento congelado e a capacidade do modelo.
+Os envelopes do perfil direto com orçamento são redimensionados para que
+o preflight ainda consiga reservar o mesmo número de chamadas quando
+todos os workers usam o teto comum, inclusive quando compartilham modelo.
+
+O feedback do ADR-117 só inclui substantivos presentes em uma lista
+explícita de termos técnicos. O diagnóstico inicial usa apenas Leanify
+check. Se a leitura diagnóstica atingir limite de tempo ou memória, o
+ciclo pode começar com a instrução padrão e a indicação do impedimento.
+Os gates canônicos continuam decidindo a aprovação da candidata.
+
+## ADR-119 — Espera por modelo e deduplicação da revisão técnica
+
+O runner local serializa as chamadas de cada modelo entre tentativas do
+mesmo checkout. A espera acontece antes da admissão de inferência e
+não reserva tokens nem cria uma chamada. STOP e prazo são reavaliados
+durante a espera. Modelos diferentes usam locks independentes. O
+tradutor e a manutenção usam o mesmo mecanismo. Timeouts mantêm os
+recibos e os bloqueios existentes da tentativa.
+
+O tamanho de cada chamada continua sujeito à janela do modelo. Para W21
+e W22, quando o TeX de contexto é byte a byte o mesmo original que a visão
+técnica já contém em `before`, o materializador envia seus bytes uma vez.
+Mantém as operações, os locators, a prévia LaTeX e os pareceres obrigatórios.
+O diagnóstico da admissão grava a fase, a estimativa e a janela quando
+a compilação das mensagens excede o contexto.
+
+## ADR-120 — Contexto técnico compacto e sem perda de evidência
+
+O prompt Luna dos revisores W21 e W22 materializa os documentos canônicos
+de revisão como objetos JSON, mantendo seus locators e hashes. Quando
+mais de um pedido técnico repete exatamente o mesmo arquivo-base, a
+projeção inclui seus bytes uma vez e usa referências nos demais pedidos.
+As operações mantêm o texto anterior e o substituto para comparação e
+ganham linhas de origem calculadas sobre a base. Histórico sem recibos
+e locators de blackboard sem registro associado são omitidos da projeção.
+
+As instruções dos papéis, o briefing, a rubrica, as regras de verificação
+e os enunciados autorizados são preservados. O texto íntegro da base
+continua disponível na revisão, incluindo definições e hipóteses fora
+dos trechos editados. A projeção muda a serialização e a redundância
+do prompt, sem alterar a visão canônica, os pareceres ou os gates.
+
+## ADR-121 — Devolver leitura incompleta ao tradutor Luna
+
+O ALBERT/Leanify é o leitor local do TeX e o kernel Lean é o certificador.
+O leitor localiza as sentenças que não conseguiu interpretar, informa
+ambiente, linhas e categoria da falha e disponibiliza o diagnóstico sem
+copiar mensagens livres do parser. Uma leitura incompleta pede uma revisão
+de redação. Uma obrigação Lean aberta requer trabalho de prova.
+Durante a certificação, o runner registra a leitura incompleta antes de
+inicializar o projeto Lean gerado.
+
+No perfil ALBERT com tradutor Luna, o plano congela o contrato de uma
+chamada corretiva para a leitura inicial e até uma por candidata com
+`incomplete_reading`. A mesma fila por modelo, a rota isolada e o prazo da
+tentativa regem essas chamadas. O tradutor recebe o TeX inglês com
+marcadores de proteção, as linhas afetadas e instruções explícitas de
+gramática controlada. Deve preservar fórmulas, estrutura, significado e
+todos os passos. O runner registra o diagnóstico, despacho e recibo por
+origem. Resposta consumida que altera regiões protegidas é descartada com
+recibo. Despacho ambíguo mantém o bloqueio de segurança.
+
+A correção produz uma cópia consultiva e W31 recebe uma prévia localizada
+para aplicar as mudanças cabíveis ao champion via proposta e revisão
+normais. O runner fecha uma candidata incompleta sem júri ou promoção e
+continua ao próximo ciclo autorizado com o champion preservado. A
+contabilidade canônica `CYCLE_REJECTED` segue registrando que aquela
+candidata ficou sem certificação. STOP, limites de execução, integridade
+e verificação matemática continuam regidos pelos contratos canônicos.
+
+## ADR-122 — Loop de revisão direto no TeX
+
+Novas tentativas configuradas com um manuscrito TeX e sem perfil formal
+explícito usam os bytes de entrada como base e contexto. O loop deixa de
+acionar ALBERT, Leanify, Lean e o tradutor Luna. Os workers trabalham no
+idioma do manuscrito. O terminal usa essa modalidade por padrão.
+
+O plano congela a configuração M7 de revisão. O gate `correctness_math`
+mantém o campo de protocolo e verifica a revisão S20 das propostas
+técnicas efetivamente aceitas para merge. Sua aprovação indica que a
+candidata está apta à avaliação matemática pelo júri, sem atestação
+formal. Os gates de integridade, dependências, falhas críticas, LaTeX,
+PDF e o rito de decisão continuam aplicáveis. Revisão técnica, júri,
+fila por modelo e devoluções continuam executados pelo fluxo canônico.
+
+Os perfis científicos AMKL fornecidos explicitamente conservam seus
+contratos e artefatos. Tentativas históricas com ALBERT ou tradução
+permanecem disponíveis para inspeção e auditoria. Os novos despachos
+requerem um plano novo.
+
+## ADR-123 — Janela mínima para platô global
+
+Novos diagnósticos exigem uma sequência de ao menos 50 ciclos avaliados
+para classificar `GLOBAL_PLATEAU`. O ganho absoluto fica abaixo do MDE em
+toda essa janela, ou em uma janela maior se o plano informar esse valor.
+Um ciclo rejeitado quebra a sequência de avaliações. A rodada extra do júri
+faz parte do mesmo ciclo.
+
+Quando o resultado recente satisfaz os critérios de platô global mas ainda
+falta histórico contínuo de estagnação, M9 registra `OBSERVING`. M10 usa a
+avaliação canônica e suas regras comuns de decisão nesse estado. O platô
+local, falhas técnicas, regressão e inconclusão do júri seguem as regras
+existentes. Os diagnósticos novos usam a versão 1.2.0. A auditoria dos
+diagnósticos históricos 1.1.0 reaplica a regra de sua versão.

@@ -33,10 +33,47 @@ _VERSION = re.compile(r"leanprover/lean4:v[0-9]+\.[0-9]+\.[0-9]+\Z")
 _INCLUDES = re.compile(rb"\\(?:input|include|subfile|import|InputIfFileExists)\b")
 _PACKAGE = re.compile(r"(?m)^[ \t]*\\usepackage[ \t]*(?:\[([^\]\r\n]*)\])?[ \t]*\{leanify\}")
 _VOCABULARY = re.compile(r"(?:^|,)\s*vocab\s*=\s*(?:\{([A-Za-z0-9, \t]+)\}|([A-Za-z0-9]+))")
+_SAFE_ENVIRONMENTS = frozenset({
+    "definition", "theorem", "lemma", "proposition", "corollary", "example", "remark", "proof", "text",
+})
+_UNKNOWN_NOUN_RE = re.compile(r"unknown noun:\s*([A-Za-z][A-Za-z0-9 _-]{0,35})(?::|\Z)", re.IGNORECASE)
+_SAFE_NOUNS = frozenset({"accumulation point", "an accumulation point", "the domain of a function", "limits"})
+_UNKNOWN_NOTATION_RE = re.compile(r"unknown notation\s+(\\[A-Za-z@]{1,24})\b", re.IGNORECASE)
+_UNDEFINED_SYMBOL_RE = re.compile(r"^(\\[A-Za-z]{1,20}|[A-Za-z][A-Za-z0-9_']{0,15})\s+is not defined\b")
+_MAX_FEEDBACK_FINDINGS = 20
+_MAX_INCOMPLETE_PROOFS = 10
+_MAX_REPAIR_LOCATIONS = 128
+
+LEANIFY_GRAMMAR_GUIDE = (
+    "# Leanify controlled grammar guide\n"
+    "- Whole-article coverage: ALBERT requires every sentence in theorem, lemma, proposition, "
+    "corollary, definition, example, and proof environments to compile (prose=0, failed=0, "
+    "proofsComplete=proofsTotal), and running text to have failed=0.\n"
+    "- Binders first: bind every symbol before use (`Let $D\\subseteq\\R$.`, `Let $a\\in\\R$.`, "
+    "`Let $f\\colon D\\to\\R$.`, `Fix $c>0$.`). Avoid unknown nouns such as `the domain of a function` "
+    "or plural `limits`.\n"
+    "- Local definitions: use `Set $\\varepsilon\\coloneqq\\abs{L_1-L_2}/3$.` or "
+    "`Let $\\delta\\coloneqq\\min\\{\\delta_1,\\delta_2\\}$.` (never `Take ...` or `Given ..., choose ...`).\n"
+    "- Hypotheses and cases: use `Assume that $...$.` or `Suppose that $...$.`. "
+    "For a second case use `Assume now that $...$.` (not a second `Assume that ...`).\n"
+    "- Proof by contradiction: start with `Suppose, for contradiction, that $...$.` and close with "
+    "`This is a contradiction.` or `Then $...$, a contradiction.`.\n"
+    "- Explicit steps: write one assertion per sentence (`We have $...$.`, `Then $...$.`, `Hence $...$.`, "
+    "`Therefore, $...$.`, `If $...$, then $...$.`). Avoid informal prose (`We prove that...`, "
+    "`By the definition, there are ... associated with ...`) and proof sketches.\n"
+    "- Notation and displays: remove `\\boxed{...}` and replace informal predicates (`accumulation point`, "
+    "`has a limit`) with explicit quantified formulas (`\\forall\\varepsilon>0,\\ \\exists\\delta>0,\\ "
+    "\\forall x\\in D:\\ 0<\\abs{x-a}<\\delta\\Longrightarrow\\abs{f(x)-L}<\\varepsilon`).\n"
+)
+LEANIFY_GRAMMAR_GUIDE_SHA256 = sha256(LEANIFY_GRAMMAR_GUIDE.encode("utf-8")).hexdigest()
 
 
 class AlbertError(IntegrityError):
     pass
+
+
+class AlbertUncertified(AlbertError):
+    """The verifier produced evidence without certifying the candidate."""
 
 
 class _ResourceLimit(AlbertError):
@@ -186,13 +223,27 @@ def _run(command: list[str], work: Path, env: dict, deadline: float) -> None:
 
 
 def _ready_reading(report: dict) -> bool:
-    coverage = report["coverage"]
-    results, proofs = coverage["results"], coverage["proofs"]
+    coverage = report.get("coverage") if isinstance(report, dict) else None
+    if not isinstance(coverage, dict):
+        return False
+    results, proofs = coverage.get("results"), coverage.get("proofs")
+    for row in (results, proofs):
+        if not isinstance(row, dict) or any(
+            type(row.get(key)) is not int or row[key] < 0 for key in ("compiled", "prose", "failed")
+        ):
+            return False
+    totals = [coverage.get(key) for key in ("proofsComplete", "proofsTotal")]
+    lists = [report.get(key) for key in ("notDefined", "takenAsGiven", "inputs", "sentences")]
+    if any(type(value) is not int or value < 0 for value in totals) or any(
+        not isinstance(value, list) for value in lists
+    ):
+        return False
     return (results["compiled"] > 0 and results["prose"] == results["failed"] == 0
-            and proofs["prose"] == proofs["failed"] == 0
-            and coverage["proofsComplete"] == coverage["proofsTotal"]
-            and not report["notDefined"] and not report["takenAsGiven"]
-            and not report["inputs"] and not any(row["outcome"] == "failed" for row in report["sentences"]))
+            and proofs["prose"] == proofs["failed"] == 0 and totals[0] == totals[1]
+            and not any(lists[:3]) and all(
+                isinstance(row, dict) and row.get("outcome") in {"compiled", "prose"}
+                for row in lists[3]
+            ))
 
 
 def _source_pin(source: bytes) -> str:
@@ -215,6 +266,16 @@ def _certified(report: dict, source: bytes) -> bool:
                     == f"{NAMESPACE}.Proofs.defined{definition['index']}" for definition in report["definitions"]))
 
 
+_SATISFIABLE_TACTICS = (
+    "first | decide"
+    " | leanify_values 1 | leanify_values 0 | leanify_values 2"
+    " | leanify_values (1 / 2) | leanify_values (-1)"
+    " | leanify_values 1 2 | leanify_values 2 1 | leanify_values 0 1"
+    " | leanify_values 1 6 | leanify_values 3 6 | leanify_values (5 / 2) 2"
+    " | leanify_values 1 2 3 | leanify_values 3 2 1 | leanify_values (-1) 0 1"
+)
+
+
 def _fill_standard_tactics(path: Path) -> None:
     original = _read(path).decode("utf-8")
     compiled = re.sub(
@@ -224,7 +285,7 @@ def _fill_standard_tactics(path: Path) -> None:
     )
     compiled = re.sub(
         r"(theorem satisfied(\d+) : satisfiable\2 := by\n)  unfold satisfiable\2\n  sorry\b",
-        r"\1  first | decide | leanify_values 1 | leanify_values 0", compiled,
+        rf"\1  {_SATISFIABLE_TACTICS}", compiled,
     )
     path.write_text(compiled, encoding="utf-8")
 
@@ -241,7 +302,8 @@ def _vocabulary(source: str) -> str | None:
     return (match[1] or match[2]).replace(" ", "").replace("\t", "") if match else None
 
 
-def _produce(source: bytes, policy: dict, *, certify: bool, timeout: float) -> tuple[dict[str, bytes], str]:
+def _produce(source: bytes, policy: dict, *, certify: bool, timeout: float,
+             check_only: bool = False) -> tuple[dict[str, bytes], str]:
     if not 0 < len(source) <= MAX_TEX or _INCLUDES.search(source):
         raise AlbertError("ALBERT requires one bounded standalone .tex file without external includes")
     vocab = _vocabulary(source.decode("utf-8", errors="strict"))
@@ -252,31 +314,40 @@ def _produce(source: bytes, policy: dict, *, certify: bool, timeout: float) -> t
         (work / "paper.tex").write_bytes(source)
         env = {"HOME": directory, "TMPDIR": directory, "PATH": str(Path(paths["lean"]).parent) + ":/usr/bin",
                "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1"}
-        # ALBERT's exact input entry here uses its existing check/init functions
-        # on the frozen bytes. The default Opus/normalization path is bypassed.
-        convert = (
+        # The runner owns translation. Only Leanify check/init operate on this
+        # exact candidate, followed by local kernel verification.
+        setup = (
             "import json, pathlib, runpy, sys\n"
             "engine = runpy.run_path(sys.argv[1])\n"
             "paper = pathlib.Path('paper.tex')\n"
             "cmd = [sys.argv[2]]\n"
             "vocab = sys.argv[3] or None\n"
+        )
+        check = (
             "report = engine['_run_leanify_check'](cmd, paper, vocab)\n"
             "pathlib.Path('reading.json').write_text(json.dumps(report), encoding='utf-8')\n"
-            "engine['_run_leanify_init'](cmd, paper, 'AlbertPaper', vocab, overwrite=False)\n"
         )
+        arguments = [paths["converter"], paths["engine"], vocab or ""]
         try:
-            _run([sys.executable, "-I", "-B", "-c", convert, paths["converter"], paths["engine"], vocab or ""],
-                 work, env, deadline)
+            _run([sys.executable, "-I", "-B", "-c", setup + check, *arguments], work, env, deadline)
+            reading = _read(_contained(work, "reading.json", True))
+            ready = _ready_reading(json.loads(reading))
+            artifacts = {"reading.json": reading, "paper.tex": source}
+            # Certification needs full reading. Capture the reader's failure
+            # before Leanify init can time out or fail generating a Lean draft.
+            if not check_only and (ready or not certify):
+                initialize = "engine['_run_leanify_init'](cmd, paper, 'AlbertPaper', vocab, overwrite=False)\n"
+                _run([sys.executable, "-I", "-B", "-c", setup + initialize, *arguments], work, env, deadline)
+                for name in LEAN_FILES:
+                    locator = f"lean/{NAMESPACE}/{name}"
+                    artifacts[locator] = _read(_contained(work, locator, True))
         except _ResourceLimit as error:
             raise AlbertError(f"ALBERT conversion stopped ({error})") from error
         lean_project = work / "lean"
         lean_files = lean_project / NAMESPACE
-        names = ["reading.json", *(f"lean/{NAMESPACE}/{name}" for name in LEAN_FILES)]
-        artifacts = {name: _read(_contained(work, name, True)) for name in names}
-        artifacts["paper.tex"] = source
         if _read(work / "paper.tex", MAX_TEX) != source:
             raise AlbertError("ALBERT modified the manuscript copy")
-        if not _ready_reading(json.loads(artifacts["reading.json"])):
+        if not ready:
             return artifacts, "incomplete_reading"
         if not certify:
             return artifacts, "compiled"
@@ -303,11 +374,15 @@ def _produce(source: bytes, policy: dict, *, certify: bool, timeout: float) -> t
         return artifacts, outcome
 
 
-def convert(source: bytes, policy: dict, *, certify: bool = False, timeout: float = TIMEOUT):
-    if installation(Path(policy["root"]), certify=certify) != policy:
+def convert(source: bytes, policy: dict, *, certify: bool = False, timeout: float = TIMEOUT,
+            check_only: bool = False):
+    if certify and check_only:
+        raise ValueError("ALBERT check-only mode cannot certify proofs")
+    verify_libs = certify or bool(policy.get("libraries"))
+    if installation(Path(policy["root"]), certify=verify_libs) != policy:
         raise AlbertError("the local ALBERT installation changed")
-    result = _produce(source, policy, certify=certify, timeout=timeout)
-    if installation(Path(policy["root"]), certify=certify) != policy:
+    result = _produce(source, policy, certify=certify, timeout=timeout, check_only=check_only)
+    if installation(Path(policy["root"]), certify=verify_libs) != policy:
         raise AlbertError("the local ALBERT installation changed during verification")
     return result
 
@@ -316,6 +391,236 @@ def convert(source: bytes, policy: dict, *, certify: bool = False, timeout: floa
 def _verify_source(source: bytes, policy_json: bytes):
     # Cached only in this process. A separate M13 auditor re-runs Lean.
     return convert(source, json.loads(policy_json), certify=True)
+
+
+def _finding_category(message: str) -> str:
+    lowered = message.lower()
+    if "unknown noun:" in lowered:
+        return "substantivo não reconhecido"
+    if "unknown notation" in lowered:
+        return "notação não reconhecida"
+    if "is not defined" in lowered:
+        return "símbolo não definido"
+    if "a contradiction without a hypothesis" in lowered:
+        return "contradição sem hipótese"
+    if "no form reads" in lowered or "is only partly checked" in lowered:
+        return "forma não reconhecida"
+    if "is not read completely" in lowered:
+        return "prova incompleta"
+    if "proof sentence not read" in lowered:
+        return "sentença de prova não lida"
+    if "example sentence not read" in lowered:
+        return "sentença de exemplo não lida"
+    return "diagnóstico de leitura"
+
+
+def _finding_detail(message: str) -> str:
+    """Extract only strict allowlisted technical tokens, never raw manuscript prose."""
+    match = _UNKNOWN_NOUN_RE.search(message)
+    if match:
+        noun = " ".join(match.group(1).lower().split())
+        if noun in _SAFE_NOUNS:
+            return f"noun: {noun}"
+    match = _UNKNOWN_NOTATION_RE.search(message)
+    if match:
+        return f"notation: {match.group(1)}"
+    match = _UNDEFINED_SYMBOL_RE.search(message.strip())
+    if match:
+        return f"symbol: {match.group(1)}"
+    if "a contradiction without a hypothesis" in message.lower():
+        return 'use "Suppose, for contradiction, that ..."'
+    return ""
+
+
+def _format_reading_feedback(report: dict, *, outcome: str, header: str) -> str:
+    report = report if isinstance(report, dict) else {}
+    coverage = report.get("coverage")
+    coverage = coverage if isinstance(coverage, dict) else {}
+    results, proofs = coverage.get("results"), coverage.get("proofs")
+    results = results if isinstance(results, dict) else {}
+    proofs = proofs if isinstance(proofs, dict) else {}
+    text_cov = coverage.get("text")
+    text_cov = text_cov if isinstance(text_cov, dict) else {}
+    findings = report.get("findings")
+    findings = findings if isinstance(findings, list) else []
+    sentences = report.get("sentences")
+    sentences = sentences if isinstance(sentences, list) else []
+    proof_rows = report.get("proofs")
+    proof_rows = proof_rows if isinstance(proof_rows, list) else []
+
+    def count(value):
+        return str(value) if type(value) is int and value >= 0 else "sem contagem"
+
+    if outcome == "open_or_rejected_proof":
+        return (
+            "Diagnóstico da candidata anterior: o Leanify leu os enunciados e provas "
+            f"(resultados lidos: {count(results.get('compiled', 0))}; "
+            f"provas completas: {count(coverage.get('proofsComplete'))} "
+            f"de {count(coverage.get('proofsTotal'))}), mas o kernel Lean deixou "
+            "uma ou mais obrigações abertas ou rejeitadas. Divida as provas em passos "
+            "algébricos e desigualdades mais explícitos e evite hipóteses sem testemunho simples."
+        )
+
+    env_by_line: dict[int, str] = {}
+    env_issues: dict[str, int] = {}
+    env_lines: dict[int, list[int]] = {}
+    for row in sentences:
+        if not isinstance(row, dict):
+            continue
+        env_name = str(row.get("environment", "")).lower()
+        line = row.get("line")
+        end_line = row.get("endLine")
+        env_id = row.get("env")
+        row_outcome = row.get("outcome")
+        if env_name in _SAFE_ENVIRONMENTS and type(line) is int and line > 0:
+            env_by_line.setdefault(line, env_name)
+            if (env_name == "text" and row_outcome == "failed") or (
+                env_name != "text" and row_outcome in {"failed", "prose"}
+            ):
+                env_issues[env_name] = env_issues.get(env_name, 0) + 1
+        if type(env_id) is int and type(line) is int and line > 0:
+            bounds = env_lines.setdefault(env_id, [line, line])
+            bounds[0] = min(bounds[0], line)
+            end = end_line if type(end_line) is int and end_line >= line else line
+            bounds[1] = max(bounds[1], end)
+
+    incomplete_ranges: list[str] = []
+    for proof in proof_rows:
+        if not isinstance(proof, dict) or proof.get("complete") is True:
+            continue
+        env_id = proof.get("env")
+        if type(env_id) is int and env_id in env_lines:
+            lo, hi = env_lines[env_id]
+            incomplete_ranges.append(f"L{lo}-L{hi}" if hi > lo else f"L{lo}")
+        if len(incomplete_ranges) >= _MAX_INCOMPLETE_PROOFS:
+            break
+
+    items: list[str] = []
+    seen: set[tuple[int, str]] = set()
+    for row in findings:
+        if not isinstance(row, dict) or type(row.get("line")) is not int or row["line"] <= 0:
+            continue
+        message = str(row.get("message", ""))
+        category = _finding_category(message)
+        key = (row["line"], category)
+        if key not in seen:
+            seen.add(key)
+            env_name = env_by_line.get(row["line"], "")
+            detail = _finding_detail(message)
+            meta = "; ".join(part for part in (env_name, detail) if part)
+            suffix = f" [{meta}]" if meta else ""
+            items.append(f"L{row['line']} ({category}){suffix}")
+        if len(items) >= _MAX_FEEDBACK_FINDINGS:
+            break
+
+    guides = ", ".join(items) or "sem linhas reportadas"
+    parts = [
+        header,
+        f"Resultados lidos: {count(results.get('compiled', 0))} "
+        f"(falhas: {count(results.get('failed', 0))}, prosa: {count(results.get('prose', 0))}).",
+        f"Provas completas: {count(coverage.get('proofsComplete'))} "
+        f"de {count(coverage.get('proofsTotal'))}.",
+        f"Passos de prova lidos como prosa: {count(proofs.get('prose'))}, "
+        f"falhas em prova: {count(proofs.get('failed', 0))}.",
+    ]
+    if type(text_cov.get("failed")) is int and text_cov["failed"] > 0:
+        parts.append(f"Falhas no texto corrido: {text_cov['failed']}.")
+    if env_issues:
+        by_env = ", ".join(f"{name}={env_issues[name]}" for name in sorted(env_issues))
+        parts.append(f"Pendências por ambiente: {by_env}.")
+    if incomplete_ranges:
+        parts.append(f"Provas incompletas nas linhas: {', '.join(incomplete_ranges)}.")
+    parts.append(f"Primeiros diagnósticos: {guides}.")
+    return " ".join(parts)
+
+
+def _repair_diagnostic(report: dict, source: bytes, summary: str) -> dict:
+    """Identify unread sentence spans without forwarding parser prose."""
+    line_count = len(source.splitlines())
+    spans = set()
+    sentences = report.get("sentences") if isinstance(report, dict) else None
+    for row in sentences if isinstance(sentences, list) else ():
+        if not isinstance(row, dict):
+            continue
+        category = str(row.get("environment", "")).lower()
+        start, end = row.get("line"), row.get("endLine")
+        if (category not in _SAFE_ENVIRONMENTS or type(start) is not int
+                or not 1 <= start <= line_count):
+            continue
+        outcome = row.get("outcome")
+        if outcome == "failed" or (outcome == "prose" and category != "text"):
+            end = end if type(end) is int and start <= end <= line_count else start
+            spans.add((start, end, category, outcome))
+    return {
+        "outcome": "incomplete_reading",
+        "summary": summary,
+        "unread_sentences": [
+            {"lines": [start, end], "environment": category, "outcome": outcome}
+            for start, end, category, outcome in sorted(spans)[:_MAX_REPAIR_LOCATIONS]
+        ],
+        "unread_spans_total": len(spans),
+    }
+
+
+def candidate_reading(root: Path, candidate: str) -> tuple[str, tuple[bytes, dict] | None]:
+    """Project feedback and bind any translation repair to the exact TeX read."""
+    if re.fullmatch(r"c-[0-9a-f]{32}", candidate) is None:
+        raise AlbertError("invalid ALBERT feedback candidate")
+    directory = _contained(root, f"state/albert/{candidate}", True)
+    receipt = json.loads(_read(directory / "receipt.json"))
+    outcome = receipt.get("outcome")
+    if receipt["candidate_id"] != candidate or outcome not in {"incomplete_reading", "open_or_rejected_proof"}:
+        return "", None
+    source_path = _contained(root, f"versions/challengers/{candidate}/latex-source/paper.tex", True)
+    source = _read(source_path, MAX_TEX)
+    if receipt["source_sha256"] != _digest(source):
+        raise AlbertError("ALBERT feedback differs from the manuscript")
+    raw = _read(directory / "reading.json")
+    if receipt["artifacts"].get("reading.json") != _digest(raw):
+        raise AlbertError("ALBERT feedback differs from the recorded reading")
+    report = json.loads(raw)
+    summary = _format_reading_feedback(report, outcome=outcome,
+                                       header="Diagnóstico da candidata submetida ao ALBERT.")
+    repair = (source, _repair_diagnostic(report, source, summary)) if outcome == "incomplete_reading" else None
+    return summary, repair
+
+
+def reading_feedback(root: Path, candidate: str) -> str:
+    return candidate_reading(root, candidate)[0]
+
+
+def baseline_reading(
+    root: Path, champion_id: str = "v0000", *, timeout: float = 30.0,
+) -> tuple[str, tuple[bytes, dict] | None]:
+    """Run deterministic Leanify check on the champion TeX to seed cycle 1 without copying prose."""
+    if re.fullmatch(r"v[0-9]{4}", champion_id) is None:
+        raise AlbertError("invalid ALBERT baseline champion")
+    policy = configured(root)
+    if policy is None:
+        return "", None
+    source_path = _contained(root, f"versions/champion/{champion_id}/latex-source/paper.tex", True)
+    if not source_path.is_file():
+        return "", None
+    source = _read(source_path, MAX_TEX)
+    try:
+        artifacts, outcome = convert(source, policy, certify=False, timeout=timeout, check_only=True)
+    except AlbertError as error:
+        if not isinstance(error.__cause__, _ResourceLimit):
+            raise
+        return f"Diagnóstico inicial indisponível por limite de recursos ({error.__cause__}).", None
+    if outcome != "incomplete_reading":
+        return "", None
+    report = json.loads(artifacts["reading.json"])
+    summary = _format_reading_feedback(
+        report,
+        outcome=outcome,
+        header="Diagnóstico inicial da base atual (números de linha correspondem exatamente ao paper.tex atual).",
+    )
+    return summary, (source, _repair_diagnostic(report, source, summary))
+
+
+def baseline_reading_feedback(root: Path, champion_id: str = "v0000", *, timeout: float = 30.0) -> str:
+    return baseline_reading(root, champion_id, timeout=timeout)[0]
 
 
 def verify_candidate(root: Path, candidate: Path, manifest: dict, *, publish: bool, timeout: float = TIMEOUT) -> list[str]:
@@ -353,5 +658,5 @@ def verify_candidate(root: Path, candidate: Path, manifest: dict, *, publish: bo
         _fsync(dossier.parent)
         _fsync(dossier.parent.parent)
     if outcome != "verified":
-        raise AlbertError(f"ALBERT {outcome}; see {locator}/receipt.json")
+        raise AlbertUncertified(f"ALBERT {outcome}; see {locator}/receipt.json")
     return [f"{locator}/receipt.json"]

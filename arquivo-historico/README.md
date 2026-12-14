@@ -25,6 +25,7 @@ tentativas do runner e dos replays P2520 que mantêm suas raízes originais.
 | [`local/divisibilidade/`](local/divisibilidade) | Preparações de manuscrito, registros de compilação e pacote histórico da primeira promoção, com PDF, HTML e ZIP. |
 | [`local/ensaios-do-juri/`](local/ensaios-do-juri) | Sondagens históricas de ordem cega e suas saídas. |
 | [`local/validacao-offline/`](local/validacao-offline) | Evidência sintética gerada para testar a reorganização. |
+| [`local/arrumar-workers/`](local/arrumar-workers/README.md) | Logs de acompanhamento, snapshots e inventário das execuções da branch. |
 
 ## Como consultar
 

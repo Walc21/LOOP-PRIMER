@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
-- Baseline da última sessão: `60aa49b2f2adf37c8927a531e3d99ee3f5cfbdb1301ea49972ba29df2b4bfc24`
-- Inventário: 491 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (839553 bytes; SHA-256 `a2f3f04a32135272`).
+- Fingerprint atual das fontes: `de491bcc50779ff97ccd9042defed6ff41d3537c26fd5668402b45500183b41c`
+- Baseline da última sessão: `41f95543cb66004e9cdd945b6a373a7b30f0fc66039a989d9d4e0ced68d89eec`
+- Inventário: 498 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (894257 bytes; SHA-256 `332dee93dd13c1ab`).
 
 ## Estado e limites atuais
 
@@ -25,21 +25,20 @@
 
 ## Delta desde o encerramento anterior
 
-- Adicionados: 0; modificados: 0; removidos: 0.
-- Nenhuma diferença de bytes em relação ao snapshot final registrado.
+- Adicionados: 0; modificados: 1; removidos: 0.
+- Modificado: `arquivo-historico/relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md` — `532c1b6ca53a` → `1de2ada25d37`
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 202.
-- `session-69bf8b8a240f3537b228` — ADR-107 adiciona agente Terra de manutenção para paradas registradas
-  - mudança: O runner registra uma janela móvel de cinco minutos. O plano do terminal pode autorizar um diagnóstico via OmniRoute isolado com chatgpt/gpt-6.1-terra. O incidente e a disposição são preservados em state/maintenance.
-  - decisão: Usar a referência de monitoramento do ZIP. O agente opera sobre metadados estruturados, sem edição de código ou retomada da tentativa congelada.
-  - risco: A atribuição automática está ligada à alteração estrutural comprovada do TeX principal. Término abrupto do processo sem registro não aciona o monitor. O transporte remoto não foi exercitado ao vivo.
-- `session-505bda6eb9089e2760d1` — Execução real de limites_matematica com manutenção Terra e teto de dez ciclos
-  - decisão: Usar o PDF e o TeX de Downloads cujos hashes coincidem com o ensaio anterior. Usar OmniRoute com a seleção do repositório, ALBERT, manutenção habilitada e sem limite por sequência sem champion.
-- `session-21186ec477109f9ec78a` — ADR-108 usa LaTeX como fonte operacional com três cópias vinculadas
-  - mudança: A CLI e o runner operacionais recebem paper.tex. O plano e os eventos registram backup, contexto e base para edição com caminhos e SHA-256 próprios.
-  - decisão: O PDF permanece como derivado da verificação de apresentação. As tentativas históricas em PDF mantêm o contrato de auditoria original.
+- Sessões estruturadas registradas: 232.
+- `session-b97070e9cb32558a010e` — Teste real do ADR-123 na branch arrumar-workers. A tentativa attempt-28d604df-8bd1-4a2c-b062-2790b4a7fde4 concluiu um ciclo com o TeX integral.
+  - mudança: A pedido do W31, o operador apontou o Teorema Unicidade do limite no texto congelado. A autorização e os bytes de entrada foram preservados.
+  - decisão: M9 versão 1.2.0 registrou OBSERVING com uma rodada avaliada de cinquenta necessárias. M10 aplicou ARCHIVE_PARETO. A candidata ficou arquivada e o champion foi preservado. O runner parou no limite de um ciclo concluído.
+- `session-633cce6e4d0cbb507f5f` — Organização dos artefatos de execução da branch arrumar-workers desde a criação no reflog em 12/12/2026 às 19h55.
+  - mudança: Movidos 289 arquivos em 15 lotes auxiliares, 14 lotes de acompanhamento e dois relatórios para o acervo histórico. O inventário local relaciona as 15 raízes canônicas e os caminhos anteriores.
+- `session-eac08e428015e6df8ed7` — Consolidação do histórico das 15 tentativas da branch arrumar-workers para publicação com as mudanças do loop.
+  - mudança: Adicionado relatório versionado com tentativas, contagem de ciclos, desfechos e resultados dos júris dos ADRs 122 e 123.
+  - decisão: O acervo privado e as raízes canônicas das tentativas mantêm as políticas de custódia dos ADRs 097 e 098.
 
 ## Roteamento obrigatório por escopo
 

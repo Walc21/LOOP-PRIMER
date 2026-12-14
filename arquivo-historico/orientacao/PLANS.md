@@ -2184,3 +2184,167 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   atualizar os caminhos das ferramentas de checkpoint.
 - Verificar o preflight e um ciclo M13 em uma cópia de validação sem
   acervo. Preservar a evidência offline e conferir também M11 e M14.
+
+## ADR-109 — Contratos dos workers e edição localizada
+
+- Integrar os prompts expandidos à árvore imutável e recomputar os hashes
+  do registro e os snapshots de compilação.
+- Adicionar uma operação de substituição literal única, preservar os
+  formatos legados e validar a integridade estrutural de substituições
+  integrais do TeX principal na admissão de respostas de modelo.
+- Exercitar offline a compilação dos prompts, a projeção do schema,
+  a triagem e a aplicação em staging, incluindo o caso observado no W41.
+- Substituir os arquivos imutáveis byte a byte pelos fornecidos. Ajustar
+  as verificações de layout e os cenários com janelas simuladas, mantendo
+  a guarda de contexto de produção.
+
+## ADR-110 — Enxugar chamadas roteadas
+
+- Usar o schema de transporte uma vez nas chamadas OmniRoute e preservar
+  instruções que o schema não expressa.
+- Exercitar primeiro W41 com recorte determinístico e identidade de contexto
+  auditável. Manter as entradas matemáticas e os limites do plano.
+- Validar offline o payload, o vínculo com a fonte congelada e a execução
+  com ALBERT e respostas simuladas.
+
+## ADR-111 — Continuação após rejeição auditável
+
+- Tratar relatórios de cobertura parcial do ALBERT como leitura incompleta,
+  com artefato local, sem reduzir o critério de certificação.
+- Compilar novamente quando o TeX pedir resolução de referências.
+- Registrar rejeições recuperáveis separadamente de ciclos aprovados.
+  Conferir saldo, idempotência, reinício no champion e limites do plano.
+- Identificar a ativação de W43, manter o schema estrito e testar a
+  instrução de saída mínima com os nomes exigidos pela fase.
+
+## ADR-112 — Corrigir o formato de saída dos workers
+
+- Normalizar a lista vazia no compositor, sem criar edição nem modificar
+  recibos ou propostas congeladas.
+- Projetar o schema de edição localizada e passar ao W31 instruções do
+  Leanify e o diagnóstico verificável de leitura anterior.
+- Validar offline os contratos e monitorar dez novos ciclos OmniRoute
+  com o manuscrito integral.
+
+## ADR-113 — Enunciados e provas de W31 em inglês controlado
+
+- Fixar o idioma e a gramática no contrato de despacho de W31 com ALBERT.
+- Entregar o TeX da base atual ao worker por locator verificado.
+- Validar um enunciado e uma prova em inglês com o ALBERT local,
+  testar a integração offline e acompanhar dez ciclos pela API real.
+
+## ADR-114 — Operações `replace_text` disjuntas, testemunhos ALBERT e diagnóstico de leitura
+
+- Permitir múltiplas operações `replace_text` disjuntas no mesmo arquivo
+  dentro de uma mesma proposta em `synthesis.py` (triagem e aplicação
+  simultânea determinística com validação estrutural do LaTeX), mantendo
+  o bloqueio contra sobreposição entre propostas distintas ou mistura com
+  outras operações mutantes no mesmo arquivo.
+- Ampliar o portfólio determinístico de testemunhos em `_fill_standard_tactics`
+  de `albert.py` para metas `satisfiableK` com múltiplas variáveis, sempre
+  certificadas pelo kernel Lean sem relaxar axiomas ou cobertura.
+- Enriquecer `reading_feedback` em `albert.py` com categorias estruturadas
+  de diagnóstico do Leanify e cobertura de provas/resultados sem copiar
+  prosa bruta da candidata, e cobrir também `open_or_rejected_proof`.
+- Atualizar o contrato de despacho de W31 em `execution.py` e
+  `scientific_brief.py` para orientar operações `replace_text` disjuntas
+  (preâmbulo + todos os blocos de resultados/provas não lidos) e incluir
+  regras concretas da gramática Leanify; adicionar lembrete curto de
+  `requested_validations` para todos os workers no perfil Luna.
+- Validar offline (incluindo `affine-v2.tex` certificado no kernel Lean e
+  `AlbertFullCycleTests`) e executar dez ciclos pela API OmniRoute.
+
+## ADR-115 — Reduzir o trabalho por chamada de W31 e instruir S20
+
+- Vincular o diagnóstico ao ledger e aos pareceres W21/W22 originais.
+- Enxugar o briefing e explicitar a parada após blocos completos. Proibir
+  a redefinição de `proof` quando `amsthm` já o oferece. Corrigir o limite
+  de uma operação no schema de transporte de W31.
+- Materializar uma prévia LaTeX local e limitada do efeito exato da edição
+  de W31 para S20. Explicitar que a adaptação deve preservar a matemática
+  válida e reservar o pedido do gate matemático ao W22.
+- Testar a aprovação técnica com revisão sintética e ALBERT local, então
+  monitorar uma nova tentativa autorizada de dez ciclos.
+
+## ADR-116 — Entrada em inglês antes de M3
+
+- Congelar a seleção de Luna 6 e o contrato de tradução sem despachar no prepare.
+- Proteger fórmulas, estrutura e locators, validar e publicar o derivado
+  com recibo antes do bootstrap. Ligar original e derivado a M3/M7/M13.
+- Preservar a interface de verificação exata do ALBERT e retirar a
+  responsabilidade de tradução integral da tarefa de W31.
+- Validar localmente a montagem, o bloqueio e a propagação da fonte, com
+  respostas simuladas e sem registrar credenciais ou o payload bruto da API.
+
+## ADR-117 — Feedback técnico sanitizado do ALBERT, cola de gramática Leanify e leitura inicial
+
+- Enriquecer `reading_feedback` em `albert.py` com projeção estruturada e
+  sanitizada do `reading.json` (contagem por ambiente, incluindo `example` e
+  falhas no texto corrido, intervalos de linhas de provas incompletas e
+  tokens técnicos permitidos como substantivo/símbolo/notação rejeitados),
+  sempre bloqueando cópia de prosa bruta da candidata.
+- Adicionar `baseline_reading_feedback` em `albert.py` e conectá-lo ao início
+  da execução ALBERT em `scripts/local_loopback_full_cycle.py` para que o
+  ciclo 1 já receba o diagnóstico estruturado da base traduzida (somente
+  `leanify check`, sem certificação Lean).
+- Incorporar uma cola compacta e hash-bound da gramática Leanify
+  (`LEANIFY_GRAMMAR_GUIDE`) no briefing de W31 em `execution.py`, alinhando
+  a instrução de escopo ao gate integral do manuscrito sem alterar os
+  prompts imutáveis, o tradutor do ADR-116 nem o contrato tudo-ou-nada do
+  gate ALBERT.
+- Validar com testes unitários offline (incluindo proteção contra prompt
+  injection no feedback e verificação da cola/escopo) e atualizar o
+  checkpoint de histórico e contexto.
+
+## ADR-118 — Retirar cotas individuais de escrita
+
+- Retirar o teto de W31 e as cotas por worker do perfil Luna direto.
+- Conferir que o prompt é dimensionado pela janela efetiva e que os
+  limites técnicos do plano continuam aplicados.
+- Corrigir a projeção dos termos técnicos e o modo de leitura inicial
+  observados na revisão do ADR-117, com regressões offline.
+
+## ADR-119 — Serializar chamadas e medir o contexto de revisão
+
+- Reproduzir offline a chamada bloqueada a partir da evidência congelada.
+- Serializar por modelo antes da reserva e registrar dimensões do contexto.
+- Eliminar a cópia idêntica do manuscrito no pacote de W21/W22. Testar a
+  concorrência e a reprodução dos dois pedidos sem chamar a API.
+- Inventariar outros componentes duplicados antes de propor remoções.
+
+## ADR-120 — Reduzir redundância sem cortar instruções
+
+- Materializar as vistas de revisão como objetos e deduplicar bases
+  idênticas entre solicitações, mantendo as operações e suas linhas.
+- Retirar entradas de histórico e blackboard que não tragam evidência.
+- Conferir a igualdade das instruções, da base e das operações no replay
+  da candidatura anterior e executar um ciclo real com o TeX integral.
+
+## ADR-121 — Devolver leitura incompleta ao tradutor Luna
+
+- Projetar linhas, ambientes e categorias do diagnóstico do ALBERT,
+  vinculadas aos bytes efetivamente lidos.
+- Congelar a chamada corretiva no plano Luna. Reaproveitar a fila,
+  proteção do TeX e o transporte do tradutor. Registrar a tentativa e a
+  correção separadamente da tradução inicial.
+- Dar a W31 os apontamentos e a prévia da correção, com instruções para
+  propor reparos parciais completos sobre a base atual. Continuar em
+  `incomplete_reading` dentro do plano, preservando champion e gates.
+- Cobrir offline a chamada, preservação do TeX e encaminhamento no loop.
+
+## ADR-122 — Loop de revisão direto no TeX
+
+- Retirar ALBERT, tradução Luna e correção de leitura da preparação,
+  da execução e das instruções dos workers no ciclo padrão.
+- Aplicar a revisão S20 aos trechos matemáticos aceitos no merge e
+  encaminhar a candidata aos gates e ao júri existentes, sem exigir Lean.
+- Verificar offline que o TeX original chega aos workers, que o loop
+  pode continuar e que os perfis AMKL explícitos continuam isolados.
+
+## ADR-123 — Janela mínima para platô global
+
+- Exigir 50 ciclos avaliados consecutivos com ganho abaixo do MDE antes
+  de classificar o platô global. Registrar a fase de observação sem
+  acionar a política de encerramento por platô.
+- Verificar os limites de 49 e 50 ciclos, a interrupção por rejeição,
+  ganhos anteriores dentro da janela e a compatibilidade de auditoria.

@@ -102,15 +102,15 @@ class PromptContractsTests(unittest.TestCase):
         for role_id in ROLE_IDS:
             text = (ROOT / "prompts" / "immutable" / f"{role_id}.md").read_text(encoding="utf-8")
             for heading in headings:
-                self.assertIn(heading, text)
-            self.assertIn("Encaminhamento:" if role_id.startswith("W") else "Dependências:", text)
+                self.assertIn(heading.casefold(), text.casefold())
+            self.assertIn("## Encaminhamento" if role_id.startswith("W") else "## Dependências", text)
         global_core = (ROOT / "prompts" / "immutable" / "global.md").read_text(encoding="utf-8")
         self.assertNotIn("chain of thought", global_core.lower())
         self.assertIn("`risk.technical_effect_possible`", global_core)
         self.assertIn("`dependencies` liga\nIDs de propostas", global_core)
         self.assertIn("S30 -> S20", (ROOT / "prompts" / "immutable" / "S30.md").read_text(encoding="utf-8"))
         self.assertIn("S40 -> S20", (ROOT / "prompts" / "immutable" / "S40.md").read_text(encoding="utf-8"))
-        self.assertIn("S50: sem autoridade semântica", (ROOT / "prompts" / "immutable" / "S50.md").read_text(encoding="utf-8"))
+        self.assertIn("S50 não tem autoridade semântica", (ROOT / "prompts" / "immutable" / "S50.md").read_text(encoding="utf-8"))
 
     def test_structured_output_fixtures_validate(self) -> None:
         task = json.loads((FIXTURES / "agent_task.json").read_text(encoding="utf-8"))

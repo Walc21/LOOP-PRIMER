@@ -37,6 +37,22 @@ REQUIRED_GATES = (
     "manifest_integrity", "correctness_math",
 )
 MAX_TOOL_OUTPUT_BYTES = 1_048_576
+REVIEW_GATE_VERSION = "m7.manuscript-review.1"
+
+
+def manuscript_review_enabled(root: Path) -> bool:
+    path = _contained(Path(root), "run-plan.json")
+    if not path.exists() and not path.is_symlink():
+        return False
+    plan, _ = _read_json(path)
+    if "manuscript_review_gates_sha256" not in plan:
+        return False
+    config = _contained(Path(root), "config/gates.yaml", True)
+    _regular(config)
+    if (_sha(config.read_bytes()) != plan["manuscript_review_gates_sha256"]
+            or _config(Path(root))["correctness_math"]["verifier_version"] != REVIEW_GATE_VERSION):
+        raise IntegrityError("manuscript review gate differs from the frozen plan")
+    return True
 
 
 def _config(root: Path) -> dict[str, dict[str, Any]]:
@@ -384,8 +400,37 @@ def record_math_verification(candidate: str | Path, *, claim_id: str, proposal_i
     return body
 
 
+def _manuscript_reviews(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any],
+                        proposals: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    from .technical_review import approves, needs_review, read_dispositions, request_id
+
+    decision = synthesis["decision"]
+    packet_receipt = decision["packet_receipts"]["S20"]
+    origin = _receipt_origin(manifest, synthesis)
+    packet, _ = _m6_receipt(root, manifest["run_id"], packet_receipt, "department-packet.schema.json",
+                            sender="S20", origin=origin)
+    technical = [proposal for proposal in proposals.values() if needs_review(proposal)]
+    evidence = [Path(packet_receipt["immutable_path"]).relative_to(origin).as_posix()]
+    if not technical:
+        return evidence
+    prefix = "technical:dispositions:"
+    commitments = [locator.removeprefix(prefix) for locator in packet["evidence_locators"]
+                   if locator.startswith(prefix)]
+    if len(commitments) != 1:
+        raise IntegrityError("accepted technical edits require canonical S20 reviews")
+    reviews = read_dispositions(root, packet, commitments[0])
+    for proposal in technical:
+        request = request_id(proposal, decision["proposal_hashes"][proposal["proposal_id"]], manifest["run_id"])
+        if not any(approves(review, proposal) and f"technical:request:{request}" in review["evidence_locators"]
+                   for review in reviews):
+            raise IntegrityError("accepted technical edit lacks its matching S20 approval")
+    return evidence + [f"state/formal/{manifest['run_id']}/cycles/c{manifest['cycle_id']:04d}/technical-dispositions.json"]
+
+
 def _math_approvals(root: Path, manifest: Mapping[str, Any], synthesis: Mapping[str, Any],
                     proposals: Mapping[str, Mapping[str, Any]], *, albert_timeout: float | None = None) -> list[str]:
+    if manuscript_review_enabled(root):
+        return _manuscript_reviews(root, manifest, synthesis, proposals)
     requests = _math_requests(proposals)
     policy = load_evidence_policy(root)
     claims = Blackboard(root).claims(manifest["run_id"])
@@ -523,12 +568,25 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
             entry = _entrypoint(candidate)
             work = Path(tempfile.mkdtemp(prefix="m7-latex-"))
             context["work"] = work
+            args = ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error",
+                    f"-output-directory={work}", entry.name]
+            env = {"HOME": str(work), "TEXINPUTS": ".:", "openin_any": "p", "openout_any": "p"}
+            deadline = time.monotonic() + timeout
             code, output, duration = _run(
-                "pdflatex", ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error",
-                             f"-output-directory={work}", entry.name],
-                candidate=candidate, cwd=entry.parent, timeout=timeout,
-                environment={"HOME": str(work), "TEXINPUTS": ".:", "openin_any": "p", "openout_any": "p"},
+                "pdflatex", args, candidate=candidate, cwd=entry.parent, timeout=timeout, environment=env,
             )
+            if code == 0 and re.search(
+                r"undefined references|undefined citations|Rerun to get cross-references right", output, re.I
+            ):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    code = 124
+                else:
+                    code, output, second_duration = _run(
+                        "pdflatex", args, candidate=candidate, cwd=entry.parent,
+                        timeout=remaining, environment=env,
+                    )
+                    duration += second_duration
             pdf = work / f"{entry.stem}.pdf"
             if code != 0 or not pdf.is_file() or pdf.is_symlink():
                 return False, "technical", "LaTeX compilation failed", code or 1, [], duration
@@ -594,7 +652,9 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
     if gate == "correctness_math":
         evidence = _math_approvals(root, manifest, context["synthesis"], context["proposals"],
                                    albert_timeout=min(timeout, context.get("albert_timeout", timeout)))
-        return True, "scientific", "independent claim-bound mathematical approvals verified", 0, evidence, 0
+        message = ("S20 review of accepted technical proposals verified"
+                   if manuscript_review_enabled(root) else "independent claim-bound mathematical approvals verified")
+        return True, "scientific", message, 0, evidence, 0
     raise IntegrityError("unknown local verifier")
 
 
@@ -664,6 +724,30 @@ def verify_gate_report(root: str | Path, report_locator: str | Path, *,
     return report
 
 
+def recoverable_gate_failure(report: Mapping[str, Any]) -> bool:
+    failures = [gate for gate in report["gates"] if gate["passed"] is False]
+    candidate_checks = {"latex_compile_safe", "render", "pdf_valid", "references_labels", "correctness_math"}
+    return bool(failures) and all(
+        gate["gate_id"] in candidate_checks and gate["exit_code"] == 1 for gate in failures
+    )
+
+
+def verify_cycle_rejection(root: Path, event: Mapping[str, Any]) -> dict[str, Any]:
+    payload = event["payload"]
+    report = verify_gate_report(root, payload["report_locator"])
+    events = DurableStore(root, read_only=True).read_events(report["run_id"])
+    sequence = event["sequence"]
+    if (type(sequence) is not int or not 0 < sequence < len(events)
+            or events[sequence] != event
+            or events[sequence - 1]["state_to"] != "CANDIDATE_BUILT"
+            or event["state_to"] != "CYCLE_REJECTED" or event["run_id"] != report["run_id"]
+            or event["cycle_id"] != report["cycle_id"]
+            or any(payload[key] != report[key] for key in ("candidate_id", "candidate_hash", "candidate_content_hash", "report_hash"))
+            or event["artifact_hashes"] != [report["report_hash"]] or not recoverable_gate_failure(report)):
+        raise IntegrityError("rejected cycle does not bind a recoverable gate report")
+    return report
+
+
 def run_gates(candidate: str | Path, *, adapter: Any | None = None,
               required=REQUIRED_GATES, albert_timeout: float = albert.TIMEOUT) -> dict[str, Any]:
     """Execute the exact local set. Adapters may schedule, never decide."""
@@ -687,6 +771,8 @@ def run_gates(candidate: str | Path, *, adapter: Any | None = None,
             try:
                 ok, classification, output, code, evidence, duration = _check(
                     gate_id, candidate, root, manifest, context, entry["timeout_seconds"])
+            except albert.AlbertUncertified as exc:
+                ok, classification, output, code, evidence, duration = False, "scientific", str(exc), 1, [], 0
             except IntegrityError as exc:
                 ok, classification, output, code, evidence, duration = False, "technical", str(exc), 70, [], 0
             except Exception as exc:  # verifier failure is evidence, not an absent report

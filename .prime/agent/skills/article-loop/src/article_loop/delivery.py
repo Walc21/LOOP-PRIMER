@@ -227,7 +227,11 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
     raw_plan_digest = None
     revision_limit = 0
     formal_cooperation = False
+    manuscript_review = False
     if strict:
+        from .gates import manuscript_review_enabled
+
+        manuscript_review = manuscript_review_enabled(root)
         plan_path = _contained(root, "run-plan.json", exists=True)
         _require(plan_path.stat().st_size <= 1_048_576, "configured inference plan exceeds bounds")
         plan = json.loads(plan_path.read_bytes())
@@ -250,7 +254,8 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         roles = scope["roles"]
         authorization = projected["authorization"] or {}
         _require(
-            settings is not None and scope["max_run_cost_microunits"] == ledger.max_run_cost_microunits
+            (settings is not None or manuscript_review)
+            and scope["max_run_cost_microunits"] == ledger.max_run_cost_microunits
             and ledger.currency == scope["currency"]
             and authorization.get("config_hash") == ledger.config_hash
             and authorization.get("routing_policy_hash") == registry.policy_hash
@@ -350,13 +355,25 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         _require(discards.keys() <= calls, "a discarded worker lacks a reconciled receipt")
 
     contexts = {cycle_id: (synthesis, record)}
-    if settings is not None and cycle_id:
+    if (settings is not None or manuscript_review) and cycle_id:
         for relative in ("state/checkpoints", "state/decisions", "state/locks", "state/snapshots",
                          "versions/champion", "versions/pareto", "versions/rejected"):
             _require(_contained(root, relative, exists=True).is_dir(), "missing historical delivery directory")
         finalizer = TransactionalFinalizer(root)
         current_store = finalizer.store
+        rejected = {event["cycle_id"]: event for event in events if event["state_to"] == "CYCLE_REJECTED"}
         for cycle in range(cycle_id):
+            if cycle in rejected:
+                from .gates import verify_cycle_rejection
+
+                report = verify_cycle_rejection(root, rejected[cycle])
+                candidate = _contained(root, f"versions/challengers/{report['candidate_id']}", exists=True)
+                manifest = _read_canonical_json(candidate / "manifest.json", "rejected candidate manifest")
+                path = _contained(root, manifest["merge_receipt_locator"], exists=True)
+                prior = M7Pipeline(root)._validated_synthesis(
+                    {"synthesis_hash": manifest["synthesis_hash"], "frozen_bytes": path.read_bytes()})
+                contexts[cycle] = prior, None
+                continue
             decision, decision_hash = finalizer._load_decision(run_id, cycle)
             finalizer.store = _HistoricalStore(current_store, cycle)
             past, manifest, _ = finalizer._revalidate_evidence(decision, run_id, cycle)
@@ -385,7 +402,7 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         expected = {receipt["sender_role"] for receipt in proposal_receipts.values()
                     if execution.enabled
                     and execution.departments.get(f"S{receipt['sender_role'][1]}0") == "routed"}
-        if settings is not None:
+        if settings is not None or manuscript_review:
             for envelope in proposal_receipts.values():
                 if envelope["sender_role"] in {"W21", "W22"}:
                     proposal, _ = _m6_receipt(root, run_id, envelope, "agent-proposal.schema.json")

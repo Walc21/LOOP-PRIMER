@@ -535,6 +535,11 @@ consolidam propostas e aplicam as dependências obrigatórias com S20. Filhos RL
 futuros retornam resumo ou referência por `agent_message` compatível e artefato
 detalhado em arquivo canônico; `rlm(...)` nunca devolve resposta.
 
+O loop padrão usa o TeX integral no idioma de entrada. M3 congela e
+indexa a fonte. S20 revisa as propostas de efeito técnico antes do
+merge, e o júri avalia a correção matemática no manuscrito. Os perfis
+formais AMKL exigem seleção explícita.
+
 O merge é o único escritor que constrói o challenger em workspace isolado. Ele
 ocorre antes dos gates determinísticos e do júri cego. A decisão canônica só
 opera sobre um challenger já construído e avaliado. O finalizador transacional
