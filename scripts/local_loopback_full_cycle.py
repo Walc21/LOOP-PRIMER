@@ -1314,8 +1314,7 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         checked_local = [targets[target_id].get("model_context_tokens") is not None
                          for target_id, target in registry.targets.items() if target.local]
         # ADR-072: an authenticated catalog check; it never sends an inference.
-        models = set(_luna_models(registry))
-        gateway = (inspect_luna_catalog(tuple(sorted(models)))
+        gateway = (inspect_luna_catalog(_luna_models(registry))
                    if not skip_luna_catalog and scope.get("gateway_endpoint") == LUNA_20128_ENDPOINT
                    else None)
         return {

@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `41f95543cb66004e9cdd945b6a373a7b30f0fc66039a989d9d4e0ced68d89eec`
-- Registrado em: `2026-12-14T00:52:33Z`
-- Git: branch `arrumar-workers`, HEAD `6eb3647c99fa`
+- Fingerprint das fontes: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
+- Registrado em: `2026-12-14T01:05:09Z`
+- Git: branch `arrumar-workers`, HEAD `dd036faffa74`
 - Arquivos relevantes: 498
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-13 | 206 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-13 | 207 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -345,6 +345,7 @@
 | `1ebef5049` | 2026-12-13 | sem marco explícito | Corrige contratos dos workers e registra teste real com ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
 | `51a0ab08e` | 2026-12-13 | sem marco explícito | Corrige W31, replace_text disjunto e certificação ALBERT (ADR-114) | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/scie… |
 | `6eb3647c9` | 2026-12-13 | sem marco explícito | PRECISO SOCAR O ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/infe… |
+| `dd036faff` | 2026-12-13 | sem marco explícito | Simplifica o loop e registra o histórico das execuções | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
 
 ## Decisões arquiteturais
 
@@ -10794,3 +10795,29 @@
 |---|---|---|---|
 | added | `arquivo-historico/relatorios/historico-execucoes-arrumar-workers.md` | `-` | `36ffff6d9c21` |
 | modified | `arquivo-historico/INDICE.md` | `d28be88b5622` | `43403067e609` |
+
+### 2026-12-14T01:05:09Z — Validação pré-merge do PR 86 e ajuste do preflight para usar a lista de modelos Luna já normalizada.
+
+- Session ID: `session-ffdfe9ff193701374018`
+- Fingerprint final: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
+- Git final: `dd036faffa74`; status relevante: 1 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- Removida a deduplicação e ordenação redundantes após a retirada do tradutor. O preflight consulta o catálogo com a saída canônica de _luna_models.
+
+**Decisões**
+
+- Validação executada localmente porque GitHub Actions está desativado no repositório.
+
+**Validações**
+
+- A descoberta local executou 899 testes carregados, com 893 aprovados e 6 skips. Dez módulos exigiram o diretório do pacote no PYTHONPATH. A reexecução desses módulos aprovou 98 testes, com 8 skips, e a revalidação do runner e do terminal aprovou mais 32 testes.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `arquivo-historico/relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md` | `532c1b6ca53a` | `1de2ada25d37` |
+| modified | `scripts/local_loopback_full_cycle.py` | `35b326bd860e` | `0841344abddd` |

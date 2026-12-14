@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `de491bcc50779ff97ccd9042defed6ff41d3537c26fd5668402b45500183b41c`
-- Baseline da última sessão: `41f95543cb66004e9cdd945b6a373a7b30f0fc66039a989d9d4e0ced68d89eec`
+- Fingerprint atual das fontes: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
+- Baseline da última sessão: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
 - Inventário: 498 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (894257 bytes; SHA-256 `332dee93dd13c1ab`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (895825 bytes; SHA-256 `818df99873f8c687`).
 
 ## Estado e limites atuais
 
@@ -25,20 +25,20 @@
 
 ## Delta desde o encerramento anterior
 
-- Adicionados: 0; modificados: 1; removidos: 0.
-- Modificado: `arquivo-historico/relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md` — `532c1b6ca53a` → `1de2ada25d37`
+- Adicionados: 0; modificados: 0; removidos: 0.
+- Nenhuma diferença de bytes em relação ao snapshot final registrado.
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 232.
-- `session-b97070e9cb32558a010e` — Teste real do ADR-123 na branch arrumar-workers. A tentativa attempt-28d604df-8bd1-4a2c-b062-2790b4a7fde4 concluiu um ciclo com o TeX integral.
-  - mudança: A pedido do W31, o operador apontou o Teorema Unicidade do limite no texto congelado. A autorização e os bytes de entrada foram preservados.
-  - decisão: M9 versão 1.2.0 registrou OBSERVING com uma rodada avaliada de cinquenta necessárias. M10 aplicou ARCHIVE_PARETO. A candidata ficou arquivada e o champion foi preservado. O runner parou no limite de um ciclo concluído.
+- Sessões estruturadas registradas: 233.
 - `session-633cce6e4d0cbb507f5f` — Organização dos artefatos de execução da branch arrumar-workers desde a criação no reflog em 12/12/2026 às 19h55.
   - mudança: Movidos 289 arquivos em 15 lotes auxiliares, 14 lotes de acompanhamento e dois relatórios para o acervo histórico. O inventário local relaciona as 15 raízes canônicas e os caminhos anteriores.
 - `session-eac08e428015e6df8ed7` — Consolidação do histórico das 15 tentativas da branch arrumar-workers para publicação com as mudanças do loop.
   - mudança: Adicionado relatório versionado com tentativas, contagem de ciclos, desfechos e resultados dos júris dos ADRs 122 e 123.
   - decisão: O acervo privado e as raízes canônicas das tentativas mantêm as políticas de custódia dos ADRs 097 e 098.
+- `session-ffdfe9ff193701374018` — Validação pré-merge do PR 86 e ajuste do preflight para usar a lista de modelos Luna já normalizada.
+  - mudança: Removida a deduplicação e ordenação redundantes após a retirada do tradutor. O preflight consulta o catálogo com a saída canônica de _luna_models.
+  - decisão: Validação executada localmente porque GitHub Actions está desativado no repositório.
 
 ## Roteamento obrigatório por escopo
 
