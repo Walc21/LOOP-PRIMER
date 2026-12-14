@@ -859,10 +859,10 @@
       "sha256": "62472b1e646e04e9708fa0679494c327fb8a12fa41a3812af9568a77c90e89b8"
     },
     "arquivo-historico/relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md": {
-      "bytes": 8375,
+      "bytes": 8460,
       "kind": "text",
       "lines": 107,
-      "sha256": "532c1b6ca53a94b3ef6338b0526ec6d82ba1e167a83f165079c138afb33d7b01"
+      "sha256": "1de2ada25d37ff601ab83a93d5f1079403bcc48db7b80be5bdcc1c2ca130481f"
     },
     "arquivo-historico/relatorios/relatorio-w31-albert-2026-12-13.md": {
       "bytes": 6743,
@@ -2863,10 +2863,10 @@
       "sha256": "d1a4144105480a644aa159c9fc3bb1d2c953a318b581429082294dedf60fd2ab"
     },
     "scripts/local_loopback_full_cycle.py": {
-      "bytes": 152141,
+      "bytes": 152097,
       "kind": "text",
-      "lines": 2686,
-      "sha256": "35b326bd860ef9b829c081488b8bcb4ffbd50855c85423562c56eca8336b3852"
+      "lines": 2685,
+      "sha256": "0841344abddd5f0b2aa0e22ad35f2f6d009c7657a12b663ad4ec07042f04e51a"
     },
     "scripts/loop_primer_terminal.py": {
       "bytes": 23891,
@@ -2989,58 +2989,16 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "41f95543cb66004e9cdd945b6a373a7b30f0fc66039a989d9d4e0ced68d89eec",
+  "fingerprint": "27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d",
   "git": {
     "available": true,
     "branch": "arrumar-workers",
-    "head": "6eb3647c99fa04eff2ab3de6d36dad55965c0997",
+    "head": "dd036faffa745d9fe03e0ffb5382a537eb0a5882",
     "status": [
-      " M .prime/agent/skills/article-loop/src/article_loop/albert.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/amkl/timing.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/delivery.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/diagnosis.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/execution.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/gates.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/inference.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/latex_source.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/latex_translation.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/maintenance_harness/monitor.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/observability.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/orchestrator.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/policy.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/refocus.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/scientific_brief.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/technical_review.py",
-      " M arquivo-historico/INDICE.md",
-      " M arquivo-historico/README.md",
-      " M arquivo-historico/orientacao/PLANS.md",
-      " M config/schemas/diagnosis-manifest.schema.json",
-      " M config/schemas/diagnosis.schema.json",
-      " M config/schemas/observability-event.schema.json",
-      " M control/test_albert.py",
-      " M control/test_contracts.py",
-      " M control/test_local_loopback_full_cycle.py",
-      " M control/test_loop_primer_terminal.py",
-      " M control/test_m10_policy_finalization.py",
-      " M control/test_m1251_dual_execution.py",
-      " M control/test_m9_diagnosis.py",
-      " M control/test_watch_loop_cycles.py",
-      " M docs/architecture.md",
-      " M docs/decisions.md",
-      " M docs/examples/amkl-inference-omniroute-luna-direct.yaml",
-      " D docs/execucoes/relatorio-w31-albert-2026-12-13.md",
-      " M docs/runbook.md",
-      " M scripts/local_loopback_full_cycle.py",
-      " M scripts/loop_primer_terminal.py",
-      " M scripts/watch_loop_cycles.py",
-      "?? .prime/agent/skills/article-loop/src/article_loop/model_dispatch.py",
-      "?? arquivo-historico/relatorios/historico-execucoes-arrumar-workers.md",
-      "?? arquivo-historico/relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md",
-      "?? arquivo-historico/relatorios/relatorio-w31-albert-2026-12-13.md"
+      " M scripts/local_loopback_full_cycle.py"
     ]
   },
-  "recorded_at": "2026-12-14T00:52:33Z",
+  "recorded_at": "2026-12-14T01:05:09Z",
   "schema_version": "1.0.0",
-  "session_id": "session-eac08e428015e6df8ed7"
+  "session_id": "session-ffdfe9ff193701374018"
 }
