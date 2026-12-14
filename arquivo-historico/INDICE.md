@@ -2,6 +2,19 @@
 
 Este índice registra a procedência dos lotes e os caminhos canônicos das tentativas.
 
+## Execuções da branch arrumar-workers
+
+O [histórico versionado das execuções](relatorios/historico-execucoes-arrumar-workers.md)
+lista os desfechos das 15 tentativas e os resultados dos júris.
+
+O [índice local da branch](local/arrumar-workers/README.md) reúne os lotes
+de acompanhamento desde a criação em 12 de dezembro de 2026 e aponta para
+as 15 tentativas em suas raízes canônicas. O acervo inclui o ciclo que
+terminou em `ARCHIVE_PARETO` e o diagnóstico das tentativas anteriores.
+
+- [Teste de W31 em inglês com ALBERT](relatorios/relatorio-w31-albert-2026-12-13.md).
+- [Validação histórica do ADR-117](relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md).
+
 ## Planejamento, handoffs e relatórios
 
 | Caminho original | Caminho no acervo | Arquivos |

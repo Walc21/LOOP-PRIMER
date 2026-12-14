@@ -673,17 +673,25 @@ class Orchestrator:
         scope=sorted(set([f"role:{role}", *entry["inputs"]]))
         if state.get("source_copies"):
             from . import albert
+            from .gates import manuscript_review_enabled
+            from .latex_source import MAX_TEX_BYTES
 
-            if role == "W31" and albert.configured(self.root) is not None:
+            manuscript_review = manuscript_review_enabled(self.root)
+            if role == "W31" and (manuscript_review or albert.configured(self.root) is not None):
                 from .evaluation import _candidate_content_hash
-                from .synthesis import _contained
+                from .synthesis import _contained, _regular
 
                 tex = _contained(champion, "latex-source/paper.tex", True)
-                digest = _hash(albert._read(tex, albert.MAX_TEX))
+                info = _regular(tex)
+                if info.st_size > MAX_TEX_BYTES:
+                    raise OrchestrationError("W31 source exceeds the manuscript limit")
+                digest = _hash(tex.read_bytes())
                 manifest = json.loads(_contained(champion, "manifest.json", True).read_bytes())
                 if _candidate_content_hash(champion, manifest) != state["base_hash"]:
                     raise OrchestrationError("W31 source differs from the admitted champion")
                 source_inputs = [f"readonly:amkl:{digest}:{tex}"]
+            elif manuscript_review and role == "W41":
+                source_inputs = [f"readonly:{champion / 'latex-source/paper.tex'}"]
             else:
                 context = self.root / state["source_copies"]["context"]["relative_path"]
                 source_inputs = [f"readonly:{context}"]

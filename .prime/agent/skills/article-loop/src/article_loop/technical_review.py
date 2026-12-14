@@ -58,6 +58,20 @@ def request_view(root, run, cycle):
     return None
 
 
+def empty_review_proposal(role, cycle, base_hash, prompt_version):
+    from .amkl.operational import identity
+
+    proposal = {
+        "schema_version": "1.1.0", "role_id": role, "cycle_id": cycle, "base_hash": base_hash,
+        "prompt_version": prompt_version, "scope": ["S20:review"],
+        "evidence_locators": ["technical:no-eligible-request"], "affected_claims": [],
+        "dependencies": [], "requested_validations": [], "confidence": 0,
+        "patch_or_operations": {"kind": "no_op", "justification": "Sem proposta técnica elegível nesta fase."},
+        "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
+    }
+    return {**proposal, "proposal_id": "noop-" + identity(proposal)[:48]}
+
+
 def request_locator(root, state):
     from .amkl.operational import _location, identity
     binding = _binding(state)
@@ -66,6 +80,40 @@ def request_locator(root, state):
         raise IntegrityError("S20 technical request view does not match the cycle")
     path = _location(Path(root), state["run_id"], state["cycle_id"], "technical-requests.json")
     return f"readonly:amkl:{identity(view)}:{path}"
+
+
+def prompt_evidence(view):
+    """Keep exact review operations and share identical base files in the prompt."""
+    from collections import Counter
+
+    counts = Counter((path, body) for row in view["requests"] for path, body in row["before"].items())
+    shared = {key: f"base-{index}" for index, key in enumerate(
+        (key for key, count in counts.items() if count > 1), start=1)}
+    rows = []
+    for row in view["requests"]:
+        bases = row["before"]
+        operations = []
+        for operation in row["operations"]:
+            item = dict(operation)
+            if operation["op"] == "replace_text":
+                source = bases[operation["target"]]
+                match = operation["match"]
+                start = source.find(match)
+                if start < 0 or source.find(match, start + 1) >= 0:
+                    raise IntegrityError("technical prompt cannot locate its exact replacement")
+                first = source.count("\n", 0, start) + 1
+                item["source_lines"] = [first, first + match.rstrip("\n").count("\n")]
+            operations.append(item)
+        rows.append({**row, "operations": operations, "before": {
+            path: {"base_ref": shared[path, body]} if (path, body) in shared else body
+            for path, body in bases.items()
+        }})
+    projected = {**view, "requests": rows}
+    if shared:
+        projected["shared_bases"] = {
+            ref: {"target": path, "text": body} for (path, body), ref in shared.items()
+        }
+    return projected
 
 
 def _latex_preview(root, champion, operations, before):
@@ -105,6 +153,7 @@ def _latex_preview(root, champion, operations, before):
 
 def freeze_requests(orchestrator, state, champion):
     from . import albert
+    from .gates import manuscript_review_enabled
     from .amkl.operational import _freeze, _location, canonical, identity
     from .evaluation import _candidate_content_hash
     from .inference import ModelRegistry
@@ -113,6 +162,7 @@ def freeze_requests(orchestrator, state, champion):
     if pending_workers(state, [role for role in WORKERS if role not in REVIEWERS]):
         raise IntegrityError("technical request view requires settled producer workers")
     root = orchestrator.root
+    manuscript_review = manuscript_review_enabled(root)
     manifest = json.loads(_contained(champion, "manifest.json", True).read_bytes())
     if _candidate_content_hash(champion, manifest) != state["base_hash"]:
         raise IntegrityError("technical review source differs from the admitted base")
@@ -141,7 +191,7 @@ def freeze_requests(orchestrator, state, champion):
             }
             item = {"id": identifier, **binding, "operations": operations, "before": before,
                     "affected_claims": proposal["affected_claims"]}
-            if (role == "W31" and albert.configured(root) is not None
+            if (role == "W31" and (manuscript_review or albert.configured(root) is not None)
                     and all(op["op"] == "replace_text" and op["target"] == _PAPER for op in operations)):
                 item["latex_preview"] = _latex_preview(root, champion, operations, before[_PAPER])
             size = len(canonical(item))
@@ -161,14 +211,9 @@ def freeze_requests(orchestrator, state, champion):
     )
     if any("latex_preview" in item for item in eligible):
         instructions += (
-            " For a W31 repair, latex_preview is local compiler evidence for the exact proposed TeX. "
-            "The frozen Leanify style is available when leanify_style_sha256 is present. "
-            "The requested repair is conversion of an existing result and proof to controlled English "
-            "for Leanify. Preserving a valid original proof is required. Judge whether the proposal "
-            "preserves its meaning, uses recognized result/proof environments and improves readability "
-            "for Leanify. A complete conversion of one result and proof is useful even when other "
-            "blocks remain. Reject invalid mathematics, a failed build or a preamble-only repair. "
-            "The ALBERT gate on the merged manuscript checks formal correctness."
+            " For W31 edits, latex_preview records the compile result of the exact proposed TeX. "
+            "Check each edited claim against its stated hypotheses and the reasoning in its proof. "
+            "Reject a failed build or a mathematically unsupported change."
         )
     view = {"cycle": _binding(state), "requests": eligible, "ineligible": omitted,
             "instructions": instructions}

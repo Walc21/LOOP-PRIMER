@@ -193,14 +193,15 @@ def collect(attempt: Path) -> dict:
         "attempt": attempt.name, "run_id": run_id, "execution_status": phase,
         "outcome": result.get("status"), "cycles": rows,
         **({"translation": (
-            "published" if runner.latex_translation.RECEIPT in files else
-            "unfinished" if runner.latex_translation.DISPATCH in files and phase in {"finished", "interrupted"} else
-            "dispatched" if runner.latex_translation.DISPATCH in files else "waiting"
+            "published" if "state/latex-translation/receipt.json" in files else
+            "unfinished" if "state/latex-translation/dispatch.json" in files and phase in {"finished", "interrupted"} else
+            "dispatched" if "state/latex-translation/dispatch.json" in files else "waiting"
         )} if plan.get("translation") else {}),
         "log_records": dict(Counter(event["event_type"] for event in logs)),
         "log_timeline": [{
             **{key: event[key] for key in ("sequence", "occurred_at", "event_type", "level", "event_hash")},
-            **{key: event["payload"][key] for key in ("cycle_id", "role_id", "call_id", "reason_code")
+            **{key: event["payload"][key] for key in ("cycle_id", "role_id", "call_id", "reason_code",
+                                                     "estimate_tokens", "limit", "model")
                if key in event["payload"]},
         } for event in logs],
         "log_sources": sorted(path for path in files if path.startswith("logs/") or _LOG_NAME.search(path)),

@@ -4,7 +4,9 @@ import io
 import json
 from contextlib import redirect_stdout
 from pathlib import Path
+import select
 import shutil
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
@@ -14,10 +16,51 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import watch_loop_cycles as monitor
 
 from article_loop.observability import StructuredLogger
+from article_loop.model_dispatch import wait_for_model
 from article_loop.store import DurableStore, State
 
 
 class WatchLoopCyclesTests(TestCase):
+    def test_model_dispatch_waits_across_processes_and_rechecks_stop(self):
+        with TemporaryDirectory() as sandbox:
+            root = Path(sandbox)
+            directory = root / "dispatch"
+            source = ROOT / ".prime/agent/skills/article-loop/src"
+            child = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from article_loop.model_dispatch import wait_for_model
+with wait_for_model(Path(sys.argv[2]), sys.argv[3], lambda: None,
+                    on_wait=lambda: print("waiting", flush=True)):
+    print("entered", flush=True)
+"""
+            with wait_for_model(directory, "chatgpt/gpt-6-luna", lambda: None):
+                queued = subprocess.Popen(
+                    [sys.executable, "-c", child, str(source), str(directory), "gpt-6-luna"],
+                    stdout=subprocess.PIPE, text=True,
+                )
+                try:
+                    self.assertTrue(select.select([queued.stdout], [], [], 10)[0])
+                    self.assertEqual(queued.stdout.readline().strip(), "waiting")
+                    self.assertIsNone(queued.poll())
+                    other = subprocess.run(
+                        [sys.executable, "-c", child, str(source), str(directory), "gpt-5.6-luna"],
+                        capture_output=True, text=True, timeout=10, check=True,
+                    )
+                    self.assertEqual(other.stdout.strip(), "entered")
+                    stopped = mock.Mock(side_effect=[None, None, ValueError("STOP")])
+                    with self.assertRaisesRegex(ValueError, "STOP"):
+                        with wait_for_model(directory, "gpt-6-luna", stopped):
+                            self.fail("a stopped waiter acquired the model")
+                except BaseException:
+                    queued.kill()
+                    queued.communicate()
+                    raise
+            output, _ = queued.communicate(timeout=10)
+            self.assertEqual(queued.returncode, 0)
+            self.assertEqual(output.strip(), "entered")
+
     def test_follow_indexes_rotations_and_leaves_attempt_unchanged(self):
         with TemporaryDirectory() as sandbox:
             root = Path(sandbox)

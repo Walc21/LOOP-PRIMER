@@ -73,7 +73,7 @@ def _objective(policy: Mapping[str, Any] | None) -> list[str]:
     return lines
 
 
-def _responsibility(root: Path, role_id: str, mode: str) -> list[str]:
+def _responsibility(root: Path, role_id: str, mode: str, *, manuscript_review: bool = False) -> list[str]:
     from .amkl.operational import _PRODUCERS, _REVIEWERS
 
     config = _role(root, role_id)
@@ -81,7 +81,10 @@ def _responsibility(root: Path, role_id: str, mode: str) -> list[str]:
              f"Role {role_id}: {config.get('name', role_id)} "
              f"(department: {config.get('department', 'n/a')}); activation mode {mode}.",
              f"Specialty: {config.get('responsibility', 'n/a')}"]
-    if role_id in _PRODUCERS:
+    if manuscript_review:
+        lines.append("Work directly on the manuscript within your specialty and cite the text "
+                     "that supports any mathematical claim, proof step or objection.")
+    elif role_id in _PRODUCERS:
         lines.append(
             "You are a formal production role: investigate the objective (and any target "
             "assigned in your AMKL view), formulate intermediate and partial results and "
@@ -269,18 +272,21 @@ def _no_op_contract(proofs: bool = False) -> list[str]:
 
 def compile_brief(root: str | Path, task: Mapping[str, Any], *,
                   schema_in_transport: bool = False) -> str:
+    from .gates import manuscript_review_enabled
+
     root = Path(root)
+    manuscript_review = manuscript_review_enabled(root)
     role_id = str(task["role_id"])
     policy = load_policy(root)
     objectives = len((policy or {}).get("formalizations") or [])
     tree = champion_tree(root, str(task["base_hash"]))
     scope = candidate_edit_scope(tree) if tree is not None else None
     sections = [
-        _objective(policy),
-        _responsibility(root, role_id, str(task.get("activation_mode", "RUN"))),
-        _state(root, str(task["run_id"]), int(task["cycle_id"]), objectives),
-        _assignment(root, role_id),
-        _admission_rules(root, str(task["run_id"]), role_id),
+        [] if manuscript_review else _objective(policy),
+        _responsibility(root, role_id, str(task.get("activation_mode", "RUN")), manuscript_review=manuscript_review),
+        [] if manuscript_review else _state(root, str(task["run_id"]), int(task["cycle_id"]), objectives),
+        [] if manuscript_review else _assignment(root, role_id),
+        [] if manuscript_review else _admission_rules(root, str(task["run_id"]), role_id),
         _review_contract(root, role_id, str(task["run_id"]), int(task["cycle_id"])),
         [] if schema_in_transport else _payload_contract(
             root, role_id, str(task["run_id"]), int(task["cycle_id"])

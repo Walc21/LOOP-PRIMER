@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from hashlib import sha256
 from http.client import HTTPException
@@ -100,7 +101,7 @@ class Maintenance:
                                           "status": status, **({"role": role} if role else {})}))
 
     def stop(self, outcome, *, cycle, guard, ledger, champion=None, candidate=None, report=None,
-             synthesis=None, proposals=(), worker_state=None):
+             synthesis=None, proposals=(), worker_state=None, wait_for_dispatch=None):
         status = outcome["status"]
         if status not in {"blocked", "gates_failed", "stopped"} or "terminal_correction" in outcome:
             return None
@@ -136,9 +137,13 @@ class Maintenance:
                     raise MaintenanceError("open reservations")
         except (ValueError, RuntimeError):
             return self._finish(descriptor, {"status": "held"})
-        self._write("dispatch", {"incident_sha256": descriptor, "model": MODEL})
         try:
-            diagnosis, usage = diagnose(context)
+            with wait_for_dispatch(MODEL) if wait_for_dispatch is not None else nullcontext():
+                guard()
+                if ledger is not None:
+                    ledger.assert_new_inference_permitted()
+                self._write("dispatch", {"incident_sha256": descriptor, "model": MODEL})
+                diagnosis, usage = diagnose(context)
         except (OSError, HTTPException, InferenceError, ValueError) as error:
             return self._finish(descriptor, {"status": "unavailable", "error": type(error).__name__})
         result = {"status": "diagnosed", "diagnosis": diagnosis, "usage": usage}
@@ -167,7 +172,8 @@ def read_return(root, plan):
 
     previous = _read(_contained(root, "run-plan.json"))
     if any(previous.get(name) != plan.get(name) for name in
-           ("source", "source_zip", "albert_sha256", "albert_gates_sha256", "math_evidence_policy_sha256")):
+           ("source", "source_zip", "manuscript_review_gates_sha256", "albert_sha256",
+            "albert_gates_sha256", "math_evidence_policy_sha256")):
         raise MaintenanceError("a fonte ou o verificador diverge da tentativa devolvida")
     result = _read(_contained(root, f"{_DIRECTORY}/result.json"), sealed=True)
     incident = _read(_contained(root, f"{_DIRECTORY}/incident.json"), sealed=True)

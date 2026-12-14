@@ -1310,7 +1310,14 @@ class OperationalAMKL:
 
 def locally_skipped_review(root: Path, run: str, cycle: int, proposal: Mapping[str, Any]) -> bool:
     """Recompute that a reviewer receipt is the local no-object outcome, for M13."""
+    from ..gates import manuscript_review_enabled
+    from ..technical_review import empty_review_proposal, request_view
+
     role = proposal.get("role_id")
+    if role in _REVIEWERS and manuscript_review_enabled(root):
+        view = request_view(root, run, cycle)
+        return (view is not None and view["requests"] == [] and proposal == empty_review_proposal(
+            role, cycle, proposal["base_hash"], proposal["prompt_version"]))
     path = _location(root, run, cycle, role + ".json") if role in _REVIEWERS else None
     if path is None or not path.exists():
         return False

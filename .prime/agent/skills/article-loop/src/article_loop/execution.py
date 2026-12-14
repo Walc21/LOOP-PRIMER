@@ -126,15 +126,44 @@ class MaterializedContext:
     context_hash: str
     estimated_tokens: int
 
-    def prompt_fragment(self) -> str:
+    def prompt_fragment(self, *, technical_role: str | None = None) -> str:
+        items = [item.public() for item in self.items]
+        if technical_role is not None:
+            items = _review_prompt_items(items, technical_role)
         value = {
             "task_id": self.task_id,
             "privacy_mode": self.privacy_mode,
-            "items": [item.public() for item in self.items],
+            "items": items,
             "omitted_binary_locators": list(self.omitted_binary_locators),
             "context_hash": self.context_hash,
         }
+        if technical_role is not None:
+            return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return canonical_bytes(value).decode("ascii")
+
+
+def _review_prompt_items(items: list[dict], role: str) -> list[dict]:
+    from .technical_review import prompt_evidence
+
+    projected = []
+    for item in items:
+        source = item["source"]
+        locator = item["locator"]
+        if source == "closed-view" and locator.startswith("blackboard:"):
+            if json.loads(item["text"]) == [{"locator": locator}]:
+                continue
+        if source.startswith("state/formal/") and locator.startswith("readonly:history:sha256:"):
+            if source.endswith(f"/history-{role}.json") and json.loads(item["text"])["receipts"] == []:
+                continue
+        if (source.startswith("state/formal/") and locator.startswith("readonly:amkl:")
+                and source.rsplit("/", 1)[-1] in {f"{role}.json", "technical-requests.json"}):
+            data = json.loads(item["text"])
+            if source.endswith("/technical-requests.json"):
+                data = prompt_evidence(data)
+            projected.append({**{key: value for key, value in item.items() if key != "text"}, "data": data})
+        else:
+            projected.append(item)
+    return projected
 
 
 class ContextMaterializer:
@@ -385,6 +414,16 @@ class ContextMaterializer:
             remaining_source_bytes -= sum(len(item.text.encode("utf-8")) for item in resolved)
             if binary:
                 omitted.append(locator)
+        if task["role_id"] in {"W21", "W22"}:
+            source = next((item for item in items if item.source.startswith("artifacts/extracted/")
+                           and item.source.endswith("/context.tex")), None)
+            review = next((item for item in items if item.locator.startswith("readonly:amkl:")
+                           and item.source.startswith("state/formal/")
+                           and item.source.endswith("/technical-requests.json")), None)
+            if source is not None and review is not None:
+                requests = json.loads(review.text)["requests"]
+                if requests and all(row["before"].get("latex-source/paper.tex") == source.text for row in requests):
+                    items.remove(source)
         if omitted and not items:
             raise ExecutionError("binary PDF locator has no authorized extracted text companion")
         identity = {
@@ -635,7 +674,6 @@ class DualExecutionController:
         self.feedback = feedback
         self.maintenance_handoff = maintenance_handoff
         self.prior_rejected_gates: tuple[str, ...] = ()
-        self.albert_reading_feedback = ""
 
     def _workspace_inputs(
         self, run_id: str, role: str, child: Mapping[str, Any],
@@ -767,15 +805,14 @@ class DualExecutionController:
             context_limit = min(target.context_limit for target in targets)
             max_output = min(target.max_output_tokens for target in targets)
             managed_generation = self.registry.generation is not None
-            from . import albert
+            from .gates import manuscript_review_enabled
 
-            repairs_manuscript = role == "W31" and albert.configured(self.root) is not None
-            if repairs_manuscript and self.registry.uses_luna_messages:
-                max_output = min(max_output, 6_000)
+            manuscript_review = manuscript_review_enabled(self.root)
+            reviews_statements = manuscript_review and role == "W31"
             editorial_source = None
             if role == "W41" and self.registry.uses_luna_messages and state.get("source_copies"):
-                source_path = self.root / state["source_copies"]["context"]["relative_path"]
-                editorial_source = f"readonly:{source_path}"
+                editorial_source, = [locator for locator in task["input_locators"]
+                                     if locator.endswith(("/context.tex", "/latex-source/paper.tex"))]
             try:
                 context = self.materializer.materialize(
                     task, view, privacy_mode=self.policy.remote_content_mode,
@@ -785,6 +822,10 @@ class DualExecutionController:
             except ContextMaterializationExceeded:
                 if not self.registry.context_only:
                     raise
+                runtime.ledger.logger.emit("inference_context_blocked", {
+                    "role_id": role, "cycle_id": task["cycle_id"], "reason_code": "materialize_context",
+                    "limit": context_limit,
+                })
                 state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
                 continue
             system_prompt = None
@@ -796,8 +837,17 @@ class DualExecutionController:
                     raise ExecutionError("compiled worker prompt differs from its immutable instructions")
                 compiled_prompt = compiled_prompt[len(prefix):]
             if editorial_source is None:
-                prompt = compiled_prompt + "\n\n# Materialized authorized context\n" + context.prompt_fragment()
-                if state.get("source_copies") and not repairs_manuscript:
+                technical_role = role if self.registry.uses_luna_messages and role in {"W21", "W22"} else None
+                prompt = (compiled_prompt + "\n\n# Materialized authorized context\n"
+                          + context.prompt_fragment(technical_role=technical_role))
+                if technical_role is not None:
+                    prompt += (
+                        "\nIn the technical evidence, source_lines are the original lines of each literal match. "
+                        "A before entry with base_ref points to the exact file in shared_bases. "
+                        "The evidence SHA-256 identifies the original frozen view.\n"
+                    )
+                if (state.get("source_copies") and not reviews_statements
+                        and any(item.source.endswith("/context.tex") for item in context.items)):
                     prompt += (
                         "\n\n# LaTeX source\n"
                         "The frozen context.tex supplies the manuscript context. Cite its physical lines "
@@ -815,9 +865,6 @@ class DualExecutionController:
                     f"Fonte: {item.locator}\n{item.text}"
                 )
             if task["requested_output_schema"] == "agent-proposal.schema.json":
-                from .latex_translation import RECEIPT as TRANSLATION_RECEIPT
-
-                translated_manuscript = (self.root / TRANSLATION_RECEIPT).is_file()
                 output_instruction = (
                     "\n\n# Routed model output contract\n"
                     "Return the scientific proposal payload as one JSON object. Do not emit protocol "
@@ -839,60 +886,26 @@ class DualExecutionController:
                         "Em `requested_validations`, informe [] ou apenas IDs curtos de gate "
                         "(máx. 128 caracteres cada), nunca frases explicativas.\n"
                     )
-                if role != "W22" and albert.configured(self.root) is not None:
-                    output_instruction += "O pedido do gate correctness_math é feito pelo W22.\n"
-                if translated_manuscript:
-                    output_instruction += "Keep the prose of manuscript edits in English.\n"
-                if repairs_manuscript:
+                if manuscript_review:
                     output_instruction += (
-                        "\nO gate local do ALBERT já está habilitado. Use requested_validations: [] "
-                        "se não precisar de outro gate. Se precisar, informe apenas IDs de gates, "
-                        "sem justificativas nesse campo.\n"
-                        "For this ALBERT task, repair the existing LaTeX. Write every edited mathematical "
-                        "statement and every proof step in controlled English inside the replacement value. "
-                        "Preserve hypotheses, quantifiers, conclusions, labels and the proof argument. "
-                        "ALBERT checks the merged TeX. Do not generate Lean proof terms for this task.\n"
+                        "Trabalhe no idioma do manuscrito. Para editar um trecho de LaTeX, "
+                        "use replace_text com um match literal e único na base atual.\n"
+                    )
+                if reviews_statements:
+                    output_instruction += (
+                        "Justifique cada reparo ou fortalecimento pelos enunciados e hipóteses "
+                        "do texto. Preserve os passos válidos da prova e explicite mudanças de "
+                        "escopo. Marque edições matemáticas com technical_effect_possible: true "
+                        "para revisão do S20.\n"
                     )
                 if system_prompt is None:
                     prompt += output_instruction
                 else:
                     system_prompt += output_instruction
-                if editorial_source is None and not repairs_manuscript:
+                if editorial_source is None:
                     prompt += compile_brief(
                         self.root, task, schema_in_transport=self.registry.uses_luna_messages,
                     )
-                if repairs_manuscript:
-                    if translated_manuscript:
-                        prompt += (
-                            "\n\n# English source\n"
-                            "The admitted manuscript is already translated. Do not retranslate the article. "
-                            "Repair only a local result or proof that Leanify cannot read.\n"
-                        )
-                    prompt += (
-                        "\n\n# Correção verificável pelo ALBERT\n"
-                        "The task covers existing unread results even with no AMKL targets: "
-                        "o ALBERT deriva a obrigação formal do LaTeX. Start with a short, self-contained "
-                        "unread result and its entire existing proof. Submit that complete repair promptly. "
-                        "Include further complete blocks if ready within this response. ALBERT checks the "
-                        "entire candidate after merge. Record any blocks still pending briefly in scope. "
-                        "The materialized latex-source/paper.tex is the exact editable base. "
-                        "Use disjoint replace_text operations with literal unique matches. "
-                        "Include a separate preamble operation only when a changed result or proof needs it. "
-                        "Keep the existing environment if its printed name in \\newtheorem is a recognized "
-                        "English kind such as Theorem or Lemma. Put proof immediately after the result. "
-                        "Reuse proof from amsthm and never redeclare proof. For any new environment name, "
-                        "declare it once in the preamble, sharing the original counter. The runner provides the frozen "
-                        "Leanify style when available. Use the appropriate vocabulary if adding the package. "
-                        "Keep surrounding prose in its original language. "
-                        "Write one assertion per sentence. Bind variables before use: "
-                        "Let $x$ be a real number. Assume that $x>0$. Then $x^2>0$. "
-                        "Use explicit quantified formulas in place of prose such as 'has limits' or "
-                        "'accumulation point', and use \\coloneqq for local definitions. "
-                        "Keep all steps. Use technical_effect_possible: true for a manuscript edit so "
-                        "S20 can review it. Return no_op if you have no complete block to submit. "
-                    )
-                    if self.albert_reading_feedback:
-                        prompt += "\n" + self.albert_reading_feedback
 
             if self.prior_rejected_gates:
                 prompt += (
@@ -903,7 +916,7 @@ class DualExecutionController:
                 if role in {"W31", "W32", "W33"} and "correctness_math" in self.prior_rejected_gates:
                     prompt += (
                         " Em uma edição matemática, preserve hipóteses e conclusões. "
-                        "Use a gramática que o Leanify consegue verificar em resultados e provas."
+                        "Justifique os passos da prova para revisão do S20."
                     )
                 if role == "W51" and "references_labels" in self.prior_rejected_gates:
                     prompt += " Confira chaves de citações e rótulos referenciados no documento."
@@ -960,7 +973,11 @@ class DualExecutionController:
                 if outcome is None:
                     state = await orchestrator.mark_failed(run_id, role, "operator_declined_input_clarification")
                     continue
-            except InferenceContextExceeded:
+            except InferenceContextExceeded as error:
+                runtime.ledger.logger.emit("inference_context_blocked", {
+                    "role_id": role, "cycle_id": task["cycle_id"], "reason_code": "compile_request",
+                    "estimate_tokens": error.estimated_input, "limit": error.context_limit,
+                })
                 state = await orchestrator.mark_failed(run_id, role, "context_overflow_before_dispatch")
                 continue
             except InferenceSchemaRejected as rejected:

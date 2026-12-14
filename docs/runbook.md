@@ -35,80 +35,31 @@ padrão é `~/.local/bin`, que precisa estar no `PATH`. Execute `loop-primer`
 em um terminal interativo. A tela pede a chave sem exibi-la, oferece os IDs
 do [catálogo da interface](examples/omniroute-terminal-models.json) e permite
 alterar os 15 workers, os três jurados e o meta-revisor separadamente.
+No modo `--context-only`, os workers compartilham a regra de geração pela
+janela do modelo. A saída disponível é calculada a partir do espaço restante
+depois das mensagens e do schema da chamada.
+O runner usa `runtime/model-dispatch/` para aguardar o modelo ficar
+livre antes da admissão. Tentativas simultâneas no mesmo checkout
+compartilham essa espera para o mesmo modelo. O monitor registra
+`inference_waiting_model` e `inference_context_blocked`; no bloqueio
+durante a compilação, o evento inclui a estimativa e a janela declarada.
 Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no
 `.env` local, Enter conserva a chave. O preset em `runtime/loop-primer-preset.json`
 lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
 
-Informe um arquivo `.tex` completo em UTF-8. Use PgUp e PgDn para percorrer o
-plano e conferir o SHA-256 do original congelado. No perfil Luna com ALBERT
-e `--context-only`, a confirmação `INICIAR` autoriza uma chamada a
-`chatgpt/gpt-6-luna` para traduzir a prosa para inglês antes do M3. A
-tradução preserva fórmulas, comandos, chaves e identificadores dos
-ambientes. O TeX em inglês vira a cópia de contexto e a base para edição.
-O original continua arquivado com seus bytes. Os metadados da chamada
-e a identidade da tradução ficam em `state/latex-translation/` na tentativa.
-Caso o tradutor falhe ou modifique regiões protegidas, a tentativa para
-antes de abrir o ciclo. Uma devolução de manutenção reutiliza a tradução
-já verificada da tentativa de origem.
+Informe um arquivo `.tex` completo em UTF-8. Use PgUp e PgDn para percorrer
+o plano e conferir o SHA-256 do original congelado. O M3 indexa o
+manuscrito no idioma de entrada e fornece aos workers `context.tex` em
+modo somente leitura. Os workers propõem operações sobre a base canônica
+`latex-source/paper.tex`. O S20 revisa as mudanças técnicas e o júri cego
+avalia as candidatas que passam pelos gates locais, incluindo compilação
+LaTeX, PDF, referências, integridade e pendências matemáticas críticas.
 
-Os workers recebem `context.tex` em modo somente leitura e propõem
-operações sobre `latex-source/paper.tex`. M3 indexa as linhas, seções,
-equações e referências da fonte de trabalho.
-
-O terminal usa a instalação local do ALBERT por padrão. O runner gera a
-configuração AMKL baseline e envia ao ALBERT o `.tex` canônico de cada candidata
-no gate matemático. O modo automático admite um `.tex` autônomo em UTF-8,
-com os enunciados e as provas na gramática do Leanify. O ALBERT verifica
-os bytes canônicos da candidata pelo Leanify e pelo kernel do Lean.
-Uma leitura incompleta ou uma prova aberta impede a
-aprovação. Os arquivos gerados ficam em `state/albert/<id-da-candidata>/`
-na tentativa. Para fornecer seus próprios JSONs, use `loop-primer --manual-lean`.
-Use `--formal-cooperation` para o perfil de apêndice certificado em um ciclo.
-
-Sem opção `vocab`, o Leanify usa `math`, que carrega o vocabulário de todos os
-campos e pode atingir o limite de memória da auditoria. Declare no `.tex` os
-campos que o artigo usa. O exemplo de aritmética usa
-`\usepackage[vocab=core]{leanify}`. O runner congela o `leanify.sty` da
-instalação do ALBERT quando disponível. O gate distingue `memory_limit`
-de prova aberta.
-Durante a verificação, o adaptador acompanha a memória residente anônima e
-compartilhada do grupo de processos e o encerra ao medir 3 GiB nessa contagem.
-
-A instalação padrão é `/home/victor/Projetos/ALBERT`. Use `--albert-root`
-para outra instalação local. A certificação requer a toolchain fixada pelo
-Leanify e os módulos Leanify e Mathlib já compilados. O runner usa esse
-ambiente local e bloqueia a preparação se os módulos essenciais faltarem.
-Em uma instalação com as fontes das dependências disponíveis, o alvo
-`lake --no-cache build +Leanify.Certify:olean` na pasta `ALBERT/leanify`
-prepara esses módulos. A primeira compilação pode ser demorada.
-Em Linux com systemd de usuário, um exemplo com teto de 6 GiB no grupo de
-compilação, swap limitado e rede IP desabilitada é:
-
-```bash
-systemd-run --user --wait --pipe --collect --working-directory="$PWD" \
-  -p MemoryMax=6G -p MemoryHigh=5G -p MemorySwapMax=256M -p CPUQuota=450% \
-  -p NoNewPrivileges=yes -p RestrictAddressFamilies=AF_UNIX -p LimitCORE=0 \
-  env LEAN_NUM_THREADS=4 "$(command -v lake)" --no-cache build +Leanify.Certify:olean
-```
-
-Para testar a geração do Lean sem preparar ou iniciar uma tentativa, execute
-a partir da raiz do checkout:
-
-```bash
-.venv/bin/python scripts/local_loopback_full_cycle.py formalize-albert \
-  --tex /caminho/paper.tex --output /caminho/saida-nova
-```
-
-`--certify` acrescenta a tentativa de certificação pelo kernel. A prévia sem
-essa opção produz os `.lean` e o relatório de leitura do Leanify.
-Com os módulos compilados, o teste abaixo percorre um ciclo a partir dos
-arquivos de entrada do terminal, usando ALBERT e Lean reais com respostas
-sintéticas de modelos:
-
-```bash
-LOOP_PRIMER_TEST_ALBERT_ROOT=/home/victor/Projetos/ALBERT \
-  .venv/bin/python -m unittest control.test_albert.AlbertFullCycleTests
-```
+O perfil de revisão do ADR-122 opera com o manuscrito original, sem
+tradução automática ou certificação formal. A opção `--manual-lean`
+seleciona um perfil AMKL explícito com os JSONs da configuração e da
+política matemática. Os planos históricos com ALBERT ou tradução podem
+ser inspecionados com `status` e com o monitor.
 
 Deixe o total em branco para rodar sem teto por contagem. O terminal usa
 `--context-only`, com contabilidade de uso e geração dimensionada pelo contexto.
@@ -166,12 +117,16 @@ do processo sem registro não produz diagnóstico automático.
 O progresso também pode ser consultado pelo comando
 `.venv/bin/python scripts/local_loopback_full_cycle.py cycle-status --attempt-id ID`.
 O status mostra separadamente os ciclos concluídos e rejeitados. Em uma
-tentativa terminal com ALBERT no modo `--context-only`, uma falha
+tentativa de revisão de manuscrito no modo `--context-only`, uma falha
 recuperável da candidata fecha o ciclo como `CYCLE_REJECTED`. A tentativa
 preserva o relatório, usa o mesmo champion no próximo ciclo e informa
 aos workers os gates que falharam. O limite de ciclos inclui as
 rejeições. STOP, reservas abertas ou incertas e falhas de integridade
 continuam bloqueando novos despachos.
+
+O diagnóstico de `GLOBAL_PLATEAU` exige 50 ciclos avaliados consecutivos
+com ganho abaixo do limiar. Antes disso, indícios de platô global ficam
+em `OBSERVING` e a política avalia a candidata pelas regras usuais.
 
 ### Monitorar uma tentativa
 
@@ -195,28 +150,10 @@ runner nem escrever na árvore da tentativa.
 
 Para uma nova tentativa, preencha o [JSON de modelos Luna](examples/luna-models.json)
 com um ID `chatgpt/<modelo>` para cada um dos 19 papéis. Use um host Linux
-com OmniRoute em `127.0.0.1:20128`, Poppler, o ambiente Lean
-fixado na configuração AMKL e os comandos `unshare`, `ip` e `setpriv`.
-Forneça `OMNIROUTE_API_KEY` no ambiente do processo pelo seu meio local de
-credenciais. Execute a partir da raiz do checkout.
-
-Defina `SOURCE_DIR` como o diretório de entrada com `paper.tex`. Aponte
-`AMKL_CONFIG` e `MATH_POLICY` para os
-dois JSON da tentativa. A política matemática atestada precisa identificar
-uma formalização e o mesmo ambiente Lean da configuração AMKL. Os
-[templates de entrada](templates-entrada.md#entradas-fornecidas-pelo-operador)
-detalham os campos, hashes e vínculos com o artigo.
-Para usar o modo ALBERT pela linha de comando, passe `--albert-root` ao
-`prepare` no lugar de `--amkl-config` e `--math-policy`.
-
-Obtenha o `environment_sha256` a partir da toolchain instalada, indicada
-por `LEAN_TOOLCHAIN`. Se a configuração usar imports ou raízes adicionais,
-repita `--import-module` e `--import-root` conforme o ambiente da tentativa.
-
-```bash
-.venv/bin/python scripts/amkl.py --lean-toolchain "$LEAN_TOOLCHAIN" \
-    --library-id amkl-local status
-```
+com OmniRoute em `127.0.0.1:20128`, pdfLaTeX, Poppler e os comandos
+`unshare`, `ip` e `setpriv`. Forneça `OMNIROUTE_API_KEY` no ambiente
+do processo pelo seu meio local de credenciais. Execute a partir da raiz
+do checkout. Defina `SOURCE_DIR` como o diretório de entrada com `paper.tex`.
 
 ```bash
 luna() {
@@ -228,8 +165,7 @@ LUNA_MODELS=docs/examples/luna-models.json
 .venv/bin/python scripts/local_loopback_full_cycle.py validate-luna-models \
     --luna-models "$LUNA_MODELS" --amkl-cycles 1
 luna prepare --luna-models "$LUNA_MODELS" \
-    --source-dir "$SOURCE_DIR" --amkl-config "$AMKL_CONFIG" \
-    --math-policy "$MATH_POLICY" --amkl-cycles 1
+    --source-dir "$SOURCE_DIR" --context-only --cycle-limit 1
 ```
 
 Copie o `attempt_id` devolvido por `prepare` para `ATTEMPT_ID`.
@@ -243,6 +179,11 @@ o mesmo perfil do terminal. Ele dispensa cotas de execução e deixa respostas
 recusadas com consumo conciliado fora do ciclo atual.
 Se a rota declarada deve chamar diretamente os modelos configurados,
 inclua `--skip-luna-catalog` no `prepare`. O plano congela essa escolha.
+Para selecionar um perfil formal AMKL, forneça `--amkl-config` e
+`--math-policy` com os JSONs da tentativa. A política atestada deve
+referenciar o mesmo ambiente Lean da configuração AMKL. Consulte o
+[contrato de entrada](templates-entrada.md#entradas-fornecidas-pelo-operador).
+
 Para o perfil de apêndice certificado em um ciclo, habilite
 `certified_appendix` na política matemática, selecione `partial` ou
 `complete` em AMKL e configure um alvo para cada um de W31, W32 e W33, na

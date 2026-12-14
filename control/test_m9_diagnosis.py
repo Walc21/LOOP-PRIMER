@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
@@ -259,14 +260,17 @@ class M9DiagnosisTests(unittest.TestCase):
                 preferred_winner=preferred_winner,
                 juror_adapters=jurors,
             )
-            diagnosis = diagnose_cycle(
-                self.root,
-                self.run_id,
-                cycle_id=0,
-                candidate_id=m8["manifest"]["candidate_id"],
-                window_size=window_size,
-                mde=mde,
-            )
+            # Replay consumers still support global plateau published by the old rule.
+            version = "1.1.0" if classification == "GLOBAL_PLATEAU" else "1.2.0"
+            with patch("article_loop.diagnosis.SCHEMA_VERSION", version):
+                diagnosis = diagnose_cycle(
+                    self.root,
+                    self.run_id,
+                    cycle_id=0,
+                    candidate_id=m8["manifest"]["candidate_id"],
+                    window_size=window_size,
+                    mde=mde,
+                )
             self.assertEqual(diagnosis["classification"], classification)
             return diagnosis
 
@@ -581,9 +585,8 @@ class M9DiagnosisTests(unittest.TestCase):
         self.assertIn("S40", focus)
 
     def test_classification_global_plateau(self):
-        # 3 cycles in window, uniform stagnation across all dimensions
         series = []
-        for cid in range(3):
+        for cid in range(50):
             series.append(CycleRecord(
                 cycle_id=cid, candidate_id=f"v000{cid+1}", candidate_content_hash="a" * 64, base_hash="b" * 64,
                 gate_report={"overall_pass": True, "correctness_math_pass": True, "gates": []},
@@ -594,10 +597,18 @@ class M9DiagnosisTests(unittest.TestCase):
                 correctness_math_pass=True, overall_outcome="tie", challenger_eligible=False,
                 active_issues=[],
             ))
-        cls_res, signals, rec_mode, focus = classify_cycle_progress(series, window_size=3, mde=0.25)
-        self.assertEqual(cls_res, "GLOBAL_PLATEAU")
-        self.assertEqual(rec_mode, "SHIFT")
-        self.assertIn("general_refocus", focus)
+        for window in (1, 3):
+            with self.subTest(window=window):
+                for history in (series[:49], series[1:]):
+                    classification, signals, mode, _ = classify_cycle_progress(history, window_size=window)
+                    self.assertEqual((classification, mode), ("OBSERVING", "RUN"))
+                    self.assertIn("insufficient_history_for_global_plateau:49<50", signals)
+                classification, _, mode, focus = classify_cycle_progress(series, window_size=window)
+                self.assertEqual((classification, mode, focus), ("GLOBAL_PLATEAU", "SHIFT", ["general_refocus"]))
+                prior_gain = replace(series[0], dimension_scores_challenger=dict.fromkeys(DIMENSIONS, 4.0))
+                classification, signals, _, _ = classify_cycle_progress([prior_gain, *series[1:]], window_size=window)
+                self.assertEqual(classification, "OBSERVING")
+                self.assertIn("global_plateau_window_not_stagnant:50", signals)
 
     def test_incomplete_window_does_not_invent_plateau(self):
         # Single cycle with zero delta and window_size=3 must NOT return GLOBAL_PLATEAU
@@ -960,7 +971,7 @@ class M9DiagnosisTests(unittest.TestCase):
             "W43": {"mode": "FREEZE"},
         }
         series = []
-        for cycle_id in range(3):
+        for cycle_id in range(50):
             challenger_scores = {d: 3.5 for d in DIMENSIONS}
             challenger_scores["semantic_precision"] = 1.0
             challenger_scores["clarity"] = 1.0
@@ -1111,10 +1122,10 @@ class M9DiagnosisTests(unittest.TestCase):
 
         diagnosis = json.loads(diagnosis_path.read_text(encoding="utf-8"))
         diagnosis.update({
-            "classification": "GLOBAL_PLATEAU",
+            "classification": "LOCAL_PLATEAU",
             "signals": ["forged:classification"],
             "recommended_mode": "SHIFT",
-            "focus": ["general_refocus"],
+            "focus": ["S20", "W22"],
         })
         diagnosis["diagnosis_id"] = _diagnosis_id_for(diagnosis)
         diagnosis_bytes = _json(diagnosis)

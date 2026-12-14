@@ -1,27 +1,20 @@
-"""One authorized, write-once Luna translation before LaTeX ingestion."""
+"""Read and verify archived Luna translations for historical attempts."""
 
 from __future__ import annotations
 
 import hashlib
-import http.client
 import json
 import os
 from pathlib import Path
 import re
 import stat
-from tempfile import NamedTemporaryFile
-from urllib.parse import urlsplit
 
 from .gateway_evidence import LUNA_20128_ENDPOINT
-from .gateway_isolation import gateway_network_isolated
-from .inference import InferenceError, _decode_model_content, credential_usable
 from .ingestion import IngestionError, _managed_child
-from .store import DurableStore
 
 MODEL = "chatgpt/gpt-6-luna"
 TIMEOUT = 360
 _MAX_WIRE = 56_000
-_MAX_RESPONSE = 160_000
 _USAGE_FIELDS = {"prompt_tokens", "completion_tokens"}
 _DIRECTORY = "state/latex-translation"
 TRANSLATED_TEX = f"{_DIRECTORY}/paper.tex"
@@ -195,19 +188,16 @@ def _request(original: str) -> tuple[bytes, list[str], list[str]]:
     template = "".join(part + f"⟦LPT{index}⟧" for index, part in enumerate(prose[:-1])) + prose[-1]
     schema = {"type": "object", "properties": {"tex": {"type": "string"}},
               "required": ["tex"], "additionalProperties": False}
+    data = {"template": template, "protected": locked}
     wire = _json({"model": MODEL, "stream": False, "messages": [
         {"role": "system", "content": _PROMPT},
-        {"role": "user", "content": _json({"template": template, "protected": locked}).decode("utf-8")},
+        {"role": "user", "content": _json(data).decode("utf-8")},
     ], "response_format": {"type": "json_schema", "json_schema": {
         "name": "english_latex", "strict": True, "schema": schema,
     }}})
     if len(wire) > _MAX_WIRE:
         raise TranslationError("LaTeX translation exceeds the single-call context allowance")
     return wire, prose, locked
-
-
-def validate_input(original: str) -> None:
-    _request(original)
 
 
 def _restore(template: str, original_parts: list[str], locked: list[str]) -> bytes:
@@ -232,49 +222,6 @@ def _restore(template: str, original_parts: list[str], locked: list[str]) -> byt
     return data
 
 
-def _exchange(wire: bytes, credential: str, request_id: str, timeout: int) -> tuple[str, dict]:
-    endpoint = urlsplit(LUNA_20128_ENDPOINT)
-    connection = http.client.HTTPConnection("127.0.0.1", endpoint.port, timeout=timeout)
-    try:
-        connection.connect()
-        connection.auto_open = 0
-        connection.request("POST", endpoint.path, body=wire, headers={
-            "Host": endpoint.netloc, "Authorization": "Bearer " + credential,
-            "Content-Type": "application/json", "Accept": "application/json",
-            "Cache-Control": "no-store", "Idempotency-Key": request_id,
-        })
-        with connection.getresponse() as response:
-            if response.status != 200:
-                raise TranslationError(f"OmniRoute rejected the translator request (HTTP {response.status})")
-            raw = response.read(_MAX_RESPONSE + 1)
-    finally:
-        connection.close()
-    if len(raw) > _MAX_RESPONSE or credential.encode() in raw:
-        raise TranslationError("invalid translator response length or data")
-    result = _decode_model_content(raw.decode("utf-8"))
-    if not isinstance(result, dict) or result.get("model") not in {MODEL, MODEL.removeprefix("chatgpt/")}:
-        raise TranslationError("translator response identifies a different model")
-    choices = result.get("choices")
-    if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
-        raise TranslationError("translator must return exactly one choice")
-    choice = choices[0]
-    message = choice.get("message")
-    if (choice.get("finish_reason") != "stop" or not isinstance(message, dict)
-            or message.get("tool_calls") or not isinstance(message.get("content"), str)):
-        raise TranslationError("translator did not return a completed LaTeX response")
-    payload = _decode_model_content(message["content"])
-    if (not isinstance(payload, dict) or set(payload) != {"tex"}
-            or not isinstance(payload["tex"], str) or credential in payload["tex"]):
-        raise TranslationError("translator response does not satisfy the LaTeX contract")
-    usage = result.get("usage")
-    if (not isinstance(usage, dict)
-            or any(type(usage.get(key)) is not int or usage[key] < 0 for key in _USAGE_FIELDS)
-            or ("total_tokens" in usage and (type(usage["total_tokens"]) is not int
-                                             or usage["total_tokens"] != sum(usage[key] for key in _USAGE_FIELDS)))):
-        raise TranslationError("translator returned no reconcilable token usage")
-    return payload["tex"], {key: usage[key] for key in sorted(_USAGE_FIELDS)}
-
-
 def _sealed(root: Path, locator: str, maximum: int) -> bytes:
     path = _managed_child(root, locator)
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -287,77 +234,6 @@ def _sealed(root: Path, locator: str, maximum: int) -> bytes:
     if len(data) != info.st_size:
         raise TranslationError("translation artifact changed while reading")
     return data
-
-
-def _publish(root: Path, locator: str, data: bytes) -> None:
-    path = _managed_child(root, locator)
-    store = DurableStore(root)
-    if not path.parent.exists():
-        path.parent.mkdir(mode=0o700)
-        store._fsync_directory(path.parent.parent)
-    with NamedTemporaryFile(dir=path.parent, prefix=".tmp-", delete=False) as temporary:
-        staging = Path(temporary.name)
-        try:
-            temporary.write(data)
-            temporary.flush()
-            os.fchmod(temporary.fileno(), 0o400)
-            os.fsync(temporary.fileno())
-            if path.exists() or path.is_symlink():
-                raise TranslationError("translation artifact already exists")
-            os.replace(staging, path)
-            store._fsync_directory(path.parent)
-        finally:
-            staging.unlink(missing_ok=True)
-
-
-def translate(root: Path, plan: dict, original: bytes, plan_hash: str, guard, *, timeout: int) -> None:
-    from .latex_source import checked_text
-
-    if plan.get("translation") != policy() or _sha(original) != plan["source"]["sha256"]:
-        raise TranslationError("LaTeX translation differs from the admitted plan")
-    text = checked_text(original)
-    wire, prose, locked = _request(text)
-    credential = os.environ.get("OMNIROUTE_API_KEY")
-    if not gateway_network_isolated() or not credential_usable(credential) or credential.encode() in wire:
-        raise TranslationError("translator requires the authorized isolated OmniRoute route")
-    dispatch = {"plan_sha256": plan_hash, "original_sha256": _sha(original),
-                "request_sha256": _sha(wire), "model": MODEL}
-    path = _managed_child(root, DISPATCH)
-    guard()
-    if path.exists() or path.is_symlink():
-        raise TranslationError("a translator call was already dispatched for this attempt")
-    _publish(root, DISPATCH, _json(dispatch))
-    try:
-        response, usage = _exchange(wire, credential, _sha(_json(dispatch)), min(timeout, TIMEOUT))
-        translated = _restore(response, prose, locked)
-    except (OSError, http.client.HTTPException, InferenceError, ValueError) as error:
-        if isinstance(error, TranslationError):
-            raise
-        raise TranslationError("translator dispatch ended without a usable response") from error
-    guard()
-    _publish_result(root, dispatch, translated, usage)
-
-
-def _publish_result(root: Path, dispatch: dict, translated: bytes, usage: dict) -> None:
-    _publish(root, TRANSLATED_TEX, translated)
-    _publish(root, RECEIPT, _json({**dispatch, "version": 1, "translated_sha256": _sha(translated),
-                                  "translated_size_bytes": len(translated), "usage": usage}))
-
-
-def reuse(root: Path, previous: Path, original: bytes, plan_hash: str, receipt_hash: str) -> None:
-    """Reuse the exact English base for an authorized worker maintenance handoff."""
-    from .amkl.timing import plan_digest
-    from .latex_source import MAX_TEX_BYTES, checked_text
-
-    _, binding = verify(previous, original, plan_digest(previous))
-    translated = _sealed(previous, TRANSLATED_TEX, MAX_TEX_BYTES)
-    if binding["receipt_sha256"] != receipt_hash or binding["sha256"] != _sha(translated):
-        raise TranslationError("maintenance translation receipt differs from the new plan")
-    wire, _, _ = _request(checked_text(original))
-    dispatch = {"plan_sha256": plan_hash, "original_sha256": _sha(original), "request_sha256": _sha(wire),
-                "model": MODEL, "reused_receipt_sha256": receipt_hash}
-    _publish(root, DISPATCH, _json(dispatch))
-    _publish_result(root, dispatch, translated, {})
 
 
 def verify(root: Path, original: bytes, plan_hash: str) -> tuple[Path, dict]:

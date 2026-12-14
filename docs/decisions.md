@@ -4395,3 +4395,154 @@ O ALBERT recebe a candidata canônica para leitura e certificação pelo
 Leanify e pelo kernel. Ele não executa tradução por IA. W31 mantém a
 responsabilidade por correções formais localizadas no manuscrito em
 inglês. O gate do artigo integral continua obrigatório.
+
+## ADR-117 — Diagnóstico técnico sanitizado do ALBERT e cola de gramática Leanify para W31
+
+Na execução real de dez ciclos com o ADR-116 (`attempt-74ec66ca-cf6c-4026-b179-07ecc6181a66`),
+a tradução integral preservou fórmulas e marcadores protegidos, mas o
+Leanify rejeitou todas as candidatas por `incomplete_reading` (`0/5`
+provas completas). A inspeção mostrou três lacunas operacionais no canal
+entre o ALBERT e o W31: o ciclo 1 partia sem diagnóstico da tradução
+inicial; `reading_feedback` projetava apenas linha e categoria genérica
+sem indicar ambiente (`definition`, `example`, `proof`, `text`), linhas
+das provas incompletas nem o token técnico rejeitado (notação, símbolo ou
+substantivo); e o briefing de W31 trazia instruções mínimas de gramática
+e orientava reparar apenas um bloco por vez mesmo sob gate integral.
+
+O módulo `albert.py` passa a:
+1. Projetar feedback estruturado e sanitizado (`_format_reading_feedback`,
+   usado por `reading_feedback` e por `baseline_reading_feedback`),
+   incluindo cobertura por ambiente (explicitando `example` e falhas em
+   `text`), intervalos de linhas das provas incompletas e até 20 achados
+   com token técnico estritamente filtrado por allowlist (notação LaTeX
+   simples, identificador de símbolo, substantivo alfanumérico curto ou
+   regra fixa de contradição), mantendo a proibição estrita de copiar
+   prosa bruta do manuscrito ou da candidata.
+2. Fornecer `baseline_reading_feedback(root)` usando apenas a leitura
+   determinística (`convert(..., certify=False)`, sem acionar o kernel
+   Lean) sobre o `latex-source/paper.tex` do champion inicial, para
+   alimentar `controller.albert_reading_feedback` antes do ciclo 1 em
+   `scripts/local_loopback_full_cycle.py`.
+3. Publicar `LEANIFY_GRAMMAR_GUIDE` e `LEANIFY_GRAMMAR_GUIDE_SHA256`,
+   uma cola compacta baseada em `leanify/docs/writing.md` com formas
+   aceitas de binders, definições locais, hipóteses, contradição, casos,
+   passos de prova e restrições de notação.
+
+O briefing de W31 em `execution.py` passa a incluir
+`LEANIFY_GRAMMAR_GUIDE` e remove a orientação conflitante de editar
+apenas um bloco isolado quando há múltiplos blocos não lidos ou com
+falha reportados no diagnóstico. O gate integral do ALBERT, o contrato
+de tradução do ADR-116, os prompts imutáveis (`prompts/immutable/*.md`),
+a revisão S20 e a verificação pelo kernel Lean permanecem inalterados.
+
+## ADR-118 — Geração dos workers sem teto específico por papel
+
+O perfil Luna direto usa a janela disponível do modelo para todos os
+workers no modo `context-only`, descontando as mensagens e o schema.
+Remove-se a restrição de 6.000 tokens do W31. No perfil Luna direto com
+orçamento, removem-se as cotas de saída por worker. Continuam valendo o
+teto comum do perfil, o orçamento congelado e a capacidade do modelo.
+Os envelopes do perfil direto com orçamento são redimensionados para que
+o preflight ainda consiga reservar o mesmo número de chamadas quando
+todos os workers usam o teto comum, inclusive quando compartilham modelo.
+
+O feedback do ADR-117 só inclui substantivos presentes em uma lista
+explícita de termos técnicos. O diagnóstico inicial usa apenas Leanify
+check. Se a leitura diagnóstica atingir limite de tempo ou memória, o
+ciclo pode começar com a instrução padrão e a indicação do impedimento.
+Os gates canônicos continuam decidindo a aprovação da candidata.
+
+## ADR-119 — Espera por modelo e deduplicação da revisão técnica
+
+O runner local serializa as chamadas de cada modelo entre tentativas do
+mesmo checkout. A espera acontece antes da admissão de inferência e
+não reserva tokens nem cria uma chamada. STOP e prazo são reavaliados
+durante a espera. Modelos diferentes usam locks independentes. O
+tradutor e a manutenção usam o mesmo mecanismo. Timeouts mantêm os
+recibos e os bloqueios existentes da tentativa.
+
+O tamanho de cada chamada continua sujeito à janela do modelo. Para W21
+e W22, quando o TeX de contexto é byte a byte o mesmo original que a visão
+técnica já contém em `before`, o materializador envia seus bytes uma vez.
+Mantém as operações, os locators, a prévia LaTeX e os pareceres obrigatórios.
+O diagnóstico da admissão grava a fase, a estimativa e a janela quando
+a compilação das mensagens excede o contexto.
+
+## ADR-120 — Contexto técnico compacto e sem perda de evidência
+
+O prompt Luna dos revisores W21 e W22 materializa os documentos canônicos
+de revisão como objetos JSON, mantendo seus locators e hashes. Quando
+mais de um pedido técnico repete exatamente o mesmo arquivo-base, a
+projeção inclui seus bytes uma vez e usa referências nos demais pedidos.
+As operações mantêm o texto anterior e o substituto para comparação e
+ganham linhas de origem calculadas sobre a base. Histórico sem recibos
+e locators de blackboard sem registro associado são omitidos da projeção.
+
+As instruções dos papéis, o briefing, a rubrica, as regras de verificação
+e os enunciados autorizados são preservados. O texto íntegro da base
+continua disponível na revisão, incluindo definições e hipóteses fora
+dos trechos editados. A projeção muda a serialização e a redundância
+do prompt, sem alterar a visão canônica, os pareceres ou os gates.
+
+## ADR-121 — Devolver leitura incompleta ao tradutor Luna
+
+O ALBERT/Leanify é o leitor local do TeX e o kernel Lean é o certificador.
+O leitor localiza as sentenças que não conseguiu interpretar, informa
+ambiente, linhas e categoria da falha e disponibiliza o diagnóstico sem
+copiar mensagens livres do parser. Uma leitura incompleta pede uma revisão
+de redação. Uma obrigação Lean aberta requer trabalho de prova.
+Durante a certificação, o runner registra a leitura incompleta antes de
+inicializar o projeto Lean gerado.
+
+No perfil ALBERT com tradutor Luna, o plano congela o contrato de uma
+chamada corretiva para a leitura inicial e até uma por candidata com
+`incomplete_reading`. A mesma fila por modelo, a rota isolada e o prazo da
+tentativa regem essas chamadas. O tradutor recebe o TeX inglês com
+marcadores de proteção, as linhas afetadas e instruções explícitas de
+gramática controlada. Deve preservar fórmulas, estrutura, significado e
+todos os passos. O runner registra o diagnóstico, despacho e recibo por
+origem. Resposta consumida que altera regiões protegidas é descartada com
+recibo. Despacho ambíguo mantém o bloqueio de segurança.
+
+A correção produz uma cópia consultiva e W31 recebe uma prévia localizada
+para aplicar as mudanças cabíveis ao champion via proposta e revisão
+normais. O runner fecha uma candidata incompleta sem júri ou promoção e
+continua ao próximo ciclo autorizado com o champion preservado. A
+contabilidade canônica `CYCLE_REJECTED` segue registrando que aquela
+candidata ficou sem certificação. STOP, limites de execução, integridade
+e verificação matemática continuam regidos pelos contratos canônicos.
+
+## ADR-122 — Loop de revisão direto no TeX
+
+Novas tentativas configuradas com um manuscrito TeX e sem perfil formal
+explícito usam os bytes de entrada como base e contexto. O loop deixa de
+acionar ALBERT, Leanify, Lean e o tradutor Luna. Os workers trabalham no
+idioma do manuscrito. O terminal usa essa modalidade por padrão.
+
+O plano congela a configuração M7 de revisão. O gate `correctness_math`
+mantém o campo de protocolo e verifica a revisão S20 das propostas
+técnicas efetivamente aceitas para merge. Sua aprovação indica que a
+candidata está apta à avaliação matemática pelo júri, sem atestação
+formal. Os gates de integridade, dependências, falhas críticas, LaTeX,
+PDF e o rito de decisão continuam aplicáveis. Revisão técnica, júri,
+fila por modelo e devoluções continuam executados pelo fluxo canônico.
+
+Os perfis científicos AMKL fornecidos explicitamente conservam seus
+contratos e artefatos. Tentativas históricas com ALBERT ou tradução
+permanecem disponíveis para inspeção e auditoria. Os novos despachos
+requerem um plano novo.
+
+## ADR-123 — Janela mínima para platô global
+
+Novos diagnósticos exigem uma sequência de ao menos 50 ciclos avaliados
+para classificar `GLOBAL_PLATEAU`. O ganho absoluto fica abaixo do MDE em
+toda essa janela, ou em uma janela maior se o plano informar esse valor.
+Um ciclo rejeitado quebra a sequência de avaliações. A rodada extra do júri
+faz parte do mesmo ciclo.
+
+Quando o resultado recente satisfaz os critérios de platô global mas ainda
+falta histórico contínuo de estagnação, M9 registra `OBSERVING`. M10 usa a
+avaliação canônica e suas regras comuns de decisão nesse estado. O platô
+local, falhas técnicas, regressão e inconclusão do júri seguem as regras
+existentes. Os diagnósticos novos usam a versão 1.2.0. A auditoria dos
+diagnósticos históricos 1.1.0 reaplica a regra de sua versão.

@@ -373,10 +373,6 @@ def prepare_and_run(screen, arguments, key, total, without):
                             ("editable", "Base para edição")):
             if role in source_copies:
                 summary.extend((label, source_copies[role]["sha256"]))
-    if plan.get("translation_parent"):
-        summary.append("Tradução        Reutiliza o mesmo TeX em inglês da tentativa devolvida.")
-    elif plan.get("translation"):
-        summary.append("Tradução        Uma chamada ao GPT-6 Luna antes dos workers. O original é preservado.")
     confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
                          lines=summary, scroll_lines=True, hint="Enter confirma · PgUp/PgDn revê o plano · Esc sai")
     if confirmation != "INICIAR":
@@ -416,7 +412,7 @@ def wizard(screen, options):
             screen, "04  Configuração do ciclo", "Caminho do JSON da política matemática atestada")
         formalization = ["--amkl-config", str(amkl), "--math-policy", str(math)]
     else:
-        formalization = ["--albert-root", str(options.albert_root.expanduser().absolute())]
+        formalization = []
 
     with TemporaryDirectory(prefix="loop-primer-entrada-") as temporary:
         directory = Path(temporary)
@@ -487,8 +483,6 @@ def main(argv=None):
     parser.add_argument("--amkl-config", type=Path, help="JSON da configuração AMKL")
     parser.add_argument("--math-policy", type=Path, help="JSON da política matemática atestada")
     parser.add_argument("--manual-lean", action="store_true", help="solicitar os JSONs AMKL e política matemática")
-    parser.add_argument("--albert-root", type=Path, default=runner.albert.DEFAULT_ROOT,
-                        help="pasta da instalação local do ALBERT")
     parser.add_argument("--formal-cooperation", action="store_true", help="preparar um apêndice com cooperação formal")
     parser.add_argument("--no-maintenance", action="store_true", help="executar sem o diagnóstico Terra")
     parser.add_argument("--maintenance-from", help="tentativa anterior com devolução")

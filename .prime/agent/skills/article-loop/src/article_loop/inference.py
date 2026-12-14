@@ -90,6 +90,11 @@ class InferenceRoutingError(InferenceError):
 class InferenceContextExceeded(InferenceRoutingError):
     """The compiled messages cannot fit the model's declared context."""
 
+    def __init__(self, message, *, estimated_input=None, context_limit=None):
+        super().__init__(message)
+        self.estimated_input = estimated_input
+        self.context_limit = context_limit
+
 
 class InferenceIntegrityError(InferenceError):
     """A route or receipt is unsafe, corrupt, or conflicting."""
@@ -1303,14 +1308,17 @@ def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
     """
     owned: dict[str, Any] = {"dependencies": []}
     if not _scientific(root):
-        from . import albert
+        from .gates import manuscript_review_enabled
         from .technical_review import request_view
         if (role_id == "W22" and run_id is not None and cycle_id is not None
-                and albert.configured(Path(root)) is not None
+                and not manuscript_review_enabled(Path(root))
                 and (request_view(root, run_id, cycle_id) or {}).get("requests")):
-            view = _review_view(root, role_id, run_id, cycle_id)
-            if view and view["claims"]:
-                owned.update(affected_claims=view["claims"], requested_validations=["correctness_math"])
+            from . import albert
+
+            if albert.configured(Path(root)) is not None:
+                view = _review_view(root, role_id, run_id, cycle_id)
+                if view and view["claims"]:
+                    owned.update(affected_claims=view["claims"], requested_validations=["correctness_math"])
         return owned
     owned["requested_validations"] = []
     view = _review_view(root, role_id, run_id, cycle_id)
@@ -1352,6 +1360,7 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
                                 cycle_id: int | None = None) -> dict[str, Any]:
     """The payload schema the validator applies to a role's model output."""
     from . import albert
+    from .gates import manuscript_review_enabled
     from .prejury_feedback import enabled
     from .technical_review import REVIEWERS, request_view
 
@@ -1368,7 +1377,7 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
         no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
     )
     if canonical.get("$comment") == _WORKER_EDIT_REVISION:
-        _worker_edit_schema(schema, latex_role=role_id if uses_albert else None)
+        _worker_edit_schema(schema, latex_role=role_id if uses_albert or manuscript_review_enabled(Path(root)) else None)
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
         properties.pop(name, None)
@@ -1515,9 +1524,10 @@ def compose_agent_proposal(
     except jsonschema.ValidationError as error:
         raise InferenceOutputError("model payload violates scientific payload schema") from error
     from . import albert
+    from .gates import manuscript_review_enabled
 
     if (request.role_id != "W22" and "correctness_math" in payload.get("requested_validations", ())
-            and albert.configured(Path(root)) is not None):
+            and (manuscript_review_enabled(Path(root)) or albert.configured(Path(root)) is not None)):
         payload["requested_validations"] = [
             gate for gate in payload["requested_validations"] if gate != "correctness_math"
         ]
@@ -2483,7 +2493,8 @@ class InferenceRuntime:
         estimated_input = max(request.estimate_tokens, estimated_input)
         effective = min(ceiling, target.context_limit - estimated_input)
         if self.registry.context_only and effective < 1:
-            raise InferenceContextExceeded("compiled messages exceed the model context")
+            raise InferenceContextExceeded("compiled messages exceed the model context",
+                                           estimated_input=estimated_input, context_limit=target.context_limit)
         if effective < 1 or (not self.registry.context_only and estimated_input > config["max_input_tokens"]):
             raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
         prompt, system_prompt = render(effective)
@@ -2494,7 +2505,7 @@ class InferenceRuntime:
 
     def execute(
         self, request: InferenceRequest, *, live: bool = False,
-        allow_test_doubles: bool = False,
+        allow_test_doubles: bool = False, wait_for_dispatch=None,
     ) -> dict[str, Any]:
         if type(live) is not bool or type(allow_test_doubles) is not bool:
             raise InferenceConfigError("runtime flags must be strictly boolean")
@@ -2506,6 +2517,13 @@ class InferenceRuntime:
         if decision.reason_code == "NO_INFERENCE_REQUIRED":
             return {"decision": decision.identity(), "result": None, "receipt": None, "replayed": False}
         target = self.registry.target(str(decision.target_id))
+        if wait_for_dispatch is not None:
+            with wait_for_dispatch(target.model):
+                self.ledger.assert_new_inference_permitted()
+                return self._execute_routed(request, decision, target, live, allow_test_doubles)
+        return self._execute_routed(request, decision, target, live, allow_test_doubles)
+
+    def _execute_routed(self, request, decision, target, live, allow_test_doubles):
         if self.raw_responses is not None and (
             not target.local or target.provider != "ollama" or target.api_key_env is not None
             or target.endpoint != "http://127.0.0.1:11434/v1/chat/completions"

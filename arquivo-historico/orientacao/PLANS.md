@@ -2275,3 +2275,76 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   responsabilidade de tradução integral da tarefa de W31.
 - Validar localmente a montagem, o bloqueio e a propagação da fonte, com
   respostas simuladas e sem registrar credenciais ou o payload bruto da API.
+
+## ADR-117 — Feedback técnico sanitizado do ALBERT, cola de gramática Leanify e leitura inicial
+
+- Enriquecer `reading_feedback` em `albert.py` com projeção estruturada e
+  sanitizada do `reading.json` (contagem por ambiente, incluindo `example` e
+  falhas no texto corrido, intervalos de linhas de provas incompletas e
+  tokens técnicos permitidos como substantivo/símbolo/notação rejeitados),
+  sempre bloqueando cópia de prosa bruta da candidata.
+- Adicionar `baseline_reading_feedback` em `albert.py` e conectá-lo ao início
+  da execução ALBERT em `scripts/local_loopback_full_cycle.py` para que o
+  ciclo 1 já receba o diagnóstico estruturado da base traduzida (somente
+  `leanify check`, sem certificação Lean).
+- Incorporar uma cola compacta e hash-bound da gramática Leanify
+  (`LEANIFY_GRAMMAR_GUIDE`) no briefing de W31 em `execution.py`, alinhando
+  a instrução de escopo ao gate integral do manuscrito sem alterar os
+  prompts imutáveis, o tradutor do ADR-116 nem o contrato tudo-ou-nada do
+  gate ALBERT.
+- Validar com testes unitários offline (incluindo proteção contra prompt
+  injection no feedback e verificação da cola/escopo) e atualizar o
+  checkpoint de histórico e contexto.
+
+## ADR-118 — Retirar cotas individuais de escrita
+
+- Retirar o teto de W31 e as cotas por worker do perfil Luna direto.
+- Conferir que o prompt é dimensionado pela janela efetiva e que os
+  limites técnicos do plano continuam aplicados.
+- Corrigir a projeção dos termos técnicos e o modo de leitura inicial
+  observados na revisão do ADR-117, com regressões offline.
+
+## ADR-119 — Serializar chamadas e medir o contexto de revisão
+
+- Reproduzir offline a chamada bloqueada a partir da evidência congelada.
+- Serializar por modelo antes da reserva e registrar dimensões do contexto.
+- Eliminar a cópia idêntica do manuscrito no pacote de W21/W22. Testar a
+  concorrência e a reprodução dos dois pedidos sem chamar a API.
+- Inventariar outros componentes duplicados antes de propor remoções.
+
+## ADR-120 — Reduzir redundância sem cortar instruções
+
+- Materializar as vistas de revisão como objetos e deduplicar bases
+  idênticas entre solicitações, mantendo as operações e suas linhas.
+- Retirar entradas de histórico e blackboard que não tragam evidência.
+- Conferir a igualdade das instruções, da base e das operações no replay
+  da candidatura anterior e executar um ciclo real com o TeX integral.
+
+## ADR-121 — Devolver leitura incompleta ao tradutor Luna
+
+- Projetar linhas, ambientes e categorias do diagnóstico do ALBERT,
+  vinculadas aos bytes efetivamente lidos.
+- Congelar a chamada corretiva no plano Luna. Reaproveitar a fila,
+  proteção do TeX e o transporte do tradutor. Registrar a tentativa e a
+  correção separadamente da tradução inicial.
+- Dar a W31 os apontamentos e a prévia da correção, com instruções para
+  propor reparos parciais completos sobre a base atual. Continuar em
+  `incomplete_reading` dentro do plano, preservando champion e gates.
+- Cobrir offline a chamada, preservação do TeX e encaminhamento no loop.
+
+## ADR-122 — Loop de revisão direto no TeX
+
+- Retirar ALBERT, tradução Luna e correção de leitura da preparação,
+  da execução e das instruções dos workers no ciclo padrão.
+- Aplicar a revisão S20 aos trechos matemáticos aceitos no merge e
+  encaminhar a candidata aos gates e ao júri existentes, sem exigir Lean.
+- Verificar offline que o TeX original chega aos workers, que o loop
+  pode continuar e que os perfis AMKL explícitos continuam isolados.
+
+## ADR-123 — Janela mínima para platô global
+
+- Exigir 50 ciclos avaliados consecutivos com ganho abaixo do MDE antes
+  de classificar o platô global. Registrar a fase de observação sem
+  acionar a política de encerramento por platô.
+- Verificar os limites de 49 e 50 ciclos, a interrupção por rejeição,
+  ganhos anteriores dentro da janela e a compatibilidade de auditoria.

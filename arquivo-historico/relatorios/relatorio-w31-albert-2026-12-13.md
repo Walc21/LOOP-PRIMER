@@ -4,7 +4,7 @@ Execução de 13 de dezembro de 2026. Tentativa `attempt-a09f6711-1b1a-4551-86e2
 
 O plano congelado tem SHA-256 `5fc9c417c464617a8884bbe6aaf253f9d3504446f162334fed32156631720fcf`. Os links para `runtime/` referenciam os artefatos locais da tentativa.
 
-Antes do teste real, o ALBERT e o Lean certificaram o [exemplo isolado](../../runtime/teste-w31-ingles-Ku7zoc/grammar-example-check/receipt.json) com enunciado e prova em inglês controlado. No [exemplo afim](../../runtime/teste-w31-ingles-Ku7zoc/affine-v2-check/reading.json), o Leanify leu todas as frases, incluindo sete sentenças da prova, mas a [certificação automática](../../runtime/teste-w31-ingles-Ku7zoc/affine-v2-check/receipt.json) ficou aberta. A obrigação original, com o mesmo testemunho epsilon/3, foi verificada separadamente no Lean em [AffineCheck.lean](../../runtime/teste-w31-ingles-Ku7zoc/AffineCheck.lean). Três testes de integração passaram antes do despacho real.
+Antes do teste real, o ALBERT e o Lean certificaram o [exemplo isolado](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/grammar-example-check/receipt.json) com enunciado e prova em inglês controlado. No [exemplo afim](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/affine-v2-check/reading.json), o Leanify leu todas as frases, incluindo sete sentenças da prova, mas a [certificação automática](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/affine-v2-check/receipt.json) ficou aberta. A obrigação original, com o mesmo testemunho epsilon/3, foi verificada separadamente no Lean em [AffineCheck.lean](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/AffineCheck.lean). Três testes de integração passaram antes do despacho real.
 
 | Ciclo | Estado | Chamadas | Rejeições de resposta | W31 no merge | Frases de enunciado lidas | Frases de prova lidas | Provas lidas por completo | Gates reprovados |
 |---:|---|---:|---:|---|---:|---:|---|---|
@@ -33,13 +33,13 @@ Ciclos em que W31 publicou edição localizada: [1, 2, 3, 5, 7, 8, 10]. Ciclos c
 | W53 | maxLength:requested_validations | 6 |
 | W53 | oneOf:patch_or_operations | 1 |
 
-[Snapshot final](../../runtime/monitoramento/attempt-a09f6711-1b1a-4551-86e2-f783ec1b3cf6/snapshot.json) · [Log de acompanhamento](../../runtime/teste-w31-ingles-Ku7zoc/monitor.log) · [Resultado do runner](../../runtime/teste-w31-ingles-Ku7zoc/fim.json)
+[Snapshot final](../local/arrumar-workers/monitoramento/attempt-a09f6711-1b1a-4551-86e2-f783ec1b3cf6/snapshot.json) · [Log de acompanhamento](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/monitor.log) · [Resultado do runner](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/fim.json)
 
-[Esclarecimentos durante a execução](../../runtime/teste-w31-ingles-Ku7zoc/esclarecimentos.txt)
+[Esclarecimentos durante a execução](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/esclarecimentos.txt)
 
 ## O que chegou aos gates
 
 - O runner encerrou no limite de dez ciclos iniciados. O journal confirmou que os dez partiram do mesmo champion. Não houve promoção nem consulta ao júri.
 - Das sete edições `replace_text` submetidas por W31, cinco foram rejeitadas antes do merge por falta de aprovação compatível de S20. No ciclo 4, o merge registrou um `no_op` do W31. No ciclo 10, a alteração efetiva definiu `theorem` no preâmbulo, mas não reescreveu enunciado ou prova.
-- No ciclo 2, a alteração incluiu em inglês o teorema de unicidade do limite e a prova com o mesmo argumento de contradição e o mesmo testemunho ε = |L₁ − L₂|/3. A falta da declaração de `theorem` causou o erro do PDF. Em uma cópia da candidata, inserir `\newtheorem{theorem}[teorema]{Teorema}` foi suficiente para o PDF voltar a compilar, mas o ALBERT ainda reportou leitura incompleta. No [diagnóstico da cópia](../../runtime/teste-w31-ingles-Ku7zoc/ciclo-02-reproducao/albert/reading.json), o Leanify marcou “an accumulation point” como substantivo desconhecido, deixou a frase “If … has limits …” como prosa e não conseguiu resolver ε e δ depois das declarações recusadas. [Log da compilação com a declaração](../../runtime/teste-w31-ingles-Ku7zoc/ciclo-02-reproducao/declarado.log).
+- No ciclo 2, a alteração incluiu em inglês o teorema de unicidade do limite e a prova com o mesmo argumento de contradição e o mesmo testemunho ε = |L₁ − L₂|/3. A falta da declaração de `theorem` causou o erro do PDF. Em uma cópia da candidata, inserir `\newtheorem{theorem}[teorema]{Teorema}` foi suficiente para o PDF voltar a compilar, mas o ALBERT ainda reportou leitura incompleta. No [diagnóstico da cópia](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/ciclo-02-reproducao/albert/reading.json), o Leanify marcou “an accumulation point” como substantivo desconhecido, deixou a frase “If … has limits …” como prosa e não conseguiu resolver ε e δ depois das declarações recusadas. [Log da compilação com a declaração](../local/arrumar-workers/teste-w31-ingles-Ku7zoc/ciclo-02-reproducao/declarado.log).
 - O ALBERT reportou `incomplete_reading` nas dez candidatas. Em todas, a cobertura foi de zero das cinco provas completas. A mudança de idioma no ciclo 2 permitiu a leitura de três frases de enunciado.

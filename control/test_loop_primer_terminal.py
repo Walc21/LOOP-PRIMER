@@ -155,6 +155,7 @@ class TerminalSettingsTests(unittest.TestCase):
         def child(_screen, _title, arguments, key, *, attempt=None):
             commands.append((arguments[0], key, attempt))
             if arguments[0] == "prepare":
+                self.assertTrue({"--albert-root", "--amkl-config", "--math-policy"}.isdisjoint(arguments))
                 self.assertEqual(arguments[arguments.index("--cycle-limit") + 1], "4")
                 choices = json.loads(Path(arguments[arguments.index("--luna-models") + 1]).read_bytes())
                 self.assertEqual(choices["W11"], first_model if len(commands) == 1 else other_model)
@@ -180,8 +181,7 @@ class TerminalSettingsTests(unittest.TestCase):
             patch.object(terminal, "notice"), patch.object(terminal, "show_progress", return_value=[]),
         ):
             self.assertEqual(terminal.wizard(screen, SimpleNamespace(amkl_config=None, math_policy=None,
-                                                                     formal_cooperation=False, manual_lean=False,
-                                                                     albert_root=runner.albert.DEFAULT_ROOT)), 0)
+                                                                     formal_cooperation=False, manual_lean=False)), 0)
         self.assertEqual([call.kwargs["previous"] for call in limits.call_args_list], [4, 2])
         self.assertEqual(picker.call_count, 2)
         self.assertEqual(ask_key.call_count, 2)

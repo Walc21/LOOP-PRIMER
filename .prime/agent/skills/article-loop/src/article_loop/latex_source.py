@@ -42,7 +42,6 @@ def copies(digest: str, size: int, *, edited: tuple[str, int] | None = None) -> 
 
 
 def _working_source(root: Path, original: Path, digest: str, size: int) -> tuple[Path, dict]:
-    from . import latex_translation
     from .amkl.timing import plan_digest
 
     path = _managed_child(root, "run-plan.json")
@@ -50,6 +49,8 @@ def _working_source(root: Path, original: Path, digest: str, size: int) -> tuple
     translation = None
     working = original
     if "translation" in plan:
+        from . import latex_translation
+
         if plan["translation"] != latex_translation.policy():
             raise IngestionError("unrecognized frozen LaTeX translation policy")
         working, translation = latex_translation.verify(root, original.read_bytes(), plan_digest(root))

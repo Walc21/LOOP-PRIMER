@@ -410,6 +410,16 @@ class M10IntegrationTests(unittest.TestCase):
         receipt = TransactionalFinalizer(self.root).finalize(self.run_id, cycle_id=0)
         self.assertEqual((receipt["action"], receipt["state_after"]), ("PAUSE", State.PAUSED))
 
+    def test_small_first_cycle_gain_runs_normal_candidate_policy(self):
+        champion = dict.fromkeys(m9_tests.DIMENSIONS, 4.5)
+        challenger = dict.fromkeys(m9_tests.DIMENSIONS, 4.6)
+        _, diagnosis = self._diagnosed_with_scores(champion, challenger, preferred_winner="B")
+        self.assertEqual(diagnosis["classification"], "OBSERVING")
+        decision = decide(self.root, self.run_id, cycle_id=0)
+        self.assertEqual(decision["action"], "PROMOTE")
+        receipt = TransactionalFinalizer(self.root).finalize(self.run_id, cycle_id=0)
+        self.assertEqual(receipt["state_after"], State.CYCLE_COMPLETE)
+
     def test_tradeoff_archives_with_an_immutable_pareto_reference(self):
         champion = {dimension: 4 for dimension in m9_tests.DIMENSIONS}
         tradeoff = {dimension: 5 for dimension in m9_tests.DIMENSIONS}

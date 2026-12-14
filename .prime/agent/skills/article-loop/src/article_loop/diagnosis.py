@@ -39,13 +39,15 @@ from .synthesis import (
     tree_hash,
 )
 
-SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSION = "1.2.0"
+_LEGACY_SCHEMA_VERSION = "1.1.0"
 DIAGNOSIS_SCHEMA = "diagnosis.schema.json"
 DIAGNOSIS_MANIFEST_SCHEMA = "diagnosis-manifest.schema.json"
 
 
 DEFAULT_WINDOW_SIZE = 3
 DEFAULT_MDE = 0.25  # Minimum Detectable Effect on 0..5 scale
+MIN_GLOBAL_PLATEAU_ROUNDS = 50
 
 
 class DiagnosisError(RuntimeError):
@@ -457,21 +459,21 @@ def classify_cycle_progress(
     window_size: int = DEFAULT_WINDOW_SIZE,
     mde: float = DEFAULT_MDE,
 ) -> tuple[str, list[str], str, list[str]]:
-    """Determine the deterministic progress classification and explanation signals.
+    """Classify progress using the current diagnosis rules."""
+    return _classify_cycle_progress(series, window_size=window_size, mde=mde, version=SCHEMA_VERSION)
 
-    Returns:
-      (classification, signals, recommended_mode, focus_areas)
 
-    Strict Precedence Order:
-      1. TECHNICAL_FAILURE
-      2. REGRESSING on a lost mathematical hard gate
-      3. INCONCLUSIVE (insufficient window, jury noise / all divergent)
-      4. REGRESSING (core dimension regression or worsened severity)
-      5. OSCILLATING (score flip-flops or reopened issues over window)
-      6. LOCAL_PLATEAU (full window, global delta < MDE, localized bottleneck)
-      7. GLOBAL_PLATEAU (full window, global delta < MDE, no localized bottleneck)
-      8. EVOLVING (material gain >= MDE, no regression)
-    """
+def _average_delta(record: CycleRecord) -> float:
+    deltas = [
+        record.dimension_scores_challenger.get(d, 0) - record.dimension_scores_champion.get(d, 0)
+        for d in _active_dimensions(record)
+    ]
+    return sum(deltas) / len(deltas) if deltas else math.inf
+
+
+def _classify_cycle_progress(
+    series: Sequence[CycleRecord], *, window_size: int, mde: float, version: str,
+) -> tuple[str, list[str], str, list[str]]:
     window_size, mde = _validate_classification_parameters(window_size, mde)
     if not series:
         return "INCONCLUSIVE", ["empty_series"], "CHECK", ["all"]
@@ -621,13 +623,7 @@ def classify_cycle_progress(
         return "INCONCLUSIVE", signals, "CHECK", ["insufficient_history"]
 
     # Full window available: check if all cycles in window have |avg_delta| < mde
-    window_deltas = []
-    for c_rec in effective_window:
-        c_deltas = [
-            c_rec.dimension_scores_challenger.get(d, 0) - c_rec.dimension_scores_champion.get(d, 0)
-            for d in _active_dimensions(c_rec)
-        ]
-        window_deltas.append(sum(c_deltas) / len(c_deltas))
+    window_deltas = [_average_delta(record) for record in effective_window]
 
     is_stagnant = all(abs(d) < mde for d in window_deltas)
     signals.append(f"window_average_deltas:{[round(x, 2) for x in window_deltas]}")
@@ -660,7 +656,14 @@ def classify_cycle_progress(
             )
             return "LOCAL_PLATEAU", signals, "SHIFT", [lowest_dept, focus_role]
 
-        # No single localized bottleneck -> GLOBAL_PLATEAU
+        if version != _LEGACY_SCHEMA_VERSION:
+            global_window = max(window_size, MIN_GLOBAL_PLATEAU_ROUNDS)
+            if len(series) < global_window:
+                signals.append(f"insufficient_history_for_global_plateau:{len(series)}<{global_window}")
+                return "OBSERVING", signals, "RUN", ["continuation"]
+            if any(abs(_average_delta(record)) >= mde for record in series[-global_window:]):
+                signals.append(f"global_plateau_window_not_stagnant:{global_window}")
+                return "OBSERVING", signals, "RUN", ["continuation"]
         signals.append("global_stagnation_across_all_departments")
         return "GLOBAL_PLATEAU", signals, "SHIFT", ["general_refocus"]
 
@@ -677,10 +680,11 @@ def _verify_diagnosis_classification(
     series: Sequence[CycleRecord],
 ) -> None:
     """Recompute the diagnosis decision from its committed source parameters."""
-    classification, signals, recommended_mode, focus = classify_cycle_progress(
+    classification, signals, recommended_mode, focus = _classify_cycle_progress(
         series,
         window_size=diagnosis.get("window_size"),
         mde=diagnosis.get("mde"),
+        version=diagnosis["schema_version"],
     )
     if (
         diagnosis.get("classification") != classification
@@ -755,7 +759,8 @@ def _revalidate_published_diagnosis(
         raise DiagnosisError("published diagnosis does not match active run/cycle/candidate")
 
     if (
-        manifest.get("diagnosis_id") != diagnosis.get("diagnosis_id")
+        manifest.get("schema_version") != diagnosis.get("schema_version")
+        or manifest.get("diagnosis_id") != diagnosis.get("diagnosis_id")
         or manifest.get("classification") != diagnosis.get("classification")
         or manifest.get("created_at") != diagnosis.get("created_at")
         or manifest.get("gate_report_hash") != diagnosis.get("gate_report_hash")

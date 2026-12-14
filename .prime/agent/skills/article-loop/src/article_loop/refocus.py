@@ -36,6 +36,7 @@ FORBIDDEN_REFOCUS_CLASSIFICATIONS = frozenset({
     "INCONCLUSIVE",
     "TECHNICAL_FAILURE",
     "EVOLVING",
+    "OBSERVING",
 })
 
 _VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
