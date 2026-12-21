@@ -450,7 +450,9 @@ def _dominates_scores(left: Mapping[str, float], right: Mapping[str, float]) -> 
     return all(left[key] >= right[key] for key in DIMENSIONS) and any(left[key] > right[key] for key in DIMENSIONS)
 
 
-def pareto_relation(root: str | Path, record: Any) -> dict[str, list[str]]:
+def pareto_relation(
+    root: str | Path, record: Any, *, exclude_candidates: set[str] | frozenset[str] | None = None,
+) -> dict[str, list[str]]:
     """Compare an eligible challenger with every immutable Pareto reference.
 
     References are retained even when a later challenger dominates them.  The
@@ -477,7 +479,7 @@ def pareto_relation(root: str | Path, record: Any) -> dict[str, list[str]]:
         identifier = reference.get("candidate_id")
         if not isinstance(identifier, str) or not identifier:
             raise PolicyError("Pareto reference identity is invalid")
-        if identifier == record.candidate_id:
+        if identifier == record.candidate_id or (exclude_candidates and identifier in exclude_candidates):
             continue
         if reference.get("correctness_math_pass") is not True:
             raise PolicyError("Pareto reference lacks the mathematical hard gate")
@@ -609,7 +611,7 @@ def _decision_for(
 
 def _expected_disposition(
     root: Path, run_id: str, cycle_id: int, record: Any, diagnosis: Mapping[str, Any],
-    policy: Mapping[str, Any],
+    policy: Mapping[str, Any], *, exclude_pareto_candidates: set[str] | frozenset[str] | None = None,
 ) -> tuple[str, str | None, list[str], dict[str, list[str]] | None, dict[str, Any] | None]:
     """Derive the only M10 disposition permitted by the revalidated evidence."""
     final_gates = _finalization_ready(root, run_id, cycle_id, record, policy["finalization_required_roles"])
@@ -621,7 +623,7 @@ def _expected_disposition(
     )
     relation: dict[str, list[str]] | None = None
     if action == "ARCHIVE_PARETO":
-        relation = pareto_relation(root, record)
+        relation = pareto_relation(root, record, exclude_candidates=exclude_pareto_candidates)
         action, reason = choose_action(
             record, diagnosis, policy,
             prior_extra_judgments=_prior_extra_judgments(root, run_id, before_cycle_id=cycle_id),
@@ -641,7 +643,8 @@ def _expected_disposition(
 
 
 def validate_decision_disposition(
-    root: str | Path, decision: Mapping[str, Any], record: Any, diagnosis: Mapping[str, Any],
+    root: str | Path, decision: Mapping[str, Any], record: Any, diagnosis: Mapping[str, Any], *,
+    exclude_pareto_candidates: set[str] | frozenset[str] | None = None,
 ) -> None:
     """Prove that an already published Decision still equals the closed policy."""
     root_path = Path(root).resolve()
@@ -650,6 +653,7 @@ def validate_decision_disposition(
         raise PolicyError("Decision policy binding differs")
     action, reason, final_gates, relation, checkpoint = _expected_disposition(
         root_path, decision["run_id"], decision["cycle_id"], record, diagnosis, policy,
+        exclude_pareto_candidates=exclude_pareto_candidates,
     )
     if (
         decision.get("action") != action or decision.get("reason_code") != reason

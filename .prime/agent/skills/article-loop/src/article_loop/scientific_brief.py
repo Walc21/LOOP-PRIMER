@@ -82,8 +82,17 @@ def _responsibility(root: Path, role_id: str, mode: str, *, manuscript_review: b
              f"(department: {config.get('department', 'n/a')}); activation mode {mode}.",
              f"Specialty: {config.get('responsibility', 'n/a')}"]
     if manuscript_review:
-        lines.append("Work directly on the manuscript within your specialty and cite the text "
-                     "that supports any mathematical claim, proof step or objection.")
+        lines.append(
+            "Direct manuscript review mode: work directly on the manuscript in "
+            "`latex-source/paper.tex` within your specialty and cite the text that supports "
+            "any mathematical claim, proof step or objection. There is no separate "
+            "pre-registered claim list beyond the ingest provenance claim, and "
+            "`blackboard:source` does not list pre-extracted claims: treat `latex-source/paper.tex` "
+            "itself as your complete authorized input. Propose concrete conservative improvements "
+            "with `replace_text` (or `no_op` if nothing in your specialty requires editing). "
+            "Do NOT set `input_return` merely because only a provenance claim exists in the "
+            "blackboard or because no separate claim list was assigned."
+        )
     elif role_id in _PRODUCERS:
         lines.append(
             "You are a formal production role: investigate the objective (and any target "
@@ -136,7 +145,8 @@ def _contract(scope: Mapping[str, Any] | None, certified: bool = False, *,
         "`target` is a path in the candidate tree taken from the lists below, never a "
         "sentence, reference, claim identifier or blackboard locator. replace, remove and "
         "annotate need an existing editable file (annotate keeps it intact and appends your "
-        f"note to `{ANNOTATION_ROOT}/<target>.md`); add needs a new path under a creation "
+        f"note to `{ANNOTATION_ROOT}/<target>.md`; never use add, replace, replace_text or "
+        f"remove on any path under `{ANNOTATION_ROOT}/`); add needs a new path under a creation "
         "root. `unified_diff` is rejected. An invalid operation rejects the whole proposal.",
     ]
     if localized:

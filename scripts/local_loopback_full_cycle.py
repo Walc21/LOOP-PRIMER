@@ -441,7 +441,7 @@ def _configured_limits(scope, max_calls: int, max_cycles: int | None) -> dict[st
                              "per_role_tokens", "per_model_tokens", "max_calls",
                              "max_wall_time_seconds", "max_retries")),
             "max_concurrent_children": MAX_CONCURRENCY, "max_cycles": max_cycles,
-            "max_cycles_without_improvement": None, "max_extra_judgments": 1,
+            "max_cycles_without_improvement": None, "max_extra_judgments": None,
         }
     operational = scope.get("operational_limits", {})
     limits = {
@@ -456,7 +456,7 @@ def _configured_limits(scope, max_calls: int, max_cycles: int | None) -> dict[st
         "max_wall_time_seconds": operational.get("max_wall_seconds", MAX_WALL_SECONDS),
         "max_cycles": max_cycles,
         "max_cycles_without_improvement": 0,
-        "max_extra_judgments": 1,
+        "max_extra_judgments": max(1, max_cycles) if isinstance(max_cycles, int) else 1,
     }
     overrides = scope.get("generation_budget", {})
     wall_limit = limits["max_wall_time_seconds"]
@@ -798,7 +798,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         source_dir = source_dir.resolve()
     inbox = ROOT / TEX_INPUT.parent if source_dir is None else source_dir
     latex = inbox / TEX_INPUT.name
-    legacy_pdf = (_legacy_pdf or experiment_registration is not None) and not latex.exists()
+    pdf_candidate = inbox / PDF_RELATIVE.name
+    legacy_pdf = (_legacy_pdf or experiment_registration is not None or pdf_candidate.exists()) and not latex.exists()
     if legacy_pdf:
         source, size, digest = _source_pdf(source_dir)
         source_relative = PDF_RELATIVE
@@ -817,7 +818,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         source_relative = TEX_INPUT
     manuscript_review = configured_input and amkl_config is None
     if manuscript_review and legacy_pdf:
-        raise LocalCycleError("manuscript review requires standalone LaTeX")
+        candidate_zip = _contained(ROOT, ZIP_RELATIVE) if source_dir is None else source_dir / ZIP_RELATIVE.name
+        if not candidate_zip.exists() and not candidate_zip.is_symlink():
+            raise LocalCycleError("manuscript review with PDF input requires source.zip")
     if (type(amkl_cycles) is not int or not 1 <= amkl_cycles <= 10
             or (amkl_config is None and not manuscript_review and amkl_cycles != 1)):
         raise LocalCycleError("invalid configured AMKL cycle ceiling")
@@ -1188,7 +1191,7 @@ def preflight(attempt_id: str) -> dict[str, Any]:
             or (attempt / albert.CONFIG).exists() or (attempt / albert.CONFIG).is_symlink()):
         raise LocalCycleError("historical ALBERT and translation plans are available for inspection only")
     manuscript_review = manuscript_review_enabled(attempt)
-    if manuscript_review != (scope is not None and settings is None and "source_copies" in plan):
+    if manuscript_review != (scope is not None and settings is None):
         raise LocalCycleError("missing or inconsistent manuscript review policy")
     cycle_policy = _frozen_cycle_policy(plan)
     if cycle_policy is not None and (not direct_start or (settings is not None and settings.experiment is not None)
@@ -2029,10 +2032,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         asyncio.run(orchestrator.bootstrap(attempt / (TEX_INPUT if latex_source else PDF_RELATIVE)))
         state = asyncio.run(orchestrator.status(run_id))
         if manuscript_review:
-            _, review_impact, review_planner = _activation_inputs(
+            review_claim, review_impact, review_planner = _activation_inputs(
                 attempt, run_id, state.get("base_hash"), synthetic_article=False,
             )
-            review_impact = replace(review_impact, roles=("W11", "W21", "W22", "W31", "W41", "W51"))
+            review_impact = replace(review_impact, roles=("W11", "W21", "W22", "W31", "W41", "W51"), severity=100)
         elif settings is None:
             _persist_activation(attempt, run_id, state.get("base_hash"), synthetic_article=synthetic_article)
         else:
@@ -2127,6 +2130,18 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             }
             if settings is None:
                 if manuscript_review:
+                    if cycle:
+                        from article_loop.amkl.operational import _champion
+
+                        _, current_base_hash = _champion(attempt, run=run_id)
+                        board = Blackboard(attempt)
+                        updated = {key: value for key, value in review_claim.items() if key != "claim_id"}
+                        updated["last_validated_cycle"] = cycle
+                        if updated["source_hash"] != current_base_hash:
+                            updated["source_hash"] = current_base_hash
+                            updated["supersedes"] = review_claim["claim_id"]
+                        review_claim = board.append(run_id, "claims", updated)
+                        review_impact = replace(review_impact, claims=(review_claim["claim_id"],))
                     roles = {*review_impact.roles, *(corrective_roles[gate] for gate in prior_rejected_gates)}
                     if cycle:
                         prior_children = state["children_by_cycle"].get(str(cycle - 1), {})
@@ -2290,9 +2305,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     attempt, runtime, cycle, plan["inference_selection"], formal_evidence=formal_evidence,
                 )
                 decision_policy, _ = load_decision_policy(attempt)
-                extra_limit = min(
-                    decision_policy["extra_judgment_limit"],
-                    ledger.limits.max_extra_judgments if ledger.limits.max_extra_judgments is not None else 0,
+                extra_limit = (
+                    decision_policy["extra_judgment_limit"]
+                    if ledger.limits.max_extra_judgments is None
+                    else min(decision_policy["extra_judgment_limit"], ledger.limits.max_extra_judgments)
                 )
                 extra_jurors, extra_meta = None, None
                 if extra_limit > 0:
@@ -2586,6 +2602,8 @@ def main(argv: list[str] | None = None) -> int:
                           help="stop after this many completed cycles in a row without promotion")
     prepared.add_argument("--math-policy", type=Path)
     prepared.add_argument("--source-dir", type=Path)
+    prepared.add_argument("--pdf-input", action="store_true",
+                          help="Accept artigo.pdf (+ optional source.zip) from the source directory.")
     prepared.add_argument("--capture-raw-responses", action="store_true")
     prepared.add_argument("--skip-luna-catalog", action="store_true",
                           help="Freeze direct Luna model dispatch without GET /v1/models.")
@@ -2645,6 +2663,7 @@ def main(argv: list[str] | None = None) -> int:
                 w31_proof_support=args.w31_proof_support,
                 w32_proof_support=args.w32_proof_support,
                 w33_proof_support=args.w33_proof_support,
+                _legacy_pdf=args.pdf_input,
             )
         elif args.command == "preflight":
             value = preflight(args.attempt_id)

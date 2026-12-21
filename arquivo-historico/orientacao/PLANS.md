@@ -2348,3 +2348,47 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   acionar a política de encerramento por platô.
 - Verificar os limites de 49 e 50 ciclos, a interrupção por rejeição,
   ganhos anteriores dentro da janela e a compatibilidade de auditoria.
+
+## ADR-124 — Continuidade multiciclo, isolamento AppArmor e entrada PDF+ZIP
+
+- Adicionar fallback `bwrap` em `scripts/amkl_gateway_isolation.py` quando
+  `unshare --user --map-current-user` for bloqueado por
+  `kernel.apparmor_restrict_unprivileged_userns=1`, preservando intactas todas
+  as invariantes verificadas por `gateway_network_isolated()`.
+- Propagar `versions/champion/<champion>/latex-source/paper.tex` como contexto
+  somente leitura para todos os workers após promoção (`champion != v0000`) e
+  na revisão direta com entrada `PDF + ZIP`, mantendo a deduplicação técnica de
+  `W21`/`W22`, o histórico limitado por worker (`task_history`) em
+  `manuscript_review` (evitando crescimento ilimitado de `snapshot.json` no
+  prompt) e a severidade de impacto para que os produtores permaneçam em `RUN`
+  nos ciclos subsequentes.
+- Ajustar `max_extra_judgments` em modo `--context-only` (`None`, sujeito ao
+  limite de política `extra_judgment_limit: 1` por ciclo) e escalar em planos
+  multiciclo com cota.
+- Restringir `pareto_relation()` na revalidação histórica de `delivery.py` aos
+  elementos Pareto publicados antes do ciclo auditado, impedindo que ciclos
+  futuros contaminem a auditoria de ciclos anteriores.
+- Aceitar `artigo.pdf` (+ `source.zip`) além de `paper.tex` em
+  `local_loopback_full_cycle.py prepare`, mantendo `ingest_tex` inalterado para
+  entradas puramente LaTeX, preservando o PDF original imutável via M3 e
+  omitindo em `evaluation.py` os artefatos imutáveis `source/*` extraídos do
+  PDF inicial quando `latex-source/*.tex` existir no candidato (evitando
+  duplicação de 4x no pacote cego e estouro de contexto nos jurados).
+- Explicitar no briefing de revisão direta (`scientific_brief.py`) que
+  `latex-source/paper.tex` é a entrada autorizada completa do manuscrito (sem
+  lista separada de claims além da proveniência no blackboard) e que o worker
+  não deve emitir `input_return` apenas por essa ausência, evitando travamentos
+  interativos em execuções autônomas multiciclo.
+- Em `inference.py`, restringir `affected_claims.items` aos `claim_id`s
+  registrados no blackboard (e vigentes no ciclo em `manuscript_review`)
+  também para os papéis produtores em `manuscript_review` (evitando texto livre
+  ou claim de ciclo anterior que invalida `claim_dependencies`), estender o
+  schema simplificado de `replace_text` sobre `latex-source/paper.tex` a
+  `W11`/`W51` em `manuscript_review` (evitando `op: replace` com `value: null`),
+  atualizar/reemitir o claim de proveniência no blackboard a cada ciclo
+  subsequente em `manuscript_review` (`local_loopback_full_cycle.py`) e proteger
+  `math_critical_issues` em `gates.py` contra `KeyError` caso
+  `claim_dependencies` falhe.
+- Validar com regressões offline e executar ciclos completos reais auditados
+  com `chatgpt/gpt-6-luna` e `chatgpt/gpt-5.6-luna`.
+

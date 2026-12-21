@@ -148,7 +148,10 @@ class TransactionalFinalizer:
             raise FinalizationError("Decision content address differs")
         return decision, digest
 
-    def _revalidate_evidence(self, decision: Mapping[str, Any], run_id: str, cycle_id: int) -> tuple[Any, dict[str, Any], Path]:
+    def _revalidate_evidence(
+        self, decision: Mapping[str, Any], run_id: str, cycle_id: int, *,
+        exclude_pareto_candidates: set[str] | frozenset[str] | None = None,
+    ) -> tuple[Any, dict[str, Any], Path]:
         try:
             series = load_history_series(self.root, run_id, cycle_id, store=self.store)
         except Exception as exc:
@@ -174,7 +177,10 @@ class TransactionalFinalizer:
         except PolicyError as exc:
             raise FinalizationError("challenger bytes changed after evaluation") from exc
         try:
-            validate_decision_disposition(self.root, decision, record, diagnosis)
+            validate_decision_disposition(
+                self.root, decision, record, diagnosis,
+                exclude_pareto_candidates=exclude_pareto_candidates,
+            )
         except PolicyError as exc:
             raise FinalizationError("Decision no longer matches the closed policy") from exc
         action = decision["action"]
@@ -198,7 +204,9 @@ class TransactionalFinalizer:
             action == "REJECT" and decision.get("reason_code") == "PARETO_DOMINATED"
         ):
             try:
-                observed_relation = pareto_relation(self.root, record)
+                observed_relation = pareto_relation(
+                    self.root, record, exclude_candidates=exclude_pareto_candidates,
+                )
             except PolicyError as exc:
                 raise FinalizationError("Pareto frontier cannot be revalidated") from exc
             if decision.get("pareto_relation") != observed_relation:

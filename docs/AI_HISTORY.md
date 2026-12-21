@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
-- Registrado em: `2026-12-14T01:05:09Z`
-- Git: branch `arrumar-workers`, HEAD `dd036faffa74`
+- Fingerprint das fontes: `76b4d678fd757d151a6ac5c5cd021bedca5b53ee7ac92e1b4e24b326bb9d1844`
+- Registrado em: `2026-12-21T22:33:58Z`
+- Git: branch `main`, HEAD `e9d8b40abd3f`
 - Arquivos relevantes: 498
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-13 | 207 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-13 | 210 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -346,6 +346,9 @@
 | `51a0ab08e` | 2026-12-13 | sem marco explícito | Corrige W31, replace_text disjunto e certificação ALBERT (ADR-114) | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/scie… |
 | `6eb3647c9` | 2026-12-13 | sem marco explícito | PRECISO SOCAR O ALBERT | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/execution.py, .prime/agent/skills/article-loop/src/article_loop/infe… |
 | `dd036faff` | 2026-12-13 | sem marco explícito | Simplifica o loop e registra o histórico das execuções | .prime/agent/skills/article-loop/src/article_loop/albert.py, .prime/agent/skills/article-loop/src/article_loop/amkl/operational.py, .prime/agent/skills/article-loop/src/article_lo… |
+| `f6d8816a4` | 2026-12-13 | sem marco explícito | Merge pull request #86 from Walc21/arrumar-workers |  |
+| `1ed759a58` | 2026-12-13 | sem marco explícito | Reutiliza a lista canônica no preflight Luna | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, scripts/local_loopback_full_cycle.py |
+| `e9d8b40ab` | 2026-12-13 | sem marco explícito | Merge pull request #87 from Walc21/arrumar-workers |  |
 
 ## Decisões arquiteturais
 
@@ -471,6 +474,7 @@
 - ADR-121 — Devolver leitura incompleta ao tradutor Luna
 - ADR-122 — Loop de revisão direto no TeX
 - ADR-123 — Janela mínima para platô global
+- ADR-124 — Continuidade multiciclo, isolamento AppArmor e entrada PDF+ZIP
 
 ## Atualizações de sessão
 
@@ -10821,3 +10825,56 @@
 |---|---|---|---|
 | modified | `arquivo-historico/relatorios/relatorio-adr117-feedback-gramatica-albert-2026-12-13.md` | `532c1b6ca53a` | `1de2ada25d37` |
 | modified | `scripts/local_loopback_full_cycle.py` | `35b326bd860e` | `0841344abddd` |
+
+### 2026-12-21T22:33:58Z — ADR-124: corrigidos bloqueios de isolamento AppArmor/bwrap, continuidade multiciclo, entrada PDF+ZIP, histórico limitado, contratos de revisão direta e auditoria Pareto; validados 8 ciclos completos reais com chatgpt/gpt-6-luna e chatgpt/gpt-5.6-luna via OmniRoute.
+
+- Session ID: `session-17d4c899e1f95ed2c723`
+- Fingerprint final: `76b4d678fd757d151a6ac5c5cd021bedca5b53ee7ac92e1b4e24b326bb9d1844`
+- Git final: `e9d8b40abd3f`; status relevante: 16 item(ns)
+- Delta factual: 0 adicionados, 16 modificados, 0 removidos
+
+**Mudanças**
+
+- scripts/amkl_gateway_isolation.py: fallback bwrap mantendo todas as verificações fail-closed de gateway_network_isolated() sob kernel.apparmor_restrict_unprivileged_userns=1.
+- inference_backends.py: inspect_luna_catalog() usa loopback IPv4 127.0.0.1 com Host localhost:20128 e teto de 4 MiB.
+- orchestrator.py, execution.py, scientific_brief.py, inference.py, gates.py: propagação do paper.tex do champion promovido, histórico limitado task_history em manuscript_review, enum de affected_claims vigente no ciclo, schema replace_text para W11/W51, briefing direto anti-input_return e guarda de KeyError em math_critical_issues.
+- policy.py, finalization.py, delivery.py, evaluation.py: exclusão de referências Pareto futuras na revalidação histórica multiciclo e omissão de duplicatas imutáveis source/* no pacote cego quando latex-source/*.tex existir.
+- scripts/local_loopback_full_cycle.py: suporte a --pdf-input / artigo.pdf + source.zip, severidade 100 em manuscript_review, max_extra_judgments=None em context_only e atualização/revinculação do claim de proveniência a cada ciclo.
+
+**Decisões**
+
+- ADR-124 documentado em docs/decisions.md e arquivo-historico/orientacao/PLANS.md preservando todos os invariantes fail-closed, PDF imutável e auditoria M13.
+
+**Validações**
+
+- 8 ciclos completos reais auditados (M13 status=pass) via OmniRoute com chatgpt/gpt-6-luna e chatgpt/gpt-5.6-luna: attempt-b784d335 (5 ciclos consecutivos LaTeX, 59/59 chamadas stop, ARCHIVE_PARETO), attempt-84272885 (1 ciclo PDF+ZIP, original_pdf.unchanged=true, 13 chamadas, ARCHIVE_PARETO) e attempt-f943b3b6 (2 ciclos LaTeX, 30 chamadas, REFOCUS_AND_CONTINUE).
+- Regressão completa: py_compile, bash -n bin/*.sh, bash bin/check.sh, scripts/m13_system_check.py (28/28 ok), unittest discover -s control (1007 testes, 1003 pass inicialmente + 4 erros de assinatura corrigidos e revalidados 13/13 em test_adr075_review_contract e testes multiciclo/PDF+ZIP).
+
+**Riscos/limites**
+
+- W41 mantém maxItems=1 no schema local (ADR-112); se o modelo tentar enviar 2 edições em uma única proposta W41, a resposta é rejeitada como schema_invalid sem travar o ciclo. Chamadas remotas via OmniRoute ainda dependem da estabilidade do upstream ChatGPT.
+
+**Próximos passos**
+
+- Opcional: commitar as alterações da ADR-124 ou executar um novo ciclo em modo AMKL formal quando houver política matemática alvo congelada.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `7a18715cbb4a` | `94c7d82087f7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/evaluation.py` | `176069b71bd6` | `a0b0930a9c0d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `1d638bcbc89a` | `4d7ce4a38ef3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/finalization.py` | `0e5329b5b9fb` | `c94e6a31c0d7` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gates.py` | `abfe35ef4f65` | `240b054ff300` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `c408de3ed004` | `c062b2923252` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `008caccba346` | `849d13cbb956` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `324c6fd78242` | `58447297898a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/policy.py` | `08208fd49ff9` | `58ac14c8da3a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/scientific_brief.py` | `7260ee9bcca3` | `686b3a9c4537` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `56facea51373` | `fd109b19eb8f` |
+| modified | `control/test_amkl_luna_20128.py` | `bf1a26cbc948` | `159c97e54411` |
+| modified | `control/test_local_loopback_full_cycle.py` | `da581cba8ed8` | `ef6ee957ac87` |
+| modified | `docs/decisions.md` | `b5d1ae99be7c` | `b7c91bb84725` |
+| modified | `scripts/amkl_gateway_isolation.py` | `d4b1fb8669ae` | `23a96b7adda6` |
+| modified | `scripts/local_loopback_full_cycle.py` | `0841344abddd` | `a69815f487bf` |

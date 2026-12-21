@@ -4546,3 +4546,78 @@ avaliação canônica e suas regras comuns de decisão nesse estado. O platô
 local, falhas técnicas, regressão e inconclusão do júri seguem as regras
 existentes. Os diagnósticos novos usam a versão 1.2.0. A auditoria dos
 diagnósticos históricos 1.1.0 reaplica a regra de sua versão.
+
+## ADR-124 — Continuidade multiciclo, isolamento AppArmor e entrada PDF+ZIP
+
+O isolamento de rede do gateway (`scripts/amkl_gateway_isolation.py`) usa
+`unshare --user --map-current-user --keep-caps --net` quando permitido pelo
+kernel e recorre ao perfil de sistema do `bwrap` (`--dev-bind / /
+--unshare-user --unshare-net --uid <uid> --gid <gid> --cap-drop ALL`) em hosts
+Linux com `kernel.apparmor_restrict_unprivileged_userns=1`. Em ambos os casos
+todas as verificações fail-closed de `gateway_network_isolated()` permanecem
+inalteradas (`uid_map` único, `ns/net` pertencente ao `ns/user`, `NoNewPrivs=1`,
+capabilities zeradas, somente interface `lo`, tabela de rotas vazia e somente
+`127.0.0.1:20128` em escuta).
+
+Na revisão direta (`manuscript_review`) e nos ciclos posteriores a uma promoção
+(`champion != v0000`), todos os workers recebem como contexto somente leitura o
+`latex-source/paper.tex` do champion vigente em vez da cópia inicial `context.tex`
+de `v0000`, e a revisão direta passa a fornecer a projeção limitada e
+hash-bound `task_history()` por worker (últimos 8 receipts do próprio papel em
+`state/formal/<run_id>/cycles/cNNNN/history-<role>.json`) em vez do
+`snapshot.json` completo da orquestração, evitando estouro de contexto
+(`context_overflow_before_dispatch`) a partir do ciclo 2 em execuções
+multiciclo. O materializador de contexto deduplica também o `paper.tex` do
+champion vigente quando idêntico ao `before` da visão técnica de `W21`/`W22`. O
+impacto da revisão direta usa severidade suficiente para manter os workers
+produtores em modo `RUN` nos ciclos subsequentes, preservando `W22` e `W53` em
+`CHECK`. O briefing de operações explicita que `evidence/annotations/` é
+reservado exclusivamente ao operador `annotate`, e o briefing de responsabilidade
+em `manuscript_review` (`scientific_brief.py`) explicita que não existe registro
+separado de claims substantivos além do claim de proveniência da ingestão: o
+próprio `latex-source/paper.tex` é a entrada autorizada completa e o worker não
+deve emitir `input_return` apenas pela ausência de claims pré-extraídos no
+blackboard.
+
+Em `inference.py`, no modo `manuscript_review`, `agent_proposal_model_schema()`
+passa a restringir `affected_claims.items` ao `enum` dos `claim_id`s registrados
+no blackboard e vigentes no ciclo ativo (`last_validated_cycle >= cycle_id`)
+para todos os workers (impedindo texto livre ou claims obsoletos em
+`affected_claims` que derrubavam o gate `claim_dependencies`) e estende o
+contrato de edição localizada (`replace_text` em `latex-source/paper.tex` ou
+`no_op`, sem `unified_diff` nem `op: replace` com `value: null`) aos produtores
+`W11` e `W51` além de `W31` e `W41`. Em `scripts/local_loopback_full_cycle.py`,
+ao entrar em `cycle > 0` em `manuscript_review`, o claim de proveniência no
+blackboard é atualizado com `last_validated_cycle = cycle` e, após `PROMOTE`,
+revinculado ao `source_hash` do champion vigente com `supersedes`, alinhando o
+comportamento ao fluxo multiciclo do AMKL. Em `gates.py`, `math_critical_issues`
+verifica a presença de `context["affected"]` antes de consultar issues críticos,
+retornando falha estruturada em vez de exceção `KeyError` caso
+`claim_dependencies` tenha falhado.
+
+No modo `--context-only`, o teto global de julgamentos extras no ledger passa a
+`None` (enquanto `decision-policy.yaml` continua limitando a 1 julgamento extra
+por ciclo); em execuções multiciclo com cota fixa, `max_extra_judgments`
+acompanha o número de ciclos planejados. Durante a revalidação histórica de
+ciclos anteriores em `delivery.py`, `pareto_relation()` desconsidera referências
+Pareto publicadas em ciclos iguais ou posteriores da mesma execução, evitando
+contaminação retroativa da auditoria multiciclo sem relaxar a comparação da
+fronteira no ciclo ativo.
+
+`scripts/local_loopback_full_cycle.py prepare` passa a aceitar também entradas
+`artigo.pdf` (+ `source.zip` opcional) via `--pdf-input` ou detecção quando
+`paper.tex` não existe no diretório de entrada, inclusive em revisão direta,
+preservando o PDF original imutável via M3 (`ingest_legacy_pdf`) e mantendo a
+rejeição de diretórios mistos em `latex_source.py`. Em `evaluation.py`, quando o
+candidato contém fontes editáveis em `latex-source/*.tex`, `extract_content()`
+omite os artefatos imutáveis de extração do PDF original em `source/`
+(`source/reconstructed.tex`, `source/text.txt`, `source/text-page-*.txt`),
+impedindo que cópias estáticas de `v0000` contaminem o pacote cego ou estourem o
+limite de contexto do júri em entradas `PDF + ZIP` multipágina.
+
+`inspect_luna_catalog()` passa a conectar diretamente no loopback IPv4
+`127.0.0.1` com cabeçalho `Host: localhost:20128` (como já faz
+`_signed_gateway_response()`) e limite de leitura de 4 MiB, evitando timeout de
+resolução DNS de `localhost` dentro do namespace de rede isolado e comportando
+o catálogo completo do OmniRoute.
+

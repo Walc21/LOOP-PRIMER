@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
-- Baseline da última sessão: `27f64bb712e17503727b9e19ac1c5c6981138e0dfad4303c1115d8bdff9dc42d`
+- Fingerprint atual das fontes: `76b4d678fd757d151a6ac5c5cd021bedca5b53ee7ac92e1b4e24b326bb9d1844`
+- Baseline da última sessão: `76b4d678fd757d151a6ac5c5cd021bedca5b53ee7ac92e1b4e24b326bb9d1844`
 - Inventário: 498 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (895825 bytes; SHA-256 `818df99873f8c687`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (901116 bytes; SHA-256 `8d0b3491a0e6e564`).
 
 ## Estado e limites atuais
 
@@ -30,15 +30,18 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 233.
-- `session-633cce6e4d0cbb507f5f` — Organização dos artefatos de execução da branch arrumar-workers desde a criação no reflog em 12/12/2026 às 19h55.
-  - mudança: Movidos 289 arquivos em 15 lotes auxiliares, 14 lotes de acompanhamento e dois relatórios para o acervo histórico. O inventário local relaciona as 15 raízes canônicas e os caminhos anteriores.
+- Sessões estruturadas registradas: 234.
 - `session-eac08e428015e6df8ed7` — Consolidação do histórico das 15 tentativas da branch arrumar-workers para publicação com as mudanças do loop.
   - mudança: Adicionado relatório versionado com tentativas, contagem de ciclos, desfechos e resultados dos júris dos ADRs 122 e 123.
   - decisão: O acervo privado e as raízes canônicas das tentativas mantêm as políticas de custódia dos ADRs 097 e 098.
 - `session-ffdfe9ff193701374018` — Validação pré-merge do PR 86 e ajuste do preflight para usar a lista de modelos Luna já normalizada.
   - mudança: Removida a deduplicação e ordenação redundantes após a retirada do tradutor. O preflight consulta o catálogo com a saída canônica de _luna_models.
   - decisão: Validação executada localmente porque GitHub Actions está desativado no repositório.
+- `session-17d4c899e1f95ed2c723` — ADR-124: corrigidos bloqueios de isolamento AppArmor/bwrap, continuidade multiciclo, entrada PDF+ZIP, histórico limitado, contratos de revisão direta e auditoria Pareto; validados 8 ciclos completos reais com chatgpt/gpt-6-luna e chatgpt/gpt-5.6-luna via Omni…
+  - mudança: scripts/amkl_gateway_isolation.py: fallback bwrap mantendo todas as verificações fail-closed de gateway_network_isolated() sob kernel.apparmor_restrict_unprivileged_userns=1.
+  - decisão: ADR-124 documentado em docs/decisions.md e arquivo-historico/orientacao/PLANS.md preservando todos os invariantes fail-closed, PDF imutável e auditoria M13.
+  - risco: W41 mantém maxItems=1 no schema local (ADR-112); se o modelo tentar enviar 2 edições em uma única proposta W41, a resposta é rejeitada como schema_invalid sem travar o ciclo. Chamadas remotas via OmniRoute ainda dependem da estabilidade do upstream ChatGPT.
+  - próximo: Opcional: commitar as alterações da ADR-124 ou executar um novo ciclo em modo AMKL formal quando houver política matemática alvo congelada.
 
 ## Roteamento obrigatório por escopo
 

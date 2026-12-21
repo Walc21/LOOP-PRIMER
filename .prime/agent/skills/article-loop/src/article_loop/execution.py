@@ -415,8 +415,10 @@ class ContextMaterializer:
             if binary:
                 omitted.append(locator)
         if task["role_id"] in {"W21", "W22"}:
-            source = next((item for item in items if item.source.startswith("artifacts/extracted/")
-                           and item.source.endswith("/context.tex")), None)
+            source = next((item for item in items if (
+                (item.source.startswith("artifacts/extracted/") and item.source.endswith("/context.tex"))
+                or (item.source.startswith("versions/champion/") and item.source.endswith("/latex-source/paper.tex"))
+            )), None)
             review = next((item for item in items if item.locator.startswith("readonly:amkl:")
                            and item.source.startswith("state/formal/")
                            and item.source.endswith("/technical-requests.json")), None)
@@ -810,9 +812,13 @@ class DualExecutionController:
             manuscript_review = manuscript_review_enabled(self.root)
             reviews_statements = manuscript_review and role == "W31"
             editorial_source = None
-            if role == "W41" and self.registry.uses_luna_messages and state.get("source_copies"):
-                editorial_source, = [locator for locator in task["input_locators"]
-                                     if locator.endswith(("/context.tex", "/latex-source/paper.tex"))]
+            if role == "W41" and self.registry.uses_luna_messages and (
+                state.get("source_copies") or manuscript_review
+            ):
+                sources = [locator for locator in task["input_locators"]
+                           if locator.endswith(("/context.tex", "/latex-source/paper.tex"))]
+                if len(sources) == 1:
+                    editorial_source = sources[0]
             try:
                 context = self.materializer.materialize(
                     task, view, privacy_mode=self.policy.remote_content_mode,
@@ -846,11 +852,14 @@ class DualExecutionController:
                         "A before entry with base_ref points to the exact file in shared_bases. "
                         "The evidence SHA-256 identifies the original frozen view.\n"
                     )
-                if (state.get("source_copies") and not reviews_statements
-                        and any(item.source.endswith("/context.tex") for item in context.items)):
+                if ((state.get("source_copies") or manuscript_review) and not reviews_statements
+                        and any(item.source.endswith(("/context.tex", "/latex-source/paper.tex")) for item in context.items)):
+                    label = ("The frozen context.tex"
+                             if any(item.source.endswith("/context.tex") for item in context.items)
+                             else "The read-only champion latex-source/paper.tex")
                     prompt += (
                         "\n\n# LaTeX source\n"
-                        "The frozen context.tex supplies the manuscript context. Cite its physical lines "
+                        f"{label} supplies the manuscript context. Cite its physical lines "
                         "with line:<number>. Propose manuscript edits against latex-source/paper.tex "
                         "in the current base. The context copy is read-only.\n"
                     )

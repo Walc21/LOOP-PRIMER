@@ -468,7 +468,10 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                     "scope": ["source"], "evidence_locators": ["line:3"],
                     "patch_or_operations": {"kind": "no_op", "justification": "Sem outro ajuste necessário."},
                     "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
-                    "confidence": 1, "affected_claims": [], "requested_validations": [],
+                    "confidence": 1,
+                    "affected_claims": (list(schema["properties"]["affected_claims"]["items"]["enum"])
+                                        if role == "W31" else []),
+                    "requested_validations": [],
                 }
                 if role == "W31" and request.cycle_id == 0:
                     self.assertIn(r"Em aritm\u00e9tica, temos", request.prompt)
@@ -531,6 +534,190 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         gate_config.write_bytes(gate_config.read_bytes() + b"\n# altered\n")
         with self.assertRaisesRegex(runner.IntegrityError, "frozen plan"):
             runner.preflight(plan["attempt_id"])
+
+    @unittest.skipUnless(all(shutil.which(tool) for tool in ("pdflatex", "pdftoppm", "pdfinfo")),
+                         "requires LaTeX and Poppler")
+    def test_multicycle_promote_propagates_champion_and_run_mode_and_pareto_audit(self):
+        """ADR-124: promoted champion feeds cycle 1+ for all workers in RUN mode, and multi-Pareto audits pass."""
+        from dataclasses import replace
+
+        from article_loop.inference import InferenceResult, generation_parameter, model_output_schema
+        from control.m13_fixture import remove_fixture
+        from control.test_m131_routed_evaluation import JudgmentBackend
+
+        self.addCleanup(remove_fixture, self.root)
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        staging = self.root / "tex-multi"
+        staging.mkdir()
+        source = ("\\documentclass{article}\n\\begin{document}\n"
+                  "Em aritmética, temos $1+1=2$.\n\\end{document}\n")
+        (staging / "paper.tex").write_text(source, encoding="utf-8")
+        promoted_text = "Em aritmética elementar, temos $1+1=2$."
+        pareto_one_text = "Em aritmética elementar, temos $1+1=2$ e $2+2=4$."
+        pareto_two_text = "Em aritmética elementar, temos $1+1=2$ e $2+2=4$ (nota)."
+
+        seen_modes = {}
+        seen_w11_cycle1 = []
+        jury = JudgmentBackend()
+
+        def complete(request, target):
+            if request.actor_kind == "evaluator":
+                if request.cycle_id == 0:
+                    result = jury.complete(request, target)
+                else:
+                    # Cycle 1: Pareto tie with score 3; Cycle 2: Pareto tie with score 4 (dominates cycle 1!).
+                    score = 3 if request.cycle_id == 1 else 4
+                    if request.requested_output_schema == "meta-verdict.schema.json":
+                        payload = {"verdict": "confirm", "explanation": "Consistent tie.", "evidence_locator": "consistent_verdicts"}
+                    else:
+                        vec = {d: score for d in ("correctness_math", "proof_completeness", "logical_coherence",
+                                                  "scientific_contribution", "semantic_precision", "clarity",
+                                                  "format_integrity", "reproducibility")}
+                        payload = {
+                            "dimension_scores": [vec, vec],
+                            "correctness_math_pass": [True, True],
+                            "outcome": "tie", "winner_neutral_id": None,
+                            "evidence_locators": ["document_0000.tex"],
+                        }
+                    result = InferenceResult(json.dumps(payload), 50, 10, 0, True, finish_reason="stop")
+            else:
+                role = request.role_id
+                seen_modes[(request.cycle_id, role)] = request.activation_mode
+                schema = model_output_schema(attempt, request)
+                if role in {"W11", "W31", "W41", "W51"}:
+                    self.assertIn("enum", schema["properties"]["affected_claims"]["items"])
+                    op_variant = next(
+                        opt for opt in schema["properties"]["patch_or_operations"]["oneOf"]
+                        if opt["properties"]["kind"].get("const") == "operations"
+                    )
+                    self.assertEqual(op_variant["properties"]["operations"]["items"]["properties"]["op"]["const"], "replace_text")
+                payload = {
+                    "scope": ["source"], "evidence_locators": ["line:3"],
+                    "patch_or_operations": {"kind": "no_op", "justification": "Sem outro ajuste necessário."},
+                    "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
+                    "confidence": 1,
+                    "affected_claims": (list(schema["properties"]["affected_claims"]["items"]["enum"])
+                                        if role == "W31" else []),
+                    "requested_validations": [],
+                }
+                if role == "W11" and request.cycle_id == 1:
+                    seen_w11_cycle1.append(request.prompt)
+                    payload["patch_or_operations"] = {"kind": "operations", "operations": [{
+                        "op": "replace_text", "target": "latex-source/paper.tex",
+                        "match": promoted_text, "value": pareto_one_text,
+                    }]}
+                elif role == "W31" and request.cycle_id == 0:
+                    payload["patch_or_operations"] = {"kind": "operations", "operations": [{
+                        "op": "replace_text", "target": "latex-source/paper.tex",
+                        "match": "Em aritmética, temos $1+1=2$.", "value": promoted_text,
+                    }]}
+                    payload["risk"]["technical_effect_possible"] = True
+                elif role == "W11" and request.cycle_id == 2:
+                    payload["patch_or_operations"] = {"kind": "operations", "operations": [{
+                        "op": "replace_text", "target": "latex-source/paper.tex",
+                        "match": promoted_text, "value": pareto_two_text,
+                    }]}
+                if "technical_reviews" in schema["properties"]:
+                    payload["technical_reviews"] = {
+                        key: {"verdict": "approve", "reason": "Preserva o enunciado."}
+                        for key in schema["properties"]["technical_reviews"]["required"]
+                    }
+                result = InferenceResult(json.dumps(payload), 50, 10, 0, True, finish_reason="stop")
+            return replace(result, served_model=target.model.removeprefix("chatgpt/"), provider_cost="0",
+                           provider_currency="USD", wire_output_parameter=generation_parameter(target))
+
+        ready = {"ready": True, "blockers": []}
+        with (patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
+              patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+              patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "preflight", return_value=ready),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "gateway_status", return_value="listed"),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete)):
+            plan = runner.prepare(luna_models=selection, source_dir=staging,
+                                  cycle_policy=runner.CyclePolicy(3), context_only=True)
+            attempt = runner._attempt_dir(plan["attempt_id"])
+            result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
+
+        self.assertEqual(result["status"], "complete", result.get("cause"))
+        self.assertEqual(result["cycle_progress"]["completed_cycles"], 3)
+        self.assertEqual(result["cycle_progress"]["champion_promotions"], 1)
+        self.assertEqual(result["action"], "ARCHIVE_PARETO")
+        self.assertEqual(seen_modes[(1, "W11")], "RUN")
+        self.assertEqual(seen_modes[(1, "W31")], "RUN")
+        self.assertEqual(seen_modes[(2, "W11")], "RUN")
+        snap = json.loads((attempt / "state/orchestration" / result["run_id"] / "snapshot.json").read_text(encoding="utf-8"))
+        self.assertEqual(snap["activation_by_cycle"]["1"]["W22"], "CHECK")
+        self.assertTrue(seen_w11_cycle1 and r"aritm\u00e9tica elementar" in seen_w11_cycle1[0])
+        self.assertNotIn("/snapshot.json", seen_w11_cycle1[0])
+        self.assertIn("history-W11.json", seen_w11_cycle1[0])
+        self.assertEqual(len(list((attempt / "versions/pareto").iterdir())), 2)
+
+    @unittest.skipUnless(all(shutil.which(tool) for tool in ("pdflatex", "pdftoppm", "pdfinfo")),
+                         "requires LaTeX and Poppler")
+    def test_manuscript_review_accepts_pdf_and_source_zip_end_to_end(self):
+        """ADR-124: PDF + source.zip runs manuscript_review with immutable PDF and audited delivery."""
+        from dataclasses import replace
+
+        from article_loop.inference import InferenceResult, generation_parameter
+        from control.m13_fixture import remove_fixture, synthetic_pdf
+        from control.test_m131_routed_evaluation import JudgmentBackend
+
+        self.addCleanup(remove_fixture, self.root)
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        staging = self.root / "pdf-zip-input"
+        staging.mkdir()
+        (staging / "artigo.pdf").write_bytes(synthetic_pdf())
+        with ZipFile(staging / "source.zip", "x") as archive:
+            archive.writestr("paper.tex", runner.BASE_SOURCE)
+        jury = JudgmentBackend()
+
+        def complete(request, target):
+            if request.actor_kind == "evaluator":
+                result = jury.complete(request, target)
+            else:
+                payload = {
+                    "scope": ["source"], "evidence_locators": ["page:1"],
+                    "patch_or_operations": {"kind": "no_op", "justification": "Sem ajuste necessário."},
+                    "risk": {"level": "low", "factors": [], "technical_effect_possible": False},
+                    "confidence": 1, "affected_claims": [], "requested_validations": [],
+                }
+                if request.role_id == "W11":
+                    self.assertIn("latex-source/paper.tex", request.prompt)
+                    payload["patch_or_operations"] = {"kind": "operations", "operations": [{
+                        "op": "replace_text", "target": "latex-source/paper.tex",
+                        "match": "If $x=1$, then $x+x=2$. Proof: substitute.",
+                        "value": "If $x=1$, then $x+x=2$. Proof: substitute $x=1$ directly.",
+                    }]}
+                result = InferenceResult(json.dumps(payload), 50, 10, 0, True, finish_reason="stop")
+            return replace(result, served_model=target.model.removeprefix("chatgpt/"), provider_cost="0",
+                           provider_currency="USD", wire_output_parameter=generation_parameter(target))
+
+        ready = {"ready": True, "blockers": []}
+        with (patch.dict(os.environ, {"OMNIROUTE_API_KEY": "fixture-only-no-provider"}),
+              patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+              patch.object(runner, "inspect_luna_catalog", return_value={"catalog_status": "listed"}),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "preflight", return_value=ready),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "gateway_status", return_value="listed"),
+              patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete)):
+            plan = runner.prepare(luna_models=selection, source_dir=staging,
+                                  cycle_policy=runner.CyclePolicy(1), context_only=True)
+            self.assertIsNotNone(plan["source_zip"])
+            self.assertEqual(plan["source"]["relative_path"], "input/inbox/artigo.pdf")
+            self.assertTrue(runner.preflight(plan["attempt_id"])["configuration_ready"])
+            result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
+        self.assertEqual(result["status"], "complete", result.get("cause"))
+        self.assertEqual(result["action"], "PROMOTE")
+        self.assertTrue(result["audit"]["original_pdf"]["unchanged"])
 
     def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
         settings_path, policy_path = self._amkl_inputs()

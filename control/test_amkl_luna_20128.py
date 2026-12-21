@@ -235,7 +235,7 @@ class CatalogTests(TestCase):
             response.read.return_value = json.dumps({"data": rows}).encode()
             report = inspect_luna_catalog(LUNA_20128_MODELS)
             if key:
-                factory.assert_called_once_with("localhost", 20128, timeout=4)
+                factory.assert_called_once_with("127.0.0.1", 20128, timeout=4)
                 conn.close.assert_called_once_with()
             else:
                 factory.assert_not_called()
@@ -247,6 +247,7 @@ class CatalogTests(TestCase):
         self.assertEqual(report["listed_models"], list(LUNA_20128_MODELS))
         self.assertNotIn(FIXTURE_KEY, repr(report))
         conn.request.assert_called_once_with("GET", "/v1/models", headers={
+            "Host": "localhost:20128",
             "Authorization": "Bearer " + FIXTURE_KEY, "Accept": "application/json", "Cache-Control": "no-store",
         })
 

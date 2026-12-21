@@ -671,12 +671,13 @@ class Orchestrator:
         plan_inputs=state["plans_by_cycle"][str(state["cycle_id"])]["roles"]
         entry=next(item for item in plan_inputs if item["role_id"] == role)
         scope=sorted(set([f"role:{role}", *entry["inputs"]]))
+        from .gates import manuscript_review_enabled
+
+        manuscript_review = manuscript_review_enabled(self.root)
         if state.get("source_copies"):
             from . import albert
-            from .gates import manuscript_review_enabled
             from .latex_source import MAX_TEX_BYTES
 
-            manuscript_review = manuscript_review_enabled(self.root)
             if role == "W31" and (manuscript_review or albert.configured(self.root) is not None):
                 from .evaluation import _candidate_content_hash
                 from .synthesis import _contained, _regular
@@ -692,6 +693,8 @@ class Orchestrator:
                 source_inputs = [f"readonly:amkl:{digest}:{tex}"]
             elif manuscript_review and role == "W41":
                 source_inputs = [f"readonly:{champion / 'latex-source/paper.tex'}"]
+            elif champion.name != "v0000" and (champion / "latex-source/paper.tex").is_file():
+                source_inputs = [f"readonly:{champion / 'latex-source/paper.tex'}"]
             else:
                 context = self.root / state["source_copies"]["context"]["relative_path"]
                 source_inputs = [f"readonly:{context}"]
@@ -699,12 +702,14 @@ class Orchestrator:
             extracted = self.root / "artifacts/extracted" / state["pdf_sha256"]
             rendered = self.root / "artifacts/rendered" / state["pdf_sha256"]
             source_inputs = [f"readonly:{champion / 'baseline.pdf'}", f"readonly:{extracted}", f"readonly:{rendered}"]
+            if manuscript_review and (champion / "latex-source/paper.tex").is_file():
+                source_inputs.append(f"readonly:{champion / 'latex-source/paper.tex'}")
         inputs=[*source_inputs, f"readonly:{champion / 'manifest.json'}", f"readonly:{rubric}", *[f"blackboard:{item}" for item in entry["inputs"]]]
         if role.startswith("W"):
             # A specialist sees only the immutable source context and its own
             # local blackboard slice; its output workspace is deliberately not
             # advertised as an input locator.
-            if amkl is not None and amkl["version"] >= 3:
+            if (amkl is not None and amkl["version"] >= 3) or manuscript_review:
                 inputs.append(task_history(self, state, role))
             else:
                 inputs.append(f"readonly:history:{self._dir(state['run_id']) / 'snapshot.json'}")

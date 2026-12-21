@@ -905,13 +905,16 @@ def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
     secret = os.environ.get("OMNIROUTE_API_KEY")
     if not credential_usable(secret):
         return {**result, "catalog_status": "credential_missing"}
-    conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=4)
+    # The isolated listener is IPv4. Do not resolve localhost through DNS.
+    host = "127.0.0.1" if parsed.hostname == "localhost" else parsed.hostname
+    conn = http.client.HTTPConnection(host, parsed.port, timeout=4)
     try:
         conn.connect()
         if conn.sock is None or not ip_address(conn.sock.getpeername()[0]).is_loopback:
             return {**result, "catalog_status": "peer_not_loopback"}
         conn.auto_open = 0
         conn.request("GET", "/v1/models", headers={
+            "Host": parsed.netloc,
             "Authorization": "Bearer " + secret,
             "Accept": "application/json",
             "Cache-Control": "no-store",
@@ -919,8 +922,8 @@ def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
         with conn.getresponse() as response:
             if response.status != 200:
                 return {**result, "catalog_status": "http_error", "http_status": response.status}
-            raw = response.read(1_048_577)
-        if len(raw) > 1_048_576 or secret.encode("utf-8") in raw:
+            raw = response.read(4_194_305)
+        if len(raw) > 4_194_304 or secret.encode("utf-8") in raw:
             return {**result, "catalog_status": "invalid_catalog"}
         payload = json.loads(raw, object_pairs_hook=_unique_keys)
         rows = payload.get("data") if isinstance(payload, dict) else None

@@ -636,6 +636,8 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
         context["affected"] = affected
         return True, "technical", f"claim graph rebuilt for {len(affected)} affected claims", 0, [f"state/blackboard/{manifest['run_id']}/claims.jsonl"], 0
     if gate == "math_critical_issues":
+        if "affected" not in context:
+            return False, "scientific", "affected claims unavailable because claim_dependencies failed", 1, [], 0
         evidence = _critical_issues(root, manifest, context["affected"])
         return True, "scientific", "no unresolved persisted CRITICAL mathematical issue", 0, evidence, 0
     if gate == "forbidden_metatext":
