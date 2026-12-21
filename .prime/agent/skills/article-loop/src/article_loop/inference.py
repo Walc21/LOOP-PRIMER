@@ -31,7 +31,7 @@ from .budget import BudgetLedger
 from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, luna_model_group,
-    luna_run_cost_authorized, policy_pin, verify_receipt,
+    luna_run_cost_authorized, omniroute_model_base_group, omniroute_served_models, policy_pin, verify_receipt,
 )
 
 
@@ -642,14 +642,17 @@ class ModelRegistry:
             or (not unattested and not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits")))
         ):
             raise InferenceConfigError("local generation control requires the Luna subscription and an authorized call reserve")
-        chatgpt_gateway = provider == GATEWAY_PROVIDER and model.startswith("chatgpt/")
+        omniroute_20128 = provider == GATEWAY_PROVIDER and endpoint == LUNA_20128_ENDPOINT
+        chatgpt_gateway = provider == GATEWAY_PROVIDER and (omniroute_20128 or model.startswith("chatgpt/"))
         if endpoint == LUNA_20128_ENDPOINT or chatgpt_gateway:
             try:
                 model_group = luna_model_group(model)
+                base_group = omniroute_model_base_group(model)
             except ValueError as error:
                 raise InferenceConfigError(str(error)) from error
-            if (not chatgpt_gateway or group != model_group or env_name != "OMNIROUTE_API_KEY" or billing is None):
-                raise InferenceConfigError("OmniRoute 20128 requires a Luna model group and credential reference")
+            if (not chatgpt_gateway or group not in {model_group, base_group}
+                    or env_name != "OMNIROUTE_API_KEY" or billing is None):
+                raise InferenceConfigError("OmniRoute 20128 requires an explicit OmniRoute model group and credential reference")
         if "billing" in raw or "gateway_policy" in raw:
             billing_fields = {"regime", "currency"}
             if not unattested:
@@ -710,9 +713,10 @@ class ModelRegistry:
                 if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
             elif provider == GATEWAY_PROVIDER and not raw["local"]:
+                expected_reported = model.split("/", 1)[0] if (chatgpt_gateway and "/" in model) else None
                 if (digest is not None or upstream is not None
                         or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)
-                        or (chatgpt_gateway and reported != "chatgpt")):
+                        or (expected_reported is not None and reported != expected_reported)):
                     raise InferenceConfigError("the gateway requires the expected serving provider")
             elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
                 raise InferenceConfigError("serving identity is incompatible with the provider")
@@ -3141,10 +3145,11 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
     if target.provider == GATEWAY_PROVIDER and result.served_model == requested.split("/", 1)[-1]:
         requested = result.served_model
     if target.luna_exploratory:
-        # ADR-066: reported identity only. A missing gateway provider header is not invented.
-        # Only the native name observed in the real diagnostics is accepted: no prefix, case or suffix aliases.
+        # ADR-066 / ADR-125: reported identity only. A missing gateway provider header is not invented.
+        # Accept the exact native model name, or its effort-stripped base when the target itself carries an effort suffix.
         reported = target.serving.reported_upstream
-        identity_ok = result.served_model == target.model.removeprefix("chatgpt/") and (
+        accepted = omniroute_served_models(target.model)
+        identity_ok = result.served_model in accepted and (
             result.served_upstream is None or result.served_upstream.casefold() == reported.casefold())
     else:
         identity_ok = target.serving.matches(requested, result.served_model, result.served_upstream)

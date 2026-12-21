@@ -4621,3 +4621,34 @@ limite de contexto do júri em entradas `PDF + ZIP` multipágina.
 resolução DNS de `localhost` dentro do namespace de rede isolado e comportando
 o catálogo completo do OmniRoute.
 
+## ADR-125 — Liberdade de modelos explícitos no OmniRoute 20128 e variantes de esforço
+
+A rota direta do OmniRoute (`http://localhost:20128/v1/chat/completions`) deixa
+de ficar restrita apenas ao prefixo `chatgpt/` e ao par `gpt-6-luna` /
+`gpt-5.6-luna`, passando a aceitar qualquer identificador explícito
+`<provider>/<model>` presente no catálogo local do OmniRoute (por exemplo,
+`chatgpt/gpt-6.1-terra`, `chatgpt/gpt-6.1-terra-low`, `codex/...`, `cx/...`,
+`openai/...`, `anthropic/...`, `ollama/...`). Aliases dinâmicos (`auto`,
+`default`, `latest`) e seleção idêntica entre produção e júri continuam
+rejeitados fail-closed.
+
+Em `gateway_evidence.py`, `omniroute_model_parts()` valida a sintaxe
+`<provider>/<model>` sem aliases dinâmicos, e `luna_model_group()` preserva a
+variante completa normalizada (`<native>` para `chatgpt/`, `<provider>:<native>`
+para demais prefixos) em vez de colapsar sufixos de esforço (`-low`, `-medium`,
+`-high`, `-xhigh`, `-max`, `-ultra`, `-none`, `-minimal`). Com isso, pares de
+variantes distintas como `chatgpt/gpt-6.1-terra` (produção) e
+`chatgpt/gpt-6.1-terra-low` (avaliação) recebem `independence_group` distintos,
+enquanto o uso do mesmo modelo exato em ambos os lados permanece bloqueado e
+perfis históricos (`v2`) continuam compatíveis.
+
+Em `inference.py` (`provider_failure`), para alvos `luna_exploratory`,
+`omniroute_served_models()` aceita exatamente o nome nativo sem prefixo ou sua
+base sem o sufixo de esforço quando o próprio alvo solicitado declara esse
+sufixo (caso observado ao vivo no OmniRoute para `chatgpt/gpt-6.1-terra-low`,
+cujo upstream reporta `model: "gpt-6.1-terra"` e `x-omniroute-provider: chatgpt`),
+continuando a rejeitar qualquer modelo distinto, prefixo indevido, caixa
+divergente ou provedor divergente. Em `inference_providers.py` e
+`scripts/local_loopback_full_cycle.py`, `reported_upstream` acompanha o prefixo
+`<provider>` de cada modelo selecionado no JSON de papéis.
+

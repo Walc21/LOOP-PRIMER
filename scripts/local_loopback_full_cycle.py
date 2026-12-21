@@ -650,9 +650,11 @@ def _load_luna_models(path: Path):
                 group = luna_model_group(model)
             except ValueError as error:
                 raise LocalCycleError(f"invalid Luna model for {role}: {error}") from error
+            upstream = model.split("/", 1)[0]
             target_id = target_by_model.setdefault(model, role.lower())
             targets.setdefault(target_id, {**templates[original_roles[role]],
-                                           "model": model, "independence_group": group})
+                                           "model": model, "independence_group": group,
+                                           "reported_upstream": upstream})
             routes[role] = target_id
         profile.update(targets=targets, roles=routes)
         contract = load_generation_contract(ROOT, luna_local=True)[1]

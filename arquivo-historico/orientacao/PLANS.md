@@ -2392,3 +2392,23 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Validar com regressões offline e executar ciclos completos reais auditados
   com `chatgpt/gpt-6-luna` e `chatgpt/gpt-5.6-luna`.
 
+## ADR-125 — Liberdade de modelos explícitos no OmniRoute 20128 e variantes de esforço
+
+- Remover a restrição exclusiva ao prefixo `chatgpt/` e aos dois modelos
+  GPT-Luna em `gateway_evidence.py`, `inference.py`, `inference_providers.py` e
+  `scripts/local_loopback_full_cycle.py`, permitindo qualquer modelo explícito
+  `<provider>/<model>` listado no OmniRoute `localhost:20128` (mantendo a
+  rejeição fail-closed de aliases dinâmicos `auto`/`default`/`latest` e a
+  separação de `independence_group` entre produção e avaliação).
+- Preservar variantes explícitas de esforço (ex.: `chatgpt/gpt-6.1-terra` vs
+  `chatgpt/gpt-6.1-terra-low`) como grupos distintos de seleção, mantendo
+  compatibilidade com perfis históricos (`v2`) e aceitando em
+  `provider_failure()` a identidade nativa reportada pelo OmniRoute quando o
+  upstream omite o sufixo de esforço (ex.: `gpt-6.1-terra` para
+  `chatgpt/gpt-6.1-terra-low`) sem relaxar a rejeição de outros modelos ou
+  provedores.
+- Atualizar o catálogo do terminal (`docs/examples/omniroute-terminal-models.json`),
+  permitir informar modelo personalizado em `scripts/loop_primer_terminal.py` e
+  validar com testes offline + 1 execução real auditada usando
+  `chatgpt/gpt-6.1-terra` e `chatgpt/gpt-6.1-terra-low`.
+

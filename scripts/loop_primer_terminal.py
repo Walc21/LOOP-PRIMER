@@ -182,7 +182,7 @@ def pick_models(screen, models, choices, *, rejected=()):
                     + ("  [recusado]" if choices[role] in rejected else "")
                     for i, role in enumerate(ROLE_IDS) if offset <= i < offset + visible]
             draw(screen, "02  Modelos por papel", [f"Papel {active + 1}/{len(ROLE_IDS)}", *rows, problem],
-                 "↑↓ Papel  ←→ Modelo  P Todos os workers  A Toda a avaliação  Enter Avançar  Esc Sair")
+                 "↑↓ Papel  ←→ Modelo  M Digitar ID  P Todos workers  A Toda avaliação  Enter Avançar  Esc Sair")
         key = screen.get_wch()
         if key == "\x1b":
             raise Cancelled()
@@ -191,7 +191,21 @@ def pick_models(screen, models, choices, *, rejected=()):
             active = (active + (1 if key == curses.KEY_DOWN else -1)) % len(ROLE_IDS)
         elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
             direction = 1 if key == curses.KEY_RIGHT else -1
-            choices[role] = models[(models.index(choices[role]) + direction) % len(models)]
+            current = choices[role]
+            index = models.index(current) if current in models else 0
+            choices[role] = models[(index + direction) % len(models)]
+        elif key in ("m", "M"):
+            custom = field(screen, "02  Modelo personalizado",
+                           f"Informe <provedor>/<modelo> para {role}", initial=choices[role]).strip()
+            try:
+                luna_model_group(custom)
+            except ValueError as error:
+                problem = str(error)
+            else:
+                if custom not in models:
+                    models.append(custom)
+                choices[role] = custom
+                problem = ""
         elif key in ("p", "P", "a", "A"):
             group = runner.WORKER_ROLES if key.lower() == "p" else runner.AMKL_REVIEW_ROLES
             choices.update(dict.fromkeys(group, choices[role]))
@@ -203,7 +217,7 @@ def pick_models(screen, models, choices, *, rejected=()):
             elif not production & review:
                 return choices
             else:
-                problem = "Escolha famílias distintas para produção e avaliação."
+                problem = "Escolha modelos distintos para produção e avaliação."
 
 
 def selected_file(value):
@@ -395,6 +409,9 @@ def wizard(screen, options):
     models = json.loads((root / CATALOG).read_bytes())
     defaults = json.loads((root / runner.LUNA_MODELS_FILE).read_bytes())
     previous_models, previous_cycles = load_preset(root)
+    for model in previous_models.values():
+        if model not in models:
+            models.append(model)
     choices = {role: next((model for model in (previous_models.get(role), defaults[role]) if model in models), models[0])
                for role in ROLE_IDS}
     pick_models(screen, models, choices)

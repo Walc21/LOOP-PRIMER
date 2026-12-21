@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `76b4d678fd757d151a6ac5c5cd021bedca5b53ee7ac92e1b4e24b326bb9d1844`
-- Registrado em: `2026-12-21T22:33:58Z`
-- Git: branch `main`, HEAD `e9d8b40abd3f`
+- Fingerprint das fontes: `91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98`
+- Registrado em: `2026-12-21T23:29:11Z`
+- Git: branch `feat/adr125-omniroute-any-model`, HEAD `42958aae8d8a`
 - Arquivos relevantes: 498
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-13 | 210 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-21 | 211 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -349,6 +349,7 @@
 | `f6d8816a4` | 2026-12-13 | sem marco explícito | Merge pull request #86 from Walc21/arrumar-workers |  |
 | `1ed759a58` | 2026-12-13 | sem marco explícito | Reutiliza a lista canônica no preflight Luna | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, scripts/local_loopback_full_cycle.py |
 | `e9d8b40ab` | 2026-12-13 | sem marco explícito | Merge pull request #87 from Walc21/arrumar-workers |  |
+| `42958aae8` | 2026-12-21 | sem marco explícito | ADR-124: corrige isolamento bwrap, continuidade multiciclo, PDF+ZIP e contratos Luna | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/evaluation.py, .prime/agent/skills/article-loop/src/article_loop/e… |
 
 ## Decisões arquiteturais
 
@@ -475,6 +476,7 @@
 - ADR-122 — Loop de revisão direto no TeX
 - ADR-123 — Janela mínima para platô global
 - ADR-124 — Continuidade multiciclo, isolamento AppArmor e entrada PDF+ZIP
+- ADR-125 — Liberdade de modelos explícitos no OmniRoute 20128 e variantes de esforço
 
 ## Atualizações de sessão
 
@@ -10878,3 +10880,63 @@
 | modified | `docs/decisions.md` | `b5d1ae99be7c` | `b7c91bb84725` |
 | modified | `scripts/amkl_gateway_isolation.py` | `d4b1fb8669ae` | `23a96b7adda6` |
 | modified | `scripts/local_loopback_full_cycle.py` | `0841344abddd` | `a69815f487bf` |
+
+### 2026-12-21T22:56:41Z — ADR-125 (branch feat/adr125-omniroute-any-model a partir de 42958aa): removida a restrição exclusiva aos dois modelos GPT-Luna / prefixo chatgpt/ no OmniRoute 20128 e liberado o uso de variantes explícitas de esforço (chatgpt/gpt-6.1-terra + chatgpt/gpt-6.1-terra-low) e qualquer <provider>/<model> listado no OmniRoute.
+
+- Session ID: `session-c453b00e124b10318fc4`
+- Fingerprint final: `91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98`
+- Git final: `42958aae8d8a`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 10 modificados, 0 removidos
+
+**Mudanças**
+
+- gateway_evidence.py: adicionados omniroute_model_parts(), omniroute_model_base_group() e omniroute_served_models(); luna_model_group() aceita qualquer <provider>/<model> explícito sem aliases dinâmicos (auto/default/latest) e preserva variantes de esforço distintas como grupos próprios.
+- inference.py, inference_providers.py, scripts/local_loopback_full_cycle.py: aceitação de qualquer <provider>/<model> em LUNA_20128_ENDPOINT com reported_upstream derivado do prefixo, compatibilidade com perfis históricos v2 e validação de served_model em provider_failure() aceitando o nome nativo sem sufixo de esforço quando o alvo solicitado declara esse sufixo.
+- docs/examples/omniroute-terminal-models.json e scripts/loop_primer_terminal.py: inclusão de variantes gpt-6.1-terra-low/medium/high e atalho M para digitar qualquer ID <provider>/<model> no terminal, preservando modelos salvos no preset.
+
+**Decisões**
+
+- ADR-125 documentada em docs/decisions.md e arquivo-historico/orientacao/PLANS.md mantendo rejeição fail-closed de aliases dinâmicos, sobreposição exata entre produção e avaliação, e substituição silenciosa de modelo ou provedor.
+
+**Validações**
+
+- Offline: 108/108 testes em test_amkl_luna_20128, test_amkl_luna_exploratory, test_amkl_luna_local, test_amkl_gateway, test_loop_primer_terminal, test_omniroute_luna_launcher e test_inference_providers; scripts/m13_system_check.py (28/28 OK); py_compile, bash -n e bin/check.sh OK.
+- Execução real ao vivo (attempt-20b632bc-2127-4cd8-9646-665891b5e184): prepare + preflight OK (catalog_status=listed para chatgpt/gpt-6.1-terra e chatgpt/gpt-6.1-terra-low), todos os 6 workers (W11, W31, W41, W51, W21, W22) concluídos em chatgpt/gpt-6.1-terra, 13 gates aprovados e 1ª avaliação do juror-math em chatgpt/gpt-6.1-terra-low reconciliada (served_model=gpt-6.1-terra).
+
+**Riscos/limites**
+
+- Bloqueio externo de cota da conta ChatGPT no OmniRoute na 2ª chamada do júri (B/A) de attempt-20b632bc e em attempt-f7ace885: HTTP 400 'The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead.'
+
+**Próximos passos**
+
+- Após o reset do limite da conta ChatGPT no OmniRoute (ou usando outro provedor/chave API), executar novamente 1 ciclo completo com terra-models.json (chatgpt/gpt-6.1-terra + chatgpt/gpt-6.1-terra-low) e auditar com m13_system_check.py.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `b1893a1557f0` | `2eb3b915fb13` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `c062b2923252` | `93c5cfcd1ff6` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `f8d7ad06e6e1` | `a2f536058270` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `fd109b19eb8f` | `ca63884030aa` |
+| modified | `control/test_amkl_luna_20128.py` | `159c97e54411` | `3b95f12d830f` |
+| modified | `control/test_amkl_luna_exploratory.py` | `cc8cad05d897` | `3eb8da978c29` |
+| modified | `docs/decisions.md` | `b7c91bb84725` | `628ee8df2520` |
+| modified | `docs/examples/omniroute-terminal-models.json` | `e016fded080d` | `7f672e0dc4df` |
+| modified | `scripts/local_loopback_full_cycle.py` | `a69815f487bf` | `54ebe2e9cb4f` |
+| modified | `scripts/loop_primer_terminal.py` | `a94b12732d7e` | `75fed649bc47` |
+
+### 2026-12-21T23:29:11Z — ADR-125 validada ao vivo com ciclo completo PROMOTE (v0000 -> v0001) usando chatgpt/gpt-6.1-terra e chatgpt/gpt-6.1-terra-low em attempt-9ab61d63-7461-411d-bb8c-b7d28a509757.
+
+- Session ID: `session-9942b3cd3e3e64127f8c`
+- Fingerprint final: `91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98`
+- Git final: `42958aae8d8a`; status relevante: 10 item(ns)
+- Delta factual: 0 adicionados, 0 modificados, 0 removidos
+
+**Validações**
+
+- Execução real completa (attempt-9ab61d63-7461-411d-bb8c-b7d28a509757): 13/13 chamadas reconciliadas (6 workers em chatgpt/gpt-6.1-terra + 6 jurados cegos e 1 meta-revisor em chatgpt/gpt-6.1-terra-low, todos finish_reason=stop), 13 gates aprovados, ação PROMOTE para versions/champion/v0001 (tex sha256 3bdba6c1...) e auditoria independente scripts/m13_system_check.py --verify-root retornando status=pass.
+
+**Próximos passos**
+
+- Opcional: commitar feat/adr125-omniroute-any-model e abrir PR.
