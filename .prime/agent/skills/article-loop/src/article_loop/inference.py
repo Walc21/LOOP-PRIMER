@@ -31,7 +31,7 @@ from .budget import BudgetLedger
 from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, luna_model_group,
-    luna_run_cost_authorized, policy_pin, verify_receipt,
+    luna_run_cost_authorized, omniroute_model_base_group, omniroute_served_models, policy_pin, verify_receipt,
 )
 
 
@@ -642,14 +642,17 @@ class ModelRegistry:
             or (not unattested and not luna_run_cost_authorized(billing.get("max_extra_cost_per_call_microunits")))
         ):
             raise InferenceConfigError("local generation control requires the Luna subscription and an authorized call reserve")
-        chatgpt_gateway = provider == GATEWAY_PROVIDER and model.startswith("chatgpt/")
+        omniroute_20128 = provider == GATEWAY_PROVIDER and endpoint == LUNA_20128_ENDPOINT
+        chatgpt_gateway = provider == GATEWAY_PROVIDER and (omniroute_20128 or model.startswith("chatgpt/"))
         if endpoint == LUNA_20128_ENDPOINT or chatgpt_gateway:
             try:
                 model_group = luna_model_group(model)
+                base_group = omniroute_model_base_group(model)
             except ValueError as error:
                 raise InferenceConfigError(str(error)) from error
-            if (not chatgpt_gateway or group != model_group or env_name != "OMNIROUTE_API_KEY" or billing is None):
-                raise InferenceConfigError("OmniRoute 20128 requires a Luna model group and credential reference")
+            if (not chatgpt_gateway or group not in {model_group, base_group}
+                    or env_name != "OMNIROUTE_API_KEY" or billing is None):
+                raise InferenceConfigError("OmniRoute 20128 requires an explicit OmniRoute model group and credential reference")
         if "billing" in raw or "gateway_policy" in raw:
             billing_fields = {"regime", "currency"}
             if not unattested:
@@ -710,9 +713,10 @@ class ModelRegistry:
                 if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
             elif provider == GATEWAY_PROVIDER and not raw["local"]:
+                expected_reported = model.split("/", 1)[0] if (chatgpt_gateway and "/" in model) else None
                 if (digest is not None or upstream is not None
                         or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)
-                        or (chatgpt_gateway and reported != "chatgpt")):
+                        or (expected_reported is not None and reported != expected_reported)):
                     raise InferenceConfigError("the gateway requires the expected serving provider")
             elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
                 raise InferenceConfigError("serving identity is incompatible with the provider")
@@ -1299,6 +1303,25 @@ def _run_claims(root: str | Path, run_id: str | None) -> list[str]:
         return []
 
 
+def _current_cycle_claims(root: str | Path, run_id: str | None, cycle_id: int | None) -> list[str]:
+    if run_id is None:
+        return []
+    from .blackboard import Blackboard
+
+    try:
+        claims = Blackboard(root).claims(run_id)
+    except Exception:  # no board: the identifier stays unconstrained
+        return []
+    if cycle_id is not None:
+        current = [
+            cid for cid, row in claims.items()
+            if type(row.get("last_validated_cycle")) is int and row["last_validated_cycle"] >= cycle_id
+        ]
+        if current:
+            return sorted(current)
+    return sorted(claims)
+
+
 def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
                    cycle_id: int | None = None) -> dict[str, Any]:
     """Fields the protocol fills in a worker's proposal (ADRs 075 and 105).
@@ -1336,7 +1359,8 @@ _WORKER_EDIT_REVISION = "ADR-112 worker operations"
 _EMPTY_OPERATIONS = {"kind": "operations", "operations": []}
 
 
-def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None) -> None:
+def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None,
+                        manuscript_review: bool = False) -> None:
     patch = schema["properties"]["patch_or_operations"]
     variants = patch.get("oneOf", [])
     if not variants:  # Review or formal production under a no-op-only contract.
@@ -1345,7 +1369,8 @@ def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None) -> No
                       if option["properties"]["kind"].get("const") == "operations")
     batch = operations["properties"]["operations"]
     batch["minItems"] = 0  # Compatibility at the model boundary only.
-    if latex_role in {"W31", "W41"}:
+    localized_roles = {"W11", "W31", "W41", "W51"} if manuscript_review else {"W31", "W41"}
+    if latex_role in localized_roles:
         item = next(option for option in batch["items"]["oneOf"]
                     if option["properties"]["op"].get("const") == "replace_text")
         item["properties"]["target"] = {"const": "latex-source/paper.tex"}
@@ -1368,6 +1393,7 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
     amkl = (Path(root) / "config/amkl.json").is_file()
     proof_role = role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
     uses_albert = albert.configured(Path(root)) is not None if amkl else False
+    manuscript_review = manuscript_review_enabled(Path(root))
     scientific = _scientific(root)
     technical_view = (request_view(root, run_id, cycle_id)
                       if role_id in REVIEWERS and run_id is not None and cycle_id is not None else None)
@@ -1377,7 +1403,11 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
         no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
     )
     if canonical.get("$comment") == _WORKER_EDIT_REVISION:
-        _worker_edit_schema(schema, latex_role=role_id if uses_albert or manuscript_review_enabled(Path(root)) else None)
+        _worker_edit_schema(
+            schema,
+            latex_role=role_id if uses_albert or manuscript_review else None,
+            manuscript_review=manuscript_review,
+        )
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
         properties.pop(name, None)
@@ -1385,12 +1415,14 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
         properties["input_return"] = {
             "anyOf": [deepcopy(canonical["properties"]["input_return"]), {"type": "null"}],
         }
+    if (scientific or technical_ids or manuscript_review) and "affected_claims" in properties:
+        claims = (_current_cycle_claims(root, run_id, cycle_id)
+                  if manuscript_review else _run_claims(root, run_id))
+        if claims:
+            properties["affected_claims"]["items"] = {"type": "string", "enum": claims}
     if not scientific and not technical_ids:
         schema["required"] = sorted(properties)
         return schema
-    claims = _run_claims(root, run_id)
-    if claims and "affected_claims" in properties:
-        properties["affected_claims"]["items"] = {"type": "string", "enum": claims}
     view = _review_view(root, role_id, run_id, cycle_id)
     scope_ids = [item["id"] for item in view["extracts"]] if scientific and view else []
     decision = {"type": "object", "additionalProperties": False, "required": ["verdict", "reason"],
@@ -3113,10 +3145,11 @@ def provider_failure(result: InferenceResult, target: InferenceTarget, output_li
     if target.provider == GATEWAY_PROVIDER and result.served_model == requested.split("/", 1)[-1]:
         requested = result.served_model
     if target.luna_exploratory:
-        # ADR-066: reported identity only. A missing gateway provider header is not invented.
-        # Only the native name observed in the real diagnostics is accepted: no prefix, case or suffix aliases.
+        # ADR-066 / ADR-125: reported identity only. A missing gateway provider header is not invented.
+        # Accept the exact native model name, or its effort-stripped base when the target itself carries an effort suffix.
         reported = target.serving.reported_upstream
-        identity_ok = result.served_model == target.model.removeprefix("chatgpt/") and (
+        accepted = omniroute_served_models(target.model)
+        identity_ok = result.served_model in accepted and (
             result.served_upstream is None or result.served_upstream.casefold() == reported.casefold())
     else:
         identity_ok = target.serving.matches(requested, result.served_model, result.served_upstream)

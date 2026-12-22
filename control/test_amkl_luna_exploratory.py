@@ -398,3 +398,17 @@ class ReportedIdentityMatrixTests(TestCase):
             for upstream in ("openai", "antigravity", "chatgpt2"):
                 with self.subTest(target=target.model, upstream=upstream):
                     self.assertEqual(self.failure(target, native, upstream), "PROVIDER_IDENTITY_MISMATCH")
+
+    def test_effort_variant_accepts_base_native_model_and_rejects_other_models(self):
+        _, contract = load_generation_contract(runner.ROOT, luna_local=True)
+        candidate = document(DECLARED)
+        candidate["targets"]["producer"].update(model="chatgpt/gpt-6.1-terra", independence_group="gpt-6.1-terra")
+        candidate["targets"]["reviewer"].update(model="chatgpt/gpt-6.1-terra-low", independence_group="gpt-6.1-terra-low")
+        routing, _ = amkl_inference_policy(candidate, contract_sha256=contract)
+        registry = ModelRegistry(routing)
+        reviewer = registry.target("reviewer")
+        self.assertIsNone(self.failure(reviewer, "gpt-6.1-terra", "chatgpt"))
+        self.assertIsNone(self.failure(reviewer, "gpt-6.1-terra-low", "chatgpt"))
+        for bad in ("chatgpt/gpt-6.1-terra-low", "gpt-6.1-terra-high", "gpt-6-luna", "GPT-6.1-TERRA", None, ""):
+            with self.subTest(served=bad):
+                self.assertEqual(self.failure(reviewer, bad, "chatgpt"), "PROVIDER_IDENTITY_MISMATCH")

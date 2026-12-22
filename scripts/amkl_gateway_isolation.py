@@ -11,6 +11,7 @@ No host network setting is touched and no privilege is required.
 """
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -19,6 +20,7 @@ import threading
 
 GATEWAY = ("127.0.0.1", 20128)
 _INNER = "--inner"
+_INNER_BWRAP = "--inner-bwrap"
 
 
 def _pipe(source, sink):
@@ -68,9 +70,29 @@ def _inside(path, command):
         ])
 
 
+def _inside_bwrap(path, command):
+    with socket.create_server(GATEWAY) as server:
+        _relay(server, socket.AF_UNIX, path)
+        return subprocess.call(command)
+
+
+def _unshare_supported():
+    try:
+        result = subprocess.run(
+            ["unshare", "--user", "--map-current-user", "--keep-caps", "--net", "true"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            check=False, timeout=5,
+        )
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def main(argv):
     if len(argv) > 3 and argv[0] == _INNER and argv[2] == "--":
         return _inside(argv[1], argv[3:])
+    if len(argv) > 3 and argv[0] == _INNER_BWRAP and argv[2] == "--":
+        return _inside_bwrap(argv[1], argv[3:])
     host_port = GATEWAY[1]
     if len(argv) >= 2 and argv[0] == "--host-port":
         try:
@@ -90,6 +112,12 @@ def main(argv):
             server.bind(path)
             server.listen()
             _relay(server, socket.AF_INET, (GATEWAY[0], host_port))
+            if not _unshare_supported() and shutil.which("bwrap"):
+                return subprocess.call([
+                    "bwrap", "--dev-bind", "/", "/", "--unshare-user", "--unshare-net",
+                    "--uid", str(os.getuid()), "--gid", str(os.getgid()), "--cap-drop", "ALL",
+                    "--", sys.executable, os.path.abspath(__file__), _INNER_BWRAP, path, *argv,
+                ])
             return subprocess.call([
                 "unshare", "--user", "--map-current-user", "--keep-caps", "--net",
                 sys.executable, os.path.abspath(__file__), _INNER, path, *argv,

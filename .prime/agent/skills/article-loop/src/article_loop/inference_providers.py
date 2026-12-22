@@ -375,9 +375,8 @@ def _validate_gateway_scope(registry, scope, roles):
             or not 1 <= operational["max_wall_seconds"] <= (2**31 - 1 if luna_20128 else 3_600)
             or operational["max_concurrency"] != 1 or operational["max_retries"] != 0):
         raise InferenceConfigError("AMKL gateway operational limits are invalid")
-    chatgpt_luna = all(target.model.startswith("chatgpt/") for target in registry.targets.values())
-    upstream = "chatgpt" if chatgpt_luna else "antigravity"
-    observed_families = {} if chatgpt_luna else {HYDROGEN: "family:gemini", SONNET: "family:claude"}
+    omniroute_direct = luna_20128 or all(target.model.startswith("chatgpt/") for target in registry.targets.values())
+    observed_families = {} if omniroute_direct else {HYDROGEN: "family:gemini", SONNET: "family:claude"}
     quota = scope.get("quota")
     if (not isinstance(quota, Mapping) or quota != {
         "observed_families": observed_families,
@@ -388,9 +387,10 @@ def _validate_gateway_scope(registry, scope, roles):
     for role, target_id in roles.items():
         target = registry.targets[target_id]
         expected = HYDROGEN if role in AMKL_WORKER_ROLES else SONNET
-        if ((not chatgpt_luna and target.model != expected) or target.gateway_policy != first.gateway_policy
+        expected_upstream = target.model.split("/", 1)[0] if (omniroute_direct and "/" in target.model) else "antigravity"
+        if ((not omniroute_direct and target.model != expected) or target.gateway_policy != first.gateway_policy
                 or target.billing is None or target.serving is None
-                or target.serving.reported_upstream != upstream
+                or target.serving.reported_upstream != expected_upstream
                 or (not registry.context_only and (
                     target.timeout_seconds > operational["max_wall_seconds"]
                     or target.max_output_tokens >= operational["max_tokens"]))):

@@ -305,9 +305,16 @@ class BlindComparisonBundle:
         # Extract sanitized texts under deterministic names that cannot leak
         # authorship, role, version, or source-tree structure.
         def extract_content(candidate_dir: Path) -> dict[str, Any]:
+            walked = sorted(_walk(candidate_dir), key=lambda item: item[0])
+            has_latex_source = any(
+                stat.S_ISREG(sinfo.st_mode) and rel.startswith("latex-source/") and rel.endswith(".tex")
+                for rel, _, sinfo in walked
+            )
             tex_files: dict[str, str] = {}
             file_idx = 0
-            for rel, path, sinfo in sorted(_walk(candidate_dir), key=lambda item: item[0]):
+            for rel, path, sinfo in walked:
+                if has_latex_source and rel.startswith("source/"):
+                    continue
                 if stat.S_ISREG(sinfo.st_mode) and (rel.endswith(".tex") or rel.endswith(".txt") or rel.endswith(".bib")):
                     try:
                         raw = path.read_text(encoding="utf-8", errors="replace")

@@ -376,7 +376,17 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
                 continue
             decision, decision_hash = finalizer._load_decision(run_id, cycle)
             finalizer.store = _HistoricalStore(current_store, cycle)
-            past, manifest, _ = finalizer._revalidate_evidence(decision, run_id, cycle)
+            future_pareto = {
+                event["payload"]["destination"].removeprefix("versions/pareto/")
+                for event in events
+                if event.get("event_type") == "FINALIZATION_APPLIED"
+                and event.get("cycle_id", -1) >= cycle
+                and isinstance(event.get("payload", {}).get("destination"), str)
+                and event["payload"]["destination"].startswith("versions/pareto/")
+            }
+            past, manifest, _ = finalizer._revalidate_evidence(
+                decision, run_id, cycle, exclude_pareto_candidates=future_pareto,
+            )
             decided = _one(events, "DECIDED", cycle)
             applied = _one(events, "CYCLE_COMPLETE", cycle)
             receipt = finalizer._read_receipt(run_id, cycle)

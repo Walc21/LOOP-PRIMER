@@ -63,7 +63,7 @@ class SelectionTests(TestCase):
     def test_json_rejects_duplicate_missing_and_overlapping_selections(self):
         choices = json.loads((runner.ROOT / runner.LUNA_MODELS_FILE).read_bytes())
         missing = {role: model for role, model in choices.items() if role != "W12"}
-        overlap = choices | {"W33": "chatgpt/fixture-same-low", "juror-clarity": "chatgpt/fixture-same-xhigh"}
+        overlap = choices | {"W33": "chatgpt/fixture-same", "juror-clarity": "chatgpt/fixture-same"}
         duplicate = json.dumps(choices)[:-1] + ', "W12": "chatgpt/fixture-second-entry"}'
         with TemporaryDirectory() as directory:
             path = Path(directory) / "models.json"
@@ -71,6 +71,32 @@ class SelectionTests(TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(runner.LocalCycleError):
                     path.write_text(invalid, encoding="utf-8")
                     runner.validate_luna_models(path, 1)
+
+    def test_json_accepts_non_luna_omniroute_models_and_effort_variants(self):
+        """ADR-125: distinct effort variants and non-chatgpt OmniRoute prefixes are valid."""
+        terra_choices = {
+            **dict.fromkeys(AMKL_WORKER_ROLES, "chatgpt/gpt-6.1-terra"),
+            **dict.fromkeys(AMKL_REVIEW_ROLES, "chatgpt/gpt-6.1-terra-low"),
+        }
+        mixed_choices = {
+            **dict.fromkeys(AMKL_WORKER_ROLES, "codex/gpt-6.1-terra"),
+            **dict.fromkeys(AMKL_REVIEW_ROLES, "openai/gpt-5.6-luna"),
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "models.json"
+            for choices, expected_upstreams in (
+                (terra_choices, {"chatgpt"}),
+                (mixed_choices, {"codex", "openai"}),
+            ):
+                with self.subTest(choices=sorted(set(choices.values()))):
+                    path.write_text(json.dumps(choices), encoding="utf-8")
+                    with mock.patch("socket.socket.connect", side_effect=AssertionError("network forbidden")):
+                        report = runner.validate_luna_models(path, 1)
+                        policy, scope = runner._load_luna_models(path)
+                    self.assertEqual(report["models"], choices)
+                    registry = ModelRegistry(policy, privacy_mode=scope["privacy"])
+                    self.assertEqual({t.serving.reported_upstream for t in registry.targets.values()}, expected_upstreams)
+                    self.assertEqual(len({t.independence_group for t in registry.targets.values()}), 2)
 
     def test_luna_jury_route_requires_every_frozen_producer_and_the_exact_juror(self):
         choices = json.loads((runner.ROOT / runner.LUNA_MODELS_FILE).read_bytes())
@@ -112,11 +138,17 @@ class SelectionTests(TestCase):
         ):
             with self.subTest(change=change), self.assertRaises(InferenceConfigError):
                 compile_selection({**document(), **change})
-        for model in ("chatgpt/auto", "openai/gpt-5.6-luna", "auto/strong", LUNA_20128_MODELS[0]):
+        for model in ("chatgpt/auto", "openai/latest", "auto/strong", "bare-model", LUNA_20128_MODELS[0]):
             candidate = document()
             candidate["targets"]["reviewer"]["model"] = model
             with self.subTest(model=model), self.assertRaises(InferenceConfigError):
                 compile_selection(candidate)
+        non_chatgpt = document()
+        non_chatgpt["targets"]["reviewer"].update(
+            model="openai/gpt-5.6-luna", independence_group="openai:gpt-5.6-luna", reported_upstream="openai",
+        )
+        routing_other, _ = compile_selection(non_chatgpt)
+        self.assertEqual(ModelRegistry(routing_other).target("reviewer").model, "openai/gpt-5.6-luna")
         candidate = document()
         candidate["roles"]["W31"] = "reviewer"
         with self.assertRaises(InferenceConfigError):
@@ -235,7 +267,7 @@ class CatalogTests(TestCase):
             response.read.return_value = json.dumps({"data": rows}).encode()
             report = inspect_luna_catalog(LUNA_20128_MODELS)
             if key:
-                factory.assert_called_once_with("localhost", 20128, timeout=4)
+                factory.assert_called_once_with("127.0.0.1", 20128, timeout=4)
                 conn.close.assert_called_once_with()
             else:
                 factory.assert_not_called()
@@ -247,6 +279,7 @@ class CatalogTests(TestCase):
         self.assertEqual(report["listed_models"], list(LUNA_20128_MODELS))
         self.assertNotIn(FIXTURE_KEY, repr(report))
         conn.request.assert_called_once_with("GET", "/v1/models", headers={
+            "Host": "localhost:20128",
             "Authorization": "Bearer " + FIXTURE_KEY, "Accept": "application/json", "Cache-Control": "no-store",
         })
 
