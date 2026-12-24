@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98`
-- Registrado em: `2026-12-21T23:29:11Z`
-- Git: branch `feat/adr125-omniroute-any-model`, HEAD `42958aae8d8a`
-- Arquivos relevantes: 498
+- Fingerprint das fontes: `81ebff0ef8f7adc29f33cc049ed3d11617b69cd95f7fea940d5245c5d6964bc2`
+- Registrado em: `2026-12-24T15:14:29Z`
+- Git: branch `main`, HEAD `ef49eb545381`
+- Arquivos relevantes: 501
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-21 | 211 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-22 | 213 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -350,6 +350,8 @@
 | `1ed759a58` | 2026-12-13 | sem marco explícito | Reutiliza a lista canônica no preflight Luna | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl, scripts/local_loopback_full_cycle.py |
 | `e9d8b40ab` | 2026-12-13 | sem marco explícito | Merge pull request #87 from Walc21/arrumar-workers |  |
 | `42958aae8` | 2026-12-21 | sem marco explícito | ADR-124: corrige isolamento bwrap, continuidade multiciclo, PDF+ZIP e contratos Luna | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/evaluation.py, .prime/agent/skills/article-loop/src/article_loop/e… |
+| `3f6a7e314` | 2026-12-21 | sem marco explícito | ADR-125: libera modelos explícitos no OmniRoute 20128 e variantes de esforço | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
+| `ef49eb545` | 2026-12-22 | sem marco explícito | Merge pull request #90 from Walc21/fix/adr124-multicycle-pdf-zip-luna |  |
 
 ## Decisões arquiteturais
 
@@ -477,6 +479,8 @@
 - ADR-123 — Janela mínima para platô global
 - ADR-124 — Continuidade multiciclo, isolamento AppArmor e entrada PDF+ZIP
 - ADR-125 — Liberdade de modelos explícitos no OmniRoute 20128 e variantes de esforço
+- ADR-126 — Contexto de revisão em PDF+ZIP e janela declarada em `--context-only`
+- ADR-127 — Centro de Controle CLI: catálogo completo de modelos e esquema animado persistente
 
 ## Atualizações de sessão
 
@@ -10940,3 +10944,84 @@
 **Próximos passos**
 
 - Opcional: commitar feat/adr125-omniroute-any-model e abrir PR.
+
+### 2026-12-22T07:15:04Z — Branch loop-sério criada a partir da main (ef49eb5), manuscrito MOA-VAP convertido para LaTeX/ZIP e ADR-126 implementado para contexto em PDF+ZIP e janela declarada em --context-only; tentativa 10 ciclos concluiu ciclo 1 e parou em UNCERTAIN por timeout de 360 s em W22 no ciclo 2.
+
+- Session ID: `session-503cf57227890733ec86`
+- Fingerprint final: `d9f6d8c0350d225bcd8107cbe822b5e21791856ca7f8c08bc9f8ad7f6579b0be`
+- Git final: `ef49eb545381`; status relevante: 7 item(ns)
+- Delta factual: 2 adicionados, 5 modificados, 0 removidos
+
+**Mudanças**
+
+- Reconstruído manuscritos/moa-vap/paper.tex (18 páginas, 55.671 bytes, compilando sem erros via pdflatex), empacotado source.zip e criado manuscritos/moa-vap/luna-models.json com chatgpt/gpt-6.1-terra-medium nos 15 workers e chatgpt/gpt-6.1-terra-high nos 4 avaliadores.
+- ADR-126: em orchestrator.py (_task), entradas PDF+ZIP em manuscript_review entregam somente latex-source/paper.tex aos workers (omitindo artifacts/extracted/ e artifacts/rendered/); em scripts/local_loopback_full_cycle.py, adicionado --context-limit (1..2000000) exclusivo para --context-only, congelado no plano e coberto em control/test_local_loopback_full_cycle.py.
+
+**Decisões**
+
+- Preservadas intactas as tentativas attempt-61bf9bf2-9bdf-4027-90b2-f47b4c504157 (bloqueada por janela 82.768 pré-ADR-126) e attempt-44b1b8b6-d273-4b26-8851-6e6129606609 (reserva UNCERTAIN r-83278ac4205900f84aef46201aa0996ee1db7109 em W22 no ciclo 2 por timeout de 360 s), sem retry automático.
+
+**Validações**
+
+- pdflatex 2 passes (18 páginas, zero undefined refs/cites), _zip_info OK, validate-luna-models OK, unittest 64/64 OK (test_local_loopback_full_cycle, test_amkl_luna_20128, test_amkl_luna_exploratory) e bin/check.sh OK.
+- Execução real attempt-44b1b8b6-d273-4b26-8851-6e6129606609: ciclo 1 concluído em CYCLE_COMPLETE (20 chamadas, 13 gates OK, 2 rodadas de júri, decisão REJECT); ciclo 2 bloqueou em W22 após timeout de 360 s; OmniRoute /v1/models responde HTTP 200.
+
+**Riscos/limites**
+
+- Reserva r-83278ac4205900f84aef46201aa0996ee1db7109 permanece UNCERTAIN na tentativa attempt-44b1b8b6-d273-4b26-8851-6e6129606609 sem prova de não consumo.
+
+**Próximos passos**
+
+- Aguardar autorização explícita do operador para preparar e executar uma nova tentativa isolada de 10 ciclos com --context-limit 400000 (ou decidir se deseja commitar o ADR-126 e manuscritos/moa-vap na branch loop-sério).
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `manuscritos/moa-vap/luna-models.json` | `-` | `3fdae58a885a` |
+| added | `manuscritos/moa-vap/paper.tex` | `-` | `e64daf80a820` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `58447297898a` | `3a4fab3cf75b` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `ca63884030aa` | `f02904b31ee3` |
+| modified | `control/test_local_loopback_full_cycle.py` | `ef6ee957ac87` | `1fb0e933152a` |
+| modified | `docs/decisions.md` | `628ee8df2520` | `de1a8874ccf6` |
+| modified | `scripts/local_loopback_full_cycle.py` | `54ebe2e9cb4f` | `2230d70d71cd` |
+
+### 2026-12-24T15:14:29Z — ADR-127 na branch main: Centro de Controle CLI expandido com todas as 62 opções de modelos OmniRoute (incluindo seletor filtrável por papel), esquema animado em tempo real persistente ciclo a ciclo (loop_primer_visualizer.py) e teste real autorizado de 3 ciclos com chatgpt/gpt-6-luna-xhigh (workers) e chatgpt/gpt-6.1-terra-medium (juízes e meta-revisor) auditado com M13 PASS.
+
+- Session ID: `session-39a4363566c1b2c3f6b3`
+- Fingerprint final: `81ebff0ef8f7adc29f33cc049ed3d11617b69cd95f7fea940d5245c5d6964bc2`
+- Git final: `ef49eb545381`; status relevante: 14 item(ns)
+- Delta factual: 1 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- docs/examples/omniroute-terminal-models.json: catálogo expandido para 62 modelos explícitos e variantes de esforço (incluindo -low, -medium, -high, -xhigh, -max, -ultra e -persistent); gateway_evidence.py: _LUNA_EFFORT inclui persistent.
+- scripts/loop_primer_visualizer.py: novo visualizador read-only animado mostrando toda a topologia (M3, M00, 5 departamentos/15 workers S10..S50, Síntese, Merge, Gates, Júri Cego A/B+B/A e Meta-Revisor, Diagnóstico M9, Decisão/Finalizador M10, seta de retorno de loop e trilha persistente de ciclos).
+- scripts/loop_primer_terminal.py e scripts/watch_loop_cycles.py: seletor interativo filtrável de catálogo (Espaço/L), integração do esquema animado em 06 Execução, flags --context-limit e --watch, e flag --animate no monitor.
+
+**Decisões**
+
+- ADR-127 registrado em docs/decisions.md, arquivo-historico/orientacao/PLANS.md e docs/runbook.md mantendo integridade read-only do visualizador e separação obrigatória entre produção e avaliação (meta-reviewer agrupado com jurados).
+
+**Validações**
+
+- Offline: 91/91 testes passando (13 em test_loop_primer_terminal + 78 em test_watch_loop_cycles, test_amkl_luna_20128, test_amkl_luna_exploratory, test_amkl_gateway e test_local_loopback_full_cycle), py_compile e bin/check.sh OK.
+- Live (3 ciclos autorizados): attempt-a68ff062-e17b-4231-806c-52824aabeed5 concluída em 8m00s com 3/3 ciclos completos, 46 chamadas (1,63M tokens), 13/13 gates aprovados em todos os ciclos, 100 quadros animados de transição capturados em tempo real e m13_system_check.py --cycle-id 2 PASS.
+
+**Próximos passos**
+
+- Usar loop-primer interativamente (ou loop-primer --watch <attempt_id> / watch_loop_cycles.py --animate --follow) para acompanhar futuras execuções e decidir se deseja commitar as alterações acumuladas na branch main.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `scripts/loop_primer_visualizer.py` | `-` | `2c171030c3b1` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `2eb3b915fb13` | `f81c32478ba1` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `f02904b31ee3` | `14c392662b18` |
+| modified | `control/test_loop_primer_terminal.py` | `d20901afe5a4` | `133052f380b6` |
+| modified | `docs/decisions.md` | `de1a8874ccf6` | `badeefeab9ea` |
+| modified | `docs/examples/omniroute-terminal-models.json` | `7f672e0dc4df` | `7889cd43a84a` |
+| modified | `docs/runbook.md` | `f4d89ef68271` | `b3144a3399b0` |
+| modified | `scripts/loop_primer_terminal.py` | `75fed649bc47` | `c8689f82e383` |
+| modified | `scripts/watch_loop_cycles.py` | `fa6abe8adf99` | `d25050454b46` |

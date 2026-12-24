@@ -698,12 +698,27 @@ class Orchestrator:
             else:
                 context = self.root / state["source_copies"]["context"]["relative_path"]
                 source_inputs = [f"readonly:{context}"]
+        elif manuscript_review and (champion / "latex-source/paper.tex").is_file():
+            from .evaluation import _candidate_content_hash
+            from .latex_source import MAX_TEX_BYTES
+            from .synthesis import _contained, _regular
+
+            if role == "W31":
+                tex = _contained(champion, "latex-source/paper.tex", True)
+                info = _regular(tex)
+                if info.st_size > MAX_TEX_BYTES:
+                    raise OrchestrationError("W31 source exceeds the manuscript limit")
+                digest = _hash(tex.read_bytes())
+                manifest = json.loads(_contained(champion, "manifest.json", True).read_bytes())
+                if _candidate_content_hash(champion, manifest) != state["base_hash"]:
+                    raise OrchestrationError("W31 source differs from the admitted champion")
+                source_inputs = [f"readonly:amkl:{digest}:{tex}"]
+            else:
+                source_inputs = [f"readonly:{champion / 'latex-source/paper.tex'}"]
         else:
             extracted = self.root / "artifacts/extracted" / state["pdf_sha256"]
             rendered = self.root / "artifacts/rendered" / state["pdf_sha256"]
             source_inputs = [f"readonly:{champion / 'baseline.pdf'}", f"readonly:{extracted}", f"readonly:{rendered}"]
-            if manuscript_review and (champion / "latex-source/paper.tex").is_file():
-                source_inputs.append(f"readonly:{champion / 'latex-source/paper.tex'}")
         inputs=[*source_inputs, f"readonly:{champion / 'manifest.json'}", f"readonly:{rubric}", *[f"blackboard:{item}" for item in entry["inputs"]]]
         if role.startswith("W"):
             # A specialist sees only the immutable source context and its own

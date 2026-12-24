@@ -19,8 +19,10 @@ import time
 
 if __package__:
     from . import local_loopback_full_cycle as runner
+    from . import loop_primer_visualizer as visualizer
 else:
     import local_loopback_full_cycle as runner
+    import loop_primer_visualizer as visualizer
 from article_loop.gateway_evidence import luna_model_group
 from article_loop.inference import credential_usable
 from article_loop.ingestion import IngestionError
@@ -28,6 +30,17 @@ from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text
 
 
 ROLE_IDS = (*runner.WORKER_ROLES, *runner.AMKL_REVIEW_ROLES)
+ROLE_GROUPS = {
+    **{f"W1{i}": "S10 Estrut." for i in (1, 2, 3)},
+    **{f"W2{i}": "S20 Verif.M" for i in (1, 2, 3)},
+    **{f"W3{i}": "S30 Fortal." for i in (1, 2, 3)},
+    **{f"W4{i}": "S40 Textual" for i in (1, 2, 3)},
+    **{f"W5{i}": "S50 Format." for i in (1, 2, 3)},
+    "juror-math": "Júri Cego",
+    "juror-contrib": "Júri Cego",
+    "juror-clarity": "Júri Cego",
+    "meta-reviewer": "Meta-Rev.",
+}
 CATALOG = Path("docs/examples/omniroute-terminal-models.json")
 PRESET = Path("runtime/loop-primer-preset.json")
 API_KEY_ENV = "OMNIROUTE_API_KEY"
@@ -169,6 +182,71 @@ def save_preset(root, choices, total, without):
     runner._atomic_config(path, runner._canonical(preset) + b"\n")
 
 
+def filter_models(models, query):
+    needle = query.strip().casefold()
+    if not needle:
+        return list(models)
+    tokens = needle.split()
+    return [model for model in models if all(token in model.casefold() for token in tokens)]
+
+
+def choose_model_from_catalog(screen, role, models, current, *, rejected=()):
+    query = ""
+    cursor = models.index(current) if current in models else 0
+    while True:
+        filtered = filter_models(models, query)
+        if filtered:
+            cursor = min(max(0, cursor), len(filtered) - 1)
+        else:
+            cursor = 0
+        height = screen.getmaxyx()[0]
+        if height < 9:
+            draw(screen, f"02  Catálogo para {role}", ["Aumente a altura do terminal."])
+        else:
+            visible = max(1, height - 8)
+            offset = min(max(0, cursor - visible + 1), max(0, len(filtered) - visible))
+            rows = []
+            if filtered:
+                for idx in range(offset, min(len(filtered), offset + visible)):
+                    model = filtered[idx]
+                    marker = ">" if idx == cursor else " "
+                    tag = "  [atual]" if model == current else ""
+                    if model in rejected:
+                        tag += "  [recusado]"
+                    rows.append(f"{marker} {idx + 1:>2d}/{len(filtered):<2d}  {model}{tag}")
+            else:
+                rows.append("  Nenhum modelo encontrado para o filtro digitado.")
+            header = [f"Filtro: {query or '(digite para filtrar, ex.: luna, terra, xhigh)'}",
+                      f"Opções disponíveis: {len(filtered)}/{len(models)}"]
+            draw(screen, f"02  Escolher modelo · {role} ({ROLE_GROUPS.get(role, '')})",
+                 [*header, *rows],
+                 "↑↓ Navegar  PgUp/PgDn Pág.  Digite p/ filtrar  Ctrl+U Limpar  Enter Selecionar  Esc Voltar")
+        key = screen.get_wch()
+        if key == "\x1b":
+            return None
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            if filtered:
+                return filtered[cursor]
+            continue
+        if key == "\x15":
+            query = ""
+            cursor = 0
+        elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+            query = query[:-1]
+            cursor = 0
+        elif key == curses.KEY_UP and filtered:
+            cursor = (cursor - 1) % len(filtered)
+        elif key == curses.KEY_DOWN and filtered:
+            cursor = (cursor + 1) % len(filtered)
+        elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE) and filtered:
+            page = max(1, screen.getmaxyx()[0] - 8)
+            step = page if key == curses.KEY_NPAGE else -page
+            cursor = min(len(filtered) - 1, max(0, cursor + step))
+        elif isinstance(key, str) and key.isprintable() and len(query) < 64:
+            query += key
+            cursor = 0
+
+
 def pick_models(screen, models, choices, *, rejected=()):
     active = next((i for i, role in enumerate(ROLE_IDS) if choices[role] in rejected), 0)
     problem = ""
@@ -178,11 +256,12 @@ def pick_models(screen, models, choices, *, rejected=()):
         else:
             visible = screen.getmaxyx()[0] - 7
             offset = min(max(0, active - visible + 1), max(0, len(ROLE_IDS) - visible))
-            rows = [f"{'>' if i == active else ' '} {role:<16} {choices[role]}"
+            rows = [f"{'>' if i == active else ' '} {role:<14} [{ROLE_GROUPS.get(role, ''):<11}]  {choices[role]}"
                     + ("  [recusado]" if choices[role] in rejected else "")
                     for i, role in enumerate(ROLE_IDS) if offset <= i < offset + visible]
-            draw(screen, "02  Modelos por papel", [f"Papel {active + 1}/{len(ROLE_IDS)}", *rows, problem],
-                 "↑↓ Papel  ←→ Modelo  M Digitar ID  P Todos workers  A Toda avaliação  Enter Avançar  Esc Sair")
+            draw(screen, "02  Modelos por papel",
+                 [f"Papel {active + 1}/{len(ROLE_IDS)}  ·  {len(models)} modelos no catálogo", *rows, problem],
+                 "↑↓ Papel  ←→ Modelo  Espaço/L Lista  M ID  P Todos workers  A Toda avaliação  Enter Avançar  Esc Sair")
         key = screen.get_wch()
         if key == "\x1b":
             raise Cancelled()
@@ -194,6 +273,11 @@ def pick_models(screen, models, choices, *, rejected=()):
             current = choices[role]
             index = models.index(current) if current in models else 0
             choices[role] = models[(index + direction) % len(models)]
+        elif key in (" ", "l", "L"):
+            chosen = choose_model_from_catalog(screen, role, models, choices[role], rejected=rejected)
+            if chosen is not None:
+                choices[role] = chosen
+                problem = ""
         elif key in ("m", "M"):
             custom = field(screen, "02  Modelo personalizado",
                            f"Informe <provedor>/<modelo> para {role}", initial=choices[role]).strip()
@@ -329,11 +413,16 @@ def reply_to_return(screen, attempt, request, api_key):
 
 
 def run_child(screen, title, arguments, key, *, attempt=None):
+    attrs = visualizer.init_curses_colors() if attempt else None
+    live_state = None
+    last_poll = 0.0
+    tick = 0
     with child_command(arguments, key) as child, ThreadPoolExecutor(max_workers=1) as readers:
         pending = readers.submit(child.communicate)
         started = time.monotonic()
         while not pending.done():
-            elapsed = int(time.monotonic() - started)
+            now = time.monotonic()
+            elapsed = int(now - started)
             try:
                 if attempt and (returns := runner.pending_inputs(attempt)):
                     try:
@@ -341,15 +430,36 @@ def run_child(screen, title, arguments, key, *, attempt=None):
                     except runner.LocalCycleError as error:
                         if not pending.done():
                             notice(screen, title, [str(error)])
+                    last_poll = 0.0
                     continue
-                lines = show_progress(attempt, elapsed) if attempt else ["Verificando entradas e congelando o plano."]
-                draw(screen, title, lines, "Ctrl+C solicita interrupção")
-                time.sleep(0.35)
+                if attempt:
+                    if live_state is None or (now - last_poll) >= 0.45:
+                        live_state = visualizer.collect_live_state(
+                            attempt, elapsed_seconds=elapsed, previous=live_state,
+                        )
+                        last_poll = now
+                    else:
+                        live_state.elapsed_seconds = elapsed
+                    visualizer.draw_curses(screen, live_state, tick, attrs=attrs,
+                                           footer="Esquema animado ao vivo (persistente ciclo a ciclo) · Ctrl+C solicita interrupção")
+                    tick += 1
+                    time.sleep(0.15)
+                else:
+                    spin = visualizer.SPINNER[tick % len(visualizer.SPINNER)]
+                    draw(screen, title, [f"{spin} Verificando entradas e congelando o plano.", f"Tempo  {elapsed}s"],
+                         "Ctrl+C solicita interrupção")
+                    tick += 1
+                    time.sleep(0.2)
             except KeyboardInterrupt:
                 # The foreground process group also receives SIGINT. Wait for
                 # the runner to publish its outcome before restoring the TTY.
                 draw(screen, title, ["Aguardando registro da interrupção."])
         stdout, _ = pending.result()
+    if attempt:
+        final_elapsed = int(time.monotonic() - started)
+        final_state = visualizer.collect_live_state(attempt, elapsed_seconds=final_elapsed, previous=live_state)
+        visualizer.draw_curses(screen, final_state, tick, attrs=attrs,
+                               footer="Execução finalizada · carregando relatório...")
     try:
         result = json.loads(stdout)
     except (ValueError, UnicodeError) as error:
@@ -444,6 +554,8 @@ def wizard(screen, options):
             arguments += ["--maintenance-from", previous]
         if without is not None:
             arguments += ["--championless-limit", str(without)]
+        if context_limit := getattr(options, "context_limit", None):
+            arguments += ["--context-limit", str(context_limit)]
         if options.formal_cooperation:
             arguments += ["--formal-cooperation", "--formal-revisions", "3"]
         while True:
@@ -503,7 +615,23 @@ def main(argv=None):
     parser.add_argument("--formal-cooperation", action="store_true", help="preparar um apêndice com cooperação formal")
     parser.add_argument("--no-maintenance", action="store_true", help="executar sem o diagnóstico Terra")
     parser.add_argument("--maintenance-from", help="tentativa anterior com devolução")
+    parser.add_argument("--context-limit", type=runner._positive_cycle_count,
+                        help="janela de contexto declarada para --context-only (ADR-126)")
+    parser.add_argument("--watch", metavar="ATTEMPT_ID",
+                        help="acompanhar em modo animado (somente leitura) uma tentativa existente")
     options = parser.parse_args(argv)
+    if options.watch:
+        if runner.SAFE_ATTEMPT.fullmatch(options.watch) is None:
+            parser.error("identificador de tentativa inválido")
+        try:
+            if sys.stdin.isatty() and sys.stdout.isatty():
+                return visualizer.watch_curses(options.watch)
+            return visualizer.watch_ansi(options.watch, follow=False)
+        except KeyboardInterrupt:
+            return 130
+        except (OSError, ValueError, curses.error) as error:
+            print(f"loop-primer: {error}", file=sys.stderr)
+            return 2
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         parser.error("execute loop-primer em um terminal interativo")
     try:

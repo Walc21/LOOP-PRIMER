@@ -4652,3 +4652,68 @@ divergente ou provedor divergente. Em `inference_providers.py` e
 `scripts/local_loopback_full_cycle.py`, `reported_upstream` acompanha o prefixo
 `<provider>` de cada modelo selecionado no JSON de papéis.
 
+## ADR-126 — Contexto de revisão em PDF+ZIP e janela declarada em `--context-only`
+
+Em entradas `PDF + ZIP` no modo de revisão direta (`manuscript_review`), o
+ADR-124 já omitia `source/*` no pacote cego do júri (`evaluation.py`) quando
+`latex-source/*.tex` existia, mas `orchestrator.py` (`_task()`) ainda incluía
+`artifacts/extracted/` (`normalized.json`, `reconstructed.tex`, `text.txt` e
+páginas) junto de `latex-source/paper.tex` nas tarefas dos workers, multiplicando
+em até 6x o volume de contexto enviado a `W11`, `W31` e `W51` em manuscritos
+multipágina. Quando `manuscript_review` estiver ativo e
+`versions/champion/<champion>/latex-source/paper.tex` existir, `_task()` passa
+a entregar aos workers somente `latex-source/paper.tex` (com hash-binding
+`readonly:amkl:<sha256>:<path>` para `W31`), mantendo `baseline.pdf` imutável e
+auditado pelos gates `source_provenance` e `manifest_integrity`.
+
+Além disso, o perfil-base `docs/examples/amkl-inference-omniroute-luna-direct.yaml`
+fixa `context_limit: 82768`, o que bloqueia a apresentação cega A/B do júri sob
+o estimador conservador byte-a-token de `compile_request()` em manuscritos
+longos (~55 KB por candidata, ~135 KB o par A/B), mesmo quando o modelo
+selecionado no OmniRoute 20128 suporta janela muito maior (ex.: 872.000 tokens
+em `chatgpt/gpt-6.1-terra-*`). `scripts/local_loopback_full_cycle.py prepare`
+passa a aceitar `--context-limit <N>` (`1 <= N <= 2_000_000`) exclusivamente em
+execuções `--context-only`. O valor é congelado nos alvos de
+`config/budgets.yaml` antes do cálculo de `routing_policy_sha256` e
+`plan_sha256`, preservando o default de `82.768` quando omitido e rejeitando o
+parâmetro fora de `--context-only`.
+
+## ADR-127 — Centro de Controle CLI: catálogo completo de modelos e esquema animado persistente
+
+O catálogo interativo da CLI (`docs/examples/omniroute-terminal-models.json`)
+passa a incluir todas as 62 variantes explícitas de modelos e níveis de esforço
+disponíveis no OmniRoute (`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`,
+`gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`,
+`gpt-5.6-luna`, com seus sufixos `-low`, `-medium`, `-high`, `-xhigh`, `-max`,
+`-ultra` e `-persistent`). Em `gateway_evidence.py`, `_LUNA_EFFORT` inclui
+`persistent` para que `omniroute_served_models()` aceite a identidade nativa
+base quando o upstream omitir o sufixo `-persistent`, preservando a separação
+de grupos e a rejeição fail-closed de aliases dinâmicos ou substituições
+indevidas.
+
+Na seleção de modelos por papel em `scripts/loop_primer_terminal.py`, além da
+navegação por setas e entrada manual (`M`), o operador dispõe de um seletor
+interativo com busca/filtro (`Espaço` ou `L`) para escolher rapidamente entre
+as 62+ opções para qualquer dos 15 workers ou dos 4 papéis de avaliação, com
+aplicação em lote (`P` para todos os workers, `A` para toda a avaliação). A
+validação de independência entre produção e avaliação e o contrato de plano
+congelado (`INICIAR`) permanecem inalterados. A CLI também passa a aceitar
+`--context-limit` opcional (repassado ao `prepare --context-only`) e `--watch`
+para acoplar a visualização animada a qualquer tentativa existente sem escrever
+em sua árvore de evidências.
+
+Para acompanhamento em tempo real após o início do loop, `scripts/loop_primer_visualizer.py`
+projeta exclusivamente em modo somente leitura os artefatos duráveis da
+tentativa (`DurableStore`, `StructuredLogger`, ativações do blackboard,
+recibos de inferência, pacotes departamentais S10..S50, relatórios de gates,
+ponteiro de champion e `cycle-progress.json`) em um esquema arquitetural
+animado no terminal. O esquema mostra toda a topologia do sistema — Ingestão
+M3, Planejamento M00, os cinco departamentos com seus 15 workers (W11..W53),
+Síntese, Merge Canônico, Gates Locais, Júri Cego (3 jurados A/B+B/A e
+meta-revisor), Diagnóstico M9, Decisão e Finalização M10 — e anima o documento
+percorrendo cada etapa e a seta de retorno ao próximo ciclo, mantendo uma
+trilha persistente de todos os ciclos concluídos, rejeitados e em andamento.
+O visualizador nunca altera o estado da tentativa e tolera rotações atômicas
+de logs retendo a última projeção verificada.
+
+

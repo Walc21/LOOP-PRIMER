@@ -32,9 +32,20 @@ launcher falha fechado enquanto essa condição permanecer.
 
 Instale o comando uma vez com `bash bin/install-loop-primer.sh`. O destino
 padrão é `~/.local/bin`, que precisa estar no `PATH`. Execute `loop-primer`
-em um terminal interativo. A tela pede a chave sem exibi-la, oferece os IDs
-do [catálogo da interface](examples/omniroute-terminal-models.json) e permite
-alterar os 15 workers, os três jurados e o meta-revisor separadamente.
+em um terminal interativo. A tela pede a chave sem exibi-la, oferece todos os
+62 IDs do [catálogo da interface](examples/omniroute-terminal-models.json)
+(com navegação por setas, seletor filtrável em `Espaço`/`L` e entrada manual
+em `M`) e permite alterar os 15 workers, os três jurados e o meta-revisor
+separadamente ou em lote (`P` para todos os workers, `A` para toda a avaliação).
+Após confirmar com `INICIAR`, a tela `06 Execução` exibe um esquema animado em
+tempo real com toda a topologia do sistema (M3 -> M00 -> 5 departamentos / 15
+workers -> Síntese -> Merge -> Gates -> Júri Cego A/B+B/A & Meta-Revisor ->
+Diagnóstico -> Decisão -> Finalizador e retorno para o próximo ciclo), mostrando
+o documento avançando em tempo real e preservando a trilha persistente de cada
+ciclo concluído ou rejeitado. O comando também aceita `--context-limit <N>` para
+manuscritos longos em `--context-only` e `--watch <ATTEMPT_ID>` (ou
+`scripts/watch_loop_cycles.py --attempt-id <ID> --animate --follow`) para
+acoplar o esquema animado em modo somente leitura a uma tentativa em andamento.
 No modo `--context-only`, os workers compartilham a regra de geração pela
 janela do modelo. A saída disponível é calculada a partir do espaço restante
 depois das mensagens e do schema da chamada.

@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98`
-- Baseline da última sessão: `91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98`
-- Inventário: 498 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (906637 bytes; SHA-256 `462235154cc5339d`).
+- Fingerprint atual das fontes: `365980894e7a85353230015e34a56b12c467163fc0b5a6e9959368b53e4a8de8`
+- Baseline da última sessão: `81ebff0ef8f7adc29f33cc049ed3d11617b69cd95f7fea940d5245c5d6964bc2`
+- Inventário: 501 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (913753 bytes; SHA-256 `9e8ce4f0e819cf0b`).
 
 ## Estado e limites atuais
 
@@ -25,24 +25,23 @@
 
 ## Delta desde o encerramento anterior
 
-- Adicionados: 0; modificados: 0; removidos: 0.
-- Nenhuma diferença de bytes em relação ao snapshot final registrado.
+- Adicionados: 0; modificados: 1; removidos: 0.
+- Modificado: `README.md` — `d252ef290d1e` → `2902bbcb49e9`
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 236.
-- `session-17d4c899e1f95ed2c723` — ADR-124: corrigidos bloqueios de isolamento AppArmor/bwrap, continuidade multiciclo, entrada PDF+ZIP, histórico limitado, contratos de revisão direta e auditoria Pareto; validados 8 ciclos completos reais com chatgpt/gpt-6-luna e chatgpt/gpt-5.6-luna via Omni…
-  - mudança: scripts/amkl_gateway_isolation.py: fallback bwrap mantendo todas as verificações fail-closed de gateway_network_isolated() sob kernel.apparmor_restrict_unprivileged_userns=1.
-  - decisão: ADR-124 documentado em docs/decisions.md e arquivo-historico/orientacao/PLANS.md preservando todos os invariantes fail-closed, PDF imutável e auditoria M13.
-  - risco: W41 mantém maxItems=1 no schema local (ADR-112); se o modelo tentar enviar 2 edições em uma única proposta W41, a resposta é rejeitada como schema_invalid sem travar o ciclo. Chamadas remotas via OmniRoute ainda dependem da estabilidade do upstream ChatGPT.
-  - próximo: Opcional: commitar as alterações da ADR-124 ou executar um novo ciclo em modo AMKL formal quando houver política matemática alvo congelada.
-- `session-c453b00e124b10318fc4` — ADR-125 (branch feat/adr125-omniroute-any-model a partir de 42958aa): removida a restrição exclusiva aos dois modelos GPT-Luna / prefixo chatgpt/ no OmniRoute 20128 e liberado o uso de variantes explícitas de esforço (chatgpt/gpt-6.1-terra + chatgpt/gpt-6.1-t…
-  - mudança: gateway_evidence.py: adicionados omniroute_model_parts(), omniroute_model_base_group() e omniroute_served_models(); luna_model_group() aceita qualquer <provider>/<model> explícito sem aliases dinâmicos (auto/default/lat…
-  - decisão: ADR-125 documentada em docs/decisions.md e arquivo-historico/orientacao/PLANS.md mantendo rejeição fail-closed de aliases dinâmicos, sobreposição exata entre produção e avaliação, e substituição silenciosa de modelo ou provedor.
-  - risco: Bloqueio externo de cota da conta ChatGPT no OmniRoute na 2ª chamada do júri (B/A) de attempt-20b632bc e em attempt-f7ace885: HTTP 400 'The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit rese…
-  - próximo: Após o reset do limite da conta ChatGPT no OmniRoute (ou usando outro provedor/chave API), executar novamente 1 ciclo completo com terra-models.json (chatgpt/gpt-6.1-terra + chatgpt/gpt-6.1-terra-low) e auditar com m13_…
+- Sessões estruturadas registradas: 238.
 - `session-9942b3cd3e3e64127f8c` — ADR-125 validada ao vivo com ciclo completo PROMOTE (v0000 -> v0001) usando chatgpt/gpt-6.1-terra e chatgpt/gpt-6.1-terra-low em attempt-9ab61d63-7461-411d-bb8c-b7d28a509757.
   - próximo: Opcional: commitar feat/adr125-omniroute-any-model e abrir PR.
+- `session-503cf57227890733ec86` — Branch loop-sério criada a partir da main (ef49eb5), manuscrito MOA-VAP convertido para LaTeX/ZIP e ADR-126 implementado para contexto em PDF+ZIP e janela declarada em --context-only; tentativa 10 ciclos concluiu ciclo 1 e parou em UNCERTAIN por timeout de 36…
+  - mudança: Reconstruído manuscritos/moa-vap/paper.tex (18 páginas, 55.671 bytes, compilando sem erros via pdflatex), empacotado source.zip e criado manuscritos/moa-vap/luna-models.json com chatgpt/gpt-6.1-terra-medium nos 15 worke…
+  - decisão: Preservadas intactas as tentativas attempt-61bf9bf2-9bdf-4027-90b2-f47b4c504157 (bloqueada por janela 82.768 pré-ADR-126) e attempt-44b1b8b6-d273-4b26-8851-6e6129606609 (reserva UNCERTAIN r-83278ac4205900f84aef46201aa0996ee1db7109 em W22 no ciclo 2 por timeou…
+  - risco: Reserva r-83278ac4205900f84aef46201aa0996ee1db7109 permanece UNCERTAIN na tentativa attempt-44b1b8b6-d273-4b26-8851-6e6129606609 sem prova de não consumo.
+  - próximo: Aguardar autorização explícita do operador para preparar e executar uma nova tentativa isolada de 10 ciclos com --context-limit 400000 (ou decidir se deseja commitar o ADR-126 e manuscritos/moa-vap na branch loop-sério).
+- `session-39a4363566c1b2c3f6b3` — ADR-127 na branch main: Centro de Controle CLI expandido com todas as 62 opções de modelos OmniRoute (incluindo seletor filtrável por papel), esquema animado em tempo real persistente ciclo a ciclo (loop_primer_visualizer.py) e teste real autorizado de 3 cicl…
+  - mudança: docs/examples/omniroute-terminal-models.json: catálogo expandido para 62 modelos explícitos e variantes de esforço (incluindo -low, -medium, -high, -xhigh, -max, -ultra e -persistent); gateway_evidence.py: _LUNA_EFFORT …
+  - decisão: ADR-127 registrado em docs/decisions.md, arquivo-historico/orientacao/PLANS.md e docs/runbook.md mantendo integridade read-only do visualizador e separação obrigatória entre produção e avaliação (meta-reviewer agrupado com jurados).
+  - próximo: Usar loop-primer interativamente (ou loop-primer --watch <attempt_id> / watch_loop_cycles.py --animate --follow) para acompanhar futuras execuções e decidir se deseja commitar as alterações acumuladas na branch main.
 
 ## Roteamento obrigatório por escopo
 

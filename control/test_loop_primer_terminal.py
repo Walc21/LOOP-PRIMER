@@ -11,7 +11,9 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from control.test_local_loopback_full_cycle import REPOSITORY, runner
+from article_loop.gateway_evidence import luna_model_group, omniroute_served_models
 from scripts import loop_primer_terminal as terminal
+from scripts import loop_primer_visualizer as visualizer
 
 
 def completed(action):
@@ -205,3 +207,123 @@ class SourcePreparationTests(unittest.TestCase):
             terminal.stage_latex(stage, latex)
             self.assertEqual(list(stage.iterdir()), [stage / "paper.tex"])
             self.assertEqual((stage / "paper.tex").read_bytes(), latex.read_bytes())
+
+
+class ModelCatalogAndPickerTests(unittest.TestCase):
+    def test_terminal_catalog_contains_all_62_unique_valid_models(self):
+        catalog = json.loads((REPOSITORY / terminal.CATALOG).read_bytes())
+        self.assertEqual(len(catalog), 62)
+        self.assertEqual(len(set(catalog)), 62)
+        for model in catalog:
+            self.assertTrue(luna_model_group(model))
+        for required in (
+            "chatgpt/gpt-6-luna-xhigh",
+            "chatgpt/gpt-6.1-terra-medium",
+            "chatgpt/gpt-6.3-astra-persistent",
+            "chatgpt/gpt-5.6-luna-max",
+        ):
+            self.assertIn(required, catalog)
+        self.assertEqual(
+            omniroute_served_models("chatgpt/gpt-6.3-astra-persistent"),
+            frozenset({"gpt-6.3-astra-persistent", "gpt-6.3-astra"}),
+        )
+
+    def test_filter_models_and_catalog_picker_selects_and_applies_groups(self):
+        catalog = json.loads((REPOSITORY / terminal.CATALOG).read_bytes())
+        luna_xhigh = terminal.filter_models(catalog, "gpt-6-luna xhigh")
+        self.assertEqual(luna_xhigh, ["chatgpt/gpt-6-luna-xhigh"])
+        terra_med = terminal.filter_models(catalog, "6.1-terra medium")
+        self.assertEqual(terra_med, ["chatgpt/gpt-6.1-terra-medium"])
+
+        screen = Mock()
+        screen.getmaxyx.return_value = (30, 110)
+        # Open catalog ('l'), filter 'gpt-6-luna xhigh', Enter, press 'p' (all workers),
+        # move up to meta-reviewer, open catalog (' '), filter '6.1-terra medium', Enter,
+        # press 'a' (all evaluation), then Enter to confirm.
+        keys = [
+            "l", *"gpt-6-luna xhigh", "\n",
+            "p",
+            terminal.curses.KEY_UP,
+            " ", *"6.1-terra medium", "\n",
+            "a",
+            "\n",
+        ]
+        screen.get_wch.side_effect = keys
+        choices = dict.fromkeys(terminal.ROLE_IDS, catalog[0])
+        with patch.object(terminal, "draw"):
+            result = terminal.pick_models(screen, catalog, choices)
+        for worker in runner.WORKER_ROLES:
+            self.assertEqual(result[worker], "chatgpt/gpt-6-luna-xhigh")
+        for reviewer in runner.AMKL_REVIEW_ROLES:
+            self.assertEqual(result[reviewer], "chatgpt/gpt-6.1-terra-medium")
+
+
+class AnimatedVisualizerTests(unittest.TestCase):
+    def _sample_multicycle_state(self, *, loop_returning=False):
+        c1 = visualizer.CycleRecord(
+            cycle_index=0, cycle_number=1, state="CYCLE_COMPLETE",
+            states=["NEW", "INGESTED", "SOURCE_READY", "CYCLE_PLANNED", "DEPARTMENTS_RUNNING",
+                    "SYNTHESIS_READY", "CANDIDATE_BUILT", "GATES_PASSED", "EVALUATED",
+                    "DIAGNOSED", "DECIDED", "COMMITTING", "CYCLE_COMPLETE"],
+            decision="PROMOTE", champion_before="v0000", champion_after="v0001",
+            departments={f"S{i}0": {"status": "ok", "proposals": 1} for i in range(1, 6)},
+            gate_passed=True, gate_total=13, calls_done=13, wall_seconds=95.0,
+        )
+        c2 = visualizer.CycleRecord(
+            cycle_index=1, cycle_number=2, state="CYCLE_COMPLETE",
+            states=["CYCLE_PLANNED", "DEPARTMENTS_RUNNING", "SYNTHESIS_READY", "CANDIDATE_BUILT",
+                    "GATES_PASSED", "EVALUATED", "DIAGNOSED", "DECIDED", "COMMITTING", "CYCLE_COMPLETE"],
+            decision="ARCHIVE_PARETO", champion_before="v0001", champion_after="v0001",
+            departments={f"S{i}0": {"status": "ok", "proposals": 1} for i in range(1, 6)},
+            gate_passed=True, gate_total=13, calls_done=13, wall_seconds=84.0,
+        )
+        c3 = visualizer.CycleRecord(
+            cycle_index=2, cycle_number=3,
+            state="CYCLE_COMPLETE" if loop_returning else "DEPARTMENTS_RUNNING",
+            states=["CYCLE_PLANNED", "DEPARTMENTS_RUNNING"],
+            champion_before="v0001", champion_after="v0001",
+            activation={"W11": "RUN", "W12": "FREEZE", "W21": "RUN", "W22": "CHECK", "W31": "RUN"},
+            worker_status={"W11": "done", "W21": "done", "W22": "active"},
+            departments={"S10": {"status": "ok", "proposals": 1}},
+            calls_done=2, in_flight_role="W22", in_flight_model="chatgpt/gpt-6-luna-xhigh",
+        )
+        stage_states, active_stage, returning = visualizer._stage_map_for_cycle(
+            c3, is_running=True, cycle_limit=3 if not loop_returning else 4, execution_status="running",
+        )
+        return visualizer.LiveState(
+            attempt_id="attempt-fixture-001", source_label="paper.tex",
+            execution_status="running", elapsed_seconds=215, cycle_limit=3,
+            completed_cycles=2, rejected_cycles=0, champion_promotions=1,
+            cycles_without_champion=1, current_champion="v0001",
+            cycles=[c1, c2, c3], active_cycle_index=2, active_stage=active_stage,
+            stage_states=stage_states, doc_location="W22 (Teor./Provas)",
+            doc_detail="Inferência ativa · gpt-6-luna-xhigh",
+            loop_returning=loop_returning or returning,
+            recent_steps=[("12:00:01 [C3] Despachado W22 (gpt-6-luna-xhigh)", "active")],
+            total_calls=28, total_tokens=420_000,
+        )
+
+    def test_wide_render_shows_full_architecture_animation_and_persistent_cycles(self):
+        state = self._sample_multicycle_state()
+        frame0 = visualizer.render_plain(state, width=114, height=34, tick=0)
+        frame1 = visualizer.render_plain(state, width=114, height=34, tick=1)
+        self.assertNotEqual(frame0, frame1)
+        for token in (
+            "M3 ING", "M00 PLAN", "DEPARTAMENTOS", "SÍNTESE", "MERGE",
+            "GATES", "JÚRI M8", "DIAG M9", "DEC M10", "FINAL M10",
+            "S10 Estrutural", "S20 Verif.Mat.", "S30 Fortalec.", "S40 Textual", "S50 Formatação",
+            "W11", "W22", "W31", "W41", "W51", "J-Math", "Meta-Rev",
+            "TRILHA PERSISTENTE DE CICLOS", "C1", "PROMOTE", "C2", "PARETO", "C3", "DOC AQUI",
+        ):
+            self.assertIn(token, frame0)
+
+    def test_loop_back_and_responsive_sizes_render_cleanly(self):
+        state = self._sample_multicycle_state(loop_returning=True)
+        wide = visualizer.render_plain(state, width=114, height=30, tick=2)
+        self.assertIn("PRÓXIMO CICLO", wide)
+        compact = visualizer.render_plain(state, width=78, height=20, tick=3)
+        self.assertIn("TRILHA DE CICLOS", compact)
+        tiny = visualizer.render_plain(state, width=48, height=10, tick=1)
+        self.assertIn("LOOP-PRIMER", tiny)
+        ansi = visualizer.render_ansi(state, width=114, height=30, tick=0)
+        self.assertIn("\x1b[", ansi)

@@ -2412,3 +2412,48 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   validar com testes offline + 1 execução real auditada usando
   `chatgpt/gpt-6.1-terra` e `chatgpt/gpt-6.1-terra-low`.
 
+## ADR-126 — Contexto de revisão em PDF+ZIP e janela declarada em `--context-only`
+
+- Em `orchestrator.py` (`_task()`), quando `manuscript_review` estiver ativo em
+  uma entrada `PDF + ZIP` (`source_copies` ausente, mas
+  `versions/champion/<champion>/latex-source/paper.tex` presente), entregar aos
+  workers apenas `latex-source/paper.tex` (com hash-binding `readonly:amkl:`
+  para `W31`), omitindo `baseline.pdf`, `artifacts/extracted/` e
+  `artifacts/rendered/` do prompt dos workers, espelhando o que o ADR-124 já
+  faz no pacote cego do júri (`evaluation.py`) e preservando o PDF original
+  imutável nos gates `source_provenance`.
+- Em `scripts/local_loopback_full_cycle.py` (`prepare`), aceitar o parâmetro
+  opcional `--context-limit` (inteiro positivo até `2_000_000`) exclusivamente
+  junto com `--context-only`, congelando a janela declarada (e
+  `max_output_tokens`) de cada alvo em `config/budgets.yaml` sob o mesmo
+  `routing_policy_sha256` e `plan_sha256`, para comportar manuscritos longos
+  (como pares A/B de 18 páginas no júri) em modelos de janela ampla no
+  OmniRoute 20128 sem alterar os perfis legados de `82.768` tokens.
+
+## ADR-127 — Centro de Controle CLI: catálogo completo de modelos e esquema animado persistente
+
+- Expandir `docs/examples/omniroute-terminal-models.json` com as 62 variantes
+  explícitas de modelos e níveis de esforço (`gpt-6.3-astra`, `gpt-6.2-astra`,
+  `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`,
+  `gpt-6-luna`, `gpt-5.6-luna` e seus sufixos `-low`, `-medium`, `-high`,
+  `-xhigh`, `-max`, `-ultra` e `-persistent`), atualizando `_LUNA_EFFORT` em
+  `gateway_evidence.py` para reconhecer também `-persistent` em
+  `omniroute_served_models()`.
+- Aprimorar a seleção de modelos por papel em `scripts/loop_primer_terminal.py`
+  com seletor interativo filtrável e rolável (`Espaço`/`L`) sobre todas as
+  opções do catálogo, preservando os atalhos existentes (`↑↓`, `←→`, `M`, `P`,
+  `A`, `Enter`, `Esc`) e a verificação de independência entre produção e júri,
+  além de repassar `--context-limit` opcional ao `prepare`.
+- Criar o módulo read-only `scripts/loop_primer_visualizer.py` e integrá-lo a
+  `scripts/loop_primer_terminal.py` (na tela `06 Execução` e via `--watch`) e
+  `scripts/watch_loop_cycles.py` (`--animate`), exibindo em tempo real toda a
+  estrutura do sistema (Ingestão M3 -> M00/Blackboard -> 5 departamentos / 15
+  workers S10..S50 -> Síntese -> Merge Canônico -> Gates Locais -> Júri Cego
+  A/B + B/A & Meta-Revisor -> Diagnóstico M9 -> Decisão & Finalização M10 ->
+  seta animada de retorno para o próximo ciclo), com o documento percorrendo o
+  fluxo em tempo real e trilha persistente loop a loop.
+- Validar com testes offline e executar teste real autorizado de 3 ciclos com
+  `chatgpt/gpt-6-luna-xhigh` nos 15 workers e `chatgpt/gpt-6.1-terra-medium`
+  nos juízes e meta-revisor.
+
+
