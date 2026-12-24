@@ -52,6 +52,7 @@ Para começar uma nova run, use o [runbook local](docs/runbook.md) e os
 - [Estado, evidências e observabilidade](#estado-evidências-e-observabilidade)
 - [Gates, avaliação, júri e decisão](#gates-avaliação-júri-e-decisão)
 - [Centro de Controle local](#centro-de-controle-local)
+  - [Centro de Controle da CLI (`loop-primer`)](#centro-de-controle-da-cli-loop-primer)
 - [Configuração e política](#configuração-e-política)
 - [Operação segura](#operação-segura)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -865,6 +866,54 @@ staging e rename atômico. A aplicação é bloqueada enquanto houver run não
 terminal e só afeta runs futuras. O comando de início aplica o preflight,
 a política de conteúdo, a rota e os limites técnicos da configuração.
 
+### Centro de Controle da CLI (`loop-primer`)
+
+Além da interface web loopback, o projeto oferece o Centro de Controle
+interativo no terminal ([`scripts/loop_primer_terminal.py`](scripts/loop_primer_terminal.py)
+e [`scripts/loop_primer_visualizer.py`](scripts/loop_primer_visualizer.py)),
+instalável localmente com `bash bin/install-loop-primer.sh` ou executado
+diretamente pela raiz do checkout:
+
+```bash
+bin/loop-primer
+# Ou, para manuscritos longos em --context-only (ADR-126):
+bin/loop-primer --context-limit 400000
+```
+
+Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only) e [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente)):
+
+- **Seleção de modelos por função com catálogo completo (62 opções):** a tela
+  `02 Modelos por papel` lista todos os 15 workers (`W11..W53`, agrupados pelos
+  departamentos `S10..S50`) e os 4 papéis de avaliação (`juror-math`,
+  `juror-contrib`, `juror-clarity` e `meta-reviewer`). O catálogo em
+  [`docs/examples/omniroute-terminal-models.json`](docs/examples/omniroute-terminal-models.json)
+  oferece todas as variantes de modelo e esforço (`gpt-6.3-astra`, `gpt-6.2-astra`,
+  `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`,
+  `gpt-6-luna` e `gpt-5.6-luna`, nos níveis `-low`, `-medium`, `-high`, `-xhigh`,
+  `-max`, `-ultra` e `-persistent`). O operador pode alternar com `←`/`→`, abrir o
+  seletor filtrável/rolável com `Espaço`/`L`, informar um ID `<provedor>/<modelo>`
+  personalizado com `M` ou aplicar o modelo em lote com `P` (todos os workers) e
+  `A` (toda a avaliação). A validação de independência entre produção e avaliação
+  permanece fail-closed.
+- **Esquema animado em tempo real e persistente ciclo a ciclo:** após a
+  confirmação explícita (`INICIAR`), a tela `06 Execução` renderiza a estrutura
+  completa do sistema — **Ingestão M3 → Planejamento M00 → 5 departamentos / 15
+  workers (`S10..S50`, `W11..W53`) → Síntese → Merge Canônico → Gates Locais →
+  Júri Cego M8 (`J-Math`, `J-Contrib`, `J-Clarity` A/B+B/A e `Meta-Rev`) →
+  Diagnóstico M9 → Decisão M10 → Finalizador M10** e seta de retorno para o
+  próximo ciclo. O documento é acompanhado em tempo real conforme avança pelos
+  papéis ativos, preservando uma **trilha persistente de ciclos** (loop a loop)
+  e o feed cronológico dos últimos passos.
+- **Acompanhamento somente leitura de tentativas existentes:** o mesmo esquema
+  animado pode ser acoplado a qualquer tentativa sem escrever em sua árvore de
+  evidências:
+
+```bash
+bin/loop-primer --watch <ATTEMPT_ID>
+# Ou via monitor de ciclos em modo animado ANSI:
+.venv/bin/python scripts/watch_loop_cycles.py --attempt-id <ATTEMPT_ID> --animate --follow
+```
+
 ## Configuração e política
 
 | Grupo | Função |
@@ -998,7 +1047,10 @@ seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs
 - síntese, merge, challenger, treze gates, júri, diagnóstico e refoco;
 - política canônica, Pareto, finalizador e auditoria independente da entrega;
 - orçamento, observabilidade, routing, outputs e envelopes confiáveis;
-- Centro de Controle loopback, projeções, SSE, controles e drafts tipados.
+- Centro de Controle loopback (web M14 com projeções, SSE, controles e drafts
+  tipados) e Centro de Controle da CLI (`loop-primer` com catálogo de 62
+  modelos, seletor filtrável por papel e esquema animado em tempo real
+  persistente ciclo a ciclo).
 
 “Validado offline” significa que contratos e cenários determinísticos foram
 exercitados sem depender de um manuscrito real, modelo ou serviço externo. Não

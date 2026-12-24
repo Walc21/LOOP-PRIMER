@@ -663,14 +663,25 @@ def _load_luna_models(path: Path):
         raise LocalCycleError(f"invalid Luna inference selection: {error}") from error
 
 
-def _context_only_selection(selection):
+MAX_CONTEXT_ONLY_LIMIT = 2_000_000
+
+
+def _context_only_selection(selection, *, context_limit: int | None = None):
     routing, prior = selection
     if not routing.get("observe_cost_only") or "generation" not in routing:
         raise LocalCycleError("context-only execution requires a direct generation profile")
+    if context_limit is not None and (type(context_limit) is not int or not 1 <= context_limit <= MAX_CONTEXT_ONLY_LIMIT):
+        raise LocalCycleError("context-only context limit must be a bounded positive integer")
     routing = {
         **routing, "context_only": True,
-        "targets": {key: {**target, "max_output_tokens": target["context_limit"]}
-                    for key, target in routing["targets"].items()},
+        "targets": {
+            key: {
+                **target,
+                "context_limit": context_limit if context_limit is not None else target["context_limit"],
+                "max_output_tokens": context_limit if context_limit is not None else target["context_limit"],
+            }
+            for key, target in routing["targets"].items()
+        },
     }
     scope = {key: value for key, value in prior.items()
              if key not in {"generation_budget", "operational_limits"}}
@@ -742,7 +753,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             w31_proof_support: Path | None = None,
             w32_proof_support: Path | None = None,
             w33_proof_support: Path | None = None,
-            skip_luna_catalog: bool = False, context_only: bool = False, maintenance: bool = False,
+            skip_luna_catalog: bool = False, context_only: bool = False, context_limit: int | None = None,
+            maintenance: bool = False,
             maintenance_from: str | None = None, _legacy_pdf: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
@@ -754,6 +766,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     if type(context_only) is not bool or context_only and (
             not configured_input or experiment_registration is not None or formal_revisions):
         raise LocalCycleError("context-only execution requires a standalone generation attempt without formal retries")
+    if context_limit is not None and not context_only:
+        raise LocalCycleError("explicit context limit requires --context-only")
     if (type(maintenance) is not bool or (maintenance or maintenance_from is not None)
             and (not context_only or luna_models is None)):
         raise LocalCycleError("maintenance requires a standalone context-only OmniRoute model selection")
@@ -766,7 +780,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         selection = (_load_luna_models(luna_models) if luna_models is not None
                      else _load_inference_selection(inference_config, direct_start=True))
         if context_only:
-            selection = _context_only_selection(selection)
+            selection = _context_only_selection(selection, context_limit=context_limit)
         routing, scope = selection
         registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
         if skip_luna_catalog and not registry.uses_luna_messages:
@@ -2611,6 +2625,8 @@ def main(argv: list[str] | None = None) -> int:
                           help="Freeze direct Luna model dispatch without GET /v1/models.")
     prepared.add_argument("--context-only", action="store_true",
                           help="Size generation by context without inference quotas or formal retries.")
+    prepared.add_argument("--context-limit", type=_positive_cycle_count,
+                          help="Override declared model context window (requires --context-only).")
     prepared.add_argument("--maintenance", action="store_true", help="autorizar um diagnóstico Terra se o ciclo bloquear")
     prepared.add_argument("--maintenance-from", help="retomar uma devolução em uma nova tentativa com a mesma fonte")
     prepared.add_argument("--formal-revisions", type=int, default=0)
@@ -2658,6 +2674,7 @@ def main(argv: list[str] | None = None) -> int:
                 capture_raw_responses=args.capture_raw_responses,
                 skip_luna_catalog=args.skip_luna_catalog,
                 context_only=args.context_only,
+                context_limit=args.context_limit,
                 maintenance=args.maintenance,
                 maintenance_from=args.maintenance_from,
                 formal_revisions=args.formal_revisions,

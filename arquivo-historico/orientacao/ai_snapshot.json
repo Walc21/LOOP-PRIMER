@@ -349,10 +349,10 @@
       "sha256": "240b054ff30010a3b006264429a30c3487a4706d31b9324e2f96947c86b806fb"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py": {
-      "bytes": 16355,
+      "bytes": 16366,
       "kind": "text",
       "lines": 306,
-      "sha256": "2eb3b915fb1317ea84fd2c21993ea3308240ed4e202e70a5637d8a39712ae2e8"
+      "sha256": "f81c32478ba16dc8177f2ddbf3d6d939e52ca7ca06b1f3e96443c7fed1b07459"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gateway_isolation.py": {
       "bytes": 1794,
@@ -445,10 +445,10 @@
       "sha256": "4fb8ab66af9f13aa5f584623a3676a93720b98fe8825b7524b08959409c32487"
     },
     ".prime/agent/skills/article-loop/src/article_loop/orchestrator.py": {
-      "bytes": 76182,
+      "bytes": 77033,
       "kind": "text",
-      "lines": 1064,
-      "sha256": "58447297898a271e9e024e48822369fff3369b861d9a8c8491bad2e350961c35"
+      "lines": 1079,
+      "sha256": "3a4fab3cf75b7e1d4ddcf175c33737bd230b089151482a74bbfedd7e09d88d60"
     },
     ".prime/agent/skills/article-loop/src/article_loop/policy.py": {
       "bytes": 38325,
@@ -775,10 +775,10 @@
       "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
     },
     "arquivo-historico/orientacao/PLANS.md": {
-      "bytes": 160415,
+      "bytes": 163352,
       "kind": "text",
-      "lines": 2414,
-      "sha256": "ca63884030aaa005655f71396965f4454bc0d7a34b7c7c5983a1db57d16c84ca"
+      "lines": 2459,
+      "sha256": "14c392662b1895d7a4a79814fb2a3f1c496c586671ff33b29fad932e8217ede0"
     },
     "arquivo-historico/relatorios/amkl-adr-062.md": {
       "bytes": 93535,
@@ -1561,16 +1561,16 @@
       "sha256": "f56e6f7e1f7ef80ca6b76d9bd879b9779d9d71625f7f5e6343eea9531ffe0f94"
     },
     "control/test_local_loopback_full_cycle.py": {
-      "bytes": 53580,
+      "bytes": 54475,
       "kind": "text",
-      "lines": 879,
-      "sha256": "ef6ee957ac87f6b5216b8d20127bee3661007bdb21b170432a10f536329d1f89"
+      "lines": 890,
+      "sha256": "1fb0e933152ad570411492b83e9bb86bb830fb42fcd811298ff7a9a0e97d9551"
     },
     "control/test_loop_primer_terminal.py": {
-      "bytes": 12642,
+      "bytes": 19332,
       "kind": "text",
-      "lines": 207,
-      "sha256": "d20901afe5a4c34714398bddde45b06813edb595ea528f0abc44ad9e5f837b33"
+      "lines": 329,
+      "sha256": "133052f380b60fd4c0b115ad60b3f0e5c94b81c32d05ad5c59a51b99f4b1599b"
     },
     "control/test_m10_policy_finalization.py": {
       "bytes": 32387,
@@ -1789,10 +1789,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 278549,
+      "bytes": 282826,
       "kind": "text",
-      "lines": 4654,
-      "sha256": "628ee8df25205803e1765e7630e613a674724d9dad68d012d191cd4361ec2fd3"
+      "lines": 4719,
+      "sha256": "badeefeab9eaea8aa415d428b5cd3b69c372e333a22af570a740e2266d1d9070"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3778,
@@ -1915,10 +1915,10 @@
       "sha256": "caf4630cd2f9b55e655a4f0a7a1b85cd4ba55d9bd7e84597477de4117ff64aa7"
     },
     "docs/examples/omniroute-terminal-models.json": {
-      "bytes": 329,
+      "bytes": 1870,
       "kind": "text",
-      "lines": 14,
-      "sha256": "7f672e0dc4df70820ad62377ff3d00cd7b2d8c065cf411168d2efe2cf03433e2"
+      "lines": 64,
+      "sha256": "7889cd43a84a2f2ec0ef882e1fa8f591284f59df3db9444cc8782023c92d0722"
     },
     "docs/examples/openrouter-generation-preflight-proposta.patch": {
       "bytes": 1679,
@@ -1993,10 +1993,10 @@
       "sha256": "18ac5b1f85f80152beaee0f63c71d9c40bec9045b7b9bfd074b4dc1cac20cd4a"
     },
     "docs/runbook.md": {
-      "bytes": 26281,
+      "bytes": 27154,
       "kind": "text",
-      "lines": 507,
-      "sha256": "f4d89ef68271ca647bad32e71a997c971654a738a2ff8a44ee27a0188161f09a"
+      "lines": 518,
+      "sha256": "b3144a3399b00d9f05b8a9ab621d646a38c4a956c275bf94ee7c49d063984808"
     },
     "docs/templates-entrada.md": {
       "bytes": 31910,
@@ -2087,6 +2087,18 @@
       "kind": "runtime",
       "lines": null,
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    "manuscritos/moa-vap/luna-models.json": {
+      "bytes": 811,
+      "kind": "text",
+      "lines": 21,
+      "sha256": "3fdae58a885a1b98b8cf2be8cf003421a556bc5c21415ece375fb152c830c6cb"
+    },
+    "manuscritos/moa-vap/paper.tex": {
+      "bytes": 55671,
+      "kind": "text",
+      "lines": 855,
+      "sha256": "e64daf80a8202b40178c5238dc529e36d34a204d93a576a23da39e6aa5c45dcc"
     },
     "prompts/immutable/.gitkeep": {
       "bytes": 1,
@@ -2863,16 +2875,22 @@
       "sha256": "d1a4144105480a644aa159c9fc3bb1d2c953a318b581429082294dedf60fd2ab"
     },
     "scripts/local_loopback_full_cycle.py": {
-      "bytes": 153614,
+      "bytes": 154554,
       "kind": "text",
-      "lines": 2706,
-      "sha256": "54ebe2e9cb4fca47492ec644e861447e96a826f140994d15f4eccad5c1e21ea0"
+      "lines": 2723,
+      "sha256": "2230d70d71cd0cdd79f769d907a5963f59cc9858dac853d15ae3a405f587217a"
     },
     "scripts/loop_primer_terminal.py": {
-      "bytes": 24591,
+      "bytes": 30638,
       "kind": "text",
-      "lines": 523,
-      "sha256": "75fed649bc472ea4ddeda059cb88e678d0aa9e39de2279623788f4669819d1ef"
+      "lines": 651,
+      "sha256": "c8689f82e383e3788a6d3528813153f5465555b85b760014591d94776ecf8c0f"
+    },
+    "scripts/loop_primer_visualizer.py": {
+      "bytes": 55617,
+      "kind": "text",
+      "lines": 1242,
+      "sha256": "2c171030c3b1c9eb8221f2bf1fe95fc9943bf0f4933f2ed7067580b6509fa75f"
     },
     "scripts/m13_system_check.py": {
       "bytes": 3626,
@@ -2905,10 +2923,10 @@
       "sha256": "a64ae58ea0c71359c10709b0db70a7c8e8bc2fd25e2744f767173e0f1a985a41"
     },
     "scripts/watch_loop_cycles.py": {
-      "bytes": 14387,
+      "bytes": 14692,
       "kind": "text",
-      "lines": 285,
-      "sha256": "fa6abe8adf99676e1875130983fabaf3a6960d31e8d586373d1f7e416f90e659"
+      "lines": 289,
+      "sha256": "d25050454b4673b104e382bbead16cebf54fd80491113fce9c3fa9627bf8f6fc"
     },
     "state/checkpoints/.gitkeep": {
       "bytes": 1,
@@ -2989,25 +3007,29 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "91fd03d35fe0b1bbe97c28eee6d950e6431a64785958ea3ed209e1e9810fbd98",
+  "fingerprint": "81ebff0ef8f7adc29f33cc049ed3d11617b69cd95f7fea940d5245c5d6964bc2",
   "git": {
     "available": true,
-    "branch": "feat/adr125-omniroute-any-model",
-    "head": "42958aae8d8ad2b8ffde0f2aff1881e3d197b327",
+    "branch": "main",
+    "head": "ef49eb545381b6dca87bae8579cafb02c365b0f6",
     "status": [
       " M .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/inference.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/inference_providers.py",
+      " M .prime/agent/skills/article-loop/src/article_loop/orchestrator.py",
       " M arquivo-historico/orientacao/PLANS.md",
-      " M control/test_amkl_luna_20128.py",
-      " M control/test_amkl_luna_exploratory.py",
+      " M control/test_local_loopback_full_cycle.py",
+      " M control/test_loop_primer_terminal.py",
       " M docs/decisions.md",
       " M docs/examples/omniroute-terminal-models.json",
+      " M docs/runbook.md",
       " M scripts/local_loopback_full_cycle.py",
-      " M scripts/loop_primer_terminal.py"
+      " M scripts/loop_primer_terminal.py",
+      " M scripts/watch_loop_cycles.py",
+      "?? manuscritos/moa-vap/luna-models.json",
+      "?? manuscritos/moa-vap/paper.tex",
+      "?? scripts/loop_primer_visualizer.py"
     ]
   },
-  "recorded_at": "2026-12-21T23:29:11Z",
+  "recorded_at": "2026-12-24T15:14:29Z",
   "schema_version": "1.0.0",
-  "session_id": "session-9942b3cd3e3e64127f8c"
+  "session_id": "session-39a4363566c1b2c3f6b3"
 }

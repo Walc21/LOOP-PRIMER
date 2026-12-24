@@ -41,7 +41,7 @@ _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _INSTANCE = re.compile(r"[A-Za-z0-9_-]{16,64}\Z")
 _ED25519_DER = bytes.fromhex("302a300506032b6570032100")
 _OMNIROUTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\Z")
-_LUNA_EFFORT = re.compile(r"-(?:none|minimal|low|medium|high|xhigh|max|ultra)\Z")
+_LUNA_EFFORT = re.compile(r"-(?:none|minimal|low|medium|high|xhigh|max|ultra|persistent)\Z")
 _DYNAMIC_ALIASES = frozenset({"auto", "default", "latest"})
 
 

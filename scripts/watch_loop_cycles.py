@@ -231,6 +231,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attempt-id", required=True)
     parser.add_argument("--follow", action="store_true", help="atualizar até o desfecho da execução")
+    parser.add_argument("--animate", action="store_true", help="exibir o esquema animado em tempo real no terminal")
     parser.add_argument("--interval", type=float, default=3.0)
     args = parser.parse_args()
     if not 0.25 <= args.interval <= 60:
@@ -241,6 +242,9 @@ def main() -> int:
         attempt = runner._contained(runner.ROOT, runner.RUNTIME_RELATIVE / args.attempt_id)
         if not attempt.is_dir():
             raise ValueError("a tentativa ainda não existe")
+        if args.animate:
+            import loop_primer_visualizer as visualizer
+            return visualizer.watch_ansi(args.attempt_id, poll_interval=args.interval, follow=args.follow)
         destination = runner._contained(runner.ROOT, Path("runtime/monitoramento") / args.attempt_id / "snapshot.json")
         destination.parent.mkdir(parents=True, exist_ok=True)
         with runner._execution_lock(destination.parent):

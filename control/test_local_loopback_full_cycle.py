@@ -693,6 +693,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                 }
                 if request.role_id == "W11":
                     self.assertIn("latex-source/paper.tex", request.prompt)
+                    self.assertNotIn("artifacts/extracted/", request.prompt)
                     payload["patch_or_operations"] = {"kind": "operations", "operations": [{
                         "op": "replace_text", "target": "latex-source/paper.tex",
                         "match": "If $x=1$, then $x+x=2$. Proof: substitute.",
@@ -710,14 +711,24 @@ class LocalLoopbackEntryTests(unittest.TestCase):
               patch.object(runner.RemoteOpenAICompatibleBackend, "gateway_status", return_value="listed"),
               patch.object(runner.RemoteOpenAICompatibleBackend, "complete", side_effect=complete)):
             plan = runner.prepare(luna_models=selection, source_dir=staging,
-                                  cycle_policy=runner.CyclePolicy(1), context_only=True)
+                                  cycle_policy=runner.CyclePolicy(1), context_only=True,
+                                  context_limit=262_144)
             self.assertIsNotNone(plan["source_zip"])
             self.assertEqual(plan["source"]["relative_path"], "input/inbox/artigo.pdf")
+            attempt = self.root / "runtime/local-full-cycle" / plan["attempt_id"]
+            registry = runner.ModelRegistry.from_project(attempt)
+            self.assertTrue(all(target.context_limit == 262_144 and target.max_output_tokens == 262_144
+                                for target in registry.targets.values()))
             self.assertTrue(runner.preflight(plan["attempt_id"])["configuration_ready"])
             result = runner.run(plan["attempt_id"], approved_plan_sha256=plan["plan_sha256"])
         self.assertEqual(result["status"], "complete", result.get("cause"))
         self.assertEqual(result["action"], "PROMOTE")
         self.assertTrue(result["audit"]["original_pdf"]["unchanged"])
+        with self.assertRaisesRegex(runner.LocalCycleError, "requires --context-only"):
+            runner.prepare(luna_models=selection, source_dir=staging, context_limit=262_144)
+        with self.assertRaisesRegex(runner.LocalCycleError, "bounded positive integer"):
+            runner.prepare(luna_models=selection, source_dir=staging, context_only=True,
+                           context_limit=runner.MAX_CONTEXT_ONLY_LIMIT + 1)
 
     def test_prepare_freezes_the_attested_math_policy_and_binds_it_to_the_plan(self):
         settings_path, policy_path = self._amkl_inputs()
