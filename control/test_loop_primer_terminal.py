@@ -144,63 +144,194 @@ class TerminalSettingsTests(unittest.TestCase):
             self.assertIsNone(cycles.max_completed_cycles)
             self.assertEqual(cycles.max_cycles_without_champion, 2)
 
-    def test_rejections_reopen_only_the_affected_screen_and_require_a_new_start(self):
-        first_model = "chatgpt/gpt-6-luna"
-        other_model = "chatgpt/gpt-6.3-astra"
-        commands = []
-        screen = Mock()
 
-        catalog = [first_model, "chatgpt/gpt-5.6-luna", other_model, runner.maintenance_harness.MODEL]
-        picks = []
+class WizardNavigationTests(unittest.TestCase):
+    """ADR-131: pages, going back and the menu that replaces the end of the program."""
+    LUNA, OTHER, REVIEW = "chatgpt/gpt-6-luna", "chatgpt/gpt-6.3-astra", "chatgpt/gpt-5.6-luna"
 
+    def setUp(self):
+        self.catalog = [self.LUNA, self.REVIEW, self.OTHER, runner.maintenance_harness.MODEL]
+        self.visits, self.commands, self.menus, self.picks = [], [], [], []
+        self.outcomes, self.answers = [], []
+        self.back = {}  # page -> how many times Esc is pressed there
+        self.pick = lambda choices: None
+        self.options = SimpleNamespace(amkl_config=None, math_policy=None, formal_cooperation=False, manual_lean=False)
+
+    def visit(self, page, value):
+        self.visits.append(page)
+        if self.back.get(page):
+            self.back[page] -= 1
+            raise terminal.Cancelled()
+        return value
+
+    def child(self, _screen, _title, arguments, key, *, attempt=None):
+        self.commands.append((arguments, key, attempt))
+        if arguments[0] == "prepare":
+            choices = json.loads(Path(arguments[arguments.index("--luna-models") + 1]).read_bytes())
+            self.picks.append(choices)
+            return 0, {"attempt_id": f"attempt-{len(self.picks)}", "plan_sha256": "b" * 64,
+                       "limits": {"max_calls": 88, "max_tokens": 1000, "max_wall_seconds": 50}}
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    def choose(self, _screen, title, lines, options, selected=0):
+        self.menus.append((title, lines, options, options[selected]))
+        answer = self.answers.pop(0) if self.answers else "Sair"
+        return selected if answer is None else next(i for i, label in enumerate(options) if label.startswith(answer))
+
+    def wizard(self, **replacements):
         def pick(_screen, models, choices, **state):
-            picks.append((list(models), state["replaced"], state["rejected"]))
-            if len(picks) == 2:
-                self.assertNotIn(first_model, choices.values())
-                choices.update(dict.fromkeys(runner.WORKER_ROLES, other_model))
+            self.visit("models", None)
+            self.shown = (list(models), dict(state["replaced"]), state["rejected"])
+            self.pick(choices)
+        self.files = []
 
-        def child(_screen, _title, arguments, key, *, attempt=None):
-            commands.append((arguments[0], key, attempt))
-            if arguments[0] == "prepare":
-                self.assertTrue({"--albert-root", "--amkl-config", "--math-policy"}.isdisjoint(arguments))
-                self.assertEqual(arguments[arguments.index("--cycle-limit") + 1], "4")
-                choices = json.loads(Path(arguments[arguments.index("--luna-models") + 1]).read_bytes())
-                self.assertEqual(choices["W11"], first_model if len(commands) == 1 else other_model)
-                return 0, {"attempt_id": f"attempt-{len(commands)}", "plan_sha256": "b" * 64,
-                           "limits": {"max_calls": 88, "max_tokens": 1000, "max_wall_seconds": 50}}
-            if attempt == "attempt-1":
-                return 2, {"terminal_correction": {"field": "models", "models": [first_model], "after_dispatch": True}}
-            if attempt == "attempt-3":
-                return 2, {"terminal_correction": {"field": "credential", "models": [], "after_dispatch": False}}
-            return 0, {"status": "complete"}
+        def path(_screen, _title, label, suffix, **state):
+            self.files.append((label, state["current"], state["change"]))
+            return self.visit(label.split()[-1], Path(f"/fixture/{len(self.files)}{suffix}"))
+        self.limits = []
 
-        with (
-            patch.object(terminal.curses, "noecho"), patch.object(terminal.curses, "curs_set"),
-            patch.object(terminal, "configured_key", return_value="fixture-first-key"),
-            patch.object(terminal, "ask_key", side_effect=["fixture-first-key", "fixture-replacement-key"]) as ask_key,
-            patch.object(terminal, "load_preset", return_value=({}, runner.CyclePolicy(4, 2))),
-            patch.object(terminal, "save_preset"), patch.object(terminal, "stage_latex"),
-            patch.object(terminal, "ask_path", return_value=None),
-            patch.object(terminal, "ask_limit", side_effect=[4, 2]) as limits,
-            patch.object(terminal, "load_catalog",
-                         side_effect=lambda _screen, _root, key: (list(catalog), {}, True, key)),
-            patch.object(terminal, "pick_models", side_effect=pick) as picker,
-            patch.object(terminal, "run_child", side_effect=child),
-            patch.object(terminal, "field", return_value="INICIAR") as confirm,
-            patch.object(terminal, "notice"), patch.object(terminal, "show_progress", return_value=[]),
-        ):
-            self.assertEqual(terminal.wizard(screen, SimpleNamespace(amkl_config=None, math_policy=None,
-                                                                     formal_cooperation=False, manual_lean=False)), 0)
-        self.assertEqual([call.kwargs["previous"] for call in limits.call_args_list], [4, 2])
-        self.assertEqual(picker.call_count, 2)
-        # The refused model leaves the list and every worker that used it is replaced (ADR-128).
-        self.assertEqual(picks[0], (catalog, {}, ()))
-        self.assertEqual(picks[1], (catalog[1:], dict.fromkeys(runner.WORKER_ROLES, first_model), ()))
-        self.assertEqual(ask_key.call_count, 2)
-        self.assertEqual(confirm.call_count, 3)
-        self.assertEqual([attempt for action, _, attempt in commands if action == "run"],
-                         ["attempt-1", "attempt-3", "attempt-5"])
-        self.assertEqual(commands[-1][1], "fixture-replacement-key")
+        def limit(_screen, label, *, total=False, previous=None):
+            self.limits.append(previous)
+            return self.visit("total" if total else "without", previous)
+        mocks = {
+            "configured_key": Mock(return_value="fixture-first-key"),
+            "ask_key": lambda _screen, existing=None, **_: self.visit("key", existing),
+            "load_preset": Mock(return_value=({}, runner.CyclePolicy(4, 2))), "save_preset": Mock(),
+            "stage_latex": Mock(), "ask_path": path, "ask_limit": limit, "pick_models": pick,
+            "load_catalog": lambda _screen, _root, key: (list(self.catalog), {}, True, key),
+            "run_child": self.child, "choose": self.choose, "show_progress": Mock(return_value=[]), "notice": Mock(),
+            "field": lambda *_args, **_kwargs: self.visit("confirm", "INICIAR"), **replacements}
+        with ExitStack() as stack:
+            for name in ("noecho", "curs_set", "set_escdelay", "flushinp"):
+                stack.enter_context(patch.object(terminal.curses, name))
+            for name, value in mocks.items():
+                stack.enter_context(patch.object(terminal, name, value))
+            return terminal.wizard(Mock(), self.options)
+
+    FORWARD = ["key", "models", "manuscrito", "total", "without", "confirm"]
+
+    def test_escape_goes_back_one_page_and_keeps_every_answer(self):
+        self.outcomes = [(0, {"status": "complete"})]
+        self.back = dict.fromkeys(("models", "manuscrito", "total", "without", "confirm"), 1)
+        self.assertEqual(self.wizard(), 0)
+        self.assertEqual(self.visits, ["key", "models", "key", "models", "manuscrito", "models", "manuscrito", "total",
+                                       "manuscrito", "total", "without", "total", "without", "confirm", "without",
+                                       "confirm"])
+        self.assertEqual(self.files[-1][1:], (Path("/fixture/2.tex"), False))
+        self.assertEqual(set(self.limits), {4, 2})
+        self.assertEqual([attempt for arguments, _, attempt in self.commands if arguments[0] == "run"], ["attempt-2"])
+
+    def test_escape_on_the_first_page_leaves_and_names_the_prepared_attempt(self):
+        # Forward to the confirmation, then Esc on every page down to the first.
+        def visit(page, value):
+            self.visits.append(page)
+            if "confirm" in self.visits:
+                raise terminal.Cancelled()
+            return value
+        self.visit = visit
+        with self.assertRaisesRegex(terminal.Cancelled, "attempt-1"):
+            self.wizard()
+        self.assertEqual(self.visits, [*self.FORWARD, *reversed(self.FORWARD[:-1])])
+        self.assertFalse([1 for arguments, _, _ in self.commands if arguments[0] == "run"])
+
+    def test_every_menu_entry_opens_its_page_and_then_a_new_attempt(self):
+        self.outcomes = [(0, {"status": "complete", "action": "PROMOTE"})] * 6
+        self.answers = ["Trocar os modelos", "Trocar os documentos", "Reiniciar", "Mudar os limites", "Trocar a chave"]
+        self.assertEqual(self.wizard(), 0)
+        self.assertEqual(self.visits, [*self.FORWARD, "models", "confirm", "manuscrito", "confirm", "confirm",
+                                       "total", "without", "confirm", "key", "models", "confirm"])
+        self.assertEqual(self.menus[0][1][0], "Run concluída · decisão PROMOTE")
+        self.assertEqual(self.files[-1], ("Arquivo .tex do manuscrito", Path("/fixture/1.tex"), True))
+        self.assertEqual([attempt for arguments, _, attempt in self.commands if arguments[0] == "run"],
+                         [f"attempt-{number}" for number in range(1, 7)])
+
+    def test_escape_from_a_menu_page_returns_to_the_menu(self):
+        self.outcomes = [(2, {"status": "blocked", "cause": "timeout"})]
+        self.answers = ["Trocar os modelos", "Reiniciar"]
+        original = self.visit
+
+        def visit(page, value):
+            if len(self.menus) >= 1:
+                self.visits.append(page)
+                raise terminal.Cancelled()
+            return original(page, value)
+        self.visit = visit
+        self.assertEqual(self.wizard(), 2)
+        self.assertEqual(self.visits, [*self.FORWARD, "models", "confirm"])
+        self.assertEqual(len(self.menus), 3)
+        self.assertEqual(self.menus[0][3], "Reiniciar a run do zero")
+        self.assertIn("timeout", self.menus[0][1][0])
+
+    def test_refusals_suggest_the_page_that_fixes_them(self):
+        self.outcomes = [
+            (2, {"terminal_correction": {"field": "models", "models": [self.LUNA], "after_dispatch": True}}),
+            (2, {"terminal_correction": {"field": "credential", "models": [], "after_dispatch": False}}),
+            (0, {"status": "complete"})]
+        self.answers = [None, None]
+        self.pick = lambda choices: (choices.update(dict.fromkeys(runner.WORKER_ROLES, self.OTHER))
+                                     if len(self.picks) == 1 else None)
+        self.assertEqual(self.wizard(), 0)
+        self.assertEqual([menu[3] for menu in self.menus],
+                         ["Trocar os modelos", "Trocar a chave do OmniRoute", "Trocar os modelos"])
+        self.assertIn("A chamada anterior pode ter sido contabilizada.", self.menus[0][1])
+        # The refused model left the list and was replaced before the page opened (ADR-128).
+        self.assertNotIn(self.LUNA, self.picks[1].values())
+        self.assertEqual([choices["W11"] for choices in self.picks], [self.LUNA, self.OTHER, self.OTHER])
+
+    def test_errors_open_the_menu_instead_of_closing_the_program(self):
+        self.outcomes = [terminal.TerminalError("O runner terminou sem relatório."), (0, {"status": "complete"})]
+        self.answers = [None, None]
+        stage = Mock(side_effect=[None, terminal.IngestionError("codificação inválida"), None])
+        self.assertEqual(self.wizard(stage_latex=stage), 0)
+        self.assertEqual([menu[3] for menu in self.menus],
+                         ["Reiniciar a run do zero", "Trocar os documentos", "Trocar os modelos"])
+        self.assertIn("attempt-1", self.menus[0][1][0])
+        self.assertIn("codificação inválida", self.menus[1][1][0])
+
+    def test_an_error_on_a_page_opened_by_the_menu_returns_to_the_menu(self):
+        self.outcomes = [(0, {"status": "complete"})]
+        self.answers = ["Mudar os limites"]
+        saves = Mock(side_effect=[None, None, OSError("disco cheio")])
+        self.assertEqual(self.wizard(save_preset=saves), 2)
+        self.assertEqual(len(self.menus), 2)
+        self.assertIn("disco cheio", self.menus[1][1][0])
+
+    def test_maintenance_return_is_a_menu_entry_and_a_fresh_restart_drops_it(self):
+        blocked = (2, {"status": "blocked", "maintenance": {
+            "status": "diagnosed", "diagnosis": {"reason": "proposta incompleta"},
+            "disposition": {"action": "return", "role": "W11", "reviewer": "W21"}}})
+        self.outcomes = [blocked, blocked, (0, {"status": "complete"})]
+        self.answers = [None, "Reiniciar"]
+        self.wizard()
+        self.assertTrue(self.menus[0][3].startswith("Refazer a tarefa de W11"))
+        self.assertFalse(self.menus[1][3].startswith("Refazer"))
+        prepared = [arguments for arguments, _, _ in self.commands if arguments[0] == "prepare"]
+        self.assertEqual([arguments[arguments.index("--maintenance-from") + 1] if "--maintenance-from" in arguments
+                          else None for arguments in prepared], [None, "attempt-1", None])
+
+    def test_manual_documents_are_pages_too(self):
+        self.options.manual_lean = True
+        self.outcomes = [(0, {"status": "complete"})] * 2
+        self.answers = ["Trocar os documentos"]
+        self.wizard()
+        self.assertEqual(self.visits[-4:], ["manuscrito", "AMKL", "atestada", "confirm"])
+        self.assertTrue(all(change for _, _, change in self.files[-3:]))
+
+    def test_menu_keys_never_leave_with_a_single_stroke(self):
+        screen = Mock()
+        screen.getmaxyx.return_value = (12, 60)
+        options = ["um", "dois", "três", "Sair"]
+        with patch.object(terminal, "draw") as draw:
+            for keys, expected in ((["\n"], 1), (["\x1b", "\n"], 3), (["3", "\n"], 2),
+                                   ([terminal.curses.KEY_DOWN, "\n"], 2), (["9", "x", "\n"], 1)):
+                screen.get_wch.side_effect = list(keys)
+                self.assertEqual(terminal.choose(screen, "t", ["linha " * 80], options, 1), expected)
+            shown = draw.call_args_list[0]
+            self.assertIn("> 2. dois", shown.args[2])
+            self.assertEqual(shown.args[2][shown.kwargs["highlight"]], "> 2. dois")
 
 
 class SourcePreparationTests(unittest.TestCase):
@@ -304,8 +435,66 @@ class FileDialogTests(unittest.TestCase):
                 self.screen.get_wch.side_effect = self.menu("\x1b")
                 self.ask()
 
+    def test_enter_keeps_the_file_and_change_opens_the_window(self):
+        with self.dialog("exit 1"), patch.object(terminal, "browse_file", return_value="") as browse:
+            self.screen.get_wch.side_effect = ["\n"]
+            self.assertEqual(self.ask(current=self.tex), self.tex)
+            browse.assert_not_called()
+            self.screen.get_wch.side_effect = ["\n"]
+            self.assertEqual(self.ask(current=self.tex, change=True), self.tex)
+            browse.assert_called_once()
+
+    def test_escape_while_typing_returns_to_the_file_menu(self):
+        with self.dialog("exit 1"), patch.object(terminal, "field", side_effect=terminal.Cancelled) as field:
+            self.screen.get_wch.side_effect = ["d", "\n"]
+            self.assertEqual(self.ask(current=self.tex), self.tex)
+            field.assert_called_once()
+
 
 class ModelCatalogAndPickerTests(unittest.TestCase):
+    def search(self, models, current, keys, size=(16, 60)):
+        screen = Mock()
+        screen.getmaxyx.return_value = size
+        screen.get_wch.side_effect = list(keys)
+        with patch.object(terminal, "draw") as draw:
+            chosen = terminal.choose_model_from_catalog(screen, "W11", models, current)
+        return chosen, [call.args[2] for call in draw.call_args_list], draw
+
+    def test_search_reaches_the_last_of_a_thousand_models_without_scrolling(self):
+        models = [f"p{number}/modelo-{number}" for number in range(999)] + ["zz/claude-opus-5-high"]
+        chosen, frames, draw = self.search(models, models[0], [*"OPUS hi", "\n"])
+        self.assertEqual(chosen, "zz/claude-opus-5-high")
+        self.assertTrue(frames[-1][0].startswith("Buscar: OPUS hi_"))
+        self.assertEqual(frames[-1][1], "1 de 1000 modelos")
+        self.assertIn("claude-opus-5-high", frames[-1][draw.call_args.kwargs["highlight"]])
+
+    def test_scroll_bar_follows_the_list_and_disappears_when_it_fits(self):
+        models = [f"p/m{number}" for number in range(100)]
+        curses = terminal.curses
+        chosen, frames, _ = self.search(models, models[0], [curses.KEY_END, curses.KEY_HOME, curses.KEY_NPAGE, "\n"])
+        self.assertEqual(chosen, "p/m9")
+        bars = ["".join(row[-1] for row in frame[2:]) for frame in frames]
+        self.assertEqual(bars[0], "█" + "│" * 8)
+        self.assertEqual(bars[1], "│" * 8 + "█")
+        self.assertEqual({len(row) for row in frames[0][2:]}, {59})
+        self.assertEqual(terminal.scrollbar(3, 9, 0), [" "] * 9)
+
+    def test_search_empty_result_clear_and_escape(self):
+        models = ["a/um", "a/dois"]
+        chosen, frames, _ = self.search(models, "a/dois", [*"xyz", "\n", "\x15", "\n"])
+        self.assertEqual(chosen, "a/dois")
+        self.assertIn("Nenhum modelo", frames[3][2])
+        self.assertIsNone(self.search(models, "a/dois", ["\x1b"])[0])
+
+    def test_mouse_wheel_click_and_bar(self):
+        models = [f"p/m{number}" for number in range(100)]
+        curses = terminal.curses
+        for event, expected in (((0, 5, 7, 0, curses.BUTTON5_PRESSED), "p/m3"),
+                                ((0, 5, 7, 0, curses.BUTTON1_PRESSED), "p/m2"),
+                                ((0, 58, 13, 0, curses.BUTTON1_PRESSED), "p/m99")):
+            with patch.object(curses, "getmouse", return_value=event):
+                self.assertEqual(self.search(models, models[0], [curses.KEY_MOUSE, "\n"])[0], expected)
+
     def test_terminal_catalog_contains_all_62_unique_valid_models(self):
         catalog = json.loads((REPOSITORY / terminal.CATALOG).read_bytes())
         self.assertEqual(len(catalog), 62)

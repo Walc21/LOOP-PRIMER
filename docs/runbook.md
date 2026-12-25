@@ -34,8 +34,7 @@ Instale o comando uma vez com `bash bin/install-loop-primer.sh`. O destino
 padrão é `~/.local/bin`, que precisa estar no `PATH`. Execute `loop-primer`
 em um terminal interativo. A tela pede a chave sem exibi-la, lê na porta 20128
 todos os modelos de texto que o OmniRoute oferece naquele momento, de qualquer
-provedor (com navegação por setas, seletor filtrável em `Espaço`/`L` e entrada manual
-em `M`) e permite alterar os 15 workers, os três jurados e o meta-revisor
+provedor (com busca em `Espaço` e entrada manual em `M`) e permite alterar os 15 workers, os três jurados e o meta-revisor
 separadamente ou em lote (`P` para todos os workers, `A` para toda a avaliação).
 Após confirmar com `INICIAR`, a tela `06 Execução` exibe um esquema animado em
 tempo real com toda a topologia do sistema (M3 -> M00 -> 5 departamentos / 15
@@ -58,9 +57,16 @@ Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no
 `.env` local, Enter conserva a chave. O preset em `runtime/loop-primer-preset.json`
 lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
 
+Esc volta à página anterior e conserva o que você já preencheu; na primeira página, sai
+([ADR-131](decisions.md#adr-131--navegação-do-terminal-busca-volta-e-menu-ao-fim-da-run)).
+`Ctrl+C` sai de qualquer página. Na escolha de modelo, digite partes do nome ou do
+provedor em qualquer ordem (`opus high`). A lista tem barra de rolagem e aceita setas,
+PgUp, PgDn, Home, End, a roda do mouse e clique. `Ctrl+U` limpa a busca.
+
 A escolha de arquivos abre a janela do gerenciador de arquivos do desktop
 ([ADR-129](decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)).
-Se você fechar a janela, Enter abre de novo e `D` permite digitar o caminho. Sem
+Se você fechar a janela, Enter abre de novo e `D` permite digitar o caminho. Ao voltar
+para essa página, Enter mantém o arquivo atual e `J` escolhe outro. Sem
 sessão gráfica ou sem o pacote `zenity`, a tela pede o caminho digitado.
 
 Selecione um arquivo `.tex` completo em UTF-8. Use PgUp e PgDn para percorrer
@@ -83,9 +89,22 @@ O segundo limite conta ciclos
 completos consecutivos sem promoção. Revise o envelope e digite `INICIAR`
 para autorizar o despacho. A interface acompanha a finalização de cada ciclo.
 Ao atingir um dos limites, o runner encerra antes de abrir outro ciclo.
-Se o catálogo ou o despacho recusar a chave ou um modelo, a interface volta
-ao campo correspondente. A tentativa anterior é preservada. Para iniciar a
-tentativa corrigida, confirme novamente com `INICIAR`.
+
+Ao fim da run, ou se a preparação ou a execução falhar, a CLI mostra um menu:
+
+| Opção | O que abre antes de `05 Autorizar execução` |
+|---|---|
+| Trocar os modelos | A página de modelos, com o catálogo relido. |
+| Trocar os documentos | A janela de arquivos; depois os JSONs, nos perfis que os usam. |
+| Reiniciar a run do zero | Nada: usa as mesmas escolhas e relê o arquivo. |
+| Mudar os limites de ciclos | Os dois limites. |
+| Trocar a chave do OmniRoute | A chave e os modelos. |
+| Sair | Encerra a CLI. |
+
+Se o OmniRoute recusou um modelo ou a chave, a opção que corrige o problema já vem
+marcada. Toda opção prepara uma tentativa nova, que só começa com outro `INICIAR`. A
+anterior fica preservada e nunca é retomada. Uma chamada já enviada pode ter sido
+cobrada. Esc em uma página aberta pelo menu volta ao menu.
 
 O catálogo é relido a cada abertura e após cada recusa
 ([ADR-128](decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano)).
@@ -137,7 +156,7 @@ operação exata que deixou o TeX principal incompleto ou o removeu.
 Use `--no-maintenance` para desabilitar a consulta.
 O relatório fica em `state/maintenance/result.json` da tentativa.
 
-Quando houver devolução, use `REFAZER` no terminal para preparar uma
+Quando houver devolução, escolha `Refazer a tarefa` no menu final para preparar uma
 nova tentativa. A nova autorização vem na tela seguinte. O worker
 recebe a tarefa vinculada à fonte e à base originais, com a falha concreta
 a corrigir. A nova proposta passa pelos departamentos e pela validação

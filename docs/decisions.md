@@ -4805,3 +4805,24 @@ caminho antigo só durante o comando, sem mover arquivos nem criar symlinks. O
 Relatórios datados, exemplos do P2520 e patches do gateway que nenhum código lê
 também passam ao acervo. Contratos, exemplos lidos por código ou testes, o histórico
 de sessões e a suíte de testes permanecem (ADR-098).
+
+## ADR-131 — Navegação do terminal: busca, volta e menu ao fim da run
+
+**Status:** Aceito. **Data:** 2026-12-25.
+
+O `loop-primer` passa a ser uma sequência de páginas. Esc volta à página anterior com
+o que já foi preenchido e só sai da CLI na primeira. A escolha de cada modelo abre uma
+lista com campo de busca, barra de rolagem e mouse, no lugar da troca de um em um com
+as setas. O catálogo e as regras de substituição do ADR-128 não mudam.
+
+Ao fim da run, ou diante de um erro na preparação ou na execução, a CLI mostra um menu
+em vez de encerrar: trocar os modelos, trocar os documentos, reiniciar a run do zero,
+mudar os limites, trocar a chave ou sair. Cada opção abre a página correspondente e
+segue direto para a autorização. Se o gateway recusou um modelo ou a chave, a opção que
+corrige o problema já vem marcada. A devolução da manutenção (ADR-107) vira uma opção
+desse menu, no lugar de digitar `REFAZER`.
+
+Reiniciar do zero relê a fonte e o catálogo, congela outro plano e cria outra tentativa.
+Nenhuma opção retoma ou altera a tentativa anterior, inclusive `UNCERTAIN`, e toda
+execução continua exigindo `INICIAR`. Trocar documentos ou reiniciar do zero descarta o
+vínculo com uma devolução, que vale só para a mesma fonte.

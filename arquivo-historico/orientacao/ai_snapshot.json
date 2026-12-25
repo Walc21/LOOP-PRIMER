@@ -571,10 +571,10 @@
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
     "README.md": {
-      "bytes": 71152,
+      "bytes": 71702,
       "kind": "text",
-      "lines": 1175,
-      "sha256": "30eb96d29cde65fcac68f53c2218639b03df38118d4b837f06d158ef4feb5a92"
+      "lines": 1182,
+      "sha256": "091d980616df2266c9f2c4c158a1ee15d15d5c90760dbd0a2d2a103396abc93d"
     },
     "SECURITY.md": {
       "bytes": 1756,
@@ -829,10 +829,10 @@
       "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
     },
     "arquivo-historico/orientacao/PLANS.md": {
-      "bytes": 164607,
+      "bytes": 164968,
       "kind": "text",
-      "lines": 2483,
-      "sha256": "dabaf15f83f1e956ba73df85c522700d5e97ea2be35a81ebd11e6be1779971e9"
+      "lines": 2490,
+      "sha256": "70c15c2cec3336a919c10f2881e989ec36d8549a97d9115b83fd5d43f0cf27b9"
     },
     "arquivo-historico/relatorios/amkl-adr-062.md": {
       "bytes": 93896,
@@ -1669,10 +1669,10 @@
       "sha256": "1fb0e933152ad570411492b83e9bb86bb830fb42fcd811298ff7a9a0e97d9551"
     },
     "control/test_loop_primer_terminal.py": {
-      "bytes": 24165,
+      "bytes": 34598,
       "kind": "text",
-      "lines": 425,
-      "sha256": "c3c0d3b8dda7628cb828342e4e77b8b0a96e88e9334d64b78dc0f943b17e5675"
+      "lines": 614,
+      "sha256": "dc39e6b983acbf6195f114611ad5a9f0658f1cfff7aa50fe259202485d814083"
     },
     "control/test_m10_policy_finalization.py": {
       "bytes": 32387,
@@ -1885,10 +1885,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 288227,
+      "bytes": 289509,
       "kind": "text",
-      "lines": 4807,
-      "sha256": "4cf98f3669edb91c1a77335d7749d78014717e6cf12e7cd1ef3c51c3d0469cf2"
+      "lines": 4828,
+      "sha256": "8b2a7e0a5b87b131167438be1a6fafdd1cd8ad2eb345430d057a7c32191801f8"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3931,
@@ -2005,10 +2005,10 @@
       "sha256": "18ac5b1f85f80152beaee0f63c71d9c40bec9045b7b9bfd074b4dc1cac20cd4a"
     },
     "docs/runbook.md": {
-      "bytes": 29622,
+      "bytes": 30744,
       "kind": "text",
-      "lines": 564,
-      "sha256": "b4df31a84eaec6f3d837f941a49afec172be1c4942c812a730db214e78b33461"
+      "lines": 583,
+      "sha256": "31f5614546cd0a16f90f78d0aa6ef9bc35e63b95506c8c552dea531207cdea55"
     },
     "docs/templates-entrada.md": {
       "bytes": 31910,
@@ -2395,10 +2395,10 @@
       "sha256": "75ff89a1cc6bcfb2335105e5fc475585b564596d4b4f0d2aa95566419bcafec7"
     },
     "scripts/loop_primer_terminal.py": {
-      "bytes": 36593,
+      "bytes": 46779,
       "kind": "text",
-      "lines": 764,
-      "sha256": "778064e076a72930c8092c3dc7cc766fd459c2cb90ffe70c5fe1d7036bf775db"
+      "lines": 995,
+      "sha256": "8ca8484cecee66d4378450c31e7ef7406c54e060acfdd60cdfcb55c66465faea"
     },
     "scripts/loop_primer_visualizer.py": {
       "bytes": 55617,
@@ -2521,44 +2521,23 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a",
+  "fingerprint": "6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531",
   "git": {
     "available": true,
-    "branch": "main",
-    "head": "8059ad698976021f08ab96271e32c806d6facaa6",
+    "branch": "feat/adr131-cli-busca-voltar-menu-final",
+    "head": "7628b8e57e3d4df5674c7eaaf7445790967167ab",
     "status": [
       " M README.md",
-      " M arquivo-historico/INDICE.md",
-      " M arquivo-historico/README.md",
-      "R  docs/examples/amkl-p2520-material-w31-support.json -> arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-material-w31-support.json",
-      "R  docs/examples/amkl-p2520-proof-obligations.json -> arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-proof-obligations.json",
-      "R  docs/examples/amkl-p2520-w31-support.json -> arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-w31-support.json",
-      "R  docs/examples/omniroute-3.8.55-amkl-destination.patch -> arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-destination.patch",
-      "R  docs/examples/omniroute-3.8.55-amkl-identity.patch -> arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-identity.patch",
-      "R  docs/examples/omniroute-3.8.55-amkl-output-limit.patch -> arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-output-limit.patch",
-      "R  docs/examples/omniroute-3.8.55-amkl-policy.patch -> arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-policy.patch",
-      "R  docs/examples/openrouter-generation-preflight-proposta.patch -> arquivo-historico/evidencias-versionadas/patches-gateway/openrouter-generation-preflight-proposta.patch",
       " M arquivo-historico/orientacao/PLANS.md",
-      " M arquivo-historico/relatorios/amkl-adr-062.md",
-      "R  docs/amkl-fase-04.md -> arquivo-historico/relatorios/amkl-fase-04.md",
-      " M arquivo-historico/relatorios/amkl-fase-05.md",
-      " M arquivo-historico/relatorios/amkl-operational-validation-plan.md",
-      "RM docs/amkl-validacao-transporte-remoto.md -> arquivo-historico/relatorios/amkl-validacao-transporte-remoto.md",
-      "RM docs/execucoes/divisibilidade/README.md -> arquivo-historico/relatorios/execucoes/divisibilidade/README.md",
-      "R  docs/execucoes/divisibilidade/champion-v0001.tex -> arquivo-historico/relatorios/execucoes/divisibilidade/champion-v0001.tex",
-      "RM docs/execucoes/relatorio-limites-matematica-2026-12-12.md -> arquivo-historico/relatorios/execucoes/relatorio-limites-matematica-2026-12-12.md",
-      "RM docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md -> arquivo-historico/relatorios/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md",
-      "RM docs/execucoes/relatorio-tres-promocoes.md -> arquivo-historico/relatorios/execucoes/relatorio-tres-promocoes.md",
-      "R  docs/relatorio-amkl.md -> arquivo-historico/relatorios/relatorio-amkl.md",
-      " M arquivo-historico/relatorios/relatorio-w31-albert-2026-12-13.md",
+      " M control/test_loop_primer_terminal.py",
       " M docs/decisions.md",
-      " M docs/demo-mvp-local.md",
       " M docs/runbook.md",
+      " M scripts/loop_primer_terminal.py",
       "?? manuscritos/moa-vap/luna-models.json",
       "?? manuscritos/moa-vap/paper.tex"
     ]
   },
-  "recorded_at": "2026-12-25T15:53:55Z",
+  "recorded_at": "2026-12-25T16:48:53Z",
   "schema_version": "1.0.0",
-  "session_id": "session-ecf2424127f3b787b0c5"
+  "session_id": "session-ffaceaf6b9b7c3613419"
 }

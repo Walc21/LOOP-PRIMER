@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
-- Registrado em: `2026-12-25T15:53:55Z`
-- Git: branch `main`, HEAD `8059ad698976`
+- Fingerprint das fontes: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
+- Registrado em: `2026-12-25T16:48:53Z`
+- Git: branch `feat/adr131-cli-busca-voltar-menu-final`, HEAD `7628b8e57e3d`
 - Arquivos relevantes: 420
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-25 | 219 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-25 | 221 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -358,6 +358,8 @@
 | `7edfdfcc7` | 2026-12-25 | sem marco explícito | Merge pull request #92 from Walc21/feat/adr128-129-catalogo-vivo-janela-arquivos |  |
 | `54bde827c` | 2026-12-25 | sem marco explícito | docs(readme): descreve o catálogo vivo e a janela de arquivos (ADR-128/129) | README.md |
 | `8059ad698` | 2026-12-25 | sem marco explícito | Merge pull request #93 from Walc21/docs/readme-catalogo-vivo-janela-arquivos |  |
+| `83e62001f` | 2026-12-25 | sem marco explícito | chore: move tentativas encerradas e documentos sem uso para o acervo (ADR-130) | README.md, arquivo-historico/INDICE.md, arquivo-historico/README.md, arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-material-w31-support.json, arquivo-historico/ev… |
+| `7628b8e57` | 2026-12-25 | sem marco explícito | Merge pull request #94 from Walc21/chore/adr130-higiene-acervo-historico |  |
 
 ## Decisões arquiteturais
 
@@ -490,6 +492,7 @@
 - ADR-128 — Catálogo vivo do OmniRoute e substituição automática antes do plano
 - ADR-129 — Escolha de arquivos pela janela do gerenciador de arquivos
 - ADR-130 — Tentativas encerradas no acervo histórico
+- ADR-131 — Navegação do terminal: busca, volta e menu ao fim da run
 
 ## Atualizações de sessão
 
@@ -11305,3 +11308,21 @@
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `223a581f4553` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `cb946f2c6569` | `-` |
 | deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `cb946f2c6569` | `-` |
+
+### 2026-12-25T16:48:53Z — ADR-131: loop-primer com busca de modelos e barra de rolagem, Esc volta à página anterior e menu ao fim da run (modelos, documentos, reiniciar, limites, chave, sair). Suíte completa: 1051 testes, 0 falhas, 14 pulados; após o último ajuste, 87 testes relacionados e bin/check.sh ok. CLI percorrida em terminal real com runner simulado, sem inferência.
+
+- Session ID: `session-ffaceaf6b9b7c3613419`
+- Fingerprint final: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
+- Git final: `7628b8e57e3d`; status relevante: 8 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `README.md` | `30eb96d29cde` | `091d980616df` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `dabaf15f83f1` | `70c15c2cec33` |
+| modified | `control/test_loop_primer_terminal.py` | `c3c0d3b8dda7` | `dc39e6b983ac` |
+| modified | `docs/decisions.md` | `4cf98f3669ed` | `8b2a7e0a5b87` |
+| modified | `docs/runbook.md` | `b4df31a84eae` | `31f5614546cd` |
+| modified | `scripts/loop_primer_terminal.py` | `778064e076a7` | `8ca8484cecee` |
