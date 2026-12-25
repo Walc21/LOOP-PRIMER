@@ -6,7 +6,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from difflib import SequenceMatcher
 from typing import Any
 
-from .gateway_evidence import NO_THINKING_PREFIX, omniroute_model_base, omniroute_model_parts
+from .gateway_evidence import (
+    NO_THINKING_PREFIX, omniroute_model_base, omniroute_model_parts, omniroute_reported_provider,
+)
 
 _EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent")
 
@@ -61,11 +63,11 @@ def classify(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
 
 def _identity(model: str) -> tuple[str, str, int]:
     """Provider, effort-free family and effort rank of an explicit model ID."""
-    upstream, native = omniroute_model_parts(model)
+    _, native = omniroute_model_parts(model)
     name = native.lower().rsplit("/", 1)[-1]
     family = omniroute_model_base(name)
     effort = name[len(family) + 1:]
-    return upstream.lower(), family, _EFFORTS.index(effort if effort in _EFFORTS else "medium")
+    return omniroute_reported_provider(model).lower(), family, _EFFORTS.index(effort if effort in _EFFORTS else "medium")
 
 
 def without_refused(models: Sequence[str], refused: Iterable[str],

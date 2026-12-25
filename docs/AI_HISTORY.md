@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
-- Registrado em: `2026-12-25T16:48:53Z`
-- Git: branch `feat/adr131-cli-busca-voltar-menu-final`, HEAD `7628b8e57e3d`
-- Arquivos relevantes: 420
+- Fingerprint das fontes: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
+- Registrado em: `2026-12-25T17:00:15Z`
+- Git: branch `claude/trusting-shannon-bb4b23`, HEAD `0b064dee8961`
+- Arquivos relevantes: 417
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-25 | 221 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-25 | 224 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -360,6 +360,9 @@
 | `8059ad698` | 2026-12-25 | sem marco explícito | Merge pull request #93 from Walc21/docs/readme-catalogo-vivo-janela-arquivos |  |
 | `83e62001f` | 2026-12-25 | sem marco explícito | chore: move tentativas encerradas e documentos sem uso para o acervo (ADR-130) | README.md, arquivo-historico/INDICE.md, arquivo-historico/README.md, arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-material-w31-support.json, arquivo-historico/ev… |
 | `7628b8e57` | 2026-12-25 | sem marco explícito | Merge pull request #94 from Walc21/chore/adr130-higiene-acervo-historico |  |
+| `da9b73049` | 2026-12-25 | sem marco explícito | feat(cli): busca de modelos, volta entre páginas e menu ao fim da run (ADR-131) | README.md, arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/PLANS.md, arquivo-historico/orientacao/ai_snapshot.json, control/test_loop_primer_terminal.py, … |
+| `5d03af005` | 2026-12-25 | sem marco explícito | Merge pull request #95 from Walc21/feat/adr131-cli-busca-voltar-menu-final |  |
+| `0b064dee8` | 2026-12-25 | sem marco explícito | fix(omniroute): aceita o nome reportado pelo gateway para agy, fb e gld (ADR-132) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 
 ## Decisões arquiteturais
 
@@ -493,6 +496,7 @@
 - ADR-129 — Escolha de arquivos pela janela do gerenciador de arquivos
 - ADR-130 — Tentativas encerradas no acervo histórico
 - ADR-131 — Navegação do terminal: busca, volta e menu ao fim da run
+- ADR-132 — Prefixo e nome reportado do mesmo provedor no OmniRoute
 
 ## Atualizações de sessão
 
@@ -11326,3 +11330,49 @@
 | modified | `docs/decisions.md` | `4cf98f3669ed` | `8b2a7e0a5b87` |
 | modified | `docs/runbook.md` | `b4df31a84eae` | `31f5614546cd` |
 | modified | `scripts/loop_primer_terminal.py` | `778064e076a7` | `8ca8484cecee` |
+
+### 2026-12-25T17:00:15Z — ADR-132: respostas de agy/ servidas por antigravity deixam de ser recusadas por identidade, e aliases do mesmo provedor formam um só grupo de independência.
+
+- Session ID: `session-ae63058dc0c3fb8bfcb4`
+- Fingerprint final: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
+- Git final: `0b064dee8961`; status relevante: 0 item(ns)
+- Delta factual: 1 adicionados, 7 modificados, 4 removidos
+
+**Mudanças**
+
+- gateway_evidence.py: omniroute_reported_provider() traduz agy, fb e gld; omniroute_identities() aceita planos anteriores só para leitura.
+- inference.py, inference_providers.py, omniroute_catalog.py e local_loopback_full_cycle.py usam o nome reportado no plano, no grupo de independência e na substituição.
+- control/test_adr132_provider_alias.py: aceitação, recusa, independência e planos congelados.
+
+**Decisões**
+
+- ADR-132: a tabela contém só equivalências comprovadas no OmniRoute 3.8.55; nome desconhecido falha fechado.
+
+**Validações**
+
+- Suíte completa sobre a main com o ADR-131: 61 módulos, 1061 testes, 17 pulados; os 4 testes que exigem .venv no checkout foram repetidos com uma .venv temporária e passaram.
+
+**Riscos/limites**
+
+- fb e gld foram confirmados só no código do gateway; agy foi confirmado também em resposta real anterior. Nenhuma inferência nova foi feita.
+
+**Próximos passos**
+
+- Confirmar em uma run nova, autorizada pelo usuário, que a resposta de agy/ é aceita.
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `control/test_adr132_provider_alias.py` | `-` | `ff957525237a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `97ec4cabda4a` | `f46e5795b45e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `f3eb04dc364a` | `4d41b8cd4e8e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `2f189a147a9c` | `5cbea0e4f450` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/omniroute_catalog.py` | `24c3c67576c2` | `bb3b337158d6` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `70c15c2cec33` | `5e2c317db218` |
+| modified | `docs/decisions.md` | `8b2a7e0a5b87` | `aee684d3548b` |
+| modified | `scripts/local_loopback_full_cycle.py` | `75ff89a1cc6b` | `7d66de55d909` |
+| deleted | `input/inbox/artigo.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `input/inbox/source.zip` | `bd7940fcadec` | `-` |
+| deleted | `manuscritos/moa-vap/luna-models.json` | `3fdae58a885a` | `-` |
+| deleted | `manuscritos/moa-vap/paper.tex` | `e64daf80a820` | `-` |

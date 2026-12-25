@@ -65,7 +65,7 @@ from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.prejury_feedback import PreJuryFeedback, pending as pending_prejury_returns, submit_reply
 from article_loop.finalization import TransactionalFinalizer
-from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_model_parts
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_reported_provider
 from article_loop.inference import (
     GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceBackendError,
     InferenceError, InferenceRuntime, ModelRegistry,
@@ -654,11 +654,10 @@ def _load_luna_models(path: Path):
                 group = luna_model_group(model)
             except ValueError as error:
                 raise LocalCycleError(f"invalid Luna model for {role}: {error}") from error
-            upstream = omniroute_model_parts(model)[0]
             target_id = target_by_model.setdefault(model, role.lower())
             targets.setdefault(target_id, {**templates[original_roles[role]],
                                            "model": model, "independence_group": group,
-                                           "reported_upstream": upstream})
+                                           "reported_upstream": omniroute_reported_provider(model)})
             routes[role] = target_id
         profile.update(targets=targets, roles=routes)
         contract = load_generation_contract(ROOT, luna_local=True)[1]

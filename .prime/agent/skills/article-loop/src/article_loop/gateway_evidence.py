@@ -46,13 +46,15 @@ NO_THINKING_PREFIX = "no-think/"
 _LUNA_EFFORT = re.compile(r"-(?:none|minimal|low|medium|high|xhigh|max|ultra|persistent)\Z")
 # "free" is a whole segment of routers such as `openrouter/free`, unlike the `:free` suffix.
 _DYNAMIC_ALIASES = frozenset({"default", "latest", "adaptive", "kilo-auto", "free"})
+# Prefixes that OmniRoute 3.8.55 lists as canonical but reports under another name (ADR-132).
+_REPORTED_PROVIDERS = {"agy": "antigravity", "fb": "freebuff", "gld": "gitlab-duo"}
 
 
 def omniroute_model_parts(model):
-    """Split an explicit OmniRoute ID into the serving provider and its native model.
+    """Split an explicit OmniRoute ID into its provider prefix and its native model.
 
     The native name may have several segments (`cfp/zai-org/glm-5.2`). `no-think/` is a
-    gateway switch, not a provider: the reply names the provider that follows it (ADR-128).
+    gateway switch, not a provider: the prefix is the one that follows it (ADR-128).
     """
     explicit = model.removeprefix(NO_THINKING_PREFIX) if isinstance(model, str) else ""
     if not _OMNIROUTE_MODEL.fullmatch(explicit):
@@ -65,16 +67,22 @@ def omniroute_model_parts(model):
     return prefix, native
 
 
+def omniroute_reported_provider(model):
+    """Provider name that `X-OmniRoute-Provider` carries for an explicit model ID (ADR-132)."""
+    prefix, _ = omniroute_model_parts(model)
+    return _REPORTED_PROVIDERS.get(prefix, prefix)
+
+
 def omniroute_model_base(name):
     """Drop one effort suffix from a native model name."""
     return _LUNA_EFFORT.sub("", name)
 
 
-def _group(model, native):
-    prefix, _ = omniroute_model_parts(model)
+def _group(model, native, provider=None):
+    provider = (provider or omniroute_reported_provider(model)).lower()
     # Groups are identifiers and cannot contain "/".
     native = native.lower().replace("/", ":")
-    group = native if prefix.lower() == "chatgpt" else f"{prefix.lower()}:{native}"
+    group = native if provider == "chatgpt" else f"{provider}:{native}"
     return "no-think:" + group if model.startswith(NO_THINKING_PREFIX) else group
 
 
@@ -82,15 +90,23 @@ def luna_model_group(model):
     """Identify an explicit OmniRoute model as its normalized independence group.
 
     Distinct effort variants (e.g. `chatgpt/gpt-6.1-terra` vs `chatgpt/gpt-6.1-terra-low`)
-    and non-`chatgpt/` providers remain distinct, while exact same-model overlap and
-    dynamic aliases stay rejected.
+    and non-`chatgpt/` providers remain distinct, while exact same-model overlap,
+    including through two prefixes of one provider, and dynamic aliases stay rejected.
     """
     return _group(model, omniroute_model_parts(model)[1])
 
 
-def omniroute_model_base_group(model):
-    """Effort-stripped legacy group for backward compatibility with historical v2 profiles."""
-    return _group(model, omniroute_model_base(omniroute_model_parts(model)[1].lower()))
+def omniroute_identities(model):
+    """Map each acceptable `reported_upstream` of a frozen route to its independence groups.
+
+    The effort-stripped group keeps historical v2 profiles readable. Plans frozen before
+    ADR-132 expect the raw prefix: they still load for audit, and a reply that names the
+    real provider still fails their identity check.
+    """
+    prefix, native = omniroute_model_parts(model)
+    names = (native, omniroute_model_base(native.lower()))
+    return {provider: frozenset(_group(model, name, provider) for name in names)
+            for provider in (prefix, omniroute_reported_provider(model))}
 
 
 def omniroute_served_models(model):

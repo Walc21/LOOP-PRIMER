@@ -30,8 +30,8 @@ from .schema_validation import is_rfc3339_datetime, validator
 from .budget import BudgetLedger
 from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
-    LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, luna_model_group,
-    luna_run_cost_authorized, omniroute_model_base_group, omniroute_model_parts,
+    LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
+    luna_run_cost_authorized, omniroute_identities,
     omniroute_served_models, policy_pin, verify_receipt,
 )
 
@@ -654,11 +654,10 @@ class ModelRegistry:
         chatgpt_gateway = provider == GATEWAY_PROVIDER and (omniroute_20128 or model.startswith("chatgpt/"))
         if endpoint == LUNA_20128_ENDPOINT or chatgpt_gateway:
             try:
-                model_group = luna_model_group(model)
-                base_group = omniroute_model_base_group(model)
+                identities = omniroute_identities(model)
             except ValueError as error:
                 raise InferenceConfigError(str(error)) from error
-            if (not chatgpt_gateway or group not in {model_group, base_group}
+            if (not chatgpt_gateway or not any(group in groups for groups in identities.values())
                     or env_name != "OMNIROUTE_API_KEY" or billing is None):
                 raise InferenceConfigError("OmniRoute 20128 requires an explicit OmniRoute model group and credential reference")
         if "billing" in raw or "gateway_policy" in raw:
@@ -721,10 +720,9 @@ class ModelRegistry:
                 if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
             elif provider == GATEWAY_PROVIDER and not raw["local"]:
-                expected_reported = omniroute_model_parts(model)[0] if chatgpt_gateway else None
                 if (digest is not None or upstream is not None
                         or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)
-                        or (expected_reported is not None and reported != expected_reported)):
+                        or (chatgpt_gateway and group not in identities.get(reported, ()))):
                     raise InferenceConfigError("the gateway requires the expected serving provider")
             elif provider != "command_code" or raw["local"] or any(value is not None for value in identity.values()):
                 raise InferenceConfigError("serving identity is incompatible with the provider")

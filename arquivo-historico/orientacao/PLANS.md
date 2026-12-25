@@ -2488,3 +2488,13 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   nova tentativa e novo `INICIAR`.
 - Validar offline e na CLI real por pseudoterminal, sem iniciar inferência.
 
+## ADR-132 — Prefixo e nome reportado do mesmo provedor no OmniRoute
+
+- Congelar em `reported_upstream` o nome que o gateway informa: `agy` →
+  `antigravity`, `fb` → `freebuff`, `gld` → `gitlab-duo`. Os demais prefixos e a
+  conferência exata do modelo servido não mudam.
+- Usar o mesmo nome no grupo de independência, para que `agy/x` e
+  `antigravity/x` não ocupem produção e avaliação, e na substituição do ADR-128.
+- Manter legíveis os planos congelados com o prefixo, sem mudar a recusa registrada.
+- Validar offline, sem inferência. Falta confirmar em uma run nova, autorizada
+  pelo usuário, que a resposta de `agy/` é aceita.

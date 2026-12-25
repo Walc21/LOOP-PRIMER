@@ -21,7 +21,7 @@ from .inference import (
 from .inference_backends import structured_chat_path_allowed
 from .gateway_evidence import (
     HYDROGEN, LUNA_20128_ENDPOINT, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, SONNET,
-    luna_run_cost_authorized, omniroute_model_parts,
+    luna_run_cost_authorized, omniroute_identities,
 )
 
 
@@ -389,10 +389,10 @@ def _validate_gateway_scope(registry, scope, roles):
     for role, target_id in roles.items():
         target = registry.targets[target_id]
         expected = HYDROGEN if role in AMKL_WORKER_ROLES else SONNET
-        expected_upstream = omniroute_model_parts(target.model)[0] if omniroute_direct else "antigravity"
+        expected_upstreams = omniroute_identities(target.model) if omniroute_direct else {"antigravity"}
         if ((not omniroute_direct and target.model != expected) or target.gateway_policy != first.gateway_policy
                 or target.billing is None or target.serving is None
-                or target.serving.reported_upstream != expected_upstream
+                or target.serving.reported_upstream not in expected_upstreams
                 or (not registry.context_only and (
                     target.timeout_seconds > operational["max_wall_seconds"]
                     or target.max_output_tokens >= operational["max_tokens"]))):

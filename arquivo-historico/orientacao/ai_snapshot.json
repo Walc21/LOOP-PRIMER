@@ -349,10 +349,10 @@
       "sha256": "240b054ff30010a3b006264429a30c3487a4706d31b9324e2f96947c86b806fb"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py": {
-      "bytes": 16924,
+      "bytes": 17814,
       "kind": "text",
-      "lines": 321,
-      "sha256": "97ec4cabda4a155980b2122be3e38bf58157adb7efde0b2ddaf31b93de852446"
+      "lines": 337,
+      "sha256": "f46e5795b45e8b32b3f9d7af8492264e531798619397a1a48bd642d11524aa21"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gateway_isolation.py": {
       "bytes": 1794,
@@ -361,10 +361,10 @@
       "sha256": "991e4d8faaf06708625d781b0091cdeee545219308cef0f72561b67877511c4f"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference.py": {
-      "bytes": 174677,
+      "bytes": 174491,
       "kind": "text",
-      "lines": 3201,
-      "sha256": "f3eb04dc364a8acb5efe7796813dda8f5ffd2604beaec41acfaf98e45b667b03"
+      "lines": 3199,
+      "sha256": "4d41b8cd4e8e90b60c37a01de334472b9fd0a0f74b88ec62cb777228e5379304"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_backends.py": {
       "bytes": 60194,
@@ -373,10 +373,10 @@
       "sha256": "a9a48cf75bc9c94a67f0b24a31f729587eecc5c639e4b56fec0e7eaed14006a3"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_providers.py": {
-      "bytes": 26727,
+      "bytes": 26730,
       "kind": "text",
       "lines": 467,
-      "sha256": "2f189a147a9c915986ddf03ccfc6e95011790288d233b856f8e4dda5529523ab"
+      "sha256": "5cbea0e4f450bb1a2ecaf80877cb3a134048af4d631c77fb44596850947b8a87"
     },
     ".prime/agent/skills/article-loop/src/article_loop/ingestion.py": {
       "bytes": 40583,
@@ -445,10 +445,10 @@
       "sha256": "4fb8ab66af9f13aa5f584623a3676a93720b98fe8825b7524b08959409c32487"
     },
     ".prime/agent/skills/article-loop/src/article_loop/omniroute_catalog.py": {
-      "bytes": 5967,
+      "bytes": 6024,
       "kind": "text",
-      "lines": 129,
-      "sha256": "24c3c67576c27c133a3503bd1940b702a271623298dd136465fb9f9c36ae8f15"
+      "lines": 131,
+      "sha256": "bb3b337158d67f947879e5cb652e62adb3c511595fc96ddf6d0fb588b23d92de"
     },
     ".prime/agent/skills/article-loop/src/article_loop/orchestrator.py": {
       "bytes": 77033,
@@ -829,10 +829,10 @@
       "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
     },
     "arquivo-historico/orientacao/PLANS.md": {
-      "bytes": 164968,
+      "bytes": 165624,
       "kind": "text",
-      "lines": 2490,
-      "sha256": "70c15c2cec3336a919c10f2881e989ec36d8549a97d9115b83fd5d43f0cf27b9"
+      "lines": 2500,
+      "sha256": "5e2c317db21825605239f4078b6a5c827a10bc735665780ba018c37dca7c0121"
     },
     "arquivo-historico/relatorios/amkl-adr-062.md": {
       "bytes": 93896,
@@ -1530,6 +1530,12 @@
       "lines": 238,
       "sha256": "357c1a9ff929d2ee5cee2fb59ca1a37e83b4bfbfea03abac83c72b45203b48c1"
     },
+    "control/test_adr132_provider_alias.py": {
+      "bytes": 7236,
+      "kind": "text",
+      "lines": 128,
+      "sha256": "ff957525237ada758f572ec0de155f67fda08827c89393d1c1cb602668e9ecf8"
+    },
     "control/test_ai_handoff.py": {
       "bytes": 18325,
       "kind": "text",
@@ -1885,10 +1891,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 289509,
+      "bytes": 292641,
       "kind": "text",
-      "lines": 4828,
-      "sha256": "8b2a7e0a5b87b131167438be1a6fafdd1cd8ad2eb345430d057a7c32191801f8"
+      "lines": 4877,
+      "sha256": "aee684d3548b97f877a21415e1838175f307ff2644cbb4fa38728ee638966a25"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3931,
@@ -2082,35 +2088,11 @@
       "lines": null,
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     },
-    "input/inbox/artigo.pdf": {
-      "bytes": 22396,
-      "kind": "runtime",
-      "lines": null,
-      "sha256": "4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46"
-    },
-    "input/inbox/source.zip": {
-      "bytes": 228,
-      "kind": "runtime",
-      "lines": null,
-      "sha256": "bd7940fcadece9ca609408a4d59351a069d7093c14146359e414ea9c581589cd"
-    },
     "logs/.gitkeep": {
       "bytes": 1,
       "kind": "runtime",
       "lines": null,
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
-    },
-    "manuscritos/moa-vap/luna-models.json": {
-      "bytes": 811,
-      "kind": "text",
-      "lines": 21,
-      "sha256": "3fdae58a885a1b98b8cf2be8cf003421a556bc5c21415ece375fb152c830c6cb"
-    },
-    "manuscritos/moa-vap/paper.tex": {
-      "bytes": 55671,
-      "kind": "text",
-      "lines": 855,
-      "sha256": "e64daf80a8202b40178c5238dc529e36d34a204d93a576a23da39e6aa5c45dcc"
     },
     "prompts/immutable/.gitkeep": {
       "bytes": 1,
@@ -2389,10 +2371,10 @@
       "sha256": "d1a4144105480a644aa159c9fc3bb1d2c953a318b581429082294dedf60fd2ab"
     },
     "scripts/local_loopback_full_cycle.py": {
-      "bytes": 155668,
+      "bytes": 155645,
       "kind": "text",
-      "lines": 2739,
-      "sha256": "75ff89a1cc6bcfb2335105e5fc475585b564596d4b4f0d2aa95566419bcafec7"
+      "lines": 2738,
+      "sha256": "7d66de55d909798956249d47e86fa445d8173530c7cae4578f95e005d43ae3b4"
     },
     "scripts/loop_primer_terminal.py": {
       "bytes": 46779,
@@ -2521,23 +2503,14 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531",
+  "fingerprint": "09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da",
   "git": {
     "available": true,
-    "branch": "feat/adr131-cli-busca-voltar-menu-final",
-    "head": "7628b8e57e3d4df5674c7eaaf7445790967167ab",
-    "status": [
-      " M README.md",
-      " M arquivo-historico/orientacao/PLANS.md",
-      " M control/test_loop_primer_terminal.py",
-      " M docs/decisions.md",
-      " M docs/runbook.md",
-      " M scripts/loop_primer_terminal.py",
-      "?? manuscritos/moa-vap/luna-models.json",
-      "?? manuscritos/moa-vap/paper.tex"
-    ]
+    "branch": "claude/trusting-shannon-bb4b23",
+    "head": "0b064dee89614c6a35a4072b6a877bc0a1d5b258",
+    "status": []
   },
-  "recorded_at": "2026-12-25T16:48:53Z",
+  "recorded_at": "2026-12-25T17:00:15Z",
   "schema_version": "1.0.0",
-  "session_id": "session-ffaceaf6b9b7c3613419"
+  "session_id": "session-ae63058dc0c3fb8bfcb4"
 }
