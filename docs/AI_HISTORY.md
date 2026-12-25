@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
-- Registrado em: `2026-12-25T13:35:37Z`
-- Git: branch `main`, HEAD `450b4a9a3c70`
-- Arquivos relevantes: 503
+- Fingerprint das fontes: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
+- Registrado em: `2026-12-25T15:53:55Z`
+- Git: branch `main`, HEAD `8059ad698976`
+- Arquivos relevantes: 420
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-24 | 215 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-25 | 219 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -354,6 +354,10 @@
 | `ef49eb545` | 2026-12-22 | sem marco explícito | Merge pull request #90 from Walc21/fix/adr124-multicycle-pdf-zip-luna |  |
 | `467019f2a` | 2026-12-24 | sem marco explícito | feat(cli): expand model catalog and add live animated loop visualizer (ADR-126/127) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/orchestrator.py, README.md, arquivo-historico/orientacao/A… |
 | `450b4a9a3` | 2026-12-24 | sem marco explícito | Merge pull request #91 from Walc21/feat/adr127-cli-control-center-visualizer |  |
+| `17f028ca3` | 2026-12-25 | sem marco explícito | feat(cli): catálogo vivo do OmniRoute e janela de escolha de arquivos (ADR-128/129) | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_lo… |
+| `7edfdfcc7` | 2026-12-25 | sem marco explícito | Merge pull request #92 from Walc21/feat/adr128-129-catalogo-vivo-janela-arquivos |  |
+| `54bde827c` | 2026-12-25 | sem marco explícito | docs(readme): descreve o catálogo vivo e a janela de arquivos (ADR-128/129) | README.md |
+| `8059ad698` | 2026-12-25 | sem marco explícito | Merge pull request #93 from Walc21/docs/readme-catalogo-vivo-janela-arquivos |  |
 
 ## Decisões arquiteturais
 
@@ -485,6 +489,7 @@
 - ADR-127 — Centro de Controle CLI: catálogo completo de modelos e esquema animado persistente
 - ADR-128 — Catálogo vivo do OmniRoute e substituição automática antes do plano
 - ADR-129 — Escolha de arquivos pela janela do gerenciador de arquivos
+- ADR-130 — Tentativas encerradas no acervo histórico
 
 ## Atualizações de sessão
 
@@ -11149,3 +11154,154 @@
 | modified | `docs/decisions.md` | `a27cbdf1ab36` | `c85df74d9e9c` |
 | modified | `docs/runbook.md` | `f08396a15d89` | `ebcd40407b7c` |
 | modified | `scripts/loop_primer_terminal.py` | `6120dc910fd6` | `778064e076a7` |
+
+### 2026-12-25T15:53:55Z — ADR-130: tentativas encerradas, ensaios e documentos sem uso movidos para o acervo histórico
+
+- Session ID: `session-ecf2424127f3b787b0c5`
+- Fingerprint final: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
+- Git final: `8059ad698976`; status relevante: 29 item(ns)
+- Delta factual: 16 adicionados, 11 modificados, 99 removidos
+
+**Mudanças**
+
+- 86 tentativas do runner, replays P2520, ingestões M3, smokes M6, ensaios e três checkouts do OmniRoute saíram de runtime/ para arquivo-historico/local/
+- Relatórios datados, exemplos P2520 e patches do gateway saíram de docs/ para o acervo; links e índice atualizados
+
+**Validações**
+
+- 32 mil arquivos conferidos por SHA-256; checkouts por contagem e tamanho; suíte completa sem falhas; auditoria M13 de duas promoções aprovada a partir do acervo
+
+**Riscos/limites**
+
+- Tentativa arquivada só passa na auditoria M13 com o bind mount do runbook; a demo d45eb426 exige também o código do commit 7eddb4f
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-material-w31-support.json` | `-` | `1bad0db8e637` |
+| added | `arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-proof-obligations.json` | `-` | `24f4a264dabe` |
+| added | `arquivo-historico/evidencias-versionadas/amkl-p2520/amkl-p2520-w31-support.json` | `-` | `8acc831604ad` |
+| added | `arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-destination.patch` | `-` | `c7f0871a0564` |
+| added | `arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-identity.patch` | `-` | `f03ec0429fe0` |
+| added | `arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-output-limit.patch` | `-` | `8a3bd57b29bb` |
+| added | `arquivo-historico/evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-policy.patch` | `-` | `caf4630cd2f9` |
+| added | `arquivo-historico/evidencias-versionadas/patches-gateway/openrouter-generation-preflight-proposta.patch` | `-` | `219502a3a81d` |
+| added | `arquivo-historico/relatorios/amkl-fase-04.md` | `-` | `d60674d45843` |
+| added | `arquivo-historico/relatorios/amkl-validacao-transporte-remoto.md` | `-` | `67486e9b0fad` |
+| added | `arquivo-historico/relatorios/execucoes/divisibilidade/README.md` | `-` | `aabd58ed70b2` |
+| added | `arquivo-historico/relatorios/execucoes/divisibilidade/champion-v0001.tex` | `-` | `21997a83a0c0` |
+| added | `arquivo-historico/relatorios/execucoes/relatorio-limites-matematica-2026-12-12.md` | `-` | `ab7b4ad34dbf` |
+| added | `arquivo-historico/relatorios/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md` | `-` | `ea706144a52a` |
+| added | `arquivo-historico/relatorios/execucoes/relatorio-tres-promocoes.md` | `-` | `3f8af28df09c` |
+| added | `arquivo-historico/relatorios/relatorio-amkl.md` | `-` | `fa6d18c5740e` |
+| modified | `README.md` | `f50867fbd59d` | `30eb96d29cde` |
+| modified | `arquivo-historico/INDICE.md` | `43403067e609` | `bb47e95bbaa5` |
+| modified | `arquivo-historico/README.md` | `f5d1b5b515f8` | `72cc3bb52a96` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `886f0586077a` | `dabaf15f83f1` |
+| modified | `arquivo-historico/relatorios/amkl-adr-062.md` | `6608b4c6d15c` | `4ecfb3f16211` |
+| modified | `arquivo-historico/relatorios/amkl-fase-05.md` | `3b255ab8e5bf` | `c308321c85bc` |
+| modified | `arquivo-historico/relatorios/amkl-operational-validation-plan.md` | `caea18c63797` | `fafb565316ea` |
+| modified | `arquivo-historico/relatorios/relatorio-w31-albert-2026-12-13.md` | `8a691242a52d` | `55070b23a0ca` |
+| modified | `docs/decisions.md` | `c85df74d9e9c` | `4cf98f3669ed` |
+| modified | `docs/demo-mvp-local.md` | `e53c346f6e90` | `1b63e9a32427` |
+| modified | `docs/runbook.md` | `ebcd40407b7c` | `b4df31a84eae` |
+| deleted | `docs/amkl-fase-04.md` | `d60674d45843` | `-` |
+| deleted | `docs/amkl-validacao-transporte-remoto.md` | `e69231d6dccd` | `-` |
+| deleted | `docs/examples/amkl-p2520-material-w31-support.json` | `1bad0db8e637` | `-` |
+| deleted | `docs/examples/amkl-p2520-proof-obligations.json` | `24f4a264dabe` | `-` |
+| deleted | `docs/examples/amkl-p2520-w31-support.json` | `8acc831604ad` | `-` |
+| deleted | `docs/examples/omniroute-3.8.55-amkl-destination.patch` | `c7f0871a0564` | `-` |
+| deleted | `docs/examples/omniroute-3.8.55-amkl-identity.patch` | `f03ec0429fe0` | `-` |
+| deleted | `docs/examples/omniroute-3.8.55-amkl-output-limit.patch` | `8a3bd57b29bb` | `-` |
+| deleted | `docs/examples/omniroute-3.8.55-amkl-policy.patch` | `caf4630cd2f9` | `-` |
+| deleted | `docs/examples/openrouter-generation-preflight-proposta.patch` | `219502a3a81d` | `-` |
+| deleted | `docs/execucoes/divisibilidade/README.md` | `dffba781c69c` | `-` |
+| deleted | `docs/execucoes/divisibilidade/champion-v0001.tex` | `21997a83a0c0` | `-` |
+| deleted | `docs/execucoes/relatorio-limites-matematica-2026-12-12.md` | `b7f299400ae4` | `-` |
+| deleted | `docs/execucoes/relatorio-omniroute-sem-albert-2026-12-12.md` | `f193bdc2f74c` | `-` |
+| deleted | `docs/execucoes/relatorio-tres-promocoes.md` | `808465ab3d61` | `-` |
+| deleted | `docs/relatorio-amkl.md` | `fa6d18c5740e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/coordinates.html` | `a44cde846345` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `f5797f233321` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/normalized.json` | `9306a4ee1407` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `671f568e8204` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/reconstructed.tex` | `db8da49b31d2` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/source_ready.json` | `223a581f4553` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text-page-1.txt` | `cb946f2c6569` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/extracted/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/text.txt` | `cb946f2c6569` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/document.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/original/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `164af122f0a3` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/manifest.json` | `26c4895a9558` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/artifacts/rendered/4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46/pages/page-1.png` | `671f568e8204` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/budgets.yaml` | `dc93a24029f2` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/decision-policy.yaml` | `461def203733` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/gates.yaml` | `2ee0a93dee8e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/M00.yaml` | `ea31c2793102` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S10.yaml` | `8c36e3ea25e5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S20.yaml` | `c678a7e34e9e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S30.yaml` | `66f5d6d2a6ab` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S40.yaml` | `854934a64ae0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/S50.yaml` | `3c48da76c4a1` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W11.yaml` | `0588bfa650a1` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W12.yaml` | `cf8dce421cb8` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W13.yaml` | `9b8c02d0dfa5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W21.yaml` | `4d3d7071c99f` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W22.yaml` | `4d355a126e38` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W23.yaml` | `162ed11152ba` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W31.yaml` | `49379aa93856` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W32.yaml` | `efff22dd1810` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W33.yaml` | `f9228cea7abf` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W41.yaml` | `850af2b8d765` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W42.yaml` | `87166f6e2a6a` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W43.yaml` | `e64d84746070` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W51.yaml` | `6d1a822daad4` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W52.yaml` | `ec5a1ebcd7ca` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/roles/W53.yaml` | `d4ac4aa981de` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/rubrics/evaluation.yaml` | `be7af3ac8ff1` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-proposal.schema.json` | `972929226bb8` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/agent-task.schema.json` | `902377791bc4` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/budget-event.schema.json` | `50a2c40ab3ad` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/candidate-manifest.schema.json` | `a96174c2d8fe` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-audit.schema.json` | `235dd80de607` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/control-center-draft.schema.json` | `61190b3c62b5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/decision.schema.json` | `285c0e47f450` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/department-packet.schema.json` | `636d3ce4d7a3` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis-manifest.schema.json` | `9a58a0e027f0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/diagnosis.schema.json` | `6a2d9ccb1f2c` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-manifest.schema.json` | `cd70b4553114` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/evaluation-report.schema.json` | `033e24d66a53` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/event.schema.json` | `379ed1074542` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-gate-report.schema.json` | `ede3c466919b` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/final-report.schema.json` | `dd19b7227a10` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/finalization-receipt.schema.json` | `deee358a793d` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/gate-report.schema.json` | `c71be17e4ef0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/inference-receipt.schema.json` | `04326435eee4` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/jury-verdict.schema.json` | `6eec116240c5` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/m6-context-selection.schema.json` | `4c36824267da` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-evidence.schema.json` | `6a0701a384f0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-issue.schema.json` | `a49f1362bbf6` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/math-verification.schema.json` | `e7ed4dd8ef86` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/meta-verdict.schema.json` | `8f5f4388e9ef` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/observability-event.schema.json` | `e4d1ac474059` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/refocus-plan.schema.json` | `9ec2d4eedc73` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/run-manifest.schema.json` | `9e12eaa7a653` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/schemas/snapshot.schema.json` | `b4b31330300e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/config/system.yaml` | `4a2decdb7ff3` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/artigo.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/input/inbox/source.zip` | `bd7940fcadec` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/events/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.jsonl` | `57a0b96e15b7` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/locks/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.lock` | `e3b0c44298fc` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/state/snapshots/ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46.json` | `95c70e79a10b` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/baseline.pdf` | `4d07d27bcd2e` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/ingestion-manifest.json` | `4c6526c99553` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/latex-source/paper.tex` | `7e34784969c0` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/manifest.json` | `c6a2db8a48bc` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/coordinates.html` | `a44cde846345` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/manifest.json` | `f5797f233321` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/normalized.json` | `9306a4ee1407` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/pages/page-1.png` | `671f568e8204` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/reconstructed.tex` | `db8da49b31d2` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/source_ready.json` | `223a581f4553` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text-page-1.txt` | `cb946f2c6569` | `-` |
+| deleted | `runtime/m3-real-attempts/attempt-76477c9a-62ee-4291-bbde-5e6a287cb334/versions/champion/v0000/source/text.txt` | `cb946f2c6569` | `-` |

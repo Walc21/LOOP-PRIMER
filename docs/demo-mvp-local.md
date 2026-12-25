@@ -32,13 +32,15 @@ externo zero. [Resultado da execução](../arquivo-historico/evidencias-versiona
 A [auditoria publicada](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json) saiu de um
 processo separado e devolveu o mesmo resultado da CLI, incluindo `status: pass`.
 Os [registros públicos](../arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md) permitem conferir os
-recibos, a linha do tempo e os hashes. Na máquina com a raiz da execução
-original, o comando abaixo revalida o ciclo sem fazer inferência.
+recibos, a linha do tempo e os hashes. Na máquina com o acervo
+local, o [comando de auditoria do runbook](runbook.md#consultar-e-auditar-tentativas-arquivadas)
+revalida o ciclo sem fazer inferência. Use o código do commit `7eddb4f`, da época da
+demonstração: as versões posteriores reconstroem a síntese de outra forma e recusam
+esta tentativa. Os valores são:
 
 ```bash
-python3 scripts/m13_system_check.py \
-  --verify-root runtime/local-full-cycle/attempt-d45eb426-2b1b-4a4b-837f-26d631cf0573 \
-  --run-id ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46
+ATTEMPT_ID=attempt-d45eb426-2b1b-4a4b-837f-26d631cf0573
+RUN_ID=ingest-4d07d27bcd2e2a85ab58dca0ad4ad60a9dd193fc90ddb4a29eaa9e3847f3bb46
 ```
 
 ## Repetir a demonstração ao vivo

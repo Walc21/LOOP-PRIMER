@@ -4781,3 +4781,27 @@ sessão gráfica ou sem `zenity`, a tela volta ao caminho digitado.
 A janela só fornece um caminho. A recusa de links simbólicos, a extensão, o limite
 de tamanho e a cópia congelada continuam no código do terminal. O processo da
 janela não recebe a chave do OmniRoute.
+
+## ADR-130 — Tentativas encerradas no acervo histórico
+
+**Status:** Aceito. **Data:** 2026-12-25. Substitui, no ADR-097, a permanência das
+tentativas e dos checkouts diagnósticos em suas raízes de execução.
+
+`runtime/` passa a conter só o que uma run nova usa: o preset do terminal,
+`model-dispatch/` e as tentativas novas. As tentativas encerradas, os replays, as
+ingestões M3, os smokes M6 e os snapshots de monitoramento ficam em
+`arquivo-historico/local/execucoes/`, com os mesmos nomes que tinham em `runtime/`.
+Os três checkouts diagnósticos do OmniRoute ficam em
+`arquivo-historico/local/gateway-omniroute/`. Nenhuma das tentativas movidas podia
+ser retomada: seus planos vinculam versões anteriores da implementação.
+
+A transferência é um rename no mesmo sistema de arquivos, sem reescrever conteúdo,
+conferido por SHA-256 (nos checkouts, por contagem e tamanho). Os recibos gravam
+caminhos absolutos, então a auditoria M13 recusa uma tentativa lida fora da raiz
+original. Para auditar, um bind mount em namespace próprio apresenta o acervo no
+caminho antigo só durante o comando, sem mover arquivos nem criar symlinks. O
+[runbook](runbook.md#consultar-e-auditar-tentativas-arquivadas) traz o comando.
+
+Relatórios datados, exemplos do P2520 e patches do gateway que nenhum código lê
+também passam ao acervo. Contratos, exemplos lidos por código ou testes, o histórico
+de sessões e a suíte de testes permanecem (ADR-098).

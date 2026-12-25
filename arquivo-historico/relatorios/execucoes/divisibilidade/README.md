@@ -18,7 +18,7 @@ execução até `9941b84` e a compatibilidade do corpus histórico registrada em
 a mesma, da ingestão à auditoria de entrega. As duas promoções usaram o mesmo
 ambiente Lean, a mesma política matemática, a mesma rota e a mesma política de
 decisão. Cada tentativa começou com uma raiz e um identificador novos.
-[Compatibilidade do corpus no ADR-093](../../decisions.md#adr-093--verificador-lean-do-corpus-histórico)
+[Compatibilidade do corpus no ADR-093](../../../../docs/decisions.md#adr-093--verificador-lean-do-corpus-histórico)
 
 | Parâmetro | Valor |
 | --- | --- |
@@ -32,8 +32,8 @@ decisão. Cada tentativa começou com uma raiz e um identificador novos.
 | Tokens e tempo | 5.453.376 tokens de teto global, com subteto de 1.817.792 por ciclo, e 23.400 s de prazo técnico |
 | Contabilidade | Identidade reportada pelo gateway. O perfil registra custo quando informado. Nesta execução, o valor monetário ficou desconhecido. |
 
-[Guia de transporte](../../OMNIROUTE_INFERENCE_GUIDE.md) ·
-[Configuração do perfil v6](../../examples/amkl-inference-omniroute-luna-direct.yaml)
+[Guia de transporte](../../../../docs/OMNIROUTE_INFERENCE_GUIDE.md) ·
+[Configuração do perfil v6](../../../../docs/examples/amkl-inference-omniroute-luna-direct.yaml)
 
 ## Duas tentativas até a promoção
 

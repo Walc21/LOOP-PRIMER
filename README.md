@@ -276,7 +276,7 @@ Os comandos de inspeção não iniciam inferência:
 .venv/bin/python scripts/m13_system_check.py --help
 ```
 
-`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](docs/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status`, `reconcile` e `list-models`. O início explícito aplica o plano e os limites do perfil selecionado. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. O [runbook](docs/runbook.md#ciclo-completo-com-omniroute-luna) descreve o início direto Luna e os perfis que exigem hash e prazo explícitos.
+`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](arquivo-historico/relatorios/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status`, `reconcile` e `list-models`. O início explícito aplica o plano e os limites do perfil selecionado. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. O [runbook](docs/runbook.md#ciclo-completo-com-omniroute-luna) descreve o início direto Luna e os perfis que exigem hash e prazo explícitos.
 
 ### Evidência e limites
 
@@ -1061,7 +1061,7 @@ LOOP-PRIMER/
 ├── workspaces/                      # Merge e trabalho isolado por execução
 ├── reports/                         # Relatórios canônicos ou projeções derivadas
 ├── logs/                            # Metadados operacionais allowlisted
-├── runtime/                         # Evidência local de tentativas, quando criada
+├── runtime/                         # Preset do terminal e tentativas novas
 ├── arquivo-historico/                # Acervo, índice de tentativas e evidências publicadas
 ├── AGENTS.md                        # Política canônica para agentes
 └── README.md                        # Visão geral arquitetural
@@ -1085,8 +1085,9 @@ LOOP-PRIMER/
   tentativas. Não é fonte de implementação, pode conter tentativas congeladas,
   não é local seguro para reescrita e não deve ser versionado como produto
   documental sem política explícita.
-- O [acervo histórico](arquivo-historico/README.md) reúne lotes antigos e
-  indexa as tentativas que conservam seus caminhos canônicos.
+- O [acervo histórico](arquivo-historico/README.md) guarda as tentativas encerradas e
+  os lotes antigos, com um índice por ID e desfecho. Para auditar uma tentativa
+  arquivada, siga o [runbook](docs/runbook.md#consultar-e-auditar-tentativas-arquivadas).
 - **`AGENTS.md`** fixa autoridade, segurança e checkpoint. Planejamento e
   contexto de manutenção estão no acervo.
 

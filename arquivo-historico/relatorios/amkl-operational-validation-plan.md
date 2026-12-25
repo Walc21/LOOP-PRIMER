@@ -24,7 +24,7 @@ A classificação separa a garantia da implementação que a fornece. Quando um 
 | C | Gateway, porta, protocolo e evidência de transporte | Ed25519 no `OPTIONS`, conexão TCP vinculada, ponte de namespace, headers e campos nativos implementam garantias do OmniRoute. O transporte local já tem catálogo fechado, digest, controle de saída e recusas próprias. A equivalência depende da ameaça e da evidência exigida pela conclusão. |
 | C | Campos e mecanismos do provedor | `max_tokens`, `num_predict`, `response_format`, projeções e habilitação de geração variam por transporte. Limitar efetivamente a geração e validar o documento são garantias A. Um timeout, um log local ou um teto só no ledger não substitui o limite do endpoint. |
 
-O P1 proposto preserva os ADRs 055–062. A prova continua no contexto do Lean fixado pelo ADR-058. O pipeline de extração e as condições W21/W22 seguem os ADRs 057 e 059. Saída rejeitada e consumo incerto seguem o ADR-060. O ADR-061 rege a alternativa remota. O ADR-062 continua aplicável integralmente a qualquer seleção OmniRoute. [Decisões 055–062](../../docs/decisions.md#adr-055--inferência-por-papel-no-runner-amkl) · [Validade do desenho A/B/C](../../docs/amkl-fase-04.md)
+O P1 proposto preserva os ADRs 055–062. A prova continua no contexto do Lean fixado pelo ADR-058. O pipeline de extração e as condições W21/W22 seguem os ADRs 057 e 059. Saída rejeitada e consumo incerto seguem o ADR-060. O ADR-061 rege a alternativa remota. O ADR-062 continua aplicável integralmente a qualquer seleção OmniRoute. [Decisões 055–062](../../docs/decisions.md#adr-055--inferência-por-papel-no-runner-amkl) · [Validade do desenho A/B/C](amkl-fase-04.md)
 
 ## 2. Perfis e alterações formais
 

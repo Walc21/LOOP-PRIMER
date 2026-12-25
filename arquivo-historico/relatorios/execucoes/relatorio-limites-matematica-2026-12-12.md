@@ -40,15 +40,15 @@ O pacote de S20 foi consolidado antes da resposta de W11 e registrou uma lista v
 
 As quatro chamadas foram conciliadas no ledger. O custo monetário ficou indeterminado em todos os recibos. W21 e W22 receberam resultados locais de revisão nesta tentativa. [Ledger da segunda tentativa][ledger] · [Recibos de inferência][inferencias]
 
-Os planos vinculam a mesma implementação por SHA-256 `857ad2dd29c2e20530bb12b9e707cce34e1226c4c588e2b388b305c474bbc8ec`. Os links em `runtime/` apontam para evidências que permanecem no checkout operacional. [Histórico da execução](../AI_HISTORY.md#2026-12-12t101942z--execução-de-um-ciclo-de-limites_matematica-pelo-terminal-com-omniroute-e-albert)
+Os planos vinculam a mesma implementação por SHA-256 `857ad2dd29c2e20530bb12b9e707cce34e1226c4c588e2b388b305c474bbc8ec`. Os links em `runtime/` apontam para evidências que permanecem no checkout operacional. [Histórico da execução](../../../docs/AI_HISTORY.md#2026-12-12t101942z--execução-de-um-ciclo-de-limites_matematica-pelo-terminal-com-omniroute-e-albert)
 
-[primeiro-resultado]: ../../runtime/local-full-cycle/attempt-4ae4eff4-56e3-45e2-bd1b-7199b64342ff/outcome.json
-[primeiro-plano]: ../../runtime/local-full-cycle/attempt-4ae4eff4-56e3-45e2-bd1b-7199b64342ff/run-plan.json
-[segundo-resultado]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/outcome.json
-[segundo-plano]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/run-plan.json
-[proposta-w11]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/orchestration/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/c89a169bbebf11d2a9fb637374645023179296463e0542127610aacbf80b853a/artifact.json
-[visao-w11]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/workspaces/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/cycle-0000/W11/view.json
-[pacote-s20]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/orchestration/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/7320deb5f34d92804811a30859b7bf062f39da0f55a9c9efe546b09f7957f748/artifact.json
-[pacote-s10]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/orchestration/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/4d80ec0e753598ef5d1226e1cd0a04aad98f19819ac19cf0163c7fb21ec44dcc/artifact.json
-[ledger]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/budgets/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94.jsonl
-[inferencias]: ../../runtime/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/inference/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/
+[primeiro-resultado]: ../../local/execucoes/local-full-cycle/attempt-4ae4eff4-56e3-45e2-bd1b-7199b64342ff/outcome.json
+[primeiro-plano]: ../../local/execucoes/local-full-cycle/attempt-4ae4eff4-56e3-45e2-bd1b-7199b64342ff/run-plan.json
+[segundo-resultado]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/outcome.json
+[segundo-plano]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/run-plan.json
+[proposta-w11]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/orchestration/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/c89a169bbebf11d2a9fb637374645023179296463e0542127610aacbf80b853a/artifact.json
+[visao-w11]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/workspaces/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/cycle-0000/W11/view.json
+[pacote-s20]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/orchestration/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/7320deb5f34d92804811a30859b7bf062f39da0f55a9c9efe546b09f7957f748/artifact.json
+[pacote-s10]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/orchestration/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/4d80ec0e753598ef5d1226e1cd0a04aad98f19819ac19cf0163c7fb21ec44dcc/artifact.json
+[ledger]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/budgets/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94.jsonl
+[inferencias]: ../../local/execucoes/local-full-cycle/attempt-e54ef647-27ac-43ce-bc7f-87da61a1f474/state/inference/ingest-c957c7184008d29eaeb9b83720bfe7fd070775c678c160b8f70db3482e6f8c94/receipts/

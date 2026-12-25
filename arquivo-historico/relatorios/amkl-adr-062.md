@@ -297,7 +297,7 @@ da instância que efetivamente o atenderá.
 
 ### Patch para cópia isolada do gateway
 
-O [patch para o OmniRoute 3.8.55](../../docs/examples/omniroute-3.8.55-amkl-destination.patch)
+O [patch para o OmniRoute 3.8.55](../evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-destination.patch)
 adiciona um modo opt-in para uma instância dedicada. A seção do teste HTTP
 registra o hash da revisão atual.
 Para esta seleção, o modo recebe
@@ -636,7 +636,7 @@ um teste unitário de identidade e reserva. A sequência de aplicação é o
 patch de destino original seguido pelo patch de identidade. A aplicação
 foi conferida numa cópia com a primeira revisão e os arquivos resultantes
 foram comparados byte a byte. `PLANS.md`, este relatório e o ADR-062
-receberam acréscimos. [Patch incremental](../../docs/examples/omniroute-3.8.55-amkl-identity.patch)
+receberam acréscimos. [Patch incremental](../evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-identity.patch)
 
 ### Limites de proveniência e integração
 
@@ -698,11 +698,11 @@ os hashes aos bytes do upstream sintético e aos bytes recebidos pelo
 cliente, e conferiu o recibo HTTP com o arquivo durável. Nenhum despacho
 alternativo foi observado, inclusive com fallback de emergência
 habilitado e um destino alternativo sintético configurado.
-[Identidade e reinício](../../runtime/amkl-adr062-phase21.audit/run-10/results.json) ·
-[Recibos da rodada de identidade](../../runtime/amkl-adr062-phase21.audit/run-10/receipts.jsonl) ·
-[Primeira execução da concorrência](../../runtime/amkl-adr062-phase21.audit/run-1.log) ·
-[503 preservado](../../runtime/amkl-adr062-phase21.audit/run-9/results.json) ·
-[Compatibilidade AMKL](../../runtime/amkl-adr062-phase21.audit/amkl-compatibility.log)
+[Identidade e reinício](../local/gateway-omniroute/amkl-adr062-phase21.audit/run-10/results.json) ·
+[Recibos da rodada de identidade](../local/gateway-omniroute/amkl-adr062-phase21.audit/run-10/receipts.jsonl) ·
+[Primeira execução da concorrência](../local/gateway-omniroute/amkl-adr062-phase21.audit/run-1.log) ·
+[503 preservado](../local/gateway-omniroute/amkl-adr062-phase21.audit/run-9/results.json) ·
+[Compatibilidade AMKL](../local/gateway-omniroute/amkl-adr062-phase21.audit/amkl-compatibility.log)
 
 ### Parecer
 
@@ -720,7 +720,7 @@ em cópia exata, para verificar seu hash no manifesto da Fase 2. Os dois
 manifestos anteriores e o standalone anterior foram mantidos. O
 checkpoint canônico permaneceu intacto para preservar os arquivos de
 estado já modificados. A evidência desta fase fica no manifesto próprio.
-[Manifesto SHA-256](../../runtime/amkl-adr062-phase21.audit/SHA256SUMS)
+[Manifesto SHA-256](../local/gateway-omniroute/amkl-adr062-phase21.audit/SHA256SUMS)
 
 ## Fase 2.2 — Auditoria de identidade e proveniência
 
@@ -972,7 +972,7 @@ namespace. A ponte aceita uma porta de destino no loopback do host,
 como `--host-port 20321` para a instância dedicada. O exemplo referencia
 `OMNIROUTE_API_KEY` apenas pelo nome. A credencial já indicada pelo
 operador segue como referência para uma execução real autorizada.
-[Patch de política](../../docs/examples/omniroute-3.8.55-amkl-policy.patch) ·
+[Patch de política](../evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-policy.patch) ·
 [Configuração de referência](../../docs/examples/amkl-inference-omniroute.yaml)
 
 ### Contabilização
@@ -1010,15 +1010,15 @@ a limpeza de valores de cabeçalho e usa TLS com certificado e hostname
 verificados. O ensaio local obteve HTTP 200 com a cadeia autorizada e
 recusou uma CA não confiável e um hostname divergente. Somente o caso
 válido alcançou o servidor HTTPS sintético.
-[Diagnóstico TLS](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/tls.json)
+[Diagnóstico TLS](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/tls.json)
 
 Em ensaio simulado da conexão de despacho, provas ausente, adulterada,
 repetida e expirada produziram somente `OPTIONS`, sem `POST`, mesmo
 com preflight anterior bem-sucedido. Os sete testes focados de política
 e os seis testes de integração com o kernel Lean 4.28.0 passaram.
-[Recusas da prova](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/no-dispatch.json) ·
-[Testes de política](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/policy.log) ·
-[Integração Lean](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/lean.log)
+[Recusas da prova](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/no-dispatch.json) ·
+[Testes de política](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/policy.log) ·
+[Integração Lean](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/lean.log)
 
 #### Regressão da versão corrigida
 
@@ -1035,8 +1035,8 @@ O `unittest` registrou como `skipped` o teste
 duas tentativas históricas exigidas pelo teste estão ausentes. O caso
 fica na coluna de evidência ausente, fora dos 720 aprovados. Os seis
 testes explícitos de integração Lean foram executados separadamente.
-[Matriz por teste](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.csv) ·
-[Totais por grupo](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.json)
+[Matriz por teste](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.csv) ·
+[Totais por grupo](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/regression-matrix.json)
 
 #### Bundle e validação ponta a ponta
 
@@ -1046,9 +1046,9 @@ isolada na porta 20321. O SHA-256 do manifesto de 29.697 arquivos é
 `d65d36b35bed89f388fa9e56df8ac416e6738cc8469f8cde5d929a0e3a844a65`.
 Os hashes do patch e dos quatro arquivos TypeScript correspondem à
 cópia compilada. O addon nativo opcional TPROXY ficou fora da build.
-[Log da build](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/build.log) ·
-[Manifesto do bundle](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/bundle.SHA256SUMS) ·
-[Hashes das fontes](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/source.SHA256SUMS)
+[Log da build](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/build.log) ·
+[Manifesto do bundle](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/bundle.SHA256SUMS) ·
+[Hashes das fontes](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/source.SHA256SUMS)
 
 | Verificação | Resultado |
 | --- | --- |
@@ -1058,10 +1058,10 @@ cópia compilada. O addon nativo opcional TPROXY ficou fora da build.
 | Fallback e idempotência | Nove cenários registraram 22 despachos ao upstream HTTPS sintético, zero a destinos alternativos e zero inferências externas. HTTP 401, 402, 403, 404, 429, 500 e 503 foram preservados. O redirecionamento 302 foi bloqueado com 502. A prova de concorrência para a mesma chave observou um único despacho. |
 | Runner e reconciliação | O runner verificou a prova e enviou o chat pelo mesmo socket TCP. A reserva do teste terminou em `RECONCILED`, com 8 tokens de entrada e 2 de saída. O recibo verificado pelo runner correspondeu ao arquivo assinado do gateway e ao hash do corpo registrado pelo upstream sintético. |
 
-[Matriz HTTP](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/standalone-matrix.json) ·
-[Caso de integração e reconciliação](../../runtime/amkl-adr062-phase23.PyZVZm/run-100/results.json) ·
-[Provas assinadas do standalone](../../runtime/amkl-adr062-phase23.PyZVZm/run-100/policies.jsonl) ·
-[Destino HTTPS alternativo recusado](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/alternate-destination.log)
+[Matriz HTTP](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/standalone-matrix.json) ·
+[Caso de integração e reconciliação](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/run-100/results.json) ·
+[Provas assinadas do standalone](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/run-100/policies.jsonl) ·
+[Destino HTTPS alternativo recusado](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/alternate-destination.log)
 
 **Parecer. Fase 2.3 aprovada no escopo sintético. NO-GO para a Fase 3.**
 A exclusão histórica do M6 está documentada fora dos casos aprovados.
@@ -1071,8 +1071,8 @@ verificação do deploy que atenderá o runner. A chave real ficou fora da
 validação. O gateway ativo preservou porta e PID. O trabalho permaneceu
 em `feature/amkl`, HEAD `4eb022940b7467eeb32101defdc3c5f091bd19cd`,
 sem staged changes, commits, push, merge ou tags novas.
-[Estado do Git](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/git-after.txt) ·
-[Manifesto das evidências](../../runtime/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/evidence.SHA256SUMS)
+[Estado do Git](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/git-after.txt) ·
+[Manifesto das evidências](../local/gateway-omniroute/amkl-adr062-phase23.PyZVZm/conclusao.Phc21r/evidence.SHA256SUMS)
 
 ## Fase 2.4 — Validação operacional real
 
@@ -1337,7 +1337,7 @@ conflito ou alteração do teto antes da reserva. O recibo v3 assina o valor
 e o SHA-256 do corpo encaminhado. A leitura de recibos v2 foi preservada
 para auditoria histórica. O executor da assinatura ChatGPT continua
 eliminando os aliases de limite. A rota atual dos Luna permanece bloqueada
-antes de abrir conexão. [Patch incremental](../../docs/examples/omniroute-3.8.55-amkl-output-limit.patch) ·
+antes de abrir conexão. [Patch incremental](../evidencias-versionadas/patches-gateway/omniroute-3.8.55-amkl-output-limit.patch) ·
 [Limitações da assinatura ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)
 
 | Papéis | Modelo configurado | Evidência |

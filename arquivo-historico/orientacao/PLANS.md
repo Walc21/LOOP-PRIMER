@@ -2474,3 +2474,10 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   mantendo o caminho digitado como alternativa e as validações atuais.
 - Validar offline e com a janela real, sem iniciar tentativa.
 
+## ADR-130 — Tentativas encerradas no acervo histórico
+
+- Mover tentativas, replays, ensaios e checkouts encerrados de `runtime/` para
+  `arquivo-historico/local/`, com conferência de integridade.
+- Mover relatórios datados e exemplos sem uso no código e corrigir os links.
+- Validar com a suíte e com a auditoria M13 de uma tentativa arquivada.
+
