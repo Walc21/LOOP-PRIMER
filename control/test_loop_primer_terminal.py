@@ -281,6 +281,16 @@ class WizardNavigationTests(unittest.TestCase):
         self.assertNotIn(self.LUNA, self.picks[1].values())
         self.assertEqual([choices["W11"] for choices in self.picks], [self.LUNA, self.OTHER, self.OTHER])
 
+    def test_a_text_larger_than_the_window_names_the_model_and_the_sizes(self):
+        self.outcomes = [(2, {"cause": "x", "terminal_correction": {
+            "field": "models", "models": [self.REVIEW], "after_dispatch": False,
+            "context": {"needed": 150000, "limit": 128000}}}), (0, {"status": "complete"})]
+        self.answers = ["Sair"]
+        self.assertEqual(self.wizard(), 2)
+        title, lines, _, suggested = self.menus[0]
+        self.assertEqual((title, suggested), ("O texto não cabe na janela do modelo", "Trocar os modelos"))
+        self.assertIn(f"{self.REVIEW} aceita 128000 tokens e a chamada precisa de cerca de 150000.", lines)
+
     def test_errors_open_the_menu_instead_of_closing_the_program(self):
         self.outcomes = [terminal.TerminalError("O runner terminou sem relatório."), (0, {"status": "complete"})]
         self.answers = [None, None]

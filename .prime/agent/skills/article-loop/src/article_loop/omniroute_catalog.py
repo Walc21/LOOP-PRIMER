@@ -61,6 +61,17 @@ def classify(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
             "excluded": {key: value for key, value in excluded.items() if value}}
 
 
+def context_limits(rows: Iterable[Mapping[str, Any]], models: Iterable[str]) -> dict[str, int]:
+    """Input window the gateway reports for each model; a model without a usable figure is left out (ADR-133)."""
+    models, limits = set(models), {}
+    for row in rows:
+        reported = [value for key in ("context_length", "max_input_tokens")
+                    if type(value := row.get(key)) is int and value > 0]
+        if row.get("id") in models and reported:
+            limits[row["id"]] = min(reported)
+    return limits
+
+
 def _identity(model: str) -> tuple[str, str, int]:
     """Provider, effort-free family and effort rank of an explicit model ID."""
     _, native = omniroute_model_parts(model)

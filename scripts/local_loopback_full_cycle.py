@@ -68,7 +68,7 @@ from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_reported_provider
 from article_loop.inference import (
     GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceBackendError,
-    InferenceError, InferenceRuntime, ModelRegistry,
+    InferenceContextExceeded, InferenceError, InferenceRuntime, ModelRegistry,
     backend_readiness, generation_reserve, load_generation_contract, model_output_schema, prompt_digest,
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
@@ -142,6 +142,17 @@ def _terminal_gateway_rejection(detail, *, model=None, sent=False):
         models = (model,) if model is not None and detail == "gateway_model_rejected" else ()
         return TerminalInputRejected("models", models=models, sent=sent)
     return None
+
+
+def _context_correction(error: BaseException | None) -> tuple[str, dict[str, Any]] | None:
+    """Readable cause for a request that no window estimate could fit, however deeply it was wrapped."""
+    while error is not None and not isinstance(error, InferenceContextExceeded):
+        error = error.__cause__
+    if error is None or error.model is None:
+        return None
+    return (f"the request needs about {error.estimated_input} tokens and {error.model} accepts {error.context_limit}",
+            {"field": "models", "models": [error.model], "after_dispatch": False,
+             "context": {"needed": error.estimated_input, "limit": error.context_limit}})
 
 
 class _RunClock:
@@ -669,19 +680,42 @@ def _load_luna_models(path: Path):
 MAX_CONTEXT_ONLY_LIMIT = 2_000_000
 
 
-def _context_only_selection(selection, *, context_limit: int | None = None):
+def _catalog_context_limits(models: tuple[str, ...], *, terminal: bool) -> dict[str, int]:
+    """ADR-133: window of each selected model, read from the gateway before the plan is frozen."""
+    # The gateway builds the catalog on the first read, which can take seconds.
+    report = inspect_luna_catalog(models, timeout=15)
+    status = luna_catalog_status(report)
+    if status == "listed":
+        return report.get("context_limits", {})
+    if status == "credential_missing":
+        return {}  # The readiness check that follows reports the credential.
+    if terminal and status == "missing_or_ambiguous_model":
+        raise TerminalInputRejected("models", models=tuple(sorted(set(models) - set(report["listed_models"]))))
+    if terminal and (rejection := _terminal_gateway_rejection(status)):
+        raise rejection
+    raise LocalCycleError(f"the gateway did not report the model context windows ({status}); "
+                          "try again or pass --context-limit")
+
+
+def _context_only_selection(selection, *, context_limit: int | None = None, reported: Mapping[str, int] | None = None):
     routing, prior = selection
     if not routing.get("observe_cost_only") or "generation" not in routing:
         raise LocalCycleError("context-only execution requires a direct generation profile")
     if context_limit is not None and (type(context_limit) is not int or not 1 <= context_limit <= MAX_CONTEXT_ONLY_LIMIT):
         raise LocalCycleError("context-only context limit must be a bounded positive integer")
+
+    def window(target):
+        if context_limit is not None:
+            return context_limit
+        return min((reported or {}).get(target["model"], target["context_limit"]), MAX_CONTEXT_ONLY_LIMIT)
+
     routing = {
         **routing, "context_only": True,
         "targets": {
             key: {
                 **target,
-                "context_limit": context_limit if context_limit is not None else target["context_limit"],
-                "max_output_tokens": context_limit if context_limit is not None else target["context_limit"],
+                "context_limit": window(target),
+                "max_output_tokens": window(target),
             }
             for key, target in routing["targets"].items()
         },
@@ -790,7 +824,11 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         selection = (_load_luna_models(luna_models) if luna_models is not None
                      else _load_inference_selection(inference_config, direct_start=True))
         if context_only:
-            selection = _context_only_selection(selection, context_limit=context_limit)
+            reported = {}
+            if luna_models is not None and context_limit is None and not skip_luna_catalog:
+                planned = tuple(sorted({target["model"] for target in selection[0]["targets"].values()}))
+                reported = _catalog_context_limits(planned, terminal=cycle_policy is not None)
+            selection = _context_only_selection(selection, context_limit=context_limit, reported=reported)
         routing, scope = selection
         registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
         if skip_luna_catalog and not registry.uses_luna_messages:
@@ -2385,6 +2423,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": recoverable, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
         if isinstance(error, TerminalInputRejected):
             outcome["terminal_correction"] = error.correction
+        elif context := _context_correction(error):
+            outcome["cause"], outcome["terminal_correction"] = context
         if orchestrator is not None and run_id is not None:
             try:
                 outcome["orchestration"] = asyncio.run(orchestrator.status(run_id))

@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 from article_loop import inference_backends as backends
 from article_loop.gateway_evidence import luna_model_group, omniroute_model_parts, omniroute_served_models
 from article_loop.maintenance_harness import authorized, policy
-from article_loop.omniroute_catalog import classify, resolve_selection, substitute, without_refused
+from article_loop.omniroute_catalog import classify, context_limits, resolve_selection, substitute, without_refused
 from control.test_adr072_gateway_availability import SECRET, _connection, _Response
 from control.test_local_loopback_full_cycle import runner
 from scripts import loop_primer_terminal as terminal
@@ -81,6 +81,18 @@ class GatewayListingTests(unittest.TestCase):
                   mock.patch.dict(backends.os.environ, {"OMNIROUTE_API_KEY": SECRET})):
                 self.assertEqual(backends.inspect_luna_catalog((model,))["catalog_status"],
                                  "missing_or_ambiguous_model")
+
+
+class ContextWindowTests(unittest.TestCase):
+    """ADR-133: the plan uses the window the gateway reports for each model."""
+
+    def test_smallest_positive_figure_wins_and_unusable_ones_are_left_out(self):
+        rows = [{"id": "a/x", "context_length": 400000, "max_input_tokens": 272000},
+                {"id": "a/y", "context_length": 1048576},
+                {"id": "a/z", "context_length": None, "max_input_tokens": True}, {"id": "a/w", "context_length": 0},
+                {"id": "a/other", "context_length": 5}]
+        self.assertEqual(context_limits(rows, ("a/x", "a/y", "a/z", "a/w")),
+                         {"a/x": 272000, "a/y": 1048576})
 
 
 class RefusalTests(unittest.TestCase):

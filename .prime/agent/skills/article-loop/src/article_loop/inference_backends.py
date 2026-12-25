@@ -40,7 +40,7 @@ from .inference import (
     luna_local_evidence, prompt_messages, transport_schema,
     sha256,
 )
-from .omniroute_catalog import classify
+from .omniroute_catalog import classify, context_limits
 from .raw_response import capture_active, read_response
 
 
@@ -966,12 +966,12 @@ def list_luna_models(secret: str | None = None) -> dict[str, Any]:
     return {"endpoint": LUNA_20128_ENDPOINT, **report, **classify(rows)}
 
 
-def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
-    """Check the exact models selected for the pinned gateway."""
+def inspect_luna_catalog(models: tuple[str, ...], *, timeout: int = 4) -> dict[str, Any]:
+    """Check the exact models selected for the pinned gateway and read their context windows."""
     result = {"endpoint": LUNA_20128_ENDPOINT, "listed_models": []}
     if not models or len(set(models)) != len(models):
         return {**result, "catalog_status": "invalid_model_selection"}
-    report = _read_luna_catalog(os.environ.get("OMNIROUTE_API_KEY"))
+    report = _read_luna_catalog(os.environ.get("OMNIROUTE_API_KEY"), timeout=timeout)
     rows = report.pop("rows", None)
     if rows is None:
         return {**result, **report}
@@ -979,7 +979,8 @@ def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
     selectable = set(classify(rows)["models"])
     listed = [model for model in models if model in selectable]
     status = "listed" if len(listed) == len(models) else "missing_or_ambiguous_model"
-    return {**result, "catalog_status": status, "listed_models": listed}
+    return {**result, "catalog_status": status, "listed_models": listed,
+            "context_limits": context_limits(rows, listed)}
 
 
 def luna_catalog_status(report: Mapping[str, Any]) -> str:

@@ -2498,3 +2498,11 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Manter legíveis os planos congelados com o prefixo, sem mudar a recusa registrada.
 - Validar offline, sem inferência. Falta confirmar em uma run nova, autorizada
   pelo usuário, que a resposta de `agy/` é aceita.
+
+## ADR-133 — Janela de contexto real de cada modelo
+
+- Congelar no plano a janela que o catálogo informa para cada modelo, no lugar do valor
+  único do perfil.
+- Medir a dois bytes por token quando a conta conservadora não couber, e explicar o
+  bloqueio no terminal quando nem assim couber.
+- Validar offline com o artigo que bloqueou, sem inferência.

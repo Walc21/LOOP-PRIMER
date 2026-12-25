@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
-- Baseline da última sessão: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
-- Inventário: 417 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (945027 bytes; SHA-256 `a987bc06e92bb231`).
+- Fingerprint atual das fontes: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
+- Baseline da última sessão: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
+- Inventário: 421 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (947608 bytes; SHA-256 `965d2ef2a36c98d1`).
 
 ## Estado e limites atuais
 
@@ -30,16 +30,14 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 244.
-- `session-ecf2424127f3b787b0c5` — ADR-130: tentativas encerradas, ensaios e documentos sem uso movidos para o acervo histórico
-  - mudança: 86 tentativas do runner, replays P2520, ingestões M3, smokes M6, ensaios e três checkouts do OmniRoute saíram de runtime/ para arquivo-historico/local/
-  - risco: Tentativa arquivada só passa na auditoria M13 com o bind mount do runbook; a demo d45eb426 exige também o código do commit 7eddb4f
+- Sessões estruturadas registradas: 245.
 - `session-ffaceaf6b9b7c3613419` — ADR-131: loop-primer com busca de modelos e barra de rolagem, Esc volta à página anterior e menu ao fim da run (modelos, documentos, reiniciar, limites, chave, sair). Suíte completa: 1051 testes, 0 falhas, 14 pulados; após o último ajuste, 87 testes relaciona…
 - `session-ae63058dc0c3fb8bfcb4` — ADR-132: respostas de agy/ servidas por antigravity deixam de ser recusadas por identidade, e aliases do mesmo provedor formam um só grupo de independência.
   - mudança: gateway_evidence.py: omniroute_reported_provider() traduz agy, fb e gld; omniroute_identities() aceita planos anteriores só para leitura.
   - decisão: ADR-132: a tabela contém só equivalências comprovadas no OmniRoute 3.8.55; nome desconhecido falha fechado.
   - risco: fb e gld foram confirmados só no código do gateway; agy foi confirmado também em resposta real anterior. Nenhuma inferência nova foi feita.
   - próximo: Confirmar em uma run nova, autorizada pelo usuário, que a resposta de agy/ é aceita.
+- `session-c083efc47a38df7d69ef` — ADR-133: o preparo context-only congela a janela de contexto que o catálogo do OmniRoute informa para cada modelo, no lugar de 82.768 fixos; se a conta de um token por byte não couber, mede a dois bytes por token; o terminal explica o bloqueio e sugere trocar…
 
 ## Roteamento obrigatório por escopo
 

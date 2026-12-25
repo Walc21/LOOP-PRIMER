@@ -4875,3 +4875,33 @@ modelo em provedores diferentes (`chatgpt/` e `cx/`) seguem a regra do ADR-125.
 consulta e auditoria, e sua recusa registrada é recalculada com o mesmo resultado.
 Misturar o grupo antigo com o nome novo, ou o inverso, é recusado. Nenhuma tentativa
 encerrada é retomada, e uma nova run exige um plano novo.
+
+## ADR-133 — Janela de contexto real de cada modelo
+
+**Status:** Aceito. **Data:** 2026-12-25. Substitui, no ADR-126, o padrão de 82.768
+tokens em `--context-only` com o JSON de modelos.
+
+**Problema.** O perfil fixava 82.768 tokens para qualquer modelo. Em duas runs de
+2026-12-25, um artigo de 55 KB bloqueou W11, W31 e W51 antes do envio (cerca de 89 mil
+tokens estimados) e parou a run no júri, que recebe duas versões do texto. O catálogo
+informava 1.048.576 ou 872.000 tokens para os modelos escolhidos.
+
+**Decisão.** Ao preparar a tentativa, o runner lê no catálogo a janela de cada modelo
+selecionado e a congela em `config/budgets.yaml`, antes dos hashes do plano. Vale o menor
+valor entre `context_length` e `max_input_tokens`, até 2.000.000. Um modelo sem esse dado
+mantém o valor do perfil. `--context-limit` continua valendo para todos os modelos e,
+como `--skip-luna-catalog`, dispensa a leitura. Se o catálogo não responder, o preparo
+falha com a causa: um limite menor adotado em silêncio repetiria o bloqueio. A leitura é
+um GET em loopback e não envia inferência.
+
+**Estimativa.** A conta parte de um token por byte. Em 1.111 recibos guardados, as chamadas
+reais usaram um token a cada 2,9 bytes ou mais. Em `context-only`, quando a primeira conta
+não cabe na janela, a chamada é medida a dois bytes por token. Se ainda assim não couber,
+ela é barrada antes do envio. O recibo registra a estimativa usada.
+
+**Erro legível.** Quando nem a segunda conta cabe no júri, o resultado traz o modelo, a
+janela e o tamanho necessário, e o terminal sugere trocar os modelos. Antes aparecia só
+`juror adapter 'juror-math' failed`. Um worker sem espaço continua sendo dispensado no
+ciclo, com o alerta `inference_context_blocked`.
+
+Planos já congelados não mudam. As tentativas bloqueadas não são retomadas.
