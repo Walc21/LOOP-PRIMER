@@ -26,7 +26,7 @@ e a configuração operacional ficou intacta.
 | Compatibilidade M12/M13 | Bloqueio antes do POST por teto, quota e política sem prova. | A seleção e o orçamento compilam offline. O preflight retorna `generation_capacity_unverified` para os dois alvos. |
 | Resultado | **NO-GO estrutural nesta modalidade.** | **Candidato técnico. NO-GO operacional no checkout atual.** |
 
-Fontes da comparação. [ADR-055 e ADR-062](decisions.md) ·
+Fontes da comparação. [ADR-055 e ADR-062](../../docs/decisions.md) ·
 [Limitações Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) ·
 [GPT-6 Luna, catálogo do endpoint](https://openrouter.ai/api/v1/models/openai/gpt-6-luna/endpoints) ·
 [GPT-5.6 Luna, catálogo do endpoint](https://openrouter.ai/api/v1/models/openai/gpt-5.6-luna/endpoints) ·
@@ -66,7 +66,7 @@ não prova qual nível foi aplicado.
 [Resolução de modelos](https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.55/src/sse/services/model.ts) ·
 [Construção do corpo upstream](https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.55/open-sse/handlers/chatCore/upstreamBody.ts) ·
 [GPT-5.6 Luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna) ·
-[Ensaio anterior](../arquivo-historico/relatorios/amkl-adr-062.md)
+[Ensaio anterior](amkl-adr-062.md)
 
 ## B e C — rotas pagas documentadas
 
@@ -82,7 +82,7 @@ não prova qual nível foi aplicado.
   e a janela de execução a 3.600 s. Configurar chave, mudar alias ou baixar
   a saída não resolve o conjunto de bloqueios.
   [Catálogo OmniRoute](https://github.com/cheaper-inference/OmniRoute/blob/release/v3.8.55/docs/reference/PROVIDER_REFERENCE.md) ·
-  [Atestação ADR-062](../arquivo-historico/relatorios/amkl-adr-062.md)
+  [Atestação ADR-062](amkl-adr-062.md)
 - **OpenRouter direto.** É o candidato mais próximo do código existente.
   O catálogo fixo do LOOP já aceita sua API de Chat Completions. A
   inspeção pública sem credencial retornou os dois IDs, o tag `openai`,
@@ -189,7 +189,7 @@ bloqueia continuidade e nenhuma operação admitida é repetida.
   sintéticas reais foi iniciada. As evidências anteriores do ADR-062
   permanecem como histórico.
 
-O [patch proposto](examples/openrouter-generation-preflight-proposta.patch)
+O [patch proposto](../evidencias-versionadas/patches-gateway/openrouter-generation-preflight-proposta.patch)
 está **sem aplicação**. Mostra o ponto de extensão no adaptador existente
 mantendo o bloqueio sem evidência. Para habilitar um alvo, a verificação
 deve vincular ao plano congelado a capacidade publicada e conferida para

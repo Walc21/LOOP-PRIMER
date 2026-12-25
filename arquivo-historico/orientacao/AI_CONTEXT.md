@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
-- Baseline da última sessão: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
-- Inventário: 503 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (920880 bytes; SHA-256 `cd1302f0b104d86d`).
+- Fingerprint atual das fontes: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
+- Baseline da última sessão: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
+- Inventário: 420 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (939818 bytes; SHA-256 `2ed021f478f107c9`).
 
 ## Estado e limites atuais
 
@@ -30,12 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 241.
-- `session-18e496d59cf9f2ea0f54` — ADR-128: loop-primer lê o catálogo vivo do OmniRoute 20128 e substitui modelos perdidos antes de congelar o plano
-  - mudança: Novo omniroute_catalog.py classifica modelos selecionáveis, apelidos e rotas dinâmicas, e escolhe substitutos preservando a independência entre produção e avaliação
-  - decisão: Substituição só antes do plano; durante a execução permanece a recusa sem fallback
-  - risco: Constar no catálogo não prova saída estruturada nem identidade reportada; provedores além de chatgpt/ não foram exercitados com inferência
-  - próximo: Com autorização, enviar uma chamada curta por provedor para conferir identidade e saída estruturada
+- Sessões estruturadas registradas: 242.
 - `session-040ae6f0069554b26de8` — ADR-128: teste real por provedor e correção da reação a provedor indisponível no OmniRoute
   - mudança: Erros repassados pelo OmniRoute distinguem modelo inexistente, provedor sem login ou configuração e chave do gateway recusada
   - risco: cu e ollama tiveram só um modelo testado; os demais modelos deles não foram exercitados
@@ -43,6 +38,9 @@
 - `session-7948965f01da3946353d` — ADR-129: loop-primer escolhe arquivos pela janela do gerenciador de arquivos do desktop
   - mudança: Fonte .tex e JSONs de configuração AMKL e política matemática abrem a janela do desktop via zenity e portal, com caminho digitado como alternativa
   - risco: A seleção com clique foi exercitada com substituto da janela, não por uma pessoa
+- `session-ecf2424127f3b787b0c5` — ADR-130: tentativas encerradas, ensaios e documentos sem uso movidos para o acervo histórico
+  - mudança: 86 tentativas do runner, replays P2520, ingestões M3, smokes M6, ensaios e três checkouts do OmniRoute saíram de runtime/ para arquivo-historico/local/
+  - risco: Tentativa arquivada só passa na auditoria M13 com o bind mount do runbook; a demo d45eb426 exige também o código do commit 7eddb4f
 
 ## Roteamento obrigatório por escopo
 

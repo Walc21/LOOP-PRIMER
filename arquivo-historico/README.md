@@ -11,8 +11,8 @@ A instalação, a preparação e a execução de novas runs estão no
 
 A reorganização transferiu 35 lotes locais e quatro grupos de evidências
 publicadas, com 3.482 arquivos ao todo. A etapa seguinte transferiu 29
-documentos de planejamento, trabalho e diagnóstico. O índice lista 60
-tentativas do runner e dos replays P2520 que mantêm suas raízes originais.
+documentos de planejamento, trabalho e diagnóstico. O índice lista 101
+tentativas do runner e dos replays P2520, arquivadas pelo ADR-130.
 
 | Pasta | Conteúdo |
 | --- | --- |
@@ -25,11 +25,12 @@ tentativas do runner e dos replays P2520 que mantêm suas raízes originais.
 | [`local/divisibilidade/`](local/divisibilidade) | Preparações de manuscrito, registros de compilação e pacote histórico da primeira promoção, com PDF, HTML e ZIP. |
 | [`local/ensaios-do-juri/`](local/ensaios-do-juri) | Sondagens históricas de ordem cega e suas saídas. |
 | [`local/validacao-offline/`](local/validacao-offline) | Evidência sintética gerada para testar a reorganização. |
+| [`local/execucoes/`](local/execucoes) | Tentativas do runner, replays, ingestões M3, smokes M6, ensaios e snapshots de monitoramento. |
 | [`local/arrumar-workers/`](local/arrumar-workers/README.md) | Logs de acompanhamento, snapshots e inventário das execuções da branch. |
 
 ## Como consultar
 
-1. Use o [relatório das três promoções](../docs/execucoes/relatorio-tres-promocoes.md)
+1. Use o [relatório das três promoções](relatorios/execucoes/relatorio-tres-promocoes.md)
    para localizar as versões publicadas e suas auditorias.
 2. Para uma tentativa antiga, abra a raiz apontada pelo índice. Consulte
    `outcome.json` para o desfecho, `logs/` para eventos operacionais,
@@ -43,20 +44,20 @@ repositório. O [MVP Qwen](evidencias-versionadas/local-qwen-mvp/README.md)
 inclui um exemplo auditado de `REJECT` e um pacote público com quatro
 tentativas.
 
-## Raízes preservadas
+## Execuções arquivadas
 
-O índice abrange tentativas em `runtime/local-full-cycle/`, replays P2520,
-ingestões M3 e smokes M6. O runner procura esses registros pelo caminho
-canônico, e alguns recibos M6 vinculam o caminho absoluto da proposta.
-Esses registros continuam em suas raízes para inspeção e auditoria. Três
-checkouts diagnósticos antigos também permanecem em sua custódia, com suas
-dependências e manifestos. O índice aponta para os três.
+Em 25 de dezembro de 2026, as 86 tentativas do runner, os replays P2520, as
+ingestões M3, os smokes M6 e três checkouts diagnósticos saíram de `runtime/` para
+`local/`, com os mesmos nomes. Uma run nova continua gravando em `runtime/`.
+A auditoria exige apresentar a tentativa no caminho antigo, sem movê-la de volta:
+veja o [runbook](../docs/runbook.md#consultar-e-auditar-tentativas-arquivadas).
 
 Código, configuração, schemas, entradas, corpus, fixtures e diretórios
 operacionais seguem em seus caminhos. Uma referência que apareça em um
 histórico gerado ou em uma cópia datada pode usar o caminho anterior. O
 mapa de procedência ajuda a localizar o lote correspondente.
 
+[Tentativas no acervo, ADR-130](../docs/decisions.md#adr-130--tentativas-encerradas-no-acervo-histórico) ·
 [Política de reorganização, ADR-097](../docs/decisions.md#adr-097--acervo-histórico-local) ·
 [Operação independente do acervo, ADR-098](../docs/decisions.md#adr-098--operação-independente-do-acervo)
 

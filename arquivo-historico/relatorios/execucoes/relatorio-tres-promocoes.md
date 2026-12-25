@@ -65,28 +65,28 @@ A tentativa promovida de congruências passou pelo lote do W32 e concluiu com um
 
 As evidências locais da segunda execução ficam no checkout operacional `segunda-execucao-verdadeira`. Os links para `runtime/` dependem da disponibilidade dessas raízes no mesmo ambiente. A fonte versionada do segundo champion também está no repositório. [Fonte versionada][segunda-tex]
 
-[primeira-decisao]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/tentativas/attempt-a4b1832f-312c-4914-b708-df709a910396/outcome.json
-[primeira-html]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/relatorio-ciclo-divisibilidade.html
-[primeira-inventario]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/LEIA-ME.md
-[primeira-pdf]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/champion-divisibilidade.pdf
-[primeira-tex]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade/champion-v0001.tex
-[primeira-zip]: ../../arquivo-historico/local/divisibilidade/loop-primer-ciclo-real-divisibilidade.zip
+[primeira-decisao]: ../../local/divisibilidade/loop-primer-ciclo-real-divisibilidade/tentativas/attempt-a4b1832f-312c-4914-b708-df709a910396/outcome.json
+[primeira-html]: ../../local/divisibilidade/loop-primer-ciclo-real-divisibilidade/relatorio-ciclo-divisibilidade.html
+[primeira-inventario]: ../../local/divisibilidade/loop-primer-ciclo-real-divisibilidade/LEIA-ME.md
+[primeira-pdf]: ../../local/divisibilidade/loop-primer-ciclo-real-divisibilidade/champion-divisibilidade.pdf
+[primeira-tex]: ../../local/divisibilidade/loop-primer-ciclo-real-divisibilidade/champion-v0001.tex
+[primeira-zip]: ../../local/divisibilidade/loop-primer-ciclo-real-divisibilidade.zip
 [segunda-decisao]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/local-full-cycle/attempt-6d84492f-b557-41d9-a448-d03fcd2e3d88/outcome.json
 [segunda-doc]: divisibilidade/README.md
 [segunda-html]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/segunda-execucao-divisibilidade.YE2Irc7O/relatorio-segunda-execucao.html
 [segunda-pdf]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/segunda-execucao-divisibilidade.YE2Irc7O/champion-divisibilidade.pdf
 [segunda-tex]: divisibilidade/champion-v0001.tex
 [segunda-m13]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/segunda-execucao-divisibilidade.YE2Irc7O/auditoria-m13.json
-[terceira-decisao]: ../../runtime/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/outcome.json
-[terceira-plano]: ../../runtime/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/run-plan.json
-[terceira-cadeia]: ../../runtime/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/state/formal/ingest-a2a65b7e93df98d0f842366a68410c431ad2de66b614c1c16e766f9e5cc58946/cycles/c0000/revisions-W32.json
-[terceira-juri]: ../../runtime/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/state/evaluations/ingest-a2a65b7e93df98d0f842366a68410c431ad2de66b614c1c16e766f9e5cc58946/c0000/evaluation.json
-[terceira-tex]: ../../runtime/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/versions/champion/v0001/latex-source/paper.tex
+[terceira-decisao]: ../../local/execucoes/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/outcome.json
+[terceira-plano]: ../../local/execucoes/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/run-plan.json
+[terceira-cadeia]: ../../local/execucoes/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/state/formal/ingest-a2a65b7e93df98d0f842366a68410c431ad2de66b614c1c16e766f9e5cc58946/cycles/c0000/revisions-W32.json
+[terceira-juri]: ../../local/execucoes/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/state/evaluations/ingest-a2a65b7e93df98d0f842366a68410c431ad2de66b614c1c16e766f9e5cc58946/c0000/evaluation.json
+[terceira-tex]: ../../local/execucoes/local-full-cycle/attempt-eecd6181-2a1a-4348-897e-f03d915c883f/versions/champion/v0001/latex-source/paper.tex
 [pareto-original]: /home/victor/.codex/worktrees/segunda-execucao-verdadeira/repositorio/runtime/local-full-cycle/attempt-09edb44d-ffcd-41be-9f6d-e0aec48a47bd/outcome.json
 [reteste-terra]: /home/victor/.codex/worktrees/terceira-execucao-reteste/repositorio/runtime/terceira-execucao-congruencias-reteste/relatorio-consolidado.md
-[catalogo-w33]: ../../runtime/local-full-cycle/attempt-0917b623-dc6d-47bd-82de-0ef89f2d0c58/outcome.json
-[catalogo-w32]: ../../runtime/local-full-cycle/attempt-88b68af0-d68c-4883-83d3-e260d3955fe3/outcome.json
-[primeiro-post-direto]: ../../runtime/local-full-cycle/attempt-40eb2a76-33a3-4670-acf3-918b18f49db2/outcome.json
-[adrs]: ../decisions.md#adr-072--verificação-de-disponibilidade-do-omniroute
-[adrs-correcoes]: ../decisions.md#adr-094--diagnósticos-lean-estruturados-e-orientação-de-revisão-em-s30
-[historico]: ../AI_HISTORY.md
+[catalogo-w33]: ../../local/execucoes/local-full-cycle/attempt-0917b623-dc6d-47bd-82de-0ef89f2d0c58/outcome.json
+[catalogo-w32]: ../../local/execucoes/local-full-cycle/attempt-88b68af0-d68c-4883-83d3-e260d3955fe3/outcome.json
+[primeiro-post-direto]: ../../local/execucoes/local-full-cycle/attempt-40eb2a76-33a3-4670-acf3-918b18f49db2/outcome.json
+[adrs]: ../../../docs/decisions.md#adr-072--verificação-de-disponibilidade-do-omniroute
+[adrs-correcoes]: ../../../docs/decisions.md#adr-094--diagnósticos-lean-estruturados-e-orientação-de-revisão-em-s30
+[historico]: ../../../docs/AI_HISTORY.md

@@ -248,6 +248,30 @@ Preserve o plano e os recibos da tentativa interrompida. O
 [guia Luna](amkl-omniroute-luna-local.md) explica a admissão, os recibos e as
 condições de reconciliação.
 
+### Consultar e auditar tentativas arquivadas
+
+Tentativas encerradas ficam em `arquivo-historico/local/execucoes/local-full-cycle/`
+([ADR-130](decisions.md#adr-130--tentativas-encerradas-no-acervo-histórico)), e o
+[índice](../arquivo-historico/INDICE.md) lista cada uma com seu desfecho. Para ler
+relatórios, logs e versões, abra os arquivos ali mesmo.
+
+`status`, `--watch` e a auditoria M13 procuram a tentativa em `runtime/`, e os recibos
+gravam esse caminho. Apresente o acervo no caminho antigo só durante o comando:
+
+```bash
+mkdir -p runtime/local-full-cycle
+unshare -rm sh -c 'mount --bind arquivo-historico/local/execucoes/local-full-cycle runtime/local-full-cycle &&
+  exec .venv/bin/python scripts/m13_system_check.py --verify-root "runtime/local-full-cycle/$1" --run-id "$2"' \
+  sh "$ATTEMPT_ID" "$RUN_ID"
+```
+
+A montagem existe só dentro do comando e nada muda de lugar. Use isso apenas para
+leitura: não inicie nem retome uma run sobre o acervo. Uma tentativa arquivada também
+não serve de origem para `--maintenance-from` sem voltar a `runtime/local-full-cycle/`.
+
+Para arquivar uma tentativa nova, confirme que ela terminou, mova a pasta inteira para o
+acervo e acrescente a linha dela no índice.
+
 ## Outras seleções de inferência AMKL
 
 Os [templates de inferência](templates-entrada.md#yaml-de-inferência-amkl)
