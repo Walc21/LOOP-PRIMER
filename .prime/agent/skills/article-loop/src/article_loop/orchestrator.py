@@ -52,6 +52,7 @@ class Orchestrator:
         if not self.root.is_dir():
             raise OrchestrationError("root must be a regular existing directory")
         self.adapter = adapter
+        self._verified: dict[str, list[bytes]] = {}
 
     def _run(self, run_id: str) -> str:
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id) or run_id in {".", ".."}:
@@ -118,8 +119,17 @@ class Orchestrator:
         # Status projection must never create an orchestration directory merely
         # because an observer asks about an M2-only or absent run.
         result = []
+        verified = self._verified.get(run)
+        lines: list[bytes] = []
         for line in journal_lines(self.root, "state", "orchestration", self._run(run),
                                   "journal.jsonl", unsafe=OrchestrationError):
+            # The same bytes after the same prefix already passed every check below (ADR-135).
+            position = len(lines)
+            lines.append(line)
+            if verified is not None and position < len(verified) and line == verified[position]:
+                result.append(json.loads(line))
+                continue
+            verified = None
             if not line.endswith(b"\n"):
                 raise OrchestrationError("partial orchestration journal")
             try:
@@ -144,6 +154,7 @@ class Orchestrator:
             self._validate_event(item["event_type"], item["payload"])
             if any(x["idempotency_key"] == item["idempotency_key"] for x in result): raise OrchestrationError("duplicate journal idempotency key")
             result.append(item)
+        self._verified[run] = lines
         return result
 
     @staticmethod

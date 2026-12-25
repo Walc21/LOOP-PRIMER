@@ -2516,3 +2516,14 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Mostrar a causa original de uma parada no júri e corrigir a conferência do ADR-133.
 - Validar offline com as respostas recusadas reais, sem inferência. Falta confirmar em uma
   run nova, autorizada pelo usuário.
+
+## ADR-135 — Ciclo mais rápido e com menos tokens
+
+- Medir runs reais e separar espera por modelo, trabalho local e tokens por chamada.
+- Despachar ao mesmo tempo os produtores de um ciclo e, depois, os três jurados, com
+  as mesmas mensagens e a mesma ordem de entrega. O limite fica congelado no plano, e
+  `--concurrency 1` conserva a execução em série.
+- Eliminar trabalho local repetido sem relaxar hash, `fsync` ou releitura de arquivos.
+- Escrever o texto do manuscrito em UTF-8 literal nas mensagens, com hashes inalterados.
+- Comparado offline: mensagens, decisões e auditoria iguais antes e depois. Reverter o que
+  mudar o funcionamento. Falta medir em uma run nova, autorizada pelo usuário.

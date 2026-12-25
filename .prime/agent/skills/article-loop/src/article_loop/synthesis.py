@@ -5,7 +5,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
 from .activation import CHILDREN, DEPARTMENTS
 import jsonschema
-from .prompts import PromptContractError, validate_output
+from .prompts import PromptContractError, _schema_hash, validate_output
+from .pure_cache import once
 from .schema_validation import validator
 from .store import DurableStore, IntegrityError
 from .state_machine import State
@@ -141,7 +142,7 @@ def _m6_receipt(root: Path,run_id: str,receipt: Mapping[str,Any],schema: str,*,s
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode): raise SynthesisError("M6 receipt is not a regular file")
     raw=expected.read_bytes()
     if _sha(raw)!=digest: raise SynthesisError("M6 receipt bytes do not match hash")
-    try: value=json.loads(raw); validate_output(root,schema,value)
+    try: value=json.loads(raw); once((digest,_schema_hash(Path(root),schema)),lambda: validate_output(root,schema,value))
     except (json.JSONDecodeError,PromptContractError) as e: raise SynthesisError("M6 receipt schema is invalid") from e
     if sender is not None and receipt.get("sender_role")!=sender: raise SynthesisError("M6 receipt sender differs")
     return dict(value),raw

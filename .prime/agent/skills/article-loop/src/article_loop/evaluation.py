@@ -9,6 +9,7 @@ import shutil
 import stat
 import tempfile
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -17,6 +18,7 @@ import yaml
 
 from .gates import verify_gate_report
 from .ingestion import _directory_hash, _fsync_dir
+from .pure_cache import yaml_load
 from .schema_validation import validator
 from .state_machine import State
 from .store import DurableStore
@@ -128,7 +130,7 @@ def load_rubric(root: Path) -> dict[str, Any]:
     """Load and validate the evaluation rubric configuration."""
     rubric_path = root / "config/rubrics/evaluation.yaml"
     try:
-        data = yaml.safe_load(rubric_path.read_text(encoding="utf-8"))
+        data = yaml_load(rubric_path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         raise EvaluationError(f"failed to load evaluation rubric: {exc}") from exc
     if not isinstance(data, dict) or "dimensions" not in data:
@@ -1050,6 +1052,7 @@ def evaluate_candidate(
     extra_juror_adapters: Mapping[str, Any] | None = None,
     extra_meta_adapter: Any | None = None,
     can_extra_judge: Callable[[], bool] | None = None,
+    run_jurors: Callable[[Sequence[Callable[[], Any]]], Sequence[Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute the canonical blind evaluation and meta-review pipeline for M8.
 
@@ -1468,7 +1471,7 @@ def evaluate_candidate(
         seen_verdict_ids: set[str] = set()
 
         # 7. Execute A/B and B/A presentations for all 3 jurors
-        for juror_id, specialty, _ in JUROR_SPECIALTIES:
+        def judge(juror_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
             adapter = adapters.get(juror_id)
             if not adapter:
                 raise EvaluationError(f"missing adapter for juror: {juror_id}")
@@ -1506,7 +1509,12 @@ def evaluate_candidate(
                 bundle=bundle,
                 seen_verdict_ids=seen_verdict_ids,
             )
+            return val_v_ab, val_v_ba
 
+        # Jurors never see each other's answers; ``run_jurors`` may overlap their calls (ADR-135).
+        pending = [partial(judge, juror_id) for juror_id, _, _ in JUROR_SPECIALTIES]
+        judged = (task() for task in pending) if run_jurors is None else run_jurors(pending)
+        for (juror_id, specialty, _), (val_v_ab, val_v_ba) in zip(JUROR_SPECIALTIES, judged, strict=True):
             for v in (val_v_ab, val_v_ba):
                 v_bytes = _json(v)
                 verdict_hashes[v["verdict_id"]] = _sha(v_bytes)

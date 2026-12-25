@@ -4957,3 +4957,51 @@ passam; a do W22 não pôde ser refeita sem os itens de revisão do ciclo, e seu
 registrado era a justificativa longa. Falta confirmar o Claude pelo Antigravity em uma run real.
 
 Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
+
+## ADR-135 — Ciclo mais rápido e com menos tokens
+
+**Status:** Aceito. **Data:** 2026-12-25. Estende os ADRs 119 e 120.
+
+**Problema.** Nas tentativas `attempt-64dc9bdf` e `attempt-28c6f526`, 95% do tempo foi espera
+pelas respostas dos modelos, uma chamada de cada vez. Os produtores de um ciclo somavam de
+102 a 137 s, embora o mais lento levasse de 40 a 59 s. O trabalho local, cerca de 8 s por
+ciclo, vinha quase todo de repetição: revalidar os mesmos schemas, reler os mesmos YAML,
+conferir de novo linhas já conferidas e redesenhar as mesmas fontes a cada compilação LaTeX.
+Nas mensagens, cada letra acentuada do manuscrito ia como `\uXXXX`, que custa vários tokens.
+
+**Decisão.**
+
+1. **Chamadas simultâneas.** Na revisão de TeX com `--context-only`, os produtores de um ciclo
+   são despachados juntos. O mesmo vale para W21 e W22, quando há pedidos técnicos, e para os
+   três jurados. Nenhum deles lê a resposta de outro da mesma fase. Só a espera se sobrepõe:
+   `lanes.py` deixa uma faixa por vez executar código local, e os resultados são entregues na
+   ordem da execução em série. Cada jurado continua fazendo A/B e depois B/A.
+2. **Limite congelado.** O plano grava `concurrency` (padrão 4, máximo 8), e o orçamento usa o
+   mesmo número. Planos sem o campo, o caminho AMKL e a captura de respostas brutas continuam
+   em série. `--concurrency 1` conserva a execução em série em uma tentativa nova.
+3. **Fila por modelo.** A espera do ADR-119 passa a ter até `concurrency` vagas por modelo.
+   Uma tentativa em série continua usando só a primeira.
+4. **Trabalho local.** O processo lembra o resultado de verificações puras pelo conteúdo exato:
+   schema, YAML, recibo e linha de journal. Os arquivos continuam sendo lidos do disco a cada
+   uso, falhas não são lembradas e qualquer byte diferente refaz a verificação. As fontes que
+   o TeX gera ficam em uma pasta do processo. Uma fonte `.tex` que traga ou grave arquivos de
+   fonte não compartilha essa pasta.
+5. **Texto literal.** Nas rotas de geração pela janela, as mensagens dos workers e dos jurados
+   levam o manuscrito em UTF-8. Caracteres invisíveis continuam escapados. O valor JSON é o
+   mesmo, e hashes e identidades seguem calculados sobre a forma canônica ASCII.
+
+**O que não muda.** Modelos, esforço, rubrica, prompts, número de chamadas, gates, júri cego,
+Pareto, STOP, `fsync` e cadeia de hashes. Não há repetição de chamada.
+
+**Custo aceito.** Quando uma falha encerra a run, as chamadas já enviadas terminam e guardam
+seus recibos. Com o padrão, podem ser até três a mais que na execução em série. Um provedor
+com limite de chamadas simultâneas pode recusar; nesse caso, use `--concurrency 1`.
+
+**Evidência.** Offline, com backend simulado e um manuscrito real, a versão anterior e a nova
+fizeram as mesmas 24 chamadas em dois ciclos e chegaram à mesma decisão. O conteúdo decodificado
+das mensagens é igual, exceto pelo hash do manifesto promovido, que já variava entre duas
+execuções da versão anterior, e pelo limite de saída, recalculado sobre a entrada menor. O
+trabalho local dos dois ciclos caiu de 31,8 s para 8,3 s, e a entrada, de 168,0 mil para
+148,6 mil tokens (`o200k_base`). Com 4 s de espera simulada por produtor e 2 s por jurado,
+os dois ciclos passaram de 97,8 s para 31,4 s. O ganho de tokens depende do idioma: em inglês
+é pequeno. Falta medir em uma run real.
