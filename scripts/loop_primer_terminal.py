@@ -853,6 +853,8 @@ def describe_outcome(session, code, outcome, attempt):
                          f"{window['needed']}.", "Escolha um modelo com janela maior."]
             elif names:
                 lines.append(f"Recusado: {', '.join(names)}")
+        if correction.get("structured_output") is True:
+            lines.append("O modelo não aceita o formato de resposta que a run exige.")
         if correction.get("provider_unavailable") is True:
             lines.append("O provedor não está configurado no OmniRoute.")
         if correction.get("after_dispatch") is True:

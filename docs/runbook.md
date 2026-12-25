@@ -196,6 +196,9 @@ inclusive as rotações. Por ciclo, mostra transições, ativações, chamadas
 e rejeições de schema, pacotes departamentais e gates. Para uma resposta
 rejeitada com cópia privada, o relatório traz o locator, o hash e se
 houve truncamento. O conteúdo bruto permanece no arquivo de origem.
+Quando só a forma da resposta foi ajustada (ADR-134), o log traz o evento
+`inference_normalized_output`, e o original fica em
+`state/inference/<run>/normalized/`.
 O monitor acompanha o lock e o desfecho da execução, sem iniciar o
 runner nem escrever na árvore da tentativa.
 

@@ -265,6 +265,30 @@ class RoutedEvaluationTests(unittest.TestCase):
                 "evidence_locator": "divergences",
             })
 
+    def test_overlong_review_text_is_cut_without_changing_the_judgment(self):
+        """ADR-134: a long citation must not discard a whole jury answer."""
+        self.fixture()
+        self.evaluate(allow_test_doubles=True)
+        jury = next(call for call in self.backend.calls if call.requested_output_schema == JURY_SCHEMA)
+        verdicts = [self.runtime.store.output_for_receipt(receipt)["document"]
+                    for receipt in self.runtime.store.receipts()
+                    if receipt["requested_output_schema"] == JURY_SCHEMA]
+        payload = {key: verdicts[0][key] for key in MODEL_FIELDS[JURY_SCHEMA]}
+        notes = []
+        judged = compose_judgment(self.f.root, jury, {
+            **payload, "evidence_locators": ["document_0000.tex: " + "trecho " * 60, "outro"]}, notes=notes)
+        self.assertEqual(notes, ["evidence_locators"])
+        self.assertEqual(len(judged["evidence_locators"]), 1)
+        self.assertLessEqual(len(judged["evidence_locators"][0]), 160)
+        for field in MODEL_FIELDS[JURY_SCHEMA] - {"evidence_locators"}:
+            self.assertEqual(judged[field], payload[field])
+        with self.assertRaises(InferenceOutputError):
+            compose_judgment(self.f.root, jury, {**payload, "evidence_locators": [], "outcome": "winner"})
+        meta = compose_judgment(self.f.root, self.backend.calls[-1], {
+            "verdict": "veto", "explanation": "Falha na prova. " * 40, "evidence_locator": "divergences"})
+        self.assertTrue(meta["vetoed"] and meta["veto_reason"].endswith("…"))
+        self.assertLessEqual(len(meta["explanation"]), 256)
+
     def test_extra_judgment_resolves_inconclusive_round_and_audits_end_to_end(self):
         from control.test_local_loopback_full_cycle import runner
         from article_loop.budget import BudgetLimits

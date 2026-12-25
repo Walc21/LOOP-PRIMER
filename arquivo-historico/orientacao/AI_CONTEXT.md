@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
-- Baseline da última sessão: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
+- Fingerprint atual das fontes: `6d96530a6e122840aa3a934d1101282450bae4e999911a3cf97f6851f226e8c6`
+- Baseline da última sessão: `6d96530a6e122840aa3a934d1101282450bae4e999911a3cf97f6851f226e8c6`
 - Inventário: 421 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (947608 bytes; SHA-256 `965d2ef2a36c98d1`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (950431 bytes; SHA-256 `05d30f44117e5f3d`).
 
 ## Estado e limites atuais
 
@@ -30,14 +30,14 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 245.
-- `session-ffaceaf6b9b7c3613419` — ADR-131: loop-primer com busca de modelos e barra de rolagem, Esc volta à página anterior e menu ao fim da run (modelos, documentos, reiniciar, limites, chave, sair). Suíte completa: 1051 testes, 0 falhas, 14 pulados; após o último ajuste, 87 testes relaciona…
+- Sessões estruturadas registradas: 246.
 - `session-ae63058dc0c3fb8bfcb4` — ADR-132: respostas de agy/ servidas por antigravity deixam de ser recusadas por identidade, e aliases do mesmo provedor formam um só grupo de independência.
   - mudança: gateway_evidence.py: omniroute_reported_provider() traduz agy, fb e gld; omniroute_identities() aceita planos anteriores só para leitura.
   - decisão: ADR-132: a tabela contém só equivalências comprovadas no OmniRoute 3.8.55; nome desconhecido falha fechado.
   - risco: fb e gld foram confirmados só no código do gateway; agy foi confirmado também em resposta real anterior. Nenhuma inferência nova foi feita.
   - próximo: Confirmar em uma run nova, autorizada pelo usuário, que a resposta de agy/ é aceita.
 - `session-c083efc47a38df7d69ef` — ADR-133: o preparo context-only congela a janela de contexto que o catálogo do OmniRoute informa para cada modelo, no lugar de 82.768 fixos; se a conta de um token por byte não couber, mede a dois bytes por token; o terminal explica o bloqueio e sugere trocar…
+- `session-0fc0730965b37cf3eece` — ADR-134: Claude do Antigravity recebe o schema na mensagem de sistema; defeitos de forma são acertados com original preservado; causa do júri legível; conferência do ADR-133 corrigida
 
 ## Roteamento obrigatório por escopo
 

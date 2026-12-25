@@ -4905,3 +4905,55 @@ janela e o tamanho necessário, e o terminal sugere trocar os modelos. Antes apa
 ciclo, com o alerta `inference_context_blocked`.
 
 Planos já congelados não mudam. As tentativas bloqueadas não são retomadas.
+
+## ADR-134 — Resposta estruturada: rota sem schema no transporte e defeitos de forma
+
+**Status:** Aceito. **Data:** 2026-12-25. Estende os ADRs 069 e 112 e corrige o ADR-133.
+
+**Problema.** Em 2026-12-25 a tentativa `attempt-ca9f3f18` mostrou quatro workers com
+`schema_invalid` e parou no júri. Eram duas causas independentes:
+
+- **A parada.** `agy/claude-opus-5-5-medium` respondeu HTTP 400: `tool_choice: type "tool"
+  and "any" are not supported for this model`. O Antigravity transforma o JSON Schema em
+  chamada obrigatória de ferramenta, que esses modelos Claude não aceitam. Nos registros do
+  gateway, toda chamada desses modelos sem schema foi aceita, e a única com schema foi
+  recusada.
+- **As recusas.** As sete de workers entre 22 e 25 de dezembro eram respostas `no_op`
+  completas, com `justification` acima de 500 caracteres. O schema reduzido do transporte
+  não leva `maxLength`, e a instrução só informava o mínimo. O modelo era avaliado por um
+  limite que não conhecia. Uma recusa dessas descarta o parecer do papel, mas não para a run.
+  No mesmo período, um voto do júri foi recusado só pela citação acima de 160 caracteres.
+
+**Decisão.**
+
+1. Para modelos Claude por `agy/` ou `antigravity/`, o pedido segue sem `response_format`.
+   O schema completo vai na mensagem de sistema; os pedidos do júri já o traziam. A
+   validação da resposta não muda. As demais rotas continuam com o schema no transporte.
+2. A instrução dos workers lista os limites que o transporte omite, lidos do próprio schema.
+3. Antes da validação, o sistema acerta só defeitos de forma: corta `justification`, a
+   citação e a explicação do júri no limite; troca um `unified_diff` vazio por `no_op`;
+   e retira de `requested_validations` frases longas demais para ser um ID de gate. Se o
+   campo faltar, vale a lista vazia, exceto no W22. Uma frase que cite `correctness_math`
+   continua recusada, por ser ambígua.
+4. O corte é registrado em `inference_normalized_output` e no campo `normalized` do evento
+   do recibo. A resposta original fica intacta em `state/inference/<run>/normalized/`, e o
+   recibo mantém o hash dela.
+5. O diagnóstico de uma recusa aponta o defeito dentro da operação escolhida, em vez de
+   `oneOf:patch_or_operations`. O resultado da run traz o erro original que o júri
+   encapsulava, e uma recusa ao schema aparece no terminal como modelo a trocar.
+
+**O que não muda.** Nenhum limite foi ampliado. Edições, vereditos, notas, vencedor,
+confiança, claims e pareceres por enunciado nunca são ajustados: um defeito neles recusa a
+resposta. Não há repetição de chamada nem reparo por outro modelo.
+
+**Correção do ADR-133.** A estimativa de dois bytes por token era aceita na preparação, mas a
+conferência do corpo ainda exigia um byte por token e barrava a chamada antes do envio.
+Agora o limite acompanha a estimativa quando o pedido só cabe na janela por ela.
+
+**Evidência.** As 101 respostas de workers recusadas e guardadas foram reprocessadas offline.
+Com o contrato da run mais recente, 72 passam. Restam 29, quase todas de formatos antigos que
+o transporte atual já impede. Das sete recusas de 22 a 25 de dezembro, seis
+passam; a do W22 não pôde ser refeita sem os itens de revisão do ciclo, e seu único defeito
+registrado era a justificativa longa. Falta confirmar o Claude pelo Antigravity em uma run real.
+
+Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.

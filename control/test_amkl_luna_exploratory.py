@@ -14,14 +14,16 @@ import yaml
 from control.test_m125_inference_routing import M125Base, scientific_payload
 from article_loop.budget import BudgetLedger, BudgetLimits
 from article_loop.gateway_evidence import (
-    LUNA_EXPLORATORY_CONTROL, LUNA_MAX_RUN_COST_MICROUNITS,
+    LUNA_EXPLORATORY_CONTROL, LUNA_MAX_RUN_COST_MICROUNITS, luna_model_group,
+    omniroute_reported_provider, omniroute_schema_in_prompt,
 )
 from article_loop.inference import (
     InferenceResult, InferenceRuntime as _Runtime, provider_failure,
     InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
     InferenceRoutingError, InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry,
-    load_generation_contract, prompt_digest, validate_provider_receipt,
+    load_generation_contract, model_output_schema, prompt_digest, sha256, validate_provider_receipt,
 )
+from article_loop.inference_backends import _luna_http_detail
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
 from control.test_amkl_gateway_policy import json_bytes
 from control.test_amkl_luna_20128 import LUNA_20128_MODELS
@@ -176,14 +178,21 @@ class ExploratoryTransportTests(M125Base):
         self.headers = {"x-omniroute-provider": "chatgpt", "x-omniroute-model": "gpt-6-luna"}
         self.status = 200
         self.finish_reason = "stop"
+        self.answer = scientific_payload()
         self.methods = []
         self.sent_headers = []
         self.posts = []
 
-    def configure(self, *, direct_start=False, skip_luna_catalog=False):
+    def configure(self, *, direct_start=False, skip_luna_catalog=False, producer=None, context_limit=None):
         candidate = (yaml.safe_load(
             (runner.ROOT / "docs/examples/amkl-inference-omniroute-luna-direct.yaml").read_bytes()
         ) if direct_start else document(DECLARED))
+        if producer is not None:
+            candidate["targets"]["producer"].update(
+                model=producer, independence_group=luna_model_group(producer),
+                reported_upstream=omniroute_reported_provider(producer))
+        if context_limit is not None:
+            candidate["targets"]["producer"]["context_limit"] = context_limit
         routing, scope = amkl_inference_policy(candidate, contract_sha256=self.contract)
         registry = ModelRegistry(routing, privacy_mode="scoped_remote")
         self.backend = runner._backends(self.root, registry)["remote_openai_compatible"]
@@ -220,7 +229,7 @@ class ExploratoryTransportTests(M125Base):
         envelope = {
             "object": "chat.completion", "model": self.body_model, "usage": self.usage,
             "choices": [{"index": 0, "finish_reason": self.finish_reason,
-                         "message": {"role": "assistant", "content": json.dumps(scientific_payload())}}],
+                         "message": {"role": "assistant", "content": json.dumps(self.answer)}}],
         }
         response = _Response(json_bytes(envelope))
         response.status = self.status
@@ -309,6 +318,68 @@ class ExploratoryTransportTests(M125Base):
         self.assertEqual(evidence["cost_status"], "unknown")
         self.assertEqual(evidence["cost_attestation"], "none")
         self.assertEqual(self.reservation()["status"], "RECONCILED")
+
+    def test_claude_on_antigravity_receives_the_schema_in_the_system_message(self):
+        # ADR-134: this route answers HTTP 400 to any request that carries a JSON Schema.
+        model = "agy/claude-opus-5-5-medium"
+        self.body_model = "claude-opus-5-5-medium"
+        self.headers = {"x-omniroute-provider": "antigravity", "x-omniroute-model": self.body_model}
+        self.configure(direct_start=True, producer=model)
+        compiled = self.runtime.compile_request(self.request_value)
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        validate_provider_receipt(receipt, self.runtime.store.routes()[0], self.reservation(),
+                                  self.runtime.registry)
+        self.assertEqual(set(self.posts[0]), {"model", "messages", "stream"})
+        self.assertEqual(self.posts[0]["messages"][0]["content"], compiled.system_prompt)
+        schema = json.loads(compiled.system_prompt.rsplit("\n", 2)[1])
+        self.assertEqual(schema, model_output_schema(self.root, self.request_value))
+        self.assertIn('"maxLength":500', compiled.system_prompt)
+        self.assertEqual(self.reservation()["status"], "RECONCILED")
+
+    def test_only_claude_on_antigravity_loses_the_transport_schema(self):
+        for model, expected in (("agy/claude-opus-5-5-low", True), ("antigravity/claude-sonnet-5-5-high", True),
+                                ("no-think/agy/claude-opus-5-5-low", True), ("agy/gemini-helium-medium", False),
+                                ("cc/claude-opus-5-5", False), ("chatgpt/gpt-6-luna", False)):
+            with self.subTest(model=model):
+                self.assertIs(omniroute_schema_in_prompt(model), expected)
+
+    def test_refused_schema_is_named_after_dispatch(self):
+        message = ('[400]: Antigravity upstream error (400): tool_choice: type "tool" and "any" are not '
+                   'supported for this model.')
+        self.assertEqual(self._reject_gateway_call(400, {"message": message}), "gateway_structured_output_refused")
+        self.assertEqual(_luna_http_detail(400, json_bytes({"error": {"message": "[400]: bad request"}})), "http_400")
+
+    def test_request_measured_at_the_dense_estimate_is_still_sent(self):
+        # ADR-133 compiled such a request, but the wire check then refused it before dispatch.
+        self.configure(direct_start=True, context_limit=70_000)
+        self.runtime.registry.context_only = True
+        prompt = "x" * 80_000
+        request = replace(self.request_value, prompt=prompt,
+                          prompt_hash=prompt_digest(prompt, self.request_value.system_prompt))
+        compiled = self.runtime.compile_request(request)
+        self.assertLess(compiled.estimate_tokens, len(prompt))
+        target = self.runtime.registry.target("producer")
+        _, body, _, _ = self.backend._prepare_body(compiled, target)
+        self.assertGreater(len(body), compiled.estimate_tokens)
+        with self.assertRaises(InferenceBackendError):
+            self.backend._prepare_body(replace(compiled, estimate_tokens=len(body) // 2 - 1), target)
+
+    def test_overlong_justification_is_cut_and_the_original_is_kept(self):
+        self.answer["patch_or_operations"] = {"kind": "no_op", "justification": " ".join(f"Item {n} conferido." for n in range(90))}
+        self.configure()
+        result = self.runtime.execute(self.request_value, live=True)
+        receipt = result["receipt"]
+        self.assertEqual(receipt["finish_reason"], "stop")
+        document = self.runtime.store.output_for_receipt(receipt)["document"]
+        text = document["patch_or_operations"]["justification"]
+        self.assertTrue(len(text) <= 500 and text.endswith("…"))
+        self.assertEqual(document["scope"], self.answer["scope"])
+        kept, = (self.runtime.store.inference_dir / "normalized").iterdir()
+        self.assertEqual(sha256(kept.read_bytes()), receipt["response_hash"])
+        self.assertFalse((self.runtime.store.inference_dir / "rejected").exists())
+        events = {item["event_type"]: item["payload"] for item in self.runtime.ledger.logger.read_events()}
+        self.assertEqual(events["inference_normalized_output"]["normalized"], "justification")
+        self.assertEqual(events["inference_receipt"]["normalized"], "justification")
 
     def test_direct_profile_rejects_a_single_message_before_admission(self):
         self.configure(direct_start=True)

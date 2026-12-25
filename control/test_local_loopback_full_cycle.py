@@ -386,6 +386,26 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         self.assertEqual((correction["models"], correction["context"]["limit"]), ([target.model], target.context_limit))
         self.assertIsNone(runner._context_correction(runner.LocalCycleError("other")))
 
+    def test_blocked_cause_names_the_error_the_jury_wrapped(self):
+        def wrapped(original):
+            try:
+                raise runner.LocalCycleError("juror adapter 'juror-math' failed") from original
+            except runner.LocalCycleError as error:
+                return runner._blocked_cause(error)
+
+        failure = runner.InferenceBackendError("BACKEND_FAILURE", "backend returned HTTP 400", sent=True,
+                                               detail="http_400")
+        failure.target_model = "agy/modelo"
+        cause, correction = wrapped(failure)
+        self.assertTrue(cause.endswith("backend returned HTTP 400 (agy/modelo, http_400)"))
+        self.assertIsNone(correction)
+        refused = runner._terminal_gateway_rejection("gateway_structured_output_refused", model="agy/modelo", sent=True)
+        cause, correction = wrapped(refused)
+        self.assertIn("juror-math", cause)
+        self.assertEqual((correction["models"], correction["structured_output"], correction["after_dispatch"]),
+                         (["agy/modelo"], True, True))
+        self.assertEqual(runner._blocked_cause(runner.LocalCycleError("other")), ("other", None))
+
     def test_context_only_plan_freezes_the_window_reported_for_each_model(self):
         for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
             dest = self.root / relative

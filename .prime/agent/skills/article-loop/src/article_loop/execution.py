@@ -23,6 +23,7 @@ from typing import Any, Callable, Mapping
 import jsonschema
 
 from .schema_validation import validator
+from .schema_contract import size_limits
 from .scientific_brief import compile_brief
 from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
@@ -894,6 +895,7 @@ class DualExecutionController:
                         "Inclua ao menos um item em `scope` e um locator em `evidence_locators`. "
                         "Em `requested_validations`, informe [] ou apenas IDs curtos de gate "
                         "(máx. 128 caracteres cada), nunca frases explicativas.\n"
+                        "Limites que o transporte não informa: " + "; ".join(size_limits(payload)) + ".\n"
                     )
                 if manuscript_review:
                     output_instruction += (

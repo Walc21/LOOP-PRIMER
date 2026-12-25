@@ -71,6 +71,31 @@ def describe_schema(schema: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def size_limits(schema: Mapping[str, Any], *, longest: int = 4096) -> list[str]:
+    """ADR-134: the limits that `json_schema_subset_v1` drops, one phrase per bounded field."""
+    out: list[str] = []
+
+    def walk(node: Any, path: str) -> None:
+        if not isinstance(node, Mapping):
+            return
+        limit = node.get("maxLength")
+        if type(limit) is int and limit <= longest and "enum" not in node and "const" not in node:
+            phrase = f"`{path}` até {limit} caracteres"
+            if phrase not in out:
+                out.append(phrase)
+        if "maxItems" in node:
+            out.append(f"`{path}` até {node['maxItems']} itens" + (", sem repetição" if node.get("uniqueItems") else ""))
+        for key in ("oneOf", "anyOf"):
+            for option in node.get(key, ()):
+                walk(option, path)
+        walk(node.get("items"), path + "[]")
+        for name, child in (node.get("properties") or {}).items():
+            walk(child, f"{path}.{name}" if path else name)
+
+    walk(schema, "")
+    return out
+
+
 def _example(node: Mapping[str, Any]) -> Any:
     if "oneOf" in node:
         return _example(node["oneOf"][0])
