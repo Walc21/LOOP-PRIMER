@@ -2457,3 +2457,20 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   nos juízes e meta-revisor.
 
 
+## ADR-128 — Catálogo vivo do OmniRoute e substituição automática
+
+- Ler `GET /v1/models` na porta 20128 em vez do JSON de 62 IDs, classificando
+  selecionáveis, apelidos e excluídos em `omniroute_catalog.py`.
+- Aceitar IDs de múltiplos segmentos e `no-think/`, com o provedor reportado
+  derivado por uma única função.
+- No terminal, converter apelidos e substituir modelos perdidos antes de
+  congelar o plano, preservando a independência entre produção e avaliação.
+- Expor `list-models` no runner e `--maintenance-model` no `prepare`.
+- Validar offline e com um GET autenticado, sem inferência.
+
+## ADR-129 — Escolha de arquivos pela janela do gerenciador de arquivos
+
+- Abrir a janela do desktop em cada pedido de arquivo do `loop-primer`,
+  mantendo o caminho digitado como alternativa e as validações atuais.
+- Validar offline e com a janela real, sem iniciar tentativa.
+

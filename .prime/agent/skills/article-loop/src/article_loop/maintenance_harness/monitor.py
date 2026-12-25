@@ -14,6 +14,7 @@ import time
 from ..amkl.operational import _freeze, _read
 from ..amkl.verification import identity
 from ..blackboard import Blackboard
+from ..gateway_evidence import omniroute_model_parts
 from ..inference import InferenceError
 from ..ingestion import _latex_structurally_valid
 from ..state_machine import State
@@ -43,8 +44,18 @@ class MaintenanceError(ValueError):
     """Invalid maintenance input or evidence."""
 
 
+def policy(model=MODEL):
+    """The single-call authorization frozen in a plan, for one explicit model (ADR-128)."""
+    omniroute_model_parts(model)
+    return {"model": model, "window_seconds": _WINDOW, "calls_per_attempt": 1}
+
+
 def authorized(plan):
-    return plan.get("maintenance") == {"model": MODEL, "window_seconds": _WINDOW, "calls_per_attempt": 1}
+    frozen = plan.get("maintenance")
+    try:
+        return isinstance(frozen, dict) and frozen == policy(frozen.get("model"))
+    except ValueError:
+        return False
 
 
 def _main_tex(path):
@@ -126,7 +137,8 @@ class Maintenance:
             "events": [dict(event, seconds_before=round(now - at, 3))
                        for at, event in self.events if 0 <= now - at <= _WINDOW],
         }
-        incident = {"model": MODEL, "context": context, "attempt": self.root.name,
+        model = self.plan["maintenance"]["model"]
+        incident = {"model": model, "context": context, "attempt": self.root.name,
                     "started_at": datetime.now(timezone.utc).isoformat(), "plan_sha256": identity(self.plan)}
         descriptor = self._write("incident", incident)
         try:
@@ -138,12 +150,12 @@ class Maintenance:
         except (ValueError, RuntimeError):
             return self._finish(descriptor, {"status": "held"})
         try:
-            with wait_for_dispatch(MODEL) if wait_for_dispatch is not None else nullcontext():
+            with wait_for_dispatch(model) if wait_for_dispatch is not None else nullcontext():
                 guard()
                 if ledger is not None:
                     ledger.assert_new_inference_permitted()
-                self._write("dispatch", {"incident_sha256": descriptor, "model": MODEL})
-                diagnosis, usage = diagnose(context)
+                self._write("dispatch", {"incident_sha256": descriptor, "model": model})
+                diagnosis, usage = diagnose(context, model)
         except (OSError, HTTPException, InferenceError, ValueError) as error:
             return self._finish(descriptor, {"status": "unavailable", "error": type(error).__name__})
         result = {"status": "diagnosed", "diagnosis": diagnosis, "usage": usage}

@@ -7,7 +7,7 @@ import os
 import re
 from urllib.parse import urlsplit
 
-from ..gateway_evidence import LUNA_20128_ENDPOINT
+from ..gateway_evidence import LUNA_20128_ENDPOINT, omniroute_served_models
 from ..gateway_isolation import gateway_network_isolated
 from ..inference import _decode_model_content, credential_usable
 
@@ -44,13 +44,13 @@ def _validate(value, attribution, secret):
     return {**value, "reason": reason.strip()}
 
 
-def diagnose(context):
+def diagnose(context, model=MODEL):
     if not gateway_network_isolated():
         raise ValueError("maintenance requires the isolated OmniRoute namespace")
     secret = os.environ.get("OMNIROUTE_API_KEY")
     if not credential_usable(secret):
         raise ValueError("maintenance gateway credential unavailable")
-    payload = {"model": MODEL, "stream": False, "messages": [
+    payload = {"model": model, "stream": False, "messages": [
         {"role": "system", "content": _PROMPT},
         {"role": "user", "content": json.dumps(context, separators=(",", ":"), ensure_ascii=False)},
     ]}
@@ -76,7 +76,7 @@ def diagnose(context):
     if len(raw) > _RESPONSE_LIMIT or secret.encode() in raw:
         raise ValueError("maintenance response rejected")
     result = _decode_model_content(raw.decode())
-    if not isinstance(result, dict) or result.get("model") not in (MODEL, MODEL.removeprefix("chatgpt/")):
+    if not isinstance(result, dict) or result.get("model") not in {model, *omniroute_served_models(model)}:
         raise ValueError("maintenance response model differs")
     choices = result.get("choices")
     if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):

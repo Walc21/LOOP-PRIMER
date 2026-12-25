@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -149,9 +150,13 @@ class TerminalSettingsTests(unittest.TestCase):
         commands = []
         screen = Mock()
 
-        def pick(_screen, _models, choices, *, rejected=()):
-            if rejected:
-                self.assertEqual(rejected, (first_model,))
+        catalog = [first_model, "chatgpt/gpt-5.6-luna", other_model, runner.maintenance_harness.MODEL]
+        picks = []
+
+        def pick(_screen, models, choices, **state):
+            picks.append((list(models), state["replaced"], state["rejected"]))
+            if len(picks) == 2:
+                self.assertNotIn(first_model, choices.values())
                 choices.update(dict.fromkeys(runner.WORKER_ROLES, other_model))
 
         def child(_screen, _title, arguments, key, *, attempt=None):
@@ -177,6 +182,8 @@ class TerminalSettingsTests(unittest.TestCase):
             patch.object(terminal, "save_preset"), patch.object(terminal, "stage_latex"),
             patch.object(terminal, "ask_path", return_value=None),
             patch.object(terminal, "ask_limit", side_effect=[4, 2]) as limits,
+            patch.object(terminal, "load_catalog",
+                         side_effect=lambda _screen, _root, key: (list(catalog), {}, True, key)),
             patch.object(terminal, "pick_models", side_effect=pick) as picker,
             patch.object(terminal, "run_child", side_effect=child),
             patch.object(terminal, "field", return_value="INICIAR") as confirm,
@@ -186,6 +193,9 @@ class TerminalSettingsTests(unittest.TestCase):
                                                                      formal_cooperation=False, manual_lean=False)), 0)
         self.assertEqual([call.kwargs["previous"] for call in limits.call_args_list], [4, 2])
         self.assertEqual(picker.call_count, 2)
+        # The refused model leaves the list and every worker that used it is replaced (ADR-128).
+        self.assertEqual(picks[0], (catalog, {}, ()))
+        self.assertEqual(picks[1], (catalog[1:], dict.fromkeys(runner.WORKER_ROLES, first_model), ()))
         self.assertEqual(ask_key.call_count, 2)
         self.assertEqual(confirm.call_count, 3)
         self.assertEqual([attempt for action, _, attempt in commands if action == "run"],
@@ -207,6 +217,92 @@ class SourcePreparationTests(unittest.TestCase):
             terminal.stage_latex(stage, latex)
             self.assertEqual(list(stage.iterdir()), [stage / "paper.tex"])
             self.assertEqual((stage / "paper.tex").read_bytes(), latex.read_bytes())
+
+
+class FileDialogTests(unittest.TestCase):
+    """ADR-129: the real child process, with a stand-in for the desktop window."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.tex = self.root / "meu artigo é este.tex"
+        self.tex.write_text("x", encoding="utf-8")
+        self.screen = Mock()
+        self.screen.getmaxyx.return_value = (30, 110)
+        self.keys = []
+        self.screen.get_wch.side_effect = lambda: self.keys.pop(0) if self.keys else self.idle()
+        for mock in (patch.object(terminal, "draw"), patch.dict(os.environ, {terminal.API_KEY_ENV: "fixture-secret"})):
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    @staticmethod
+    def idle():
+        time.sleep(0.01)
+        raise terminal.curses.error("no input")
+
+    def dialog(self, script):
+        program = self.root / "zenity"
+        program.write_text("#!/bin/sh\n" + script, encoding="utf-8")
+        program.chmod(0o700)
+        return patch.object(terminal, "file_dialog", return_value=str(program))
+
+    def ask(self, **options):
+        return terminal.ask_path(self.screen, "t", "Arquivo", ".tex", folder=self.root, strict=True, **options)
+
+    def test_choice_is_returned_and_the_window_never_receives_the_key(self):
+        with self.dialog(f"env > '{self.root}/env'; printf '%s\\n' \"$@\" > '{self.root}/args'; echo '{self.tex}'"):
+            self.assertEqual(self.ask(), self.tex)
+        self.assertNotIn("fixture-secret", (self.root / "env").read_text())
+        arguments = (self.root / "args").read_text().splitlines()
+        self.assertIn(f"--filename={self.root}/", arguments)
+        self.assertIn("--file-filter=Arquivos .tex | *.tex *.TEX", arguments)
+        self.screen.timeout.assert_called_with(-1)
+
+    def test_closed_window_can_be_reopened_typed_or_left(self):
+        once = f"[ -e '{self.root}/seen' ] && echo '{self.tex}' && exit 0; touch '{self.root}/seen'; exit 1"
+        with self.dialog(once), patch.object(terminal, "browse_file", wraps=terminal.browse_file) as browse:
+            self.screen.get_wch.side_effect = self.menu("\n")
+            self.assertEqual(self.ask(), self.tex)
+            self.assertEqual(browse.call_count, 2)
+        with self.dialog("exit 1"), patch.object(terminal, "field", return_value=str(self.tex)):
+            self.screen.get_wch.side_effect = self.menu("d")
+            self.assertEqual(self.ask(), self.tex)
+        with self.dialog("exit 1"), self.assertRaises(terminal.Cancelled):
+            self.screen.get_wch.side_effect = self.menu("\x1b")
+            self.ask()
+
+    def menu(self, key):
+        """Answer only the menu: the window poll uses a positive timeout."""
+        def read():
+            if self.screen.timeout.call_args.args[0] == -1:
+                return key
+            return self.idle()
+        return read
+
+    def test_escape_closes_a_window_left_open(self):
+        with self.dialog("exec sleep 30"):
+            self.keys = ["\x1b"]
+            started = time.monotonic()
+            self.assertEqual(terminal.browse_file(self.screen, "t", "Arquivo", ".tex", self.root), "")
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_broken_or_missing_window_falls_back_to_typing(self):
+        with self.dialog("exit 255"), patch.object(terminal, "field", return_value=str(self.tex)) as field:
+            self.assertEqual(self.ask(), self.tex)
+            self.assertIn("não abriu", str(field.call_args))
+        with patch.dict(os.environ, {"DISPLAY": "", "WAYLAND_DISPLAY": ""}):
+            self.assertIsNone(terminal.file_dialog())
+            with patch.object(terminal, "field", return_value=str(self.tex)):
+                self.assertEqual(self.ask(), self.tex)
+
+    def test_wrong_extension_and_symlink_are_refused(self):
+        link = self.root / "link.tex"
+        link.symlink_to(self.tex)
+        for name in (self.root / "zenity", link):
+            with self.subTest(name=name), self.dialog(f"echo '{name}'"), self.assertRaises(terminal.Cancelled):
+                self.screen.get_wch.side_effect = self.menu("\x1b")
+                self.ask()
 
 
 class ModelCatalogAndPickerTests(unittest.TestCase):
