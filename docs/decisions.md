@@ -4826,3 +4826,52 @@ Reiniciar do zero relê a fonte e o catálogo, congela outro plano e cria outra 
 Nenhuma opção retoma ou altera a tentativa anterior, inclusive `UNCERTAIN`, e toda
 execução continua exigindo `INICIAR`. Trocar documentos ou reiniciar do zero descarta o
 vínculo com uma devolução, que vale só para a mesma fonte.
+
+## ADR-132 — Prefixo e nome reportado do mesmo provedor no OmniRoute
+
+**Status:** Aceito. **Data:** 2026-12-25. Altera, no ADR-125 e no ADR-128, a regra de
+que `reported_upstream` é igual ao prefixo do modelo.
+
+Em 2026-12-25 a tentativa `attempt-07550994` parou na primeira resposta de
+`agy/gemini-helium-medium`. O modelo servido era o pedido, mas o cabeçalho
+`X-OmniRoute-Provider` trazia `antigravity` e o plano esperava `agy`, o que gerou
+`PROVIDER_IDENTITY_MISMATCH`. O provedor era o correto.
+
+**O que o gateway informa.** No OmniRoute 3.8.55, o cabeçalho é
+`getProviderAlias(resolveProviderAlias(prefixo))`. O roteador converte `agy` em
+`antigravity` (`open-sse/services/providerAlias.ts`), que não tem alias público
+(`src/shared/constants/providers/oauth.ts`). As duas funções instaladas foram
+executadas isoladamente, sem gateway nem rede, para os 605 prefixos registrados:
+
+| Prefixo | Cabeçalho | Situação |
+|---|---|---|
+| `agy` | `antigravity` | divergia; confirmado também na resposta real |
+| `fb` | `freebuff` | divergia; confirmado só no código |
+| `gld` | `gitlab-duo` | divergia; confirmado só no código |
+| `chatgpt`, `cu`, `cx`, `cxa`, `cfp`, `kg`, `dva`, `ddgw`, `mmcode`, `ollama` | igual ao prefixo | sem mudança |
+
+Nomes longos, como `cursor/` e `codex/`, também recebem outro cabeçalho (`cu`, `cx`),
+mas o catálogo os liga ao nome curto por `parent`. O ADR-128 já os converte no terminal
+e os recusa antes da reserva. Isso depende do modo `dual` do catálogo, que é o padrão;
+no modo `canonical` não há `parent`, e esses nomes continuam recusados na resposta.
+`opencode/`, `xiaomi/` e `wbai/` são atalhos de digitação do gateway, fora da tabela.
+
+**Decisão.** `omniroute_reported_provider()`, em `gateway_evidence.py`, traduz só
+`agy`, `fb` e `gld`. Novos planos congelam em `reported_upstream` o nome que o cabeçalho
+traz. A conferência da resposta não mudou: ela compara o cabeçalho com o valor
+congelado, então outro provedor continua recusado, e o modelo servido segue a regra
+exata do ADR-125. Uma versão nova do OmniRoute pode mudar esses nomes; a tabela precisa
+ser conferida de novo, e um nome desconhecido falha fechado.
+
+**Independência entre produção e avaliação.** Aliases do mesmo provedor contam como um
+só. O catálogo lista `agy/x` e `antigravity/x` sem `parent` entre eles, e ambos chegam
+ao mesmo modelo no mesmo provedor. Antes, eles formavam grupos distintos e o mesmo modelo
+podia produzir e avaliar. O grupo agora usa o nome reportado (`antigravity:x`) nos dois
+casos, e a seleção é recusada no terminal e na criação do plano. A substituição do
+ADR-128 também os trata como um provedor. Modelos diferentes do mesmo provedor e o mesmo
+modelo em provedores diferentes (`chatgpt/` e `cx/`) seguem a regra do ADR-125.
+
+**Planos anteriores.** Um plano congelado com `agy` e grupo `agy:x` ainda carrega para
+consulta e auditoria, e sua recusa registrada é recalculada com o mesmo resultado.
+Misturar o grupo antigo com o nome novo, ou o inverso, é recusado. Nenhuma tentativa
+encerrada é retomada, e uma nova run exige um plano novo.
