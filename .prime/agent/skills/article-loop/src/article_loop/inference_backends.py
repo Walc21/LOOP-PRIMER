@@ -26,7 +26,7 @@ from .gateway_evidence import (
     luna_run_cost_authorized, operator_declaration_complete, signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
-    _NESTED_MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
+    DENSE_BYTES_PER_TOKEN, GENERATION_INPUT_OVERHEAD, _NESTED_MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
     InferenceBackendError,
     InferenceConfigError,
     InferenceIntegrityError,
@@ -37,7 +37,7 @@ from .inference import (
     _safe_endpoint,
     _unique_keys,
     credential_usable, generation_parameter,
-    luna_local_evidence, prompt_messages, transport_schema,
+    luna_local_evidence, prompt_messages, schema_in_prompt, transport_schema,
     sha256,
 )
 from .omniroute_catalog import classify, context_limits
@@ -109,6 +109,16 @@ def _luna_rejected_model(error: Any) -> bool:
     ))
 
 
+_STRUCTURED_OUTPUT = re.compile(r"\btool_choice\b|response_?format|json_?schema|response_?schema|structured output",
+                                re.IGNORECASE)
+
+
+def _luna_refused_structured_output(status: int, error: Any) -> bool:
+    """The model exists but refuses the JSON Schema sent with the request (ADR-134)."""
+    message = error.get("message") if isinstance(error, dict) else error
+    return status in {400, 422} and isinstance(message, str) and _STRUCTURED_OUTPUT.search(message) is not None
+
+
 def _luna_error_detail(error: Any) -> str | None:
     if _luna_rejected_model(error):
         return "gateway_model_rejected"
@@ -133,6 +143,8 @@ def _luna_http_detail(status: int, raw: bytes) -> str:
                 return "gateway_model_rejected"
             if _luna_provider_unavailable(status, error):
                 return "gateway_provider_unavailable"
+            if _luna_refused_structured_output(status, error):
+                return "gateway_structured_output_refused"
             if status not in {401, 503} and (detail := _luna_error_detail(error)):
                 return detail
     return _http_failure_detail(status)
@@ -599,10 +611,18 @@ class LocalOpenAICompatibleBackend:
         wire = (None, None)
         if target.luna_local_generation:
             payload = json.loads(body)
+            in_prompt = schema_in_prompt(target)
+            if in_prompt:
+                payload.pop("response_format")
+                body = _http_json_bytes(payload)
+            # ADR-133: a request that only fits the window at the dense estimate is bounded by it.
+            bound = request.estimate_tokens
+            if len(body) + GENERATION_INPUT_OVERHEAD > target.context_limit:
+                bound *= DENSE_BYTES_PER_TOKEN
             if (not generation or native_route or request.privacy_mode != "scoped_remote"
                     or request.context_hash is None or request.attempt != 0
-                    or set(payload) != {"model", "messages", "response_format", "stream"}
-                    or len(body) > request.estimate_tokens):
+                    or set(payload) != {"model", "messages", "stream"} | (set() if in_prompt else {"response_format"})
+                    or len(body) > bound):
                 raise InferenceBackendError("BACKEND_FAILURE", "local Luna generation wire contract differs",
                                             sent=False, detail="generation_wire_limit_unverified")
         elif generation:

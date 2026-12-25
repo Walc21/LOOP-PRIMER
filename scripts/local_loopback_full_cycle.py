@@ -68,7 +68,7 @@ from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_reported_provider
 from article_loop.inference import (
     GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceBackendError,
-    InferenceContextExceeded, InferenceError, InferenceRuntime, ModelRegistry,
+    InferenceContextExceeded, InferenceError, InferenceOutputError, InferenceRuntime, ModelRegistry,
     backend_readiness, generation_reserve, load_generation_contract, model_output_schema, prompt_digest,
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
@@ -125,12 +125,13 @@ class LocalCycleError(RuntimeError):
 
 class TerminalInputRejected(LocalCycleError):
     def __init__(self, field: str, *, models: tuple[str, ...] = (), sent: bool = False,
-                 provider_unavailable: bool = False):
+                 provider_unavailable: bool = False, structured_output: bool = False):
         message = ("OmniRoute credential is unavailable or rejected" if field == "credential"
                    else "OmniRoute rejected a configured model")
         super().__init__(message)
         self.correction = {"field": field, "models": list(models), "after_dispatch": sent,
-                           **({"provider_unavailable": True} if provider_unavailable else {})}
+                           **({"provider_unavailable": True} if provider_unavailable else {}),
+                           **({"structured_output": True} if structured_output else {})}
 
 
 def _terminal_gateway_rejection(detail, *, model=None, sent=False):
@@ -138,6 +139,8 @@ def _terminal_gateway_rejection(detail, *, model=None, sent=False):
         return TerminalInputRejected("credential", sent=sent)
     if detail == "gateway_provider_unavailable" and model is not None:
         return TerminalInputRejected("models", models=(model,), sent=sent, provider_unavailable=True)
+    if detail == "gateway_structured_output_refused" and model is not None:
+        return TerminalInputRejected("models", models=(model,), sent=sent, structured_output=True)
     if detail in {"gateway_model_rejected", "missing_or_ambiguous_model"}:
         models = (model,) if model is not None and detail == "gateway_model_rejected" else ()
         return TerminalInputRejected("models", models=models, sent=sent)
@@ -153,6 +156,25 @@ def _context_correction(error: BaseException | None) -> tuple[str, dict[str, Any
     return (f"the request needs about {error.estimated_input} tokens and {error.model} accepts {error.context_limit}",
             {"field": "models", "models": [error.model], "after_dispatch": False,
              "context": {"needed": error.estimated_input, "limit": error.context_limit}})
+
+
+def _blocked_cause(error: BaseException) -> tuple[str, dict[str, Any] | None]:
+    """Readable cause and correction of a stop, even when the jury wrapped the original error (ADR-134)."""
+    if context := _context_correction(error):
+        return context
+    chain: list[BaseException] = [error]
+    while chain[-1].__cause__ is not None and chain[-1].__cause__ not in chain:
+        chain.append(chain[-1].__cause__)
+    for item in chain:
+        if isinstance(item, TerminalInputRejected):
+            return str(error) if item is error else f"{error}: {item}", item.correction
+    for item in chain[1:]:
+        if isinstance(item, InferenceBackendError):
+            facts = [value for value in (getattr(item, "target_model", None), item.detail) if value]
+            return f"{error}: {item}" + (f" ({', '.join(facts)})" if facts else ""), None
+        if isinstance(item, InferenceOutputError):
+            return f"{error}: {item}", None
+    return str(error), None
 
 
 class _RunClock:
@@ -2154,6 +2176,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     rejection = _terminal_gateway_rejection(error.detail, model=target.model, sent=error.sent)
                     if rejection is not None:
                         raise rejection from error
+                if configured:
+                    error.target_model = target.model
                 raise
             if role:
                 mark("workers", "finished", role=role)
@@ -2420,11 +2444,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     break
     except Exception as error:
         recoverable = not configured and not isinstance(error, AMKLTargetSubmissionMissing)
-        outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": str(error), "recoverable": recoverable, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
-        if isinstance(error, TerminalInputRejected):
-            outcome["terminal_correction"] = error.correction
-        elif context := _context_correction(error):
-            outcome["cause"], outcome["terminal_correction"] = context
+        cause, correction = _blocked_cause(error)
+        outcome = {"status": "blocked", "run_id": run_id, "stage": type(error).__name__, "cause": cause, "recoverable": recoverable, "inspection": "python3 scripts/local_loopback_full_cycle.py status --attempt-id " + attempt_id}
+        if correction is not None:
+            outcome["terminal_correction"] = correction
         if orchestrator is not None and run_id is not None:
             try:
                 outcome["orchestration"] = asyncio.run(orchestrator.status(run_id))

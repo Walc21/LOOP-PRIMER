@@ -146,7 +146,7 @@ class _MixedBackend(dual.RoleAwareBackend):
         if self.mode == "backend":
             raise InferenceBackendError("BACKEND_FAILURE", "simulated transport failure", sent=True)
         payload = dual.scientific_payload(request.role_id, base_hash=request.base_hash, cycle=request.cycle_id)
-        payload["requested_validations"] = ["x" * 200]
+        payload["scope"] = []  # No content to normalize: ADR-134 settles only form defects.
         return InferenceResult(json.dumps(payload), 10, 5, 0, True, wall_time_seconds=1, finish_reason="stop")
 
 

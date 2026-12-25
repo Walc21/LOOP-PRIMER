@@ -32,7 +32,8 @@ _EVENT_TYPES = frozenset({
     "budget_progress", "budget_alert", "budget_limits_extended", "budget_paused", "budget_resumed",
     "budget_stopped", "supervisor_step",
     "inference_routed", "inference_receipt", "inference_uncertain",
-    "inference_rejected_output", "inference_context_blocked", "inference_waiting_model", "gateway_unavailable",
+    "inference_rejected_output", "inference_normalized_output",
+    "inference_context_blocked", "inference_waiting_model", "gateway_unavailable",
 })
 _SAFE_KEYS = frozenset({
     "alert_code", "approval_reference", "assurance", "attempt", "available", "call_id",
@@ -52,6 +53,8 @@ _SAFE_KEYS = frozenset({
     "detail", "served_model", "provider_cost", "gateway_rejection_sha256", "catalog_status",
     # Identity of a preserved rejected response (ADR-060), never its content.
     "sha256", "bytes", "truncated",
+    # Names of the fields adjusted before validation (ADR-134), never their content.
+    "normalized",
 })
 
 

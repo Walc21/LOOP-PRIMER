@@ -21,7 +21,7 @@ from .evaluation import (
 from .inference import (
     InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
     InferenceRequest, InferenceRuntime, canonical_bytes, load_requested_output_schema,
-    prompt_digest, sha256,
+    prompt_digest, sha256, shorten_explanation,
 )
 from .store import DurableStore
 
@@ -182,13 +182,35 @@ def judgment_envelope(request, payload):
     return {**deepcopy(envelope), id_field: identifier}
 
 
-def compose_judgment(root, request, payload):
+def _shorten_judgment_text(payload, schema, notes):
+    """ADR-134: cut an overlong citation or explanation. Verdict, scores and winner are never touched."""
+    result, properties = dict(payload), schema["properties"]
+    for field in ("explanation", "evidence_locators"):
+        if field not in payload or field not in properties:
+            continue
+        value, node = payload[field], properties[field]
+        if field == "explanation":
+            short = shorten_explanation(value, node.get("maxLength"))
+        elif isinstance(value, list) and all(isinstance(item, str) for item in value):
+            short = [shorten_explanation(item, node["items"].get("maxLength")) for item in value[:node["maxItems"]]]
+        else:
+            continue
+        if short != value:
+            result[field] = short
+            notes.append(field)
+    return result
+
+
+def compose_judgment(root, request, payload, *, notes=None):
     """Validate payload and full M8 semantics before persisting any output."""
     name = request.requested_output_schema
     canonical = load_requested_output_schema(root, name)
     _bounded_json(payload)
     try:
-        validator(judgment_payload_schema(canonical, prompt_version=request.prompt_version)).validate(payload)
+        schema = judgment_payload_schema(canonical, prompt_version=request.prompt_version)
+        if isinstance(payload, dict):
+            payload = _shorten_judgment_text(payload, schema, [] if notes is None else notes)
+        validator(schema).validate(payload)
         if name == META_SCHEMA and request.prompt_version.startswith(META_PROMPT_VERSION):
             verdict = payload["verdict"]
             payload = {

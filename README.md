@@ -683,7 +683,9 @@ proibidos nesse payload.
 
 O LOOP então:
 
-1. valida o payload pelo schema científico projetado;
+1. acerta defeitos de forma sem conteúdo científico, guardando o original
+   ([ADR-134](docs/decisions.md#adr-134--resposta-estruturada-rota-sem-schema-no-transporte-e-defeitos-de-forma)),
+   e valida o payload pelo schema científico projetado;
 2. deriva da `AgentTask` o envelope confiável — versão, `proposal_id`,
    `role_id`, `cycle_id`, `base_hash` e `prompt_version`;
 3. compõe `AgentProposal` sem permitir sobreposição entre payload e identidade;

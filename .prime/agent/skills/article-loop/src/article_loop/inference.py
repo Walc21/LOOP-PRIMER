@@ -32,7 +32,7 @@ from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
     luna_run_cost_authorized, omniroute_identities,
-    omniroute_served_models, policy_pin, verify_receipt,
+    omniroute_schema_in_prompt, omniroute_served_models, policy_pin, verify_receipt,
 )
 
 
@@ -1271,6 +1271,15 @@ def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -
     return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
 
 
+def schema_in_prompt(target: Any) -> bool:
+    """The route refuses the transport schema, so the system message carries it (ADR-134)."""
+    return bool(target.luna_local_generation) and omniroute_schema_in_prompt(target.model)
+
+
+_PROMPT_SCHEMA = ("\n\n# Schema da resposta\nEsta rota não aplica o schema no transporte. Responda com um único objeto "
+                  "JSON válido neste JSON Schema, sem texto antes ou depois:\n")
+
+
 def _grammar_safe(value: Any) -> Any:
     """Keep very large length bounds local: grammar-based decoders cannot compile them."""
     if isinstance(value, dict):
@@ -1367,6 +1376,7 @@ def protocol_owned(root: str | Path, role_id: str, run_id: str | None = None,
 
 _WORKER_EDIT_REVISION = "ADR-112 worker operations"
 _EMPTY_OPERATIONS = {"kind": "operations", "operations": []}
+_EMPTY_DIFF = {"kind": "unified_diff", "patch": ""}
 
 
 def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None,
@@ -1528,10 +1538,54 @@ def supports_replace_text(schema: Mapping[str, Any]) -> bool:
     return False
 
 
+def shorten_explanation(value: Any, limit: Any) -> Any:
+    """Cut text that only explains an answer; any other value is returned for the validator."""
+    if not isinstance(value, str) or type(limit) is not int or len(value) <= limit:
+        return value
+    return value[:limit - 1].rstrip() + "…"
+
+
+def _normalize_worker_payload(payload: dict[str, Any], schema: Mapping[str, Any], role_id: str,
+                              notes: list[str]) -> None:
+    """ADR-134: settle form defects that carry no scientific content, before validation.
+
+    Edits, scores, verdicts, claims and reviews are never touched: a defect there still
+    rejects the answer.
+    """
+    properties = schema["properties"]
+    patch = payload.get("patch_or_operations")
+    if isinstance(patch, dict) and patch.get("kind") == "no_op":
+        node = properties["patch_or_operations"]
+        limit = next((option["properties"]["justification"].get("maxLength")
+                      for option in node.get("oneOf", (node,))
+                      if option.get("properties", {}).get("kind", {}).get("const") == "no_op"), None)
+        text = shorten_explanation(patch.get("justification"), limit)
+        if text != patch.get("justification"):
+            payload["patch_or_operations"] = {**patch, "justification": text}
+            notes.append("justification")
+    node = properties.get("requested_validations")
+    if node is None:
+        return
+    gates = payload.get("requested_validations")
+    if "requested_validations" not in payload and role_id != "W22":
+        payload["requested_validations"] = []
+        notes.append("requested_validations")
+    elif isinstance(gates, list):
+        # An item longer than any gate ID is a sentence: it can request nothing. One that
+        # names the mathematical gate is ambiguous and stays for the validator to refuse.
+        limit = node["items"]["maxLength"]
+        long = [item for item in gates if isinstance(item, str) and len(item) > limit]
+        if long and not any("correctness_math" in item for item in long):
+            payload["requested_validations"] = [item for item in gates if item not in long]
+            notes.append("requested_validations")
+
+
 def compose_agent_proposal(
     root: str | Path, request: InferenceRequest, payload: Mapping[str, Any],
+    *, notes: list[str] | None = None,
 ) -> dict[str, Any]:
     """Validate payload, compose trusted fields, then revalidate canonically."""
+    notes = [] if notes is None else notes
     canonical = load_requested_output_schema(root, request.requested_output_schema)
     if request.requested_output_schema != "agent-proposal.schema.json":
         raise InferenceIntegrityError("AgentProposal composition requested for another schema")
@@ -1557,10 +1611,12 @@ def compose_agent_proposal(
     if "input_return" in schema["properties"]:
         payload.setdefault("input_return", None)
     if (canonical.get("$comment") == _WORKER_EDIT_REVISION
-            and payload.get("patch_or_operations") == _EMPTY_OPERATIONS):
+            and payload.get("patch_or_operations") in (_EMPTY_OPERATIONS, _EMPTY_DIFF)):
         payload["patch_or_operations"] = {
             "kind": "no_op", "justification": "Nenhuma operação de edição foi fornecida.",
         }
+        notes.append("patch_or_operations")
+    _normalize_worker_payload(payload, schema, request.role_id, notes)
     try:
         validator(schema).validate(payload)
     except jsonschema.ValidationError as error:
@@ -2098,10 +2154,10 @@ class InferenceStore:
                 self._atomic(path, encoded)
         return sha256(encoded)
 
-    def persist_rejected(self, call_id: str, data: bytes) -> dict[str, Any]:
-        """Keep a rejected response as bounded, private, untrusted data. Nothing reads it back."""
+    def persist_rejected(self, call_id: str, data: bytes, *, normalized: bool = False) -> dict[str, Any]:
+        """Keep a rejected or normalized response as bounded, private, untrusted data. Nothing reads it back."""
         _safe_id(call_id, "call_id")
-        directory = self.inference_dir / "rejected"
+        directory = self.inference_dir / ("normalized" if normalized else "rejected")
         self._ensure_dir(directory)
         path = directory / f"{call_id}.txt"
         stored = data[:MAX_REJECTED_BYTES]
@@ -2372,6 +2428,17 @@ class InferenceRuntime:
     @staticmethod
     def _schema_diagnostic(error: jsonschema.ValidationError) -> str:
         """Describe a validator failure using schema vocabulary, never response text."""
+        while error.validator in ("oneOf", "anyOf") and error.context:
+            # Report the defect inside the alternative the answer chose, not the choice itself.
+            branches: dict[Any, list[jsonschema.ValidationError]] = {}
+            for item in error.context:
+                branches.setdefault(item.relative_schema_path[0], []).append(item)
+            chosen = [items for items in branches.values()
+                      if not any(item.validator == "type" or item.path and item.path[-1] in ("kind", "op")
+                                 for item in items)]
+            if len(chosen) != 1:
+                break
+            error = chosen[0][0]
         rule = error.validator
         rules = {"required", "additionalProperties", "type", "oneOf", "anyOf", "enum",
                  "const", "minLength", "maxLength", "minItems", "maxItems", "uniqueItems",
@@ -2396,14 +2463,21 @@ class InferenceRuntime:
             return None, "OUTPUT_INVALID_JSON"
         except InferenceOutputError:
             return None, "OUTPUT_CONTRACT_INVALID"
+        notes: list[str] = []
         try:
             if request.requested_output_schema == "agent-proposal.schema.json":
-                return compose_agent_proposal(contract_root, request, value), None
+                document = compose_agent_proposal(contract_root, request, value, notes=notes)
+                if notes and diagnostics is not None:
+                    diagnostics["normalized"] = ",".join(notes)
+                return document, None
             if request.department_task_created_at is not None:
                 return _compose_single_task_department(contract_root, request, value), None
             if request.judgment_context is not None:
                 from .routed_evaluation import compose_judgment
-                return compose_judgment(contract_root, request, value), None
+                document = compose_judgment(contract_root, request, value, notes=notes)
+                if notes and diagnostics is not None:
+                    diagnostics["normalized"] = ",".join(notes)
+                return document, None
             schema = load_requested_output_schema(contract_root, request.requested_output_schema)
             validator(schema).validate(value)
         except (jsonschema.ValidationError, InferenceOutputError) as error:
@@ -2518,12 +2592,20 @@ class InferenceRuntime:
                                                luna_local=target.luna_local_generation)
         requested = request.max_output_tokens
         ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
-        schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
+        carried = ""
+        if schema_in_prompt(target):
+            schema_bytes = 0
+            if request.judgment_context is None:  # Judgments already carry their output_contract.
+                carried = _PROMPT_SCHEMA + json.dumps(
+                    model_output_schema(self.contract_root, request), ensure_ascii=False, sort_keys=True,
+                    separators=(",", ":")) + "\n"
+        else:
+            schema_bytes = len(canonical_bytes(transport_schema(self.contract_root, request, target)))
 
         def render(limit: int) -> tuple[str, str | None]:
             generation = contract.replace(_OUTPUT_PLACEHOLDER, str(limit)) + "\n\n"
             if request.system_prompt is not None:
-                return request.prompt, generation + request.system_prompt
+                return request.prompt, generation + request.system_prompt + carried
             return generation + request.prompt, None
 
         # Use the initial (longest) decimal value for the bound. Reducing the
@@ -2838,6 +2920,11 @@ class InferenceRuntime:
                     self.fault("after_output")
             if document is None:
                 self._keep_rejected(call_id, result.response.encode("utf-8"))
+            elif "normalized" in diagnostics:
+                self.ledger.logger.emit("inference_normalized_output", {
+                    "call_id": call_id, "normalized": diagnostics["normalized"],
+                    **self.store.persist_rejected(call_id, result.response.encode("utf-8"), normalized=True),
+                })
             persisted_receipt = self._persist_receipt(receipt, validation_reason)
             self.ledger.logger.emit("inference_receipt", {
                 "call_id": call_id, "receipt_id": receipt_id,

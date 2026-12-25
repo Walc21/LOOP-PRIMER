@@ -2506,3 +2506,13 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Medir a dois bytes por token quando a conta conservadora não couber, e explicar o
   bloqueio no terminal quando nem assim couber.
 - Validar offline com o artigo que bloqueou, sem inferência.
+
+## ADR-134 — Resposta estruturada sem recusas por defeito de forma
+
+- Enviar o schema na mensagem de sistema aos modelos Claude do Antigravity, que recusam
+  o schema no transporte.
+- Informar aos workers os limites do schema e acertar, com registro e original preservado,
+  só defeitos de forma sem conteúdo científico.
+- Mostrar a causa original de uma parada no júri e corrigir a conferência do ADR-133.
+- Validar offline com as respostas recusadas reais, sem inferência. Falta confirmar em uma
+  run nova, autorizada pelo usuário.

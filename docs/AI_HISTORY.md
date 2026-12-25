@@ -4,9 +4,9 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
-- Registrado em: `2026-12-25T17:19:09Z`
-- Git: branch `fix/adr133-contexto-automatico`, HEAD `d481193d2edc`
+- Fingerprint das fontes: `6d96530a6e122840aa3a934d1101282450bae4e999911a3cf97f6851f226e8c6`
+- Registrado em: `2026-12-25T17:46:40Z`
+- Git: branch `fix/adr134-saida-estruturada`, HEAD `08bed568b6bf`
 - Arquivos relevantes: 421
 
 ## Evolução reconstruída do versionamento
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-25 | 226 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-25 | 228 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -365,6 +365,8 @@
 | `0b064dee8` | 2026-12-25 | sem marco explícito | fix(omniroute): aceita o nome reportado pelo gateway para agy, fb e gld (ADR-132) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `685f9677d` | 2026-12-25 | sem marco explícito | docs: registra o checkpoint do ADR-132 | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
 | `d481193d2` | 2026-12-25 | sem marco explícito | Merge pull request #96 from Walc21/claude/trusting-shannon-bb4b23 |  |
+| `25a138fa4` | 2026-12-25 | sem marco explícito | fix(omniroute): usa a janela de contexto real de cada modelo (ADR-133) | .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article_loop/inference_backends.py, .prime/agent/skills/article-loop/src/artic… |
+| `08bed568b` | 2026-12-25 | sem marco explícito | Merge pull request #97 from Walc21/fix/adr133-contexto-automatico |  |
 
 ## Decisões arquiteturais
 
@@ -500,6 +502,7 @@
 - ADR-131 — Navegação do terminal: busca, volta e menu ao fim da run
 - ADR-132 — Prefixo e nome reportado do mesmo provedor no OmniRoute
 - ADR-133 — Janela de contexto real de cada modelo
+- ADR-134 — Resposta estruturada: rota sem schema no transporte e defeitos de forma
 
 ## Atualizações de sessão
 
@@ -11407,3 +11410,33 @@
 | modified | `docs/runbook.md` | `31f5614546cd` | `05d0ccd0aaa7` |
 | modified | `scripts/local_loopback_full_cycle.py` | `7d66de55d909` | `d580af318e83` |
 | modified | `scripts/loop_primer_terminal.py` | `8ca8484cecee` | `f5ba664ae896` |
+
+### 2026-12-25T17:46:40Z — ADR-134: Claude do Antigravity recebe o schema na mensagem de sistema; defeitos de forma são acertados com original preservado; causa do júri legível; conferência do ADR-133 corrigida
+
+- Session ID: `session-0fc0730965b37cf3eece`
+- Fingerprint final: `6d96530a6e122840aa3a934d1101282450bae4e999911a3cf97f6851f226e8c6`
+- Git final: `08bed568b6bf`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 18 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `4d7ce4a38ef3` | `cd3c6b64e222` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `f46e5795b45e` | `78283a826433` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `378fce9d2bd6` | `92af302b558d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `779970b983c3` | `f0d6c7c3638d` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/observability.py` | `4fb8ab66af9f` | `91ff78e8ec32` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py` | `8d811bb467c7` | `e2c235d6010c` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/schema_contract.py` | `b56c55ee1932` | `6a31600ba636` |
+| modified | `README.md` | `927aa243f331` | `e61a6e4576fb` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `b1830694ed6c` | `24010233ee2e` |
+| modified | `control/test_adr069_failure_containment.py` | `83e5cd981edd` | `5cd2689209e0` |
+| modified | `control/test_amkl_luna_exploratory.py` | `3eb8da978c29` | `5ce95cc8d3c8` |
+| modified | `control/test_local_loopback_full_cycle.py` | `1e91eb256606` | `039ad1d26374` |
+| modified | `control/test_m125_inference_routing.py` | `097e2ab0e741` | `2392e35fb026` |
+| modified | `control/test_m131_routed_evaluation.py` | `ae8039495d3c` | `f62db1829fef` |
+| modified | `docs/decisions.md` | `df409a405b71` | `b64b7f17d858` |
+| modified | `docs/runbook.md` | `05d0ccd0aaa7` | `8306743bc9e7` |
+| modified | `scripts/local_loopback_full_cycle.py` | `d580af318e83` | `a50ceb30ea19` |
+| modified | `scripts/loop_primer_terminal.py` | `f5ba664ae896` | `afb8f055a9b3` |

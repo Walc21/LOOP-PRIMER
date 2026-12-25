@@ -67,6 +67,16 @@ def omniroute_model_parts(model):
     return prefix, native
 
 
+def omniroute_schema_in_prompt(model):
+    """Whether this route refuses `response_format` with a JSON Schema (ADR-134).
+
+    Antigravity turns the schema into a forced tool call, and its Claude models answer
+    HTTP 400: `tool_choice: type "tool" and "any" are not supported for this model`.
+    """
+    _, native = omniroute_model_parts(model)
+    return omniroute_reported_provider(model) == "antigravity" and "claude" in native.lower()
+
+
 def omniroute_reported_provider(model):
     """Provider name that `X-OmniRoute-Provider` carries for an explicit model ID (ADR-132)."""
     prefix, _ = omniroute_model_parts(model)

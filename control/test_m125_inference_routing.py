@@ -51,7 +51,7 @@ from article_loop.inference import (  # noqa: E402
     ModelRegistry,
     ModelRouter,
     PRIME_PER_CHILD_MODEL_SELECTION,
-    agent_proposal_payload_schema,
+    agent_proposal_model_schema, agent_proposal_payload_schema,
     canonical_bytes,
     compose_agent_proposal,
     load_requested_output_schema,
@@ -713,6 +713,48 @@ class M125SchemaIdentityBindingTests(M125Base):
         canonical = load_requested_output_schema(self.root, request.requested_output_schema)
         with self.assertRaises(jsonschema.ValidationError):
             jsonschema.Draft202012Validator(canonical).validate({**proposal, "patch_or_operations": original})
+
+    def test_form_defects_are_settled_without_touching_the_edit(self):
+        """ADR-134: only explanatory text and requests that name no gate are adjusted."""
+        request = self.request()
+        sentence = "Conferir se a classificação está completa antes de qualquer generalização. " * 3
+
+        def compose(**changes):
+            notes = []
+            return compose_agent_proposal(self.root, request, {**scientific_payload(), **changes}, notes=notes), notes
+
+        proposal, notes = compose(patch_or_operations={"kind": "unified_diff", "patch": ""})
+        self.assertEqual((proposal["patch_or_operations"]["kind"], notes), ("no_op", ["patch_or_operations"]))
+        proposal, notes = compose(requested_validations=[sentence, "latex_build"])
+        self.assertEqual((proposal["requested_validations"], notes), (["latex_build"], ["requested_validations"]))
+        exact = {"kind": "no_op", "justification": "x" * 500}
+        proposal, notes = compose(patch_or_operations=exact)
+        self.assertEqual((proposal["patch_or_operations"], notes), (exact, []))
+        edit = {"op": "replace_text", "target": "latex-source/paper.tex", "match": "a", "value": "b"}
+        for changes in (
+            {"requested_validations": ["correctness_math: " + sentence]},
+            {"patch_or_operations": {"kind": "operations", "operations": [edit, edit]}},
+            {"patch_or_operations": {"kind": "operations", "operations": [{**edit, "target": "t" * 513}]}},
+            {"patch_or_operations": {"kind": "no_op", "justification": " " * 900}},
+            {"patch_or_operations": {"kind": "no_op", "justification": "curta"}},
+            {"confidence": 2},
+        ):
+            with self.subTest(changes=str(changes)[:60]), self.assertRaises(InferenceOutputError):
+                compose(**changes)
+
+    def test_schema_diagnostic_names_the_defect_inside_the_chosen_operation(self):
+        schema = agent_proposal_model_schema(self.root, "W41")
+        payload = {key: value for key, value in scientific_payload().items() if key in schema["properties"]}
+        for patch_value, expected in (
+            ({"kind": "no_op", "justification": "x" * 501}, "maxLength:patch_or_operations"),
+            ({"kind": "operations", "operations": [{"op": "replace_text", "target": "a", "value": "b"}]},
+             "required:patch_or_operations"),
+            ({"kind": "outro"}, "oneOf:patch_or_operations"),
+        ):
+            with self.subTest(expected=expected), self.assertRaises(jsonschema.ValidationError) as caught:
+                jsonschema.Draft202012Validator(schema).validate(
+                    {**payload, "patch_or_operations": patch_value})
+            self.assertEqual(InferenceRuntime._schema_diagnostic(caught.exception), expected)
 
     def test_composition_requires_complete_manuscript_for_whole_file_replace(self):
         request = self.request()
