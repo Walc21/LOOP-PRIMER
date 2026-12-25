@@ -53,6 +53,8 @@ Para começar uma nova run, use o [runbook local](docs/runbook.md) e os
 - [Gates, avaliação, júri e decisão](#gates-avaliação-júri-e-decisão)
 - [Centro de Controle local](#centro-de-controle-local)
   - [Centro de Controle da CLI (`loop-primer`)](#centro-de-controle-da-cli-loop-primer)
+    - [Modelos do OmniRoute](#modelos-do-omniroute)
+    - [Escolha de arquivos](#escolha-de-arquivos)
 - [Configuração e política](#configuração-e-política)
 - [Operação segura](#operação-segura)
 - [Estrutura do repositório](#estrutura-do-repositório)
@@ -274,7 +276,7 @@ Os comandos de inspeção não iniciam inferência:
 .venv/bin/python scripts/m13_system_check.py --help
 ```
 
-`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](docs/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status` e `reconcile`. O início explícito aplica o plano e os limites do perfil selecionado. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. O [runbook](docs/runbook.md#ciclo-completo-com-omniroute-luna) descreve o início direto Luna e os perfis que exigem hash e prazo explícitos.
+`amkl.py plan` oferece `baseline`, `partial` e `complete`. O estudo material oferece registro, preparação de células, isolamento e métricas. Seus pré-requisitos estão em [prontidão experimental](docs/relatorio-prontidao-experimental-amkl.md) e [fase 4](docs/amkl-fase-04.md). O runner configurado oferece `prepare`, `preflight`, `run`, `status`, `reconcile` e `list-models`. O início explícito aplica o plano e os limites do perfil selecionado. O catálogo contém rotas locais e remotas configuráveis, incluindo Ollama, OpenRouter e Command Code. Exemplos não atestam disponibilidade ou autorização. O [runbook](docs/runbook.md#ciclo-completo-com-omniroute-luna) descreve o início direto Luna e os perfis que exigem hash e prazo explícitos.
 
 ### Evidência e limites
 
@@ -880,23 +882,24 @@ bin/loop-primer
 bin/loop-primer --context-limit 400000
 ```
 
-Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only) e [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente)):
+A CLI pede, nesta ordem, a chave do OmniRoute, os modelos por papel, o arquivo
+`.tex` e os limites de ciclos. Depois mostra o plano congelado com os modelos
+escolhidos. Nenhuma inferência é enviada antes de você digitar `INICIAR`.
+
+Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only), [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente), [ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano) e [ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)):
 
 - **Seleção de modelos por função com o catálogo vivo do OmniRoute:** a tela
   `02 Modelos por papel` lista todos os 15 workers (`W11..W53`, agrupados pelos
   departamentos `S10..S50`) e os 4 papéis de avaliação (`juror-math`,
-  `juror-contrib`, `juror-clarity` e `meta-reviewer`). A lista vem da
-  porta 20128 a cada abertura e inclui os modelos de texto de todos os provedores.
-  Modelos perdidos são substituídos antes do plano, com a troca visível
-  ([ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano)).
-  O operador pode alternar com `←`/`→`, abrir o
+  `juror-contrib`, `juror-clarity` e `meta-reviewer`). A lista vem direto do
+  gateway ([detalhes](#modelos-do-omniroute)). O operador pode alternar com `←`/`→`, abrir o
   seletor filtrável/rolável com `Espaço`/`L`, informar um ID `<provedor>/<modelo>`
   personalizado com `M` ou aplicar o modelo em lote com `P` (todos os workers) e
   `A` (toda a avaliação). A validação de independência entre produção e avaliação
   permanece fail-closed.
 - **Escolha de arquivos na janela do gerenciador de arquivos:** a fonte `.tex` e
-  os JSONs de configuração são escolhidos na janela do desktop, com o caminho
-  digitado como alternativa ([ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)).
+  os JSONs de configuração são escolhidos na janela do desktop
+  ([detalhes](#escolha-de-arquivos)).
 - **Esquema animado em tempo real e persistente ciclo a ciclo:** após a
   confirmação explícita (`INICIAR`), a tela `06 Execução` renderiza a estrutura
   completa do sistema — **Ingestão M3 → Planejamento M00 → 5 departamentos / 15
@@ -915,6 +918,58 @@ bin/loop-primer --watch <ATTEMPT_ID>
 # Ou via monitor de ciclos em modo animado ANSI:
 .venv/bin/python scripts/watch_loop_cycles.py --attempt-id <ATTEMPT_ID> --animate --follow
 ```
+
+#### Modelos do OmniRoute
+
+A CLI lê os modelos do OmniRoute local (`127.0.0.1:20128`) a cada abertura e após
+cada recusa. Todo modelo de texto anunciado pelos provedores aparece no seletor,
+sem lista para manter. Imagem, áudio, vídeo, embeddings e rotas automáticas
+(`auto`, combos) ficam de fora, porque uma rota automática pode trocar o modelo
+entre chamadas.
+
+Se um modelo escolhido antes deixar de existir, a CLI o substitui antes de congelar
+o plano, nesta ordem:
+
+1. mesma família no mesmo provedor, com o esforço mais próximo;
+2. família mais parecida no mesmo provedor;
+3. mesma família em outro provedor.
+
+A troca nunca usa a família do outro lado, produção ou avaliação. Trocar de
+provedor muda quem recebe o manuscrito: confira a lista de modelos na confirmação.
+
+| Situação | O que a CLI faz |
+|---|---|
+| Modelo perdido, com substituto | Mostra `[trocado: era …]` ao lado do papel. |
+| Modelo perdido, sem substituto aceitável | Mostra `[recusado]` e espera uma escolha manual. |
+| Provedor recusa por falta de login ou configuração no OmniRoute | Retira da lista todos os modelos dele e volta à escolha de modelos. |
+| OmniRoute fora do ar | Avisa e usa a [lista offline](docs/examples/omniroute-terminal-models.json) de 62 modelos. |
+| Modelo perdido durante a execução | Encerra a tentativa, sem troca. A correção exige outra tentativa e novo `INICIAR`. |
+
+Aparecer no catálogo não garante que o provedor aceite a chamada. Para ver a lista
+em JSON, sem enviar inferência:
+
+```bash
+bin/run-omniroute-luna.sh list-models
+```
+
+O diagnóstico após uma parada inesperada usa `chatgpt/gpt-6.1-terra` ou um
+substituto, mostrado na confirmação. Para executar sem ele, use `--no-maintenance`.
+Regras completas no [ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano).
+
+#### Escolha de arquivos
+
+A CLI abre a janela do gerenciador de arquivos do desktop (no GNOME, a do Nautilus)
+para escolher:
+
+- a fonte `.tex` do manuscrito;
+- com `--manual-lean` ou `--formal-cooperation`, o JSON da configuração AMKL e o da
+  política matemática. `--amkl-config` e `--math-policy` informam esses caminhos
+  direto no comando; se você passar só um, a janela pede o outro.
+
+Se você fechar a janela, Enter abre de novo, `D` permite digitar o caminho e Esc
+sai. A janela depende do pacote `zenity` do sistema. Sem ele, ou sem sessão gráfica
+(por SSH, por exemplo), a CLI pede o caminho digitado. Links simbólicos são
+recusados nos dois casos. Decisão no [ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos).
 
 ## Configuração e política
 
@@ -1052,7 +1107,7 @@ seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs
 - Centro de Controle loopback (web M14 com projeções, SSE, controles e drafts
   tipados) e Centro de Controle da CLI (`loop-primer` com catálogo vivo
   do OmniRoute, seletor filtrável por papel e esquema animado em tempo real
-  persistente ciclo a ciclo).
+  persistente ciclo a ciclo, além da janela de escolha de arquivos).
 
 “Validado offline” significa que contratos e cenários determinísticos foram
 exercitados sem depender de um manuscrito real, modelo ou serviço externo. Não
