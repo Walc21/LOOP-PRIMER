@@ -824,6 +824,8 @@ def start_run(screen, session):
             arguments += ["--championless-limit", str(session.without)]
         if context_limit := getattr(options, "context_limit", None):
             arguments += ["--context-limit", str(context_limit)]
+        if concurrency := getattr(options, "concurrency", None):
+            arguments += ["--concurrency", str(concurrency)]
         if options.formal_cooperation:
             arguments += ["--formal-cooperation", "--formal-revisions", "3"]
         if not getattr(options, "no_maintenance", False):
@@ -967,6 +969,9 @@ def main(argv=None):
     parser.add_argument("--maintenance-from", help="tentativa anterior com devolução")
     parser.add_argument("--context-limit", type=runner._positive_cycle_count,
                         help="janela de contexto declarada para --context-only (ADR-126)")
+    parser.add_argument("--concurrency", type=runner._positive_cycle_count,
+                        help="chamadas simultâneas por fase; 1 executa uma por vez (padrão: "
+                             f"{runner.REVIEW_CONCURRENCY}, ADR-135)")
     parser.add_argument("--watch", metavar="ATTEMPT_ID",
                         help="acompanhar em modo animado (somente leitura) uma tentativa existente")
     options = parser.parse_args(argv)

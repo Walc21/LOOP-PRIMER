@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import fcntl
 import http.client
+from functools import partial
 from itertools import count
 import json
 import os
@@ -68,7 +69,8 @@ from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_reported_provider
 from article_loop.inference import (
     GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceBackendError,
-    InferenceContextExceeded, InferenceError, InferenceOutputError, InferenceRuntime, ModelRegistry,
+    InferenceContextExceeded, InferenceError, InferenceOutputError, InferenceRuntime,
+    InferenceSchemaRejected, ModelRegistry,
     backend_readiness, generation_reserve, load_generation_contract, model_output_schema, prompt_digest,
 )
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
@@ -77,11 +79,13 @@ from article_loop.inference_backends import (
     build_openai_structured_request, inspect_luna_catalog, list_luna_models, luna_catalog_status,
 )
 from article_loop import maintenance_harness
+from article_loop.lanes import Lanes
 from article_loop.model_dispatch import wait_for_model
 from article_loop.observability import StructuredLogger
 from article_loop.m6_smoke import CONTEXT_OVERHEAD_TOKENS, REQUEST_BYTES_PER_TOKEN, REQUEST_TOKEN_SAFETY_MULTIPLIER
 from article_loop.ingestion import IngestionError, ingest, ingest_legacy_pdf
 from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text, copies, require_single_input
+from article_loop.activation import CHILDREN
 from article_loop.orchestrator import Orchestrator
 from article_loop.policy import decide
 from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewerAdapter
@@ -109,6 +113,9 @@ MAX_WALL_SECONDS = 3_600
 MAX_TOKENS = 120_000
 MAX_CALLS = 12
 MAX_CONCURRENCY = 1
+# ADR-135: calls of one phase of the TeX review that may overlap; frozen in each plan.
+REVIEW_CONCURRENCY = 4
+MAX_REVIEW_CONCURRENCY = 8
 CONTEXT_LIMIT = 16_384
 SAFE_ATTEMPT = re.compile(r"attempt-[0-9a-f-]{36}\Z")
 SAFE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
@@ -471,13 +478,22 @@ def _target(target_id: str, model: str, group: str, *, context_limit: int = CONT
     }
 
 
+def _concurrency(scope) -> int:
+    """Overlapping calls the frozen scope allows; plans without the field stay serial."""
+    value = scope.get("concurrency", MAX_CONCURRENCY)
+    if (type(value) is not int or not 1 <= value <= MAX_REVIEW_CONCURRENCY
+            or value != MAX_CONCURRENCY and scope.get("context_only") is not True):
+        raise LocalCycleError("invalid call concurrency for this attempt")
+    return value
+
+
 def _configured_limits(scope, max_calls: int, max_cycles: int | None) -> dict[str, int | None]:
     if scope.get("context_only"):
         return {
             **dict.fromkeys(("total_tokens", "per_cycle_tokens", "per_department_tokens",
                              "per_role_tokens", "per_model_tokens", "max_calls",
                              "max_wall_time_seconds", "max_retries")),
-            "max_concurrent_children": MAX_CONCURRENCY, "max_cycles": max_cycles,
+            "max_concurrent_children": _concurrency(scope), "max_cycles": max_cycles,
             "max_cycles_without_improvement": None, "max_extra_judgments": None,
         }
     operational = scope.get("operational_limits", {})
@@ -548,7 +564,7 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
         "enabled": True, "paid_apis_enabled": False,
         "provider": "local_openai_compatible", "currency": "USD",
         "total_cost_limit": 0, "per_cycle_cost_limit": 0,
-        "max_model_calls": limits["max_calls"], "max_concurrent_children": MAX_CONCURRENCY,
+        "max_model_calls": limits["max_calls"], "max_concurrent_children": limits["max_concurrent_children"],
     }
     config["execution"] = {
         "schema_version": "1.0.0", "enabled": True, "mode": "dual",
@@ -813,6 +829,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             w32_proof_support: Path | None = None,
             w33_proof_support: Path | None = None,
             skip_luna_catalog: bool = False, context_only: bool = False, context_limit: int | None = None,
+            concurrency: int | None = None,
             maintenance: bool = False,
             maintenance_model: str | None = None,
             maintenance_from: str | None = None, _legacy_pdf: bool = False) -> dict[str, Any]:
@@ -828,6 +845,12 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         raise LocalCycleError("context-only execution requires a standalone generation attempt without formal retries")
     if context_limit is not None and not context_only:
         raise LocalCycleError("explicit context limit requires --context-only")
+    overlaps = context_only and amkl_config is None and not capture_raw_responses
+    if concurrency is None:
+        concurrency = REVIEW_CONCURRENCY if overlaps else MAX_CONCURRENCY
+    if (type(concurrency) is not int or not 1 <= concurrency <= MAX_REVIEW_CONCURRENCY
+            or concurrency != MAX_CONCURRENCY and not overlaps):
+        raise LocalCycleError(f"concurrency accepts 1 to {MAX_REVIEW_CONCURRENCY} calls in a --context-only TeX review")
     if (type(maintenance) is not bool or (maintenance or maintenance_from is not None)
             and (not context_only or luna_models is None)):
         raise LocalCycleError("maintenance requires a standalone context-only OmniRoute model selection")
@@ -851,6 +874,8 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                 planned = tuple(sorted({target["model"] for target in selection[0]["targets"].values()}))
                 reported = _catalog_context_limits(planned, terminal=cycle_policy is not None)
             selection = _context_only_selection(selection, context_limit=context_limit, reported=reported)
+            if concurrency != MAX_CONCURRENCY:
+                selection[1]["concurrency"] = concurrency
         routing, scope = selection
         registry = ModelRegistry(routing, privacy_mode=scope["privacy"])
         if skip_luna_catalog and not registry.uses_luna_messages:
@@ -1059,7 +1084,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             "models": planned_models,
             "config_sha256": config_hash,
             "routing_policy_sha256": routing_hash,
-            "limits": {"max_wall_seconds": MAX_WALL_SECONDS, "max_tokens": MAX_TOKENS, "max_calls": max_calls, "max_concurrency": MAX_CONCURRENCY, "max_retries": 0, "max_cycles": amkl_cycles, "external_cost_microunits": None},
+            "limits": {"max_wall_seconds": MAX_WALL_SECONDS, "max_tokens": MAX_TOKENS, "max_calls": max_calls, "max_concurrency": concurrency, "max_retries": 0, "max_cycles": amkl_cycles, "external_cost_microunits": None},
             "execution": {"departments": {department: "routed" for department in DEPARTMENTS}, "backend": "local_openai_compatible", "remote_allowed": False, "paid_allowed": False, "fallback": None},
         }
         if not legacy_pdf:
@@ -1292,6 +1317,9 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                               or settings is None or not settings.targets or settings.experiment is not None)):
         raise LocalCycleError("invalid frozen formal revision policy")
     context_only = isinstance(scope, dict) and scope.get("context_only") is True
+    if isinstance(scope, dict) and _concurrency(scope) != MAX_CONCURRENCY and (
+            settings is not None or plan.get("capture_raw_responses") is True):
+        raise LocalCycleError("overlapping calls apply only to the TeX review")
     _validate_formal_cooperation(plan.get("formal_cooperation", False), revisions, settings,
                                  context_only=context_only)
     supports = {}
@@ -1388,7 +1416,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
                 profile = budget.get("profiles", {}).get(PROFILE)
                 if (limits != expected or profile != {"enabled": True, "limits": expected}
                         or any(plan["limits"].get(key) is not None for key in
-                               ("max_calls", "max_retries", "max_tokens", "max_wall_seconds"))):
+                               ("max_calls", "max_retries", "max_tokens", "max_wall_seconds"))
+                        or plan["limits"].get("max_concurrency") != limits["max_concurrent_children"]):
                     raise LocalCycleError("context-only limits differ from the frozen plan")
             else:
                 _validate_frozen_generation_budget(
@@ -1554,7 +1583,7 @@ def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locato
                     extra_judgment_limit: int = 0,
                     extra_jurors: Mapping[str, Any] | None = None,
                     extra_meta: Any = None,
-                    can_extra_judge: Any = None, after_jury=None) -> dict[str, Any]:
+                    can_extra_judge: Any = None, after_jury=None, run_jurors=None) -> dict[str, Any]:
     from article_loop.delivery import verify_extra_judgment_checkpoint
 
     guard()
@@ -1572,6 +1601,7 @@ def _complete_cycle(attempt: Path, run_id: str, candidate_id: str, report_locato
         ),
         extra_meta_adapter=_GuardedMetaReviewer(extra_meta, guard) if extra_meta is not None else None,
         can_extra_judge=can_extra_judge,
+        run_jurors=run_jurors,
     )
     if after_jury is not None:
         after_jury()
@@ -2045,13 +2075,21 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
     run_id: str | None = "ingest-" + source_hash
     dispatch_directory = _contained(ROOT, Path("runtime/model-dispatch"))
 
+    # ADR-135: a width of 1 (every plan without the field) keeps the serial schedule.
+    lanes = Lanes(_concurrency(plan.get("inference_selection") or {}))
+
+    @contextmanager
     def dispatch(model, *, role=None):
         def log_wait():
             StructuredLogger(attempt, run_id).emit("inference_waiting_model", {
                 "model": model, "role_id": role, "cycle_id": cycle,
             })
 
-        return wait_for_model(dispatch_directory, model, guard, on_wait=log_wait)
+        with ExitStack() as stack:
+            with lanes.waiting():
+                stack.enter_context(wait_for_model(dispatch_directory, model, guard, on_wait=log_wait,
+                                                   slots=lanes.width))
+            yield
     orchestrator: Orchestrator | None = None
     cycle = 0
     timings: list[dict[str, Any]] = []
@@ -2148,6 +2186,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             skip_luna_catalog=plan.get("skip_luna_catalog", False),
         )
         execute = runtime.execute
+        runtime.awaiting_response = lanes.sending
 
         def guarded_execute(request: Any, **kwargs: Any) -> dict[str, Any]:
             guard()
@@ -2179,8 +2218,14 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 if configured:
                     error.target_model = target.model
                 raise
+            except InferenceSchemaRejected:
+                # The role loses its answer, the run goes on: deliver this in the serial order too.
+                if role:
+                    lanes.settle()
+                raise
             if role:
                 mark("workers", "finished", role=role)
+                lanes.settle()
             if material and result["receipt"] is not None:
                 after = _check_ollama_digests(target)
                 receipt = result["receipt"]
@@ -2199,7 +2244,11 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         if configured and not all(item["ready"] for item in runtime_preflight["targets"].values()):
             raise LocalCycleError("configured inference targets are unavailable")
         _atomic_json(attempt / "runtime-preflight.json", runtime_preflight)
-        feedback = PreJuryFeedback(attempt, guard) if plan.get("prejury_returns") is True else None
+        def feedback_guard():
+            guard()
+            lanes.check()
+
+        feedback = PreJuryFeedback(attempt, feedback_guard) if plan.get("prejury_returns") is True else None
         handoff = plan.get("maintenance_handoff")
         controller = DualExecutionController(attempt, policy, registry, feedback=feedback, maintenance_handoff=handoff)
         prior_rejected_gates: tuple[str, ...] = ()
@@ -2253,6 +2302,22 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 def skip_empty_review(role, task):
                     return empty_review_proposal(role, cycle, task["base_hash"], task["prompt_version"])
 
+                def run_workers(department, workers, local_output=None):
+                    manager = adapter.department_adapter(state["children"][department])
+                    asyncio.run(controller.execute_routed_department(
+                        orchestrator, run_id, department, manager, runtime, live=True,
+                        allow_test_doubles=False, consolidate=False, worker_order=workers, local_output=local_output))
+
+                overlap = manuscript_review and lanes.width > 1
+                if overlap:
+                    # No worker of a phase reads another's answer, so only their waits overlap.
+                    guard()
+                    state = asyncio.run(orchestrator.status(run_id))
+                    lanes.run([partial(run_workers, department, (role,)) for department in producers
+                               if state["activation"][department] != "FREEZE"
+                               for role in CHILDREN[department] if state["activation"].get(role) != "FREEZE"])
+                    del schedule[:len(producers)]
+
                 for department, workers in schedule:
                     if not manuscript_review and (interrupted["value"] or time.monotonic() - started >= MAX_WALL_SECONDS):
                         _checkpoint(orchestrator, run_id, reason="SIGINT" if interrupted["value"] else "wall_time_limit", attempt=attempt)
@@ -2266,10 +2331,10 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                             local_output = skip_empty_review
                     if state["activation"][department] == "FREEZE":
                         continue
-                    manager = adapter.department_adapter(state["children"][department])
-                    asyncio.run(controller.execute_routed_department(
-                        orchestrator, run_id, department, manager, runtime, live=True,
-                        allow_test_doubles=False, consolidate=False, worker_order=workers, local_output=local_output))
+                    if overlap and workers == REVIEWERS and local_output is None:
+                        lanes.run([partial(run_workers, department, (role,)) for role in REVIEWERS])
+                    else:
+                        run_workers(department, workers, local_output)
                 state = asyncio.run(controller.close_routed_departments(
                     orchestrator, run_id, champion_path, guard=guard))
             else:
@@ -2429,6 +2494,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     extra_meta=extra_meta,
                     can_extra_judge=_can_extra_judge if extra_limit > 0 else None,
                     after_jury=lambda: mark("post_jury"),
+                    run_jurors=lanes.run if lanes.width > 1 else None,
                 )
             else:
                 outcome = _legacy_review(attempt, runtime, cycle, candidate, report, guard, phase)
@@ -2700,6 +2766,9 @@ def main(argv: list[str] | None = None) -> int:
                           help="Size generation by context without inference quotas or formal retries.")
     prepared.add_argument("--context-limit", type=_positive_cycle_count,
                           help="Override declared model context window (requires --context-only).")
+    prepared.add_argument("--concurrency", type=_positive_cycle_count,
+                          help="Calls that may overlap in a --context-only TeX review "
+                               f"(default {REVIEW_CONCURRENCY}; 1 runs them one by one).")
     prepared.add_argument("--maintenance", action="store_true", help="autorizar um diagnóstico se o ciclo bloquear")
     prepared.add_argument("--maintenance-model", help="modelo do diagnóstico (padrão: GPT-6.1 Terra)")
     prepared.add_argument("--maintenance-from", help="retomar uma devolução em uma nova tentativa com a mesma fonte")
@@ -2751,6 +2820,7 @@ def main(argv: list[str] | None = None) -> int:
                 skip_luna_catalog=args.skip_luna_catalog,
                 context_only=args.context_only,
                 context_limit=args.context_limit,
+                concurrency=args.concurrency,
                 maintenance=args.maintenance,
                 maintenance_model=args.maintenance_model,
                 maintenance_from=args.maintenance_from,

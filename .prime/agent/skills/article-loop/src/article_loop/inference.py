@@ -8,7 +8,7 @@ and reconciliation.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 import jsonschema
 
+from .pure_cache import check_schema
 from .raw_response import RawResponses, capture_call
 from .schema_validation import is_rfc3339_datetime, validator
 from .budget import BudgetLedger
@@ -155,6 +156,17 @@ def canonical_bytes(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def visible_json(value: Any) -> str:
+    """The same JSON value as ``canonical_bytes``, written for a model to read (ADR-135).
+
+    Accented letters and symbols go as themselves instead of ``\\uXXXX``, which costs
+    several tokens per letter. Invisible characters stay escaped, so the model still sees
+    them. Hashes and identities always use ``canonical_bytes``.
+    """
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "".join(char if char.isprintable() else json.dumps(char)[1:-1] for char in text)
+
+
 def sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -224,7 +236,7 @@ def load_requested_output_schema(
             raise InferenceIntegrityError("requested output schema must be an object")
         if schema.get("$id") != schema_name:
             raise InferenceIntegrityError("requested output schema identity differs from task contract")
-        jsonschema.Draft202012Validator.check_schema(schema)
+        check_schema(schema)
     except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as error:
         raise InferenceIntegrityError("requested output schema is malformed") from error
     return schema
@@ -1218,7 +1230,7 @@ def agent_proposal_payload_schema(
             raise InferenceIntegrityError("AgentProposal has no unique no_op variant")
         payload["properties"]["patch_or_operations"] = deepcopy(variants[0])
     try:
-        jsonschema.Draft202012Validator.check_schema(payload)
+        check_schema(payload)
     except jsonschema.SchemaError as error:
         raise InferenceIntegrityError("AgentProposal payload schema is malformed") from error
     return _grammar_safe(payload)
@@ -2410,6 +2422,8 @@ class InferenceRuntime:
         )
         self.raw_responses = (RawResponses(self.store, raw_response_plan_sha256)
                               if raw_response_plan_sha256 is not None else None)
+        # Entered only while the backend answers; concurrent lanes give up their turn here.
+        self.awaiting_response = nullcontext
 
     @staticmethod
     def call_id(request: InferenceRequest, decision: RouteDecision) -> str:
@@ -2844,7 +2858,7 @@ class InferenceRuntime:
                 self.fault("after_admit")
             if backend is None:
                 raise InferenceIntegrityError("backend is unexpectedly unavailable for a new call")
-            with capture_call(self.raw_responses, call_id, request, target):
+            with self.awaiting_response(), capture_call(self.raw_responses, call_id, request, target):
                 result = backend.complete(request, target)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)

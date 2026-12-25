@@ -334,11 +334,13 @@ def _limits_from_mapping(value: Mapping[str, Any]) -> BudgetLimits:
 def load_budget_config(root: str | Path) -> Mapping[str, Any]:
     if yaml is None:
         raise BudgetError("PyYAML is required to load budget configuration")
+    from .pure_cache import yaml_load
+
     path = Path(root) / "config" / "budgets.yaml"
     if path.is_symlink() or not path.is_file():
         raise BudgetError("config/budgets.yaml is missing or unsafe")
     try:
-        value = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueSafeLoader)
+        value = yaml_load(path.read_text(encoding="utf-8"), _UniqueSafeLoader)
     except (OSError, UnicodeError, yaml.YAMLError) as error:
         raise BudgetError("config/budgets.yaml cannot be read") from error
     if not isinstance(value, Mapping):
@@ -434,6 +436,7 @@ class BudgetLedger:
         else:
             self._ensure_dir(self.budget_dir)
             self._ensure_dir(self.lock_dir)
+        self._verified: list[bytes] | None = None
         existing = self.read_events() if self.ledger_path.exists() else []
         self._restore_limit_extensions(existing)
         self._resume_elapsed = float(existing[-1]["monotonic_elapsed_seconds"]) if existing else 0.0
@@ -670,7 +673,16 @@ class BudgetLedger:
     def read_events(self) -> list[dict[str, Any]]:
         parts = self.ledger_path.relative_to(self.root).parts
         events: list[dict[str, Any]] = []
+        verified = self._verified
+        lines: list[bytes] = []
         for line in journal_lines(self.root, *parts, unsafe=BudgetIntegrityError):
+            # The same bytes after the same prefix already passed every check below (ADR-135).
+            position = len(lines)
+            lines.append(line)
+            if verified is not None and position < len(verified) and line == verified[position]:
+                events.append(json.loads(line))
+                continue
+            verified = None
             if not line.endswith(b"\n"):
                 raise BudgetIntegrityError("partial budget event")
             try:
@@ -679,6 +691,7 @@ class BudgetLedger:
                 raise BudgetIntegrityError("invalid budget event JSON") from error
             self._validate_event(event, len(events), events[-1]["event_hash"] if events else None)
             events.append(event)
+        self._verified = lines
         return events
 
     def _validate_event(self, event: Any, sequence: int, previous: str | None) -> None:

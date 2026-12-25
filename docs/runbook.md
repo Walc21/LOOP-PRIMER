@@ -49,9 +49,15 @@ acoplar o esquema animado em modo somente leitura a uma tentativa em andamento.
 No modo `--context-only`, os workers compartilham a regra de geração pela
 janela do modelo. A saída disponível é calculada a partir do espaço restante
 depois das mensagens e do schema da chamada.
-O runner usa `runtime/model-dispatch/` para aguardar o modelo ficar
-livre antes da admissão. Tentativas simultâneas no mesmo checkout
-compartilham essa espera para o mesmo modelo. O monitor registra
+
+Os produtores de um ciclo e, depois, os três jurados são chamados ao mesmo tempo, até
+quatro por vez ([ADR-135](decisions.md#adr-135--ciclo-mais-rápido-e-com-menos-tokens)). O
+comando aceita `--concurrency <N>`, de 1 a 8. Use `--concurrency 1` para uma chamada por vez,
+por exemplo se o provedor recusar chamadas simultâneas.
+
+O runner usa `runtime/model-dispatch/` para aguardar uma vaga do modelo
+antes da admissão. Cada modelo tem tantas vagas quanto o limite da tentativa.
+Tentativas simultâneas no mesmo checkout compartilham essa espera para o mesmo modelo. O monitor registra
 `inference_waiting_model` e `inference_context_blocked`; no bloqueio
 durante a compilação, o evento inclui a estimativa e a janela declarada.
 Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no

@@ -141,6 +141,7 @@ class StructuredLogger:
         if type(read_only) is not bool:
             raise ObservabilityError("read_only must be boolean")
         self.read_only = read_only
+        self._verified: frozenset[bytes] = frozenset()
         self.log_dir = self.root / "logs"
         self.lock_dir = self.root / "state" / "locks"
         if self.read_only:
@@ -220,10 +221,17 @@ class StructuredLogger:
 
     def read_events(self) -> list[dict[str, Any]]:
         events: list[dict[str, Any]] = []
+        lines: set[bytes] = set()
+        checked: set[int] = set()
         for path in self._all_log_paths():
             for line in journal_lines(self.root, "logs", path.name, unsafe=ObservabilityError, missing_ok=False):
                 if not line.endswith(b"\n"):
                     raise ObservabilityError("partial structured log record")
+                lines.add(line)
+                if line in self._verified:  # These exact bytes already passed (ADR-135).
+                    events.append(json.loads(line))
+                    checked.add(id(events[-1]))
+                    continue
                 try:
                     item = json.loads(line.decode("utf-8"))
                 except (ValueError, RecursionError) as error:
@@ -235,9 +243,10 @@ class StructuredLogger:
         for sequence, item in enumerate(events):
             if item["sequence"] != sequence or item["previous_event_hash"] != previous:
                 raise ObservabilityError("structured log chain is invalid")
-            if item["event_hash"] != self._event_hash(item):
+            if id(item) not in checked and item["event_hash"] != self._event_hash(item):
                 raise ObservabilityError("structured log hash mismatch")
             previous = item["event_hash"]
+        self._verified = frozenset(lines)
         return events
 
     def _validate_event(self, item: Any) -> None:

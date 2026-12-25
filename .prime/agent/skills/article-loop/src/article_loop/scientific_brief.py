@@ -17,6 +17,7 @@ import yaml
 from .claim_source import CERTIFICATION_BINDING
 from .inference import agent_proposal_model_schema, load_requested_output_schema, supports_replace_text
 from .math_attestation import load_policy
+from .pure_cache import yaml_load
 from .schema_contract import describe_schema, example_skeleton
 from .synthesis import ANNOTATION_ROOT, candidate_edit_scope
 
@@ -25,7 +26,7 @@ _MAX_LISTED_PATHS = 200
 
 def _role(root: Path, role_id: str) -> Mapping[str, Any]:
     try:
-        value = yaml.safe_load((root / "config" / "roles" / f"{role_id}.yaml").read_text(encoding="utf-8"))
+        value = yaml_load((root / "config" / "roles" / f"{role_id}.yaml").read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         return {}
     return value if isinstance(value, dict) else {}
