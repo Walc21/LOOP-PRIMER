@@ -2516,3 +2516,12 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Mostrar a causa original de uma parada no júri e corrigir a conferência do ADR-133.
 - Validar offline com as respostas recusadas reais, sem inferência. Falta confirmar em uma
   run nova, autorizada pelo usuário.
+
+## ADR-136 — Gemini pelo Antigravity recebe todas as opções de edição
+
+- Enviar na mensagem de sistema o schema com união de ramos, que o OmniRoute reduz a um só
+  (`no_op`) para os modelos Gemini de `agy/` e `antigravity/`, e manter no pedido o modo JSON.
+- Deixar no transporte os schemas sem essa união, como os do júri, e não mudar outras rotas
+  nem a validação da resposta.
+- Validar offline com a função do OmniRoute instalado e com gateway simulado, sem inferência.
+  Falta confirmar em uma run nova, autorizada pelo usuário.

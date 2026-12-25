@@ -32,7 +32,7 @@ from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
     luna_run_cost_authorized, omniroute_identities,
-    omniroute_schema_in_prompt, omniroute_served_models, policy_pin, verify_receipt,
+    omniroute_collapses_unions, omniroute_schema_in_prompt, omniroute_served_models, policy_pin, verify_receipt,
 )
 
 
@@ -1271,9 +1271,25 @@ def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -
     return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
 
 
-def schema_in_prompt(target: Any) -> bool:
-    """The route refuses the transport schema, so the system message carries it (ADR-134)."""
-    return bool(target.luna_local_generation) and omniroute_schema_in_prompt(target.model)
+def _has_alternatives(node: Any) -> bool:
+    """Whether a schema offers a choice that keeping a single union branch would remove."""
+    if isinstance(node, Mapping):
+        return any(
+            key in ("anyOf", "oneOf") and sum(item.get("type") != "null" for item in value) > 1
+            or _has_alternatives(value) for key, value in node.items())
+    return isinstance(node, list) and any(_has_alternatives(item) for item in node)
+
+
+def schema_in_prompt(root: str | Path, request: InferenceRequest, target: Any) -> bool:
+    """The system message carries the schema that this route refuses or would distort.
+
+    Claude on Antigravity refuses any transport schema (ADR-134). Gemini there loses every
+    union branch but one, so only a schema with alternatives moves (ADR-136).
+    """
+    if not target.luna_local_generation:
+        return False
+    return omniroute_schema_in_prompt(target.model) or (
+        omniroute_collapses_unions(target.model) and _has_alternatives(model_output_schema(root, request)))
 
 
 _PROMPT_SCHEMA = ("\n\n# Schema da resposta\nEsta rota não aplica o schema no transporte. Responda com um único objeto "
@@ -2593,7 +2609,7 @@ class InferenceRuntime:
         requested = request.max_output_tokens
         ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
         carried = ""
-        if schema_in_prompt(target):
+        if schema_in_prompt(self.contract_root, request, target):
             schema_bytes = 0
             if request.judgment_context is None:  # Judgments already carry their output_contract.
                 carried = _PROMPT_SCHEMA + json.dumps(

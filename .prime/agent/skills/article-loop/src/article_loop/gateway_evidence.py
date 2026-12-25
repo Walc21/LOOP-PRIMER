@@ -77,6 +77,16 @@ def omniroute_schema_in_prompt(model):
     return omniroute_reported_provider(model) == "antigravity" and "claude" in native.lower()
 
 
+def omniroute_collapses_unions(model):
+    """Whether this route rewrites each schema union to a single branch (ADR-136).
+
+    OmniRoute 3.8.55 prepares `response_format` for the Gemini models of Antigravity by
+    keeping one branch of every `anyOf`/`oneOf`: between objects, always the first.
+    """
+    _, native = omniroute_model_parts(model)
+    return omniroute_reported_provider(model) == "antigravity" and "gemini" in native.lower()
+
+
 def omniroute_reported_provider(model):
     """Provider name that `X-OmniRoute-Provider` carries for an explicit model ID (ADR-132)."""
     prefix, _ = omniroute_model_parts(model)

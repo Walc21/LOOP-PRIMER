@@ -23,7 +23,8 @@ from urllib.parse import urlsplit, urlunsplit
 from .gateway_isolation import gateway_network_isolated
 from .gateway_evidence import (
     HYDROGEN, LUNA_20128_ENDPOINT, POLICY_HEADER, RECEIPT_HEADER, SONNET, luna_model_group,
-    luna_run_cost_authorized, operator_declaration_complete, signed_receipt, verify_policy, verify_receipt,
+    luna_run_cost_authorized, omniroute_collapses_unions, operator_declaration_complete, signed_receipt,
+    verify_policy, verify_receipt,
 )
 from .inference import (
     DENSE_BYTES_PER_TOKEN, GENERATION_INPUT_OVERHEAD, _NESTED_MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
@@ -611,9 +612,13 @@ class LocalOpenAICompatibleBackend:
         wire = (None, None)
         if target.luna_local_generation:
             payload = json.loads(body)
-            in_prompt = schema_in_prompt(target)
-            if in_prompt:
-                payload.pop("response_format")
+            fields = {"model", "messages", "stream", "response_format"}
+            if "response_format" in payload and schema_in_prompt(self.project_root, request, target):
+                if omniroute_collapses_unions(target.model):  # ADR-136: JSON mode stays, without a schema.
+                    payload["response_format"] = {"type": "json_object"}
+                else:
+                    del payload["response_format"]
+                    fields.remove("response_format")
                 body = _http_json_bytes(payload)
             # ADR-133: a request that only fits the window at the dense estimate is bounded by it.
             bound = request.estimate_tokens
@@ -621,7 +626,7 @@ class LocalOpenAICompatibleBackend:
                 bound *= DENSE_BYTES_PER_TOKEN
             if (not generation or native_route or request.privacy_mode != "scoped_remote"
                     or request.context_hash is None or request.attempt != 0
-                    or set(payload) != {"model", "messages", "stream"} | (set() if in_prompt else {"response_format"})
+                    or set(payload) != fields
                     or len(body) > bound):
                 raise InferenceBackendError("BACKEND_FAILURE", "local Luna generation wire contract differs",
                                             sent=False, detail="generation_wire_limit_unverified")

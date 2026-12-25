@@ -4957,3 +4957,46 @@ passam; a do W22 não pôde ser refeita sem os itens de revisão do ciclo, e seu
 registrado era a justificativa longa. Falta confirmar o Claude pelo Antigravity em uma run real.
 
 Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
+
+## ADR-136 — Gemini pelo Antigravity recebe todas as opções de edição
+
+**Status:** Aceito. **Data:** 2026-12-25. Estende o ADR-134. O ADR-135 é de outra branch.
+
+**Problema.** Em runs reais com `--context-only`, os quatro ciclos completos terminaram com todos
+os workers em `no_op`, e modelos escreveram que o schema de transporte só permitia `no_op`. Para
+os Gemini do Antigravity, isso era verdade. O OmniRoute 3.8.55 converte o `response_format` em
+`responseSchema` e, nessa conversão (`cleanJSONSchemaForAntigravity`, `flattenAnyOfOneOf`), troca
+cada `anyOf`/`oneOf` por um só ramo. Entre objetos, fica o primeiro. Em `patch_or_operations` o
+primeiro é `no_op`; dentro de `operations`, a união que contém `replace_text` tem o mesmo problema.
+A validação local continuava aceitando edições que o modelo não podia escrever.
+
+**Decisão.**
+
+1. Para modelos Gemini por `agy/` ou `antigravity/`, quando o schema da resposta tem uma união com
+   mais de um ramo não nulo, o schema completo vai na mensagem de sistema, como no ADR-134.
+2. Nesse caso o pedido leva `response_format` igual a `{"type": "json_object"}`. O OmniRoute o
+   converte só em `responseMimeType: application/json`: a resposta continua restrita a JSON, sem
+   um schema que o conversor possa reduzir. Os modelos Claude seguem sem `response_format`.
+3. Um schema sem essa união continua no transporte. É o caso do júri, da meta-revisão e dos papéis
+   que só podem responder `no_op`. Um campo anulável não conta, pois o conversor o preserva.
+
+**Alternativas descartadas.** Pôr `operations` como primeiro ramo só trocaria a opção perdida: o
+modelo ficaria sem `no_op`. Achatar a união em um objeto com campos opcionais exigiria outro
+contrato de resposta e uma tradução antes da validação, porque o modelo poderia misturar campos
+de ramos diferentes. Enviar sem `response_format`, como no Claude, funcionaria, mas abriria mão
+da saída em JSON sem necessidade.
+
+**O que não muda.** A validação da resposta, os limites, as demais rotas, o plano e os recibos. O
+custo é o schema passar a contar como texto do prompt. `transport_schema_sha256` continua a
+identificar o schema projetado, mesmo quando ele não segue no transporte.
+
+**Limites conhecidos.** O mesmo conversor atende outros modelos do Antigravity (`gpt-oss`) e os
+provedores `gemini/` e `vertex/`. Essas rotas não foram alteradas aqui.
+
+**Evidência.** Offline, a função do OmniRoute instalado foi executada sobre os schemas de W11, W21,
+W41 e W51, completos e reduzidos: em todos, `patch_or_operations` saiu só com `no_op`. O pacote
+compilado do OmniRoute traz o mesmo tratamento de `json_object`. Um teste com gateway simulado
+mostra os dois ramos no pedido e uma edição `replace_text` aceita. Falta confirmar em uma run real
+que o Gemini passa a propor edições; `no_op` continua sendo uma resposta válida.
+
+Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
