@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `81ebff0ef8f7adc29f33cc049ed3d11617b69cd95f7fea940d5245c5d6964bc2`
-- Registrado em: `2026-12-24T15:14:29Z`
-- Git: branch `main`, HEAD `ef49eb545381`
-- Arquivos relevantes: 501
+- Fingerprint das fontes: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
+- Registrado em: `2026-12-25T13:35:37Z`
+- Git: branch `main`, HEAD `450b4a9a3c70`
+- Arquivos relevantes: 503
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-22 | 213 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-24 | 215 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -352,6 +352,8 @@
 | `42958aae8` | 2026-12-21 | sem marco explícito | ADR-124: corrige isolamento bwrap, continuidade multiciclo, PDF+ZIP e contratos Luna | .prime/agent/skills/article-loop/src/article_loop/delivery.py, .prime/agent/skills/article-loop/src/article_loop/evaluation.py, .prime/agent/skills/article-loop/src/article_loop/e… |
 | `3f6a7e314` | 2026-12-21 | sem marco explícito | ADR-125: libera modelos explícitos no OmniRoute 20128 e variantes de esforço | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `ef49eb545` | 2026-12-22 | sem marco explícito | Merge pull request #90 from Walc21/fix/adr124-multicycle-pdf-zip-luna |  |
+| `467019f2a` | 2026-12-24 | sem marco explícito | feat(cli): expand model catalog and add live animated loop visualizer (ADR-126/127) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/orchestrator.py, README.md, arquivo-historico/orientacao/A… |
+| `450b4a9a3` | 2026-12-24 | sem marco explícito | Merge pull request #91 from Walc21/feat/adr127-cli-control-center-visualizer |  |
 
 ## Decisões arquiteturais
 
@@ -481,6 +483,8 @@
 - ADR-125 — Liberdade de modelos explícitos no OmniRoute 20128 e variantes de esforço
 - ADR-126 — Contexto de revisão em PDF+ZIP e janela declarada em `--context-only`
 - ADR-127 — Centro de Controle CLI: catálogo completo de modelos e esquema animado persistente
+- ADR-128 — Catálogo vivo do OmniRoute e substituição automática antes do plano
+- ADR-129 — Escolha de arquivos pela janela do gerenciador de arquivos
 
 ## Atualizações de sessão
 
@@ -11025,3 +11029,123 @@
 | modified | `docs/runbook.md` | `f4d89ef68271` | `b3144a3399b0` |
 | modified | `scripts/loop_primer_terminal.py` | `75fed649bc47` | `c8689f82e383` |
 | modified | `scripts/watch_loop_cycles.py` | `fa6abe8adf99` | `d25050454b46` |
+
+### 2026-12-25T13:04:07Z — ADR-128: loop-primer lê o catálogo vivo do OmniRoute 20128 e substitui modelos perdidos antes de congelar o plano
+
+- Session ID: `session-18e496d59cf9f2ea0f54`
+- Fingerprint final: `9412c0039f62a93dfb09f36643a2d011c31e3ab527de390f26ccb77201562c32`
+- Git final: `450b4a9a3c70`; status relevante: 20 item(ns)
+- Delta factual: 2 adicionados, 16 modificados, 0 removidos
+
+**Mudanças**
+
+- Novo omniroute_catalog.py classifica modelos selecionáveis, apelidos e rotas dinâmicas, e escolhe substitutos preservando a independência entre produção e avaliação
+- IDs de múltiplos segmentos e no-think/ aceitos somente na rota 20128; apelidos recusados antes da reserva
+- Comando list-models no runner e --maintenance-model no prepare
+
+**Decisões**
+
+- Substituição só antes do plano; durante a execução permanece a recusa sem fallback
+
+**Validações**
+
+- 60 módulos de teste (1028 testes) sem falhas; 993 modelos vivos aceitos pela validação de rota offline; GET autenticado e tela real conferidos, sem inferência
+
+**Riscos/limites**
+
+- Constar no catálogo não prova saída estruturada nem identidade reportada; provedores além de chatgpt/ não foram exercitados com inferência
+
+**Próximos passos**
+
+- Com autorização, enviar uma chamada curta por provedor para conferir identidade e saída estruturada
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/omniroute_catalog.py` | `-` | `139e13b06db7` |
+| added | `control/test_omniroute_catalog.py` | `-` | `d3acdf7ae194` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/budget.py` | `58aa398dc852` | `02c0e78aca36` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py` | `f81c32478ba1` | `97ec4cabda4a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `93c5cfcd1ff6` | `f3eb04dc364a` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `849d13cbb956` | `85bda32116a6` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `a2f536058270` | `2f189a147a9c` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/__init__.py` | `7ad7aecf52f8` | `36d10a3f1e62` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/monitor.py` | `c4d1dbd93de6` | `f1e878671600` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/transport.py` | `ecbbf1cc91c1` | `f344addfe9f0` |
+| modified | `README.md` | `d252ef290d1e` | `34a8cadb9006` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `14c392662b18` | `78a22377a2d7` |
+| modified | `control/test_loop_primer_terminal.py` | `133052f380b6` | `b4e4f46af2da` |
+| modified | `control/test_maintenance_harness.py` | `1581e8c95900` | `2fbe52ecc807` |
+| modified | `docs/decisions.md` | `badeefeab9ea` | `ae94fdf6631a` |
+| modified | `docs/runbook.md` | `b3144a3399b0` | `f08396a15d89` |
+| modified | `scripts/local_loopback_full_cycle.py` | `2230d70d71cd` | `db7b55eda936` |
+| modified | `scripts/loop_primer_terminal.py` | `c8689f82e383` | `8c8da69fd263` |
+
+### 2026-12-25T13:14:02Z — ADR-128: teste real por provedor e correção da reação a provedor indisponível no OmniRoute
+
+- Session ID: `session-040ae6f0069554b26de8`
+- Fingerprint final: `72b206a2958f6ffcff19591c64bfd040b58582423a972010b0e74261e5178364`
+- Git final: `450b4a9a3c70`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 6 modificados, 0 removidos
+
+**Mudanças**
+
+- Erros repassados pelo OmniRoute distinguem modelo inexistente, provedor sem login ou configuração e chave do gateway recusada
+
+**Validações**
+
+- Uma chamada curta por provedor (10): chatgpt, cx e kg válidos; cxa, dva, cfp, ddgw e mmcode sem configuração; modelos testados de cu e ollama inexistentes
+- 60 módulos (1032 testes) sem falhas
+
+**Riscos/limites**
+
+- cu e ollama tiveram só um modelo testado; os demais modelos deles não foram exercitados
+
+**Próximos passos**
+
+- Configurar no OmniRoute os provedores desejados entre cxa, dva, cfp, ddgw e mmcode
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `85bda32116a6` | `a6605703b48f` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/omniroute_catalog.py` | `139e13b06db7` | `24c3c67576c2` |
+| modified | `control/test_omniroute_catalog.py` | `d3acdf7ae194` | `8e7fc6190435` |
+| modified | `docs/decisions.md` | `ae94fdf6631a` | `a27cbdf1ab36` |
+| modified | `scripts/local_loopback_full_cycle.py` | `db7b55eda936` | `75ff89a1cc6b` |
+| modified | `scripts/loop_primer_terminal.py` | `8c8da69fd263` | `6120dc910fd6` |
+
+### 2026-12-25T13:35:37Z — ADR-129: loop-primer escolhe arquivos pela janela do gerenciador de arquivos do desktop
+
+- Session ID: `session-7948965f01da3946353d`
+- Fingerprint final: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
+- Git final: `450b4a9a3c70`; status relevante: 20 item(ns)
+- Delta factual: 0 adicionados, 8 modificados, 0 removidos
+
+**Mudanças**
+
+- Fonte .tex e JSONs de configuração AMKL e política matemática abrem a janela do desktop via zenity e portal, com caminho digitado como alternativa
+- Leitura interativa do catálogo do OmniRoute espera até 15 s; a conferência antes do despacho mantém 4 s
+
+**Validações**
+
+- 1037 testes sem falhas; janela real do Nautilus aberta e fechada pela CLI em GNOME/Wayland, sem iniciar tentativa
+
+**Riscos/limites**
+
+- A seleção com clique foi exercitada com substituto da janela, não por uma pessoa
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `a6605703b48f` | `a9a48cf75bc9` |
+| modified | `README.md` | `34a8cadb9006` | `f50867fbd59d` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `78a22377a2d7` | `886f0586077a` |
+| modified | `control/test_loop_primer_terminal.py` | `b4e4f46af2da` | `c3c0d3b8dda7` |
+| modified | `control/test_omniroute_catalog.py` | `8e7fc6190435` | `9721599ee7aa` |
+| modified | `docs/decisions.md` | `a27cbdf1ab36` | `c85df74d9e9c` |
+| modified | `docs/runbook.md` | `f08396a15d89` | `ebcd40407b7c` |
+| modified | `scripts/loop_primer_terminal.py` | `6120dc910fd6` | `778064e076a7` |

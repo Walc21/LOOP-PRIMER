@@ -32,9 +32,9 @@ launcher falha fechado enquanto essa condição permanecer.
 
 Instale o comando uma vez com `bash bin/install-loop-primer.sh`. O destino
 padrão é `~/.local/bin`, que precisa estar no `PATH`. Execute `loop-primer`
-em um terminal interativo. A tela pede a chave sem exibi-la, oferece todos os
-62 IDs do [catálogo da interface](examples/omniroute-terminal-models.json)
-(com navegação por setas, seletor filtrável em `Espaço`/`L` e entrada manual
+em um terminal interativo. A tela pede a chave sem exibi-la, lê na porta 20128
+todos os modelos de texto que o OmniRoute oferece naquele momento, de qualquer
+provedor (com navegação por setas, seletor filtrável em `Espaço`/`L` e entrada manual
 em `M`) e permite alterar os 15 workers, os três jurados e o meta-revisor
 separadamente ou em lote (`P` para todos os workers, `A` para toda a avaliação).
 Após confirmar com `INICIAR`, a tela `06 Execução` exibe um esquema animado em
@@ -58,7 +58,12 @@ Se `OMNIROUTE_API_KEY` já estiver no ambiente ou declarada literalmente no
 `.env` local, Enter conserva a chave. O preset em `runtime/loop-primer-preset.json`
 lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
 
-Informe um arquivo `.tex` completo em UTF-8. Use PgUp e PgDn para percorrer
+A escolha de arquivos abre a janela do gerenciador de arquivos do desktop
+([ADR-129](decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)).
+Se você fechar a janela, Enter abre de novo e `D` permite digitar o caminho. Sem
+sessão gráfica ou sem o pacote `zenity`, a tela pede o caminho digitado.
+
+Selecione um arquivo `.tex` completo em UTF-8. Use PgUp e PgDn para percorrer
 o plano e conferir o SHA-256 do original congelado. O M3 indexa o
 manuscrito no idioma de entrada e fornece aos workers `context.tex` em
 modo somente leitura. Os workers propõem operações sobre a base canônica
@@ -81,6 +86,23 @@ Ao atingir um dos limites, o runner encerra antes de abrir outro ciclo.
 Se o catálogo ou o despacho recusar a chave ou um modelo, a interface volta
 ao campo correspondente. A tentativa anterior é preservada. Para iniciar a
 tentativa corrigida, confirme novamente com `INICIAR`.
+
+O catálogo é relido a cada abertura e após cada recusa
+([ADR-128](decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano)).
+Se um modelo escolhido antes não existir mais, a tela o substitui e mostra
+`[trocado: era …]`. A troca prefere o mesmo provedor e nunca usa a família do
+outro lado (produção ou avaliação). `[recusado]` indica que não houve substituto
+aceitável. Confira os modelos listados antes de digitar `INICIAR`: cada provedor
+escolhido recebe o conteúdo do manuscrito. Durante a execução não há troca. A
+perda de um modelo encerra a tentativa e a correção exige outra. Se o OmniRoute
+não responder, a tela avisa e usa a
+[lista offline](examples/omniroute-terminal-models.json).
+
+Para ver o catálogo em JSON, sem enviar inferência:
+
+```bash
+bin/run-omniroute-luna.sh list-models
+```
 
 Antes do júri, se um worker devolver a tarefa, o terminal mostra o motivo
 e o que precisa de esclarecimento. Enter envia a resposta ao mesmo papel
@@ -105,7 +127,7 @@ gates canônicos.
 ### Manutenção após uma interrupção
 
 A confirmação `INICIAR` no terminal cobre um diagnóstico com
-`chatgpt/gpt-6.1-terra` se ocorrer uma parada inesperada em uma etapa
+`chatgpt/gpt-6.1-terra` (ou o substituto mostrado na confirmação) se ocorrer uma parada inesperada em uma etapa
 local, no júri ou depois dele. O agente recebe os marcos operacionais
 estruturados dos últimos cinco minutos. Ele pode devolver ou descartar
 uma contribuição quando os recibos e o artefato ligam a falha a um

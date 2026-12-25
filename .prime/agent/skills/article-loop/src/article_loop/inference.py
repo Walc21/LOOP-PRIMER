@@ -31,7 +31,8 @@ from .budget import BudgetLedger
 from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, luna_model_group,
-    luna_run_cost_authorized, omniroute_model_base_group, omniroute_served_models, policy_pin, verify_receipt,
+    luna_run_cost_authorized, omniroute_model_base_group, omniroute_model_parts,
+    omniroute_served_models, policy_pin, verify_receipt,
 )
 
 
@@ -68,6 +69,8 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 # Model identifiers may carry a vendor namespace (``vendor/model``); they are
 # never used to build paths.
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
+# ADR-128: only the OmniRoute 20128 route publishes native names with their own namespace.
+_NESTED_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}){0,4}\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 _UPSTREAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._:/-]{0,127}\Z")
 _ENV = re.compile(r"[A-Z_][A-Z0-9_]{0,127}\Z")
@@ -225,6 +228,11 @@ def load_requested_output_schema(
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def route_model_valid(model: Any, endpoint: Any) -> bool:
+    pattern = _NESTED_MODEL_ID if endpoint == LUNA_20128_ENDPOINT else _MODEL_ID
+    return isinstance(model, str) and len(model) <= 128 and pattern.fullmatch(model) is not None
 
 
 def _safe_id(value: Any, label: str, *, allow_none: bool = False) -> str | None:
@@ -569,7 +577,7 @@ class ModelRegistry:
             raise InferenceConfigError("target key and target_id differ")
         provider = _safe_id(raw.get("provider"), "provider")
         model = raw.get("model")
-        if not isinstance(model, str) or len(model) > 128 or _MODEL_ID.fullmatch(model) is None:
+        if not route_model_valid(model, raw.get("endpoint")):
             raise InferenceConfigError("model is invalid")
         if provider == GATEWAY_PROVIDER and (
             "/" not in model or any(part.startswith("auto") for part in model.casefold().split("/"))
@@ -713,7 +721,7 @@ class ModelRegistry:
                 if digest is not None or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported):
                     raise InferenceConfigError("OpenRouter requires the expected upstream response identity")
             elif provider == GATEWAY_PROVIDER and not raw["local"]:
-                expected_reported = model.split("/", 1)[0] if (chatgpt_gateway and "/" in model) else None
+                expected_reported = omniroute_model_parts(model)[0] if chatgpt_gateway else None
                 if (digest is not None or upstream is not None
                         or not isinstance(reported, str) or not _UPSTREAM.fullmatch(reported)
                         or (expected_reported is not None and reported != expected_reported)):
@@ -952,7 +960,7 @@ class InferenceRequest:
         if self.producer_group is not None:
             _safe_id(self.producer_group, "request.producer_group")
         if self.producer_model is not None:
-            if not isinstance(self.producer_model, str) or not _MODEL_ID.fullmatch(self.producer_model):
+            if not isinstance(self.producer_model, str) or not _NESTED_MODEL_ID.fullmatch(self.producer_model):
                 raise InferenceConfigError("request.producer_model is invalid")
         if self.producer_targets:
             if (not isinstance(self.producer_targets, tuple) or not self.jury
@@ -1019,7 +1027,7 @@ class InferenceRequest:
         if producer_group is not None:
             _safe_id(producer_group, "producer_group")
         if producer_model is not None:
-            if not isinstance(producer_model, str) or not _MODEL_ID.fullmatch(producer_model):
+            if not isinstance(producer_model, str) or not _NESTED_MODEL_ID.fullmatch(producer_model):
                 raise InferenceConfigError("producer_model is invalid")
         if context_hash is not None and _SHA.fullmatch(context_hash) is None:
             raise InferenceConfigError("context_hash is invalid")

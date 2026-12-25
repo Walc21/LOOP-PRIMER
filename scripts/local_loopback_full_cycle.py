@@ -65,7 +65,7 @@ from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.prejury_feedback import PreJuryFeedback, pending as pending_prejury_returns, submit_reply
 from article_loop.finalization import TransactionalFinalizer
-from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group
+from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_model_parts
 from article_loop.inference import (
     GENERATION_CONTRACT, LUNA_GENERATION_CONTRACT, GENERATION_INPUT_OVERHEAD, InferenceBackendError,
     InferenceError, InferenceRuntime, ModelRegistry,
@@ -74,7 +74,7 @@ from article_loop.inference import (
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, amkl_inference_policy, validate_amkl_scope
 from article_loop.inference_backends import (
     OPENAI_CHAT_COMPLETIONS_JSON_SCHEMA, LocalOpenAICompatibleBackend, RemoteOpenAICompatibleBackend,
-    build_openai_structured_request, inspect_luna_catalog, luna_catalog_status,
+    build_openai_structured_request, inspect_luna_catalog, list_luna_models, luna_catalog_status,
 )
 from article_loop import maintenance_harness
 from article_loop.model_dispatch import wait_for_model
@@ -124,16 +124,20 @@ class LocalCycleError(RuntimeError):
 
 
 class TerminalInputRejected(LocalCycleError):
-    def __init__(self, field: str, *, models: tuple[str, ...] = (), sent: bool = False):
+    def __init__(self, field: str, *, models: tuple[str, ...] = (), sent: bool = False,
+                 provider_unavailable: bool = False):
         message = ("OmniRoute credential is unavailable or rejected" if field == "credential"
                    else "OmniRoute rejected a configured model")
         super().__init__(message)
-        self.correction = {"field": field, "models": list(models), "after_dispatch": sent}
+        self.correction = {"field": field, "models": list(models), "after_dispatch": sent,
+                           **({"provider_unavailable": True} if provider_unavailable else {})}
 
 
 def _terminal_gateway_rejection(detail, *, model=None, sent=False):
     if detail in {"credential_missing", "credential_rejected", "http_401_auth_rejected", "http_403_auth_rejected"}:
         return TerminalInputRejected("credential", sent=sent)
+    if detail == "gateway_provider_unavailable" and model is not None:
+        return TerminalInputRejected("models", models=(model,), sent=sent, provider_unavailable=True)
     if detail in {"gateway_model_rejected", "missing_or_ambiguous_model"}:
         models = (model,) if model is not None and detail == "gateway_model_rejected" else ()
         return TerminalInputRejected("models", models=models, sent=sent)
@@ -650,7 +654,7 @@ def _load_luna_models(path: Path):
                 group = luna_model_group(model)
             except ValueError as error:
                 raise LocalCycleError(f"invalid Luna model for {role}: {error}") from error
-            upstream = model.split("/", 1)[0]
+            upstream = omniroute_model_parts(model)[0]
             target_id = target_by_model.setdefault(model, role.lower())
             targets.setdefault(target_id, {**templates[original_roles[role]],
                                            "model": model, "independence_group": group,
@@ -755,6 +759,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             w33_proof_support: Path | None = None,
             skip_luna_catalog: bool = False, context_only: bool = False, context_limit: int | None = None,
             maintenance: bool = False,
+            maintenance_model: str | None = None,
             maintenance_from: str | None = None, _legacy_pdf: bool = False) -> dict[str, Any]:
     models = [producer_model, juror_model, producer_context_32k, juror_context_32k]
     selection = None
@@ -771,6 +776,12 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     if (type(maintenance) is not bool or (maintenance or maintenance_from is not None)
             and (not context_only or luna_models is None)):
         raise LocalCycleError("maintenance requires a standalone context-only OmniRoute model selection")
+    if maintenance_model is not None and not maintenance:
+        raise LocalCycleError("a maintenance model requires maintenance")
+    try:
+        maintenance_policy = maintenance_harness.policy(maintenance_model or maintenance_harness.MODEL)
+    except ValueError as error:
+        raise LocalCycleError(f"invalid maintenance model: {error}") from error
     if type(skip_luna_catalog) is not bool or skip_luna_catalog and not configured_input:
         raise LocalCycleError("skipping the catalog requires direct-start OmniRoute Luna")
     if configured_input:
@@ -1022,8 +1033,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["limits"]["max_calls"] = cycle_limits["max_calls"]
         plan["prejury_returns"] = True
         if maintenance:
-            plan["maintenance"] = {"model": maintenance_harness.MODEL, "window_seconds": 300,
-                                   "calls_per_attempt": 1}
+            plan["maintenance"] = maintenance_policy
         if selection is not None:
             plan["implementation_sha256"] = _implementation_sha256()
         if settings is not None:
@@ -2597,6 +2607,7 @@ def main(argv: list[str] | None = None) -> int:
     models = commands.add_parser("validate-luna-models", help="Validate a Luna JSON selection offline.")
     models.add_argument("--luna-models", type=Path, default=ROOT / LUNA_MODELS_FILE)
     models.add_argument("--amkl-cycles", type=int, choices=(1, 2, 3), default=1)
+    commands.add_parser("list-models", help="List every model OmniRoute offers now, with an authenticated GET.")
     formalize = commands.add_parser("formalize-albert", help="generate Lean locally from a standalone .tex")
     formalize.add_argument("--tex", type=Path, required=True)
     formalize.add_argument("--output", type=Path, required=True)
@@ -2627,7 +2638,8 @@ def main(argv: list[str] | None = None) -> int:
                           help="Size generation by context without inference quotas or formal retries.")
     prepared.add_argument("--context-limit", type=_positive_cycle_count,
                           help="Override declared model context window (requires --context-only).")
-    prepared.add_argument("--maintenance", action="store_true", help="autorizar um diagnóstico Terra se o ciclo bloquear")
+    prepared.add_argument("--maintenance", action="store_true", help="autorizar um diagnóstico se o ciclo bloquear")
+    prepared.add_argument("--maintenance-model", help="modelo do diagnóstico (padrão: GPT-6.1 Terra)")
     prepared.add_argument("--maintenance-from", help="retomar uma devolução em uma nova tentativa com a mesma fonte")
     prepared.add_argument("--formal-revisions", type=int, default=0)
     prepared.add_argument("--formal-cooperation", action="store_true")
@@ -2655,6 +2667,8 @@ def main(argv: list[str] | None = None) -> int:
             value = inspect_luna(args.inference_config, catalog=args.catalog)
         elif args.command == "validate-luna-models":
             value = validate_luna_models(args.luna_models, args.amkl_cycles)
+        elif args.command == "list-models":
+            value = list_luna_models()
         elif args.command == "formalize-albert":
             value = formalize_albert(args.tex, args.output, args.albert_root, certify=args.certify)
         elif args.command == "prepare":
@@ -2676,6 +2690,7 @@ def main(argv: list[str] | None = None) -> int:
                 context_only=args.context_only,
                 context_limit=args.context_limit,
                 maintenance=args.maintenance,
+                maintenance_model=args.maintenance_model,
                 maintenance_from=args.maintenance_from,
                 formal_revisions=args.formal_revisions,
                 formal_cooperation=args.formal_cooperation,
@@ -2714,6 +2729,7 @@ def main(argv: list[str] | None = None) -> int:
     incomplete = (
         (args.command in {"run", "recover"} and value.get("status") != "complete")
         or (args.command == "reconcile" and bool(value["unresolved"]))
+        or (args.command == "list-models" and value["catalog_status"] != "listed")
         or (args.command == "formalize-albert" and value["status"] not in {"compiled", "verified"})
     )
     return 2 if incomplete else 0

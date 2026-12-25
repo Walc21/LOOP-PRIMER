@@ -26,7 +26,7 @@ from .gateway_evidence import (
     luna_run_cost_authorized, operator_declaration_complete, signed_receipt, verify_policy, verify_receipt,
 )
 from .inference import (
-    _MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
+    _NESTED_MODEL_ID, _UPSTREAM, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
     InferenceBackendError,
     InferenceConfigError,
     InferenceIntegrityError,
@@ -40,6 +40,7 @@ from .inference import (
     luna_local_evidence, prompt_messages, transport_schema,
     sha256,
 )
+from .omniroute_catalog import classify
 from .raw_response import capture_active, read_response
 
 
@@ -77,6 +78,21 @@ def _http_failure_detail(code: int) -> str:
     return f"http_{code}" if 100 <= code <= 999 else "http_invalid_status"
 
 
+# OmniRoute relays a provider failure as `[503]: ...` or `[provider/model] [404]: ...`; its own
+# errors, such as a refused gateway key, carry no marker (ADR-128).
+_RELAYED_ERROR = re.compile(r"(?:\[[^\]\s]{1,200}\] )?\[(\d{3})\]: ")
+_PROVIDER_SETUP = re.compile(r"not[ _]configured|unconfigured|not installed|\bneeds\b|\brequires\b", re.IGNORECASE)
+
+
+def _luna_provider_unavailable(status: int, error: Any) -> bool:
+    """The provider behind the gateway lacks a login or setup, so none of its models can answer."""
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str) or not _RELAYED_ERROR.match(message):
+        return False
+    return status in {401, 403} or (
+        status == 503 and _PROVIDER_SETUP.search(f"{error.get('code')} {message}") is not None)
+
+
 def _luna_rejected_model(error: Any) -> bool:
     if isinstance(error, dict):
         code = error.get("code")
@@ -87,9 +103,9 @@ def _luna_rejected_model(error: Any) -> bool:
             return True
         error = error.get("message")
     return isinstance(error, str) and bool(re.match(
-        r"(?:invalid model|unknown model|model not found|unsupported model|"
+        r"(?:invalid model|unknown model|(?:\w+ )?model not found|unsupported model|"
         r"model ['\"`]?[\w./:-]+['\"`]? (?:not found|is not supported|is unavailable))\b",
-        error, re.IGNORECASE,
+        _RELAYED_ERROR.sub("", error, count=1), re.IGNORECASE,
     ))
 
 
@@ -106,13 +122,18 @@ def _luna_error_detail(error: Any) -> str | None:
 
 
 def _luna_http_detail(status: int, raw: bytes) -> str:
-    if status in {400, 403, 404, 422} and len(raw) <= 8192:
+    if status in {400, 401, 403, 404, 422, 503} and len(raw) <= 8192:
         try:
             envelope = json.loads(raw, object_pairs_hook=_unique_keys)
         except (ValueError, InferenceOutputError, RecursionError):
             pass
         else:
-            if isinstance(envelope, dict) and (detail := _luna_error_detail(envelope.get("error"))):
+            error = envelope.get("error") if isinstance(envelope, dict) else None
+            if _luna_rejected_model(error):
+                return "gateway_model_rejected"
+            if _luna_provider_unavailable(status, error):
+                return "gateway_provider_unavailable"
+            if status not in {401, 503} and (detail := _luna_error_detail(error)):
                 return detail
     return _http_failure_detail(status)
 
@@ -777,13 +798,13 @@ class LocalOpenAICompatibleBackend:
                     if "total_tokens" in usage:
                         usage_inconsistent |= self._integer(usage["total_tokens"]) != input_tokens + output_tokens
         served = envelope.get("model")
-        if not isinstance(served, str) or not _MODEL_ID.fullmatch(served):
+        if not isinstance(served, str) or not _NESTED_MODEL_ID.fullmatch(served):
             served = None
         upstream = envelope.get("provider")
         if gateway:
             # Identity comes from the routing headers, never from an echo of the request.
             served, upstream = _gateway_identity(response_headers)
-            if served is not None and not _MODEL_ID.fullmatch(served):
+            if served is not None and not _NESTED_MODEL_ID.fullmatch(served):
                 served = None
             if target.luna_exploratory:
                 # Reported identity: the response body, cross-checked against any gateway header.
@@ -791,7 +812,7 @@ class LocalOpenAICompatibleBackend:
                 if served is not None and served != body_model:
                     raise InferenceBackendError("BACKEND_FAILURE", "gateway identity signals disagree", sent=True,
                                                 detail="gateway_identity_mismatch")
-                served = body_model if isinstance(body_model, str) and _MODEL_ID.fullmatch(body_model) else None
+                served = body_model if isinstance(body_model, str) and _NESTED_MODEL_ID.fullmatch(body_model) else None
             if record is not None and (served != record["served_model"] or upstream != record["provider"]
                                        or envelope.get("model") not in (served, target.model)):
                 raise InferenceBackendError("BACKEND_FAILURE", "gateway identity signals disagree", sent=True,
@@ -896,22 +917,19 @@ def _challenge_headers(challenge: str) -> dict[str, str]:
     return {"X-OmniRoute-AMKL-Challenge": challenge, "Cache-Control": "no-store"}
 
 
-def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
-    """Check the exact models selected for the pinned gateway."""
+def _read_luna_catalog(secret: str | None, *, timeout: int = 4) -> dict[str, Any]:
+    """One authenticated GET of the pinned gateway catalog; `rows` is present only on success."""
     parsed = urlsplit(LUNA_20128_ENDPOINT)
-    result = {"endpoint": LUNA_20128_ENDPOINT, "catalog_status": "unreachable", "listed_models": []}
-    if not models or len(set(models)) != len(models):
-        return {**result, "catalog_status": "invalid_model_selection"}
-    secret = os.environ.get("OMNIROUTE_API_KEY")
+    result = {"catalog_status": "unreachable"}
     if not credential_usable(secret):
-        return {**result, "catalog_status": "credential_missing"}
+        return {"catalog_status": "credential_missing"}
     # The isolated listener is IPv4. Do not resolve localhost through DNS.
     host = "127.0.0.1" if parsed.hostname == "localhost" else parsed.hostname
-    conn = http.client.HTTPConnection(host, parsed.port, timeout=4)
+    conn = http.client.HTTPConnection(host, parsed.port, timeout=timeout)
     try:
         conn.connect()
         if conn.sock is None or not ip_address(conn.sock.getpeername()[0]).is_loopback:
-            return {**result, "catalog_status": "peer_not_loopback"}
+            return {"catalog_status": "peer_not_loopback"}
         conn.auto_open = 0
         conn.request("GET", "/v1/models", headers={
             "Host": parsed.netloc,
@@ -921,25 +939,47 @@ def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
         })
         with conn.getresponse() as response:
             if response.status != 200:
-                return {**result, "catalog_status": "http_error", "http_status": response.status}
+                return {"catalog_status": "http_error", "http_status": response.status}
             raw = response.read(4_194_305)
         if len(raw) > 4_194_304 or secret.encode("utf-8") in raw:
-            return {**result, "catalog_status": "invalid_catalog"}
+            return {"catalog_status": "invalid_catalog"}
         payload = json.loads(raw, object_pairs_hook=_unique_keys)
         rows = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-            return {**result, "catalog_status": "invalid_catalog"}
-        listed = [model for model in models if sum(row.get("id") == model for row in rows) == 1]
-        status = "listed" if len(listed) == len(models) else "missing_or_ambiguous_model"
-        return {**result, "catalog_status": status, "listed_models": listed}
+            return {"catalog_status": "invalid_catalog"}
+        return {"catalog_status": "listed", "rows": rows}
     except (TimeoutError, socket.timeout):
-        return {**result, "catalog_status": "timeout"}
+        return {"catalog_status": "timeout"}
     except (OSError, http.client.HTTPException):
         return result
     except (ValueError, InferenceOutputError):
-        return {**result, "catalog_status": "invalid_catalog"}
+        return {"catalog_status": "invalid_catalog"}
     finally:
         conn.close()
+
+
+def list_luna_models(secret: str | None = None) -> dict[str, Any]:
+    """ADR-128: every model the pinned gateway offers now, without sending an inference."""
+    # The gateway builds this list on the first read, which can take seconds on a busy machine.
+    report = _read_luna_catalog(os.environ.get("OMNIROUTE_API_KEY") if secret is None else secret, timeout=15)
+    rows = report.pop("rows", ())
+    return {"endpoint": LUNA_20128_ENDPOINT, **report, **classify(rows)}
+
+
+def inspect_luna_catalog(models: tuple[str, ...]) -> dict[str, Any]:
+    """Check the exact models selected for the pinned gateway."""
+    result = {"endpoint": LUNA_20128_ENDPOINT, "listed_models": []}
+    if not models or len(set(models)) != len(models):
+        return {**result, "catalog_status": "invalid_model_selection"}
+    report = _read_luna_catalog(os.environ.get("OMNIROUTE_API_KEY"))
+    rows = report.pop("rows", None)
+    if rows is None:
+        return {**result, **report}
+    # An alias would be served under another provider name and rejected after the charge (ADR-128).
+    selectable = set(classify(rows)["models"])
+    listed = [model for model in models if model in selectable]
+    status = "listed" if len(listed) == len(models) else "missing_or_ambiguous_model"
+    return {**result, "catalog_status": status, "listed_models": listed}
 
 
 def luna_catalog_status(report: Mapping[str, Any]) -> str:

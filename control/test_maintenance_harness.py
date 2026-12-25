@@ -78,7 +78,8 @@ class MaintenanceTests(unittest.TestCase):
         report = {"gates": [{"gate_id": "latex_compile_safe", "passed": False, "output": "private details"}]}
         self.monitor.tick("gates", 0)
 
-        def reply(context):
+        def reply(context, model):
+            self.assertEqual(model, transport.MODEL)
             evidence = context["attribution"]
             self.assertEqual(evidence["role"], "W31")
             self.assertEqual(evidence["source_after_sha256"], sha256(broken).hexdigest())

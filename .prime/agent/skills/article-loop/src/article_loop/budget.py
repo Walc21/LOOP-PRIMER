@@ -66,7 +66,7 @@ MAX_INTEGER = 2**63 - 1
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 # Model identifiers may carry a vendor namespace (``vendor/model``); they are
 # never used to build paths.
-_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63})?\Z")
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}(/[A-Za-z0-9][A-Za-z0-9_.:@+-]{0,63}){0,4}\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
 _EVENT_TYPES = frozenset({
     "AUTHORIZATION", "RESERVED", "ADMITTED", "RECONCILED", "RELEASED",

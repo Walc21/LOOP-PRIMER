@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `365980894e7a85353230015e34a56b12c467163fc0b5a6e9959368b53e4a8de8`
-- Baseline da última sessão: `81ebff0ef8f7adc29f33cc049ed3d11617b69cd95f7fea940d5245c5d6964bc2`
-- Inventário: 501 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (913753 bytes; SHA-256 `9e8ce4f0e819cf0b`).
+- Fingerprint atual das fontes: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
+- Baseline da última sessão: `ba0ea1011c7929f71c4da899996ae5ea8311ce56d08f830651f032167b8d1d2b`
+- Inventário: 503 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (920880 bytes; SHA-256 `cd1302f0b104d86d`).
 
 ## Estado e limites atuais
 
@@ -25,23 +25,24 @@
 
 ## Delta desde o encerramento anterior
 
-- Adicionados: 0; modificados: 1; removidos: 0.
-- Modificado: `README.md` — `d252ef290d1e` → `2902bbcb49e9`
+- Adicionados: 0; modificados: 0; removidos: 0.
+- Nenhuma diferença de bytes em relação ao snapshot final registrado.
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 238.
-- `session-9942b3cd3e3e64127f8c` — ADR-125 validada ao vivo com ciclo completo PROMOTE (v0000 -> v0001) usando chatgpt/gpt-6.1-terra e chatgpt/gpt-6.1-terra-low em attempt-9ab61d63-7461-411d-bb8c-b7d28a509757.
-  - próximo: Opcional: commitar feat/adr125-omniroute-any-model e abrir PR.
-- `session-503cf57227890733ec86` — Branch loop-sério criada a partir da main (ef49eb5), manuscrito MOA-VAP convertido para LaTeX/ZIP e ADR-126 implementado para contexto em PDF+ZIP e janela declarada em --context-only; tentativa 10 ciclos concluiu ciclo 1 e parou em UNCERTAIN por timeout de 36…
-  - mudança: Reconstruído manuscritos/moa-vap/paper.tex (18 páginas, 55.671 bytes, compilando sem erros via pdflatex), empacotado source.zip e criado manuscritos/moa-vap/luna-models.json com chatgpt/gpt-6.1-terra-medium nos 15 worke…
-  - decisão: Preservadas intactas as tentativas attempt-61bf9bf2-9bdf-4027-90b2-f47b4c504157 (bloqueada por janela 82.768 pré-ADR-126) e attempt-44b1b8b6-d273-4b26-8851-6e6129606609 (reserva UNCERTAIN r-83278ac4205900f84aef46201aa0996ee1db7109 em W22 no ciclo 2 por timeou…
-  - risco: Reserva r-83278ac4205900f84aef46201aa0996ee1db7109 permanece UNCERTAIN na tentativa attempt-44b1b8b6-d273-4b26-8851-6e6129606609 sem prova de não consumo.
-  - próximo: Aguardar autorização explícita do operador para preparar e executar uma nova tentativa isolada de 10 ciclos com --context-limit 400000 (ou decidir se deseja commitar o ADR-126 e manuscritos/moa-vap na branch loop-sério).
-- `session-39a4363566c1b2c3f6b3` — ADR-127 na branch main: Centro de Controle CLI expandido com todas as 62 opções de modelos OmniRoute (incluindo seletor filtrável por papel), esquema animado em tempo real persistente ciclo a ciclo (loop_primer_visualizer.py) e teste real autorizado de 3 cicl…
-  - mudança: docs/examples/omniroute-terminal-models.json: catálogo expandido para 62 modelos explícitos e variantes de esforço (incluindo -low, -medium, -high, -xhigh, -max, -ultra e -persistent); gateway_evidence.py: _LUNA_EFFORT …
-  - decisão: ADR-127 registrado em docs/decisions.md, arquivo-historico/orientacao/PLANS.md e docs/runbook.md mantendo integridade read-only do visualizador e separação obrigatória entre produção e avaliação (meta-reviewer agrupado com jurados).
-  - próximo: Usar loop-primer interativamente (ou loop-primer --watch <attempt_id> / watch_loop_cycles.py --animate --follow) para acompanhar futuras execuções e decidir se deseja commitar as alterações acumuladas na branch main.
+- Sessões estruturadas registradas: 241.
+- `session-18e496d59cf9f2ea0f54` — ADR-128: loop-primer lê o catálogo vivo do OmniRoute 20128 e substitui modelos perdidos antes de congelar o plano
+  - mudança: Novo omniroute_catalog.py classifica modelos selecionáveis, apelidos e rotas dinâmicas, e escolhe substitutos preservando a independência entre produção e avaliação
+  - decisão: Substituição só antes do plano; durante a execução permanece a recusa sem fallback
+  - risco: Constar no catálogo não prova saída estruturada nem identidade reportada; provedores além de chatgpt/ não foram exercitados com inferência
+  - próximo: Com autorização, enviar uma chamada curta por provedor para conferir identidade e saída estruturada
+- `session-040ae6f0069554b26de8` — ADR-128: teste real por provedor e correção da reação a provedor indisponível no OmniRoute
+  - mudança: Erros repassados pelo OmniRoute distinguem modelo inexistente, provedor sem login ou configuração e chave do gateway recusada
+  - risco: cu e ollama tiveram só um modelo testado; os demais modelos deles não foram exercitados
+  - próximo: Configurar no OmniRoute os provedores desejados entre cxa, dva, cfp, ddgw e mmcode
+- `session-7948965f01da3946353d` — ADR-129: loop-primer escolhe arquivos pela janela do gerenciador de arquivos do desktop
+  - mudança: Fonte .tex e JSONs de configuração AMKL e política matemática abrem a janela do desktop via zenity e portal, com caminho digitado como alternativa
+  - risco: A seleção com clique foi exercitada com substituto da janela, não por uma pessoa
 
 ## Roteamento obrigatório por escopo
 

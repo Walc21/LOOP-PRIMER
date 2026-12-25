@@ -16,12 +16,12 @@ from typing import Any, Mapping, Sequence
 
 from .inference import (
     CAPABILITIES, TIERS, InferenceConfigError, ModelRegistry, SCHEMA_VERSION,
-    _MODEL_ID, GATEWAY_ENDPOINT, GATEWAY_PROVIDER,
+    GATEWAY_ENDPOINT, GATEWAY_PROVIDER, route_model_valid,
 )
 from .inference_backends import structured_chat_path_allowed
 from .gateway_evidence import (
     HYDROGEN, LUNA_20128_ENDPOINT, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, SONNET,
-    luna_run_cost_authorized,
+    luna_run_cost_authorized, omniroute_model_parts,
 )
 
 
@@ -81,11 +81,13 @@ def provider_target(
     timeout_seconds: int = 600, paid: bool = False,
     pricing: Mapping[str, Any] | None = None,
     accept_unverified_structured_output: bool = False,
-    billing: Mapping[str, Any] | None = None,
+    billing: Mapping[str, Any] | None = None, omniroute_20128: bool = False,
 ) -> dict[str, Any]:
     """Return one registry target declaration for a catalog provider."""
     selected = preset(name)
-    if not isinstance(model, str) or len(model) > 128 or _MODEL_ID.fullmatch(model) is None:
+    # The caller still pins the endpoint; this only admits the names that route publishes (ADR-128).
+    names = LUNA_20128_ENDPOINT if omniroute_20128 and name == GATEWAY_PROVIDER else selected.endpoint
+    if not route_model_valid(model, names):
         raise InferenceConfigError("provider model identifier is invalid")
     for label, value in (("target_id", target_id), ("independence_group", independence_group)):
         if not isinstance(value, str) or _ID.fullmatch(value) is None:
@@ -279,7 +281,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
             timeout_seconds=raw["timeout_seconds"], paid=not provider.local and not _declared_free(raw.get("pricing")),
             pricing=raw.get("pricing"),
             accept_unverified_structured_output=raw.get("accept_unverified_structured_output", False),
-            billing=billing,
+            billing=billing, omniroute_20128=luna_20128,
         )
         if modern:
             target["endpoint"] = endpoint
@@ -387,7 +389,7 @@ def _validate_gateway_scope(registry, scope, roles):
     for role, target_id in roles.items():
         target = registry.targets[target_id]
         expected = HYDROGEN if role in AMKL_WORKER_ROLES else SONNET
-        expected_upstream = target.model.split("/", 1)[0] if (omniroute_direct and "/" in target.model) else "antigravity"
+        expected_upstream = omniroute_model_parts(target.model)[0] if omniroute_direct else "antigravity"
         if ((not omniroute_direct and target.model != expected) or target.gateway_policy != first.gateway_policy
                 or target.billing is None or target.serving is None
                 or target.serving.reported_upstream != expected_upstream

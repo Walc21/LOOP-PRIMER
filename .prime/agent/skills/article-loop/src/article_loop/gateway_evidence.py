@@ -40,20 +40,42 @@ RECEIPT_HEADER = "X-OmniRoute-AMKL-Signed-Receipt"
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _INSTANCE = re.compile(r"[A-Za-z0-9_-]{16,64}\Z")
 _ED25519_DER = bytes.fromhex("302a300506032b6570032100")
-_OMNIROUTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}/[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}\Z")
+_OMNIROUTE_MODEL = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}(?:/[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}){1,3}\Z")
+NO_THINKING_PREFIX = "no-think/"
 _LUNA_EFFORT = re.compile(r"-(?:none|minimal|low|medium|high|xhigh|max|ultra|persistent)\Z")
-_DYNAMIC_ALIASES = frozenset({"auto", "default", "latest"})
+# "free" is a whole segment of routers such as `openrouter/free`, unlike the `:free` suffix.
+_DYNAMIC_ALIASES = frozenset({"default", "latest", "adaptive", "kilo-auto", "free"})
 
 
 def omniroute_model_parts(model):
-    """Split an explicit OmniRoute `<provider>/<model>` ID and reject dynamic aliases."""
-    if not isinstance(model, str) or not _OMNIROUTE_MODEL.fullmatch(model):
+    """Split an explicit OmniRoute ID into the serving provider and its native model.
+
+    The native name may have several segments (`cfp/zai-org/glm-5.2`). `no-think/` is a
+    gateway switch, not a provider: the reply names the provider that follows it (ADR-128).
+    """
+    explicit = model.removeprefix(NO_THINKING_PREFIX) if isinstance(model, str) else ""
+    if not _OMNIROUTE_MODEL.fullmatch(explicit):
         raise ValueError("OmniRoute requires an explicit <provider>/<model> ID")
-    prefix, native = model.split("/", 1)
-    base = _LUNA_EFFORT.sub("", native.lower())
-    if prefix.lower() in _DYNAMIC_ALIASES or native.lower() in _DYNAMIC_ALIASES or base in _DYNAMIC_ALIASES:
+    segments = explicit.lower().split("/")
+    if any(part.startswith("auto") or part in _DYNAMIC_ALIASES or omniroute_model_base(part) in _DYNAMIC_ALIASES
+           for part in segments):
         raise ValueError("OmniRoute rejects dynamic model aliases")
+    prefix, native = explicit.split("/", 1)
     return prefix, native
+
+
+def omniroute_model_base(name):
+    """Drop one effort suffix from a native model name."""
+    return _LUNA_EFFORT.sub("", name)
+
+
+def _group(model, native):
+    prefix, _ = omniroute_model_parts(model)
+    # Groups are identifiers and cannot contain "/".
+    native = native.lower().replace("/", ":")
+    group = native if prefix.lower() == "chatgpt" else f"{prefix.lower()}:{native}"
+    return "no-think:" + group if model.startswith(NO_THINKING_PREFIX) else group
 
 
 def luna_model_group(model):
@@ -63,23 +85,18 @@ def luna_model_group(model):
     and non-`chatgpt/` providers remain distinct, while exact same-model overlap and
     dynamic aliases stay rejected.
     """
-    prefix, native = omniroute_model_parts(model)
-    lower_prefix, lower_native = prefix.lower(), native.lower()
-    return lower_native if lower_prefix == "chatgpt" else f"{lower_prefix}:{lower_native}"
+    return _group(model, omniroute_model_parts(model)[1])
 
 
 def omniroute_model_base_group(model):
     """Effort-stripped legacy group for backward compatibility with historical v2 profiles."""
-    prefix, native = omniroute_model_parts(model)
-    lower_prefix = prefix.lower()
-    base = _LUNA_EFFORT.sub("", native.lower())
-    return base if lower_prefix == "chatgpt" else f"{lower_prefix}:{base}"
+    return _group(model, omniroute_model_base(omniroute_model_parts(model)[1].lower()))
 
 
 def omniroute_served_models(model):
     """Exact native served model identifiers accepted for an OmniRoute model ID."""
     _, native = omniroute_model_parts(model)
-    base = _LUNA_EFFORT.sub("", native)
+    base = omniroute_model_base(native)
     return frozenset({native, base}) if base else frozenset({native})
 
 
@@ -259,10 +276,8 @@ def verify_receipt(evidence, pin, *, model, request_key, request_body=None,
                 or not isinstance(wire_digest, str) or not _HEX.fullmatch(wire_digest)
                 or type(cost) is not int or not 0 <= cost <= 2**63 - 1):
             raise ValueError("signed Luna output or charge evidence is invalid")
-    native = model.split("/", 1)[1] if (luna_local and "/" in model) else model.removeprefix("agy/")
-    expected_provider = model.split("/", 1)[0] if (luna_local and "/" in model) else "antigravity"
-    if luna_local:
-        luna_model_group(model)
+    expected_provider, native = (omniroute_model_parts(model) if luna_local
+                                 else ("antigravity", model.removeprefix("agy/")))
     declarable = (model, native) if luna_local else _DECLARABLE_MODELS
     status = record.get("gateway_http_status")
     success = type(status) is int and 200 <= status < 300

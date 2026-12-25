@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -25,8 +26,10 @@ else:
     import loop_primer_visualizer as visualizer
 from article_loop.gateway_evidence import luna_model_group
 from article_loop.inference import credential_usable
+from article_loop.inference_backends import list_luna_models, luna_catalog_status
 from article_loop.ingestion import IngestionError
 from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text
+from article_loop.omniroute_catalog import resolve_selection, substitute, without_refused
 
 
 ROLE_IDS = (*runner.WORKER_ROLES, *runner.AMKL_REVIEW_ROLES)
@@ -41,7 +44,9 @@ ROLE_GROUPS = {
     "juror-clarity": "Júri Cego",
     "meta-reviewer": "Meta-Rev.",
 }
+# Offline list, used only while the gateway cannot be read (ADR-128).
 CATALOG = Path("docs/examples/omniroute-terminal-models.json")
+SIDES = (runner.WORKER_ROLES, runner.AMKL_REVIEW_ROLES)
 PRESET = Path("runtime/loop-primer-preset.json")
 API_KEY_ENV = "OMNIROUTE_API_KEY"
 _DOTENV_KEY = re.compile(r"^\s*(?:export[ \t]+)?OMNIROUTE_API_KEY[ \t]*=(.*)$")
@@ -182,6 +187,32 @@ def save_preset(root, choices, total, without):
     runner._atomic_config(path, runner._canonical(preset) + b"\n")
 
 
+def load_catalog(screen, root, key):
+    """Read the models OmniRoute offers now; returns the key too, which the gateway may refuse."""
+    while True:
+        draw(screen, "02  Modelos", ["Consultando os modelos disponíveis no OmniRoute."])
+        report = list_luna_models(key)
+        status = luna_catalog_status(report)
+        if status == "listed" and report["models"]:
+            return report["models"], report["aliases"], True, key
+        if status != "credential_rejected":
+            break
+        notice(screen, "Chave recusada pelo OmniRoute", ["Informe outra chave."])
+        key = ask_key(screen)
+    models = json.loads((root / CATALOG).read_bytes())
+    notice(screen, "02  Modelos", [f"O catálogo do OmniRoute não respondeu ({status}).",
+                                   f"Usando a lista offline de {len(models)} modelos, que pode estar desatualizada."])
+    return models, {}, False, key
+
+
+def maintenance_arguments(models):
+    default = runner.maintenance_harness.MODEL
+    model = default if default in models else substitute(default, models)
+    if model is None:
+        return []
+    return ["--maintenance"] if model == default else ["--maintenance", "--maintenance-model", model]
+
+
 def filter_models(models, query):
     needle = query.strip().casefold()
     if not needle:
@@ -247,7 +278,8 @@ def choose_model_from_catalog(screen, role, models, current, *, rejected=()):
             cursor = 0
 
 
-def pick_models(screen, models, choices, *, rejected=()):
+def pick_models(screen, models, choices, *, aliases=None, live=False, rejected=(), replaced=None):
+    replaced = dict(replaced or {})
     active = next((i for i, role in enumerate(ROLE_IDS) if choices[role] in rejected), 0)
     problem = ""
     while True:
@@ -257,10 +289,12 @@ def pick_models(screen, models, choices, *, rejected=()):
             visible = screen.getmaxyx()[0] - 7
             offset = min(max(0, active - visible + 1), max(0, len(ROLE_IDS) - visible))
             rows = [f"{'>' if i == active else ' '} {role:<14} [{ROLE_GROUPS.get(role, ''):<11}]  {choices[role]}"
-                    + ("  [recusado]" if choices[role] in rejected else "")
+                    + ("  [recusado]" if choices[role] in rejected
+                       else f"  [trocado: era {replaced[role]}]" if role in replaced else "")
                     for i, role in enumerate(ROLE_IDS) if offset <= i < offset + visible]
             draw(screen, "02  Modelos por papel",
-                 [f"Papel {active + 1}/{len(ROLE_IDS)}  ·  {len(models)} modelos no catálogo", *rows, problem],
+                 [f"Papel {active + 1}/{len(ROLE_IDS)}  ·  {len(models)} modelos {'disponíveis agora' if live else 'na lista offline'}",
+                  *rows, problem],
                  "↑↓ Papel  ←→ Modelo  Espaço/L Lista  M ID  P Todos workers  A Toda avaliação  Enter Avançar  Esc Sair")
         key = screen.get_wch()
         if key == "\x1b":
@@ -273,26 +307,35 @@ def pick_models(screen, models, choices, *, rejected=()):
             current = choices[role]
             index = models.index(current) if current in models else 0
             choices[role] = models[(index + direction) % len(models)]
+            replaced.pop(role, None)
         elif key in (" ", "l", "L"):
             chosen = choose_model_from_catalog(screen, role, models, choices[role], rejected=rejected)
             if chosen is not None:
                 choices[role] = chosen
+                replaced.pop(role, None)
                 problem = ""
         elif key in ("m", "M"):
             custom = field(screen, "02  Modelo personalizado",
                            f"Informe <provedor>/<modelo> para {role}", initial=choices[role]).strip()
+            custom = (aliases or {}).get(custom, custom)
             try:
                 luna_model_group(custom)
             except ValueError as error:
                 problem = str(error)
             else:
+                if live and custom not in models:
+                    problem = f"O OmniRoute não oferece {custom} agora."
+                    continue
                 if custom not in models:
                     models.append(custom)
                 choices[role] = custom
+                replaced.pop(role, None)
                 problem = ""
         elif key in ("p", "P", "a", "A"):
             group = runner.WORKER_ROLES if key.lower() == "p" else runner.AMKL_REVIEW_ROLES
             choices.update(dict.fromkeys(group, choices[role]))
+            for item in group:
+                replaced.pop(item, None)
         elif key in ("\n", "\r", curses.KEY_ENTER):
             production = {luna_model_group(choices[item]) for item in runner.WORKER_ROLES}
             review = {luna_model_group(choices[item]) for item in runner.AMKL_REVIEW_ROLES}
@@ -316,14 +359,75 @@ def selected_file(value):
     raise TerminalError("Selecione um arquivo regular sem links simbólicos.")
 
 
-def ask_path(screen, title, label, *, optional=False):
-    while True:
-        value = field(screen, title, label)
-        if value or optional:
+def file_dialog():
+    """Path of the desktop chooser, or None when there is no graphical session (ADR-129)."""
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        return None
+    return shutil.which("zenity")
+
+
+def browse_file(screen, title, label, suffix, folder):
+    """Open the file manager window; returns the chosen path, "" if closed, None if it failed."""
+    command = [file_dialog(), "--file-selection", f"--title=LOOP-PRIMER · {label}", f"--filename={folder}{os.sep}",
+               f"--file-filter=Arquivos {suffix} | *{suffix} *{suffix.upper()}", "--file-filter=Todos os arquivos | *"]
+    environment = {name: value for name, value in os.environ.items() if name != API_KEY_ENV}
+    draw(screen, title, [label, "", "Escolha o arquivo na janela que foi aberta."], "Esc fecha a janela")
+    try:
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, env=environment)
+    except OSError:
+        return None
+    closed = False
+    screen.timeout(150)
+    try:
+        while child.poll() is None and not closed:
             try:
-                return selected_file(value)
+                closed = screen.get_wch() == "\x1b"
+            except curses.error:
+                pass  # No key within the interval.
+    finally:
+        screen.timeout(-1)
+        if child.poll() is None:
+            child.terminate()
+        output, _ = child.communicate()
+    if closed or child.returncode == 1:
+        return ""
+    return os.fsdecode(output).removesuffix("\n") or None if child.returncode == 0 else None
+
+
+def ask_path(screen, title, label, suffix, *, folder=None, strict=False):
+    """Choose a file in the desktop window, or type its path when that is not possible."""
+    folder = folder or next((path for path in (runner.ROOT / "manuscritos", Path.home()) if path.is_dir()), Path("/"))
+    typing = file_dialog() is None
+    problem = ""
+    while True:
+        if typing:
+            value = field(screen, title, f"Caminho: {label}", lines=[problem] if problem else ())
+        else:
+            value = browse_file(screen, title, label, suffix, folder)
+            if value is None:
+                typing, problem = True, "A janela de arquivos não abriu. Digite o caminho."
+                continue
+        if value:
+            try:
+                path = selected_file(value)
+                if strict and path.suffix.lower() != suffix:
+                    raise TerminalError(f"Selecione um arquivo {suffix}.")
+                return path
             except TerminalError as error:
-                notice(screen, title, [str(error)])
+                problem = str(error)
+        elif not typing:
+            problem = "Nenhum arquivo selecionado."
+        if typing:
+            continue
+        draw(screen, title, [label, "", problem], "Enter abre a janela  ·  D digita o caminho  ·  Esc sai")
+        key = None
+        while key not in ("\n", "\r", curses.KEY_ENTER, "d", "D", "\x1b"):
+            key = screen.get_wch()
+        if key == "\x1b":
+            raise Cancelled()
+        typing = key in ("d", "D")
+        problem = ""
 
 
 def stage_file(source, destination, maximum):
@@ -489,7 +593,9 @@ def prepare_and_run(screen, arguments, key, total, without):
                         f"Prazo técnico   {frozen['max_wall_seconds']} segundos"])
     summary.append(f"Tentativa       {attempt}")
     if runner.maintenance_harness.authorized(plan):
-        summary.append("Em caso de bloqueio, uma consulta ao GPT-6.1 Terra pode usar 5 min de eventos.")
+        summary.append(f"Em caso de bloqueio, uma consulta a {plan['maintenance']['model']} pode usar 5 min de eventos.")
+    for index, model in enumerate(sorted(set(plan.get("models", {}).values()))):
+        summary.append(f"{'Modelos' if index == 0 else '':<15} {model}")
     if plan.get("maintenance_handoff"):
         summary.append(f"Devolução       {plan['maintenance_handoff']['role']} vai reapresentar a tarefa original")
     if source_copies := plan.get("source_copies"):
@@ -516,17 +622,18 @@ def wizard(screen, options):
     key = ask_key(screen, configured_key())
 
     root = runner.ROOT
-    models = json.loads((root / CATALOG).read_bytes())
+    models, aliases, live, key = load_catalog(screen, root, key)
     defaults = json.loads((root / runner.LUNA_MODELS_FILE).read_bytes())
     previous_models, previous_cycles = load_preset(root)
-    for model in previous_models.values():
-        if model not in models:
-            models.append(model)
-    choices = {role: next((model for model in (previous_models.get(role), defaults[role]) if model in models), models[0])
-               for role in ROLE_IDS}
-    pick_models(screen, models, choices)
+    choices = {role: previous_models.get(role, defaults[role]) for role in ROLE_IDS}
+    if not live:
+        models.extend(dict.fromkeys(model for model in choices.values() if model not in models))
+    choices, replaced, lost = resolve_selection(choices, models, aliases, SIDES)
+    pick_models(screen, models, choices, aliases=aliases, live=live, replaced=replaced,
+                rejected=tuple(choices[role] for role in lost))
+    refused, unavailable = set(), set()
 
-    latex = ask_path(screen, "03  Fonte LaTeX", "Caminho do arquivo .tex")
+    latex = ask_path(screen, "03  Fonte LaTeX", "Arquivo .tex do manuscrito", ".tex", strict=True)
     total = ask_limit(screen, "Total de ciclos completos", total=True, previous=previous_cycles.max_completed_cycles)
     without = ask_limit(screen, "Ciclos consecutivos sem novo champion para parar",
                         previous=previous_cycles.max_cycles_without_champion)
@@ -534,9 +641,9 @@ def wizard(screen, options):
     manual = options.manual_lean or options.amkl_config or options.math_policy or options.formal_cooperation
     if manual:
         amkl = selected_file(str(options.amkl_config)) if options.amkl_config else ask_path(
-            screen, "04  Configuração do ciclo", "Caminho do JSON da configuração AMKL")
+            screen, "04  Configuração do ciclo", "JSON da configuração AMKL", ".json", folder=latex.parent)
         math = selected_file(str(options.math_policy)) if options.math_policy else ask_path(
-            screen, "04  Configuração do ciclo", "Caminho do JSON da política matemática atestada")
+            screen, "04  Configuração do ciclo", "JSON da política matemática atestada", ".json", folder=amkl.parent)
         formalization = ["--amkl-config", str(amkl), "--math-policy", str(math)]
     else:
         formalization = []
@@ -548,8 +655,6 @@ def wizard(screen, options):
         arguments = ["prepare", "--context-only", "--luna-models", str(model_file), "--source-dir", str(directory),
                      *formalization,
                      "--cycle-limit", str(total) if total is not None else "unlimited"]
-        if not getattr(options, "no_maintenance", False):
-            arguments.append("--maintenance")
         if previous := getattr(options, "maintenance_from", None):
             arguments += ["--maintenance-from", previous]
         if without is not None:
@@ -560,7 +665,8 @@ def wizard(screen, options):
             arguments += ["--formal-cooperation", "--formal-revisions", "3"]
         while True:
             model_file.write_text(json.dumps(choices), encoding="utf-8")
-            code, outcome, attempt = prepare_and_run(screen, arguments, key, total, without)
+            maintenance = [] if getattr(options, "no_maintenance", False) else maintenance_arguments(models)
+            code, outcome, attempt = prepare_and_run(screen, [*arguments, *maintenance], key, total, without)
             correction = outcome.get("terminal_correction")
             incident = outcome.get("maintenance") or {}
             disposition = incident.get("disposition") or {}
@@ -580,6 +686,8 @@ def wizard(screen, options):
                 break
             is_key = correction["field"] == "credential"
             lines = ["Informe outra chave." if is_key else "Revise os modelos selecionados."]
+            if correction.get("provider_unavailable") is True:
+                lines.append(f"O provedor de {', '.join(correction['models'])} não está configurado no OmniRoute.")
             if attempt is not None:
                 lines.append(f"Tentativa preservada  {attempt}")
             if correction.get("after_dispatch") is True:
@@ -589,8 +697,13 @@ def wizard(screen, options):
             if is_key:
                 key = ask_key(screen)
             else:
-                rejected = tuple(model for model in correction.get("models", ()) if model in models)
-                pick_models(screen, models, choices, rejected=rejected)
+                (unavailable if correction.get("provider_unavailable") is True else refused).update(
+                    correction.get("models", ()))
+                models, aliases, live, key = load_catalog(screen, root, key)
+                models = without_refused(models, refused, unavailable)
+                choices, replaced, lost = resolve_selection(choices, models, aliases, SIDES)
+                pick_models(screen, models, choices, aliases=aliases, live=live, replaced=replaced,
+                            rejected=tuple(choices[role] for role in lost))
                 save_preset(root, choices, total, without)
     if attempt is None:
         raise TerminalError(report_status(outcome, key))

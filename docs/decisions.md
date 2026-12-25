@@ -4717,3 +4717,67 @@ O visualizador nunca altera o estado da tentativa e tolera rotações atômicas
 de logs retendo a última projeção verificada.
 
 
+
+## ADR-128 — Catálogo vivo do OmniRoute e substituição automática antes do plano
+
+**Status:** Aceito. **Data:** 2026-12-25. Substitui, no ADR-127, o arquivo de 62
+IDs como fonte do seletor.
+
+Em 2026-12-25 o OmniRoute 20128 anunciava 1.862 IDs em `GET /v1/models`, contra
+62 no JSON versionado. A lista fixa envelhece a cada modelo ganho ou perdido. A
+fonte passa a ser o próprio gateway, lido a cada abertura do `loop-primer`, após
+cada recusa de modelo e sob demanda com `list-models`. A leitura é um GET
+autenticado em loopback e não envia inferência.
+
+O módulo `omniroute_catalog.py` classifica a resposta:
+
+- **Selecionáveis:** todo ID explícito de geração de texto, de qualquer
+  provedor, inclusive nativos com mais de um segmento (`cfp/zai-org/glm-5.2`) e
+  variantes `no-think/<provedor>/<modelo>`.
+- **Apelidos:** o gateway publica o mesmo modelo sob dois nomes (`cursor/x` e
+  `cu/x`, ligados por `parent`), mas `X-OmniRoute-Provider` traz só o prefixo
+  curto. Um apelido despachado gastaria a chamada e falharia na conferência de
+  identidade. O terminal o converte no nome canônico, e a conferência de
+  catálogo o recusa antes da reserva. Isso também impede que um modelo apareça
+  como produtor e jurado sob nomes diferentes.
+- **Excluídos:** imagem, áudio, vídeo e embedding, e rotas dinâmicas (`auto*`,
+  `adaptive`, `kilo-auto`, `openrouter/free` e combos), cujo modelo servido pode
+  mudar entre chamadas. A regra do ADR-125 contra aliases dinâmicos permanece.
+
+Se um modelo lembrado ou recusado não estiver disponível, o terminal escolhe o
+substituto nesta ordem: mesma família no mesmo provedor, com o esforço mais
+próximo; família mais parecida no mesmo provedor; mesma família em outro
+provedor. A ordem evita enviar o manuscrito a um novo destino enquanto o
+provedor atual atender. A família usada pelo outro lado (produção ou avaliação)
+nunca é candidata. Um modelo recusado que continua listado sai da lista com todas
+as suas variantes de esforço naquele provedor. Quando o OmniRoute repassa a falta
+de login ou de configuração de um provedor (`[401]:`, `[503]: … not configured`),
+todos os modelos dele saem da lista, sem pedir outra chave do gateway. Um 503
+transitório mantém o tratamento anterior. Sem candidato, o papel fica marcado para escolha manual. A
+tela mostra cada troca, e a confirmação lista os modelos congelados.
+
+A substituição só ocorre **antes** do congelamento do plano. Durante a execução
+continuam valendo recusa sem fallback, identidade conferida e nova tentativa com
+`INICIAR`. O modelo da manutenção (ADR-107) segue a mesma regra: o plano congela
+`chatgpt/gpt-6.1-terra` ou o substituto passado em `--maintenance-model`.
+
+Com o gateway inacessível, o JSON versionado serve de lista offline, com aviso.
+Constar no catálogo não prova que o provedor aceitará a chamada, a saída
+estruturada ou a identidade reportada. Em 2026-12-25, com uma chamada curta
+autorizada por provedor, `chatgpt`, `cx` e `kg` responderam com identidade, JSON e
+uso válidos. `cxa`, `dva`, `cfp`, `ddgw` e `mmcode` não estavam configurados no
+OmniRoute; `cu/gpt-5.6-luna-low` e `ollama/qwen3.5:2b` não existiam no provedor.
+
+## ADR-129 — Escolha de arquivos pela janela do gerenciador de arquivos
+
+**Status:** Aceito. **Data:** 2026-12-25.
+
+Todo ponto do `loop-primer` que pede um arquivo (fonte `.tex`, configuração AMKL e
+política matemática) abre a janela de escolha do desktop com `zenity`, que usa o
+portal do sistema. No GNOME, a janela é a do próprio Nautilus. Não há dependência
+Python nova. Cancelar permite reabrir a janela, digitar o caminho ou sair. Sem
+sessão gráfica ou sem `zenity`, a tela volta ao caminho digitado.
+
+A janela só fornece um caminho. A recusa de links simbólicos, a extensão, o limite
+de tamanho e a cópia congelada continuam no código do terminal. O processo da
+janela não recebe a chave do OmniRoute.

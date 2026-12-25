@@ -882,19 +882,21 @@ bin/loop-primer --context-limit 400000
 
 Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only) e [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente)):
 
-- **Seleção de modelos por função com catálogo completo (62 opções):** a tela
+- **Seleção de modelos por função com o catálogo vivo do OmniRoute:** a tela
   `02 Modelos por papel` lista todos os 15 workers (`W11..W53`, agrupados pelos
   departamentos `S10..S50`) e os 4 papéis de avaliação (`juror-math`,
-  `juror-contrib`, `juror-clarity` e `meta-reviewer`). O catálogo em
-  [`docs/examples/omniroute-terminal-models.json`](docs/examples/omniroute-terminal-models.json)
-  oferece todas as variantes de modelo e esforço (`gpt-6.3-astra`, `gpt-6.2-astra`,
-  `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`,
-  `gpt-6-luna` e `gpt-5.6-luna`, nos níveis `-low`, `-medium`, `-high`, `-xhigh`,
-  `-max`, `-ultra` e `-persistent`). O operador pode alternar com `←`/`→`, abrir o
+  `juror-contrib`, `juror-clarity` e `meta-reviewer`). A lista vem da
+  porta 20128 a cada abertura e inclui os modelos de texto de todos os provedores.
+  Modelos perdidos são substituídos antes do plano, com a troca visível
+  ([ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano)).
+  O operador pode alternar com `←`/`→`, abrir o
   seletor filtrável/rolável com `Espaço`/`L`, informar um ID `<provedor>/<modelo>`
   personalizado com `M` ou aplicar o modelo em lote com `P` (todos os workers) e
   `A` (toda a avaliação). A validação de independência entre produção e avaliação
   permanece fail-closed.
+- **Escolha de arquivos na janela do gerenciador de arquivos:** a fonte `.tex` e
+  os JSONs de configuração são escolhidos na janela do desktop, com o caminho
+  digitado como alternativa ([ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)).
 - **Esquema animado em tempo real e persistente ciclo a ciclo:** após a
   confirmação explícita (`INICIAR`), a tela `06 Execução` renderiza a estrutura
   completa do sistema — **Ingestão M3 → Planejamento M00 → 5 departamentos / 15
@@ -1048,8 +1050,8 @@ seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs
 - política canônica, Pareto, finalizador e auditoria independente da entrega;
 - orçamento, observabilidade, routing, outputs e envelopes confiáveis;
 - Centro de Controle loopback (web M14 com projeções, SSE, controles e drafts
-  tipados) e Centro de Controle da CLI (`loop-primer` com catálogo de 62
-  modelos, seletor filtrável por papel e esquema animado em tempo real
+  tipados) e Centro de Controle da CLI (`loop-primer` com catálogo vivo
+  do OmniRoute, seletor filtrável por papel e esquema animado em tempo real
   persistente ciclo a ciclo).
 
 “Validado offline” significa que contratos e cenários determinísticos foram
