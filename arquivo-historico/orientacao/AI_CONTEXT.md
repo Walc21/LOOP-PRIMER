@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `e03b4915c12774680d672eaf4bd608b8d880ff5f2001dde800561178a186c97a`
-- Baseline da última sessão: `e03b4915c12774680d672eaf4bd608b8d880ff5f2001dde800561178a186c97a`
+- Fingerprint atual das fontes: `f0fdc8b5a86be671268a05df642650d978b36d362b77ff7f3d8562b967e368d8`
+- Baseline da última sessão: `f0fdc8b5a86be671268a05df642650d978b36d362b77ff7f3d8562b967e368d8`
 - Inventário: 424 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (955339 bytes; SHA-256 `5ad4dab4a7b7f9cf`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (958007 bytes; SHA-256 `9f36bb4ccdc9a187`).
 
 ## Estado e limites atuais
 
@@ -30,14 +30,18 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 247.
-- `session-c083efc47a38df7d69ef` — ADR-133: o preparo context-only congela a janela de contexto que o catálogo do OmniRoute informa para cada modelo, no lugar de 82.768 fixos; se a conta de um token por byte não couber, mede a dois bytes por token; o terminal explica o bloqueio e sugere trocar…
+- Sessões estruturadas registradas: 248.
 - `session-0fc0730965b37cf3eece` — ADR-134: Claude do Antigravity recebe o schema na mensagem de sistema; defeitos de forma são acertados com original preservado; causa do júri legível; conferência do ADR-133 corrigida
 - `session-9c353c71d9b3ea0995cb` — ADR-135: chamadas simultâneas na revisão de TeX, trabalho local sem repetição e manuscrito em UTF-8 literal nas mensagens, com a mesma informação e as mesmas decisões
   - mudança: lanes.py sobrepõe só a espera por modelo dos produtores, de W21/W22 e dos três jurados; entrega na ordem da execução em série
   - decisão: ADR-135 aceito; estende os ADRs 119 e 120
   - risco: Nenhuma run real foi feita
   - próximo: Medir uma run real autorizada pelo usuário
+- `session-400fbd616d653a1340b1` — ADR-136: produtores Gemini pelo Antigravity recebem todas as opções de edição; integrado ao ADR-135 na branch perf/ciclo-latencia-tokens
+  - mudança: Schema com união de ramos vai na mensagem de sistema para Gemini por agy/ e antigravity/, com response_format em modo JSON
+  - decisão: ADR-136 aceito; estende o ADR-134
+  - risco: Nenhuma run real foi feita
+  - próximo: Medir uma run real autorizada pelo usuário e confirmar que o Gemini propõe edições
 
 ## Roteamento obrigatório por escopo
 
