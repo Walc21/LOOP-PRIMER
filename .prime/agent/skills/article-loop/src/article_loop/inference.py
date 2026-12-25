@@ -43,6 +43,9 @@ LUNA_GENERATION_CONTRACT = Path("docs/contracts/luna-local-generation.md")
 _OUTPUT_PLACEHOLDER = "{{max_output_tokens}}"
 # Allowance for the transport envelope and model-side prompt framing.
 GENERATION_INPUT_OVERHEAD = 512
+# ADR-133: one token per byte is the safe bound. When it does not fit the window, two bytes per
+# token is still above every measured call (at least 2.9 bytes per token).
+DENSE_BYTES_PER_TOKEN = 2
 RECEIPT_SCHEMA_VERSION = "1.1.0"
 PRIME_PER_CHILD_MODEL_SELECTION = "unknown_on_current_version"
 PAID_RUNTIME_READY = True
@@ -93,8 +96,9 @@ class InferenceRoutingError(InferenceError):
 class InferenceContextExceeded(InferenceRoutingError):
     """The compiled messages cannot fit the model's declared context."""
 
-    def __init__(self, message, *, estimated_input=None, context_limit=None):
+    def __init__(self, message, *, estimated_input=None, context_limit=None, model=None):
         super().__init__(message)
+        self.model = model
         self.estimated_input = estimated_input
         self.context_limit = context_limit
 
@@ -2531,8 +2535,12 @@ class InferenceRuntime:
         estimated_input = max(request.estimate_tokens, estimated_input)
         effective = min(ceiling, target.context_limit - estimated_input)
         if self.registry.context_only and effective < 1:
+            estimated_input = -(-estimated_input // DENSE_BYTES_PER_TOKEN)
+            effective = min(ceiling, target.context_limit - estimated_input)
+        if self.registry.context_only and effective < 1:
             raise InferenceContextExceeded("compiled messages exceed the model context",
-                                           estimated_input=estimated_input, context_limit=target.context_limit)
+                                           estimated_input=estimated_input, context_limit=target.context_limit,
+                                           model=target.model)
         if effective < 1 or (not self.registry.context_only and estimated_input > config["max_input_tokens"]):
             raise InferenceRoutingError("compiled generation exceeds the input or context allowance")
         prompt, system_prompt = render(effective)

@@ -368,6 +368,66 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         self.assertGreater(compiled.estimate_tokens, 32768)
         self.assertEqual(compiled.estimate_tokens + compiled.max_output_tokens, target.context_limit)
 
+        # ADR-133: past one token per byte, the request is measured at two bytes per token.
+        def compile_bytes(size):
+            with patch("article_loop.inference.transport_schema", return_value={}):
+                return runner.InferenceRuntime.compile_request(runtime, Request(prompt="x" * size))
+        dense = compile_bytes(target.context_limit + 10_000)
+        self.assertLess(dense.estimate_tokens, target.context_limit * 0.6)
+        self.assertGreater(dense.estimate_tokens * 2, target.context_limit + 10_000)
+        self.assertEqual(dense.estimate_tokens + dense.max_output_tokens, target.context_limit)
+        with self.assertRaises(runner.InferenceContextExceeded) as caught:
+            compile_bytes(target.context_limit * 2)
+        try:
+            raise runner.LocalCycleError("juror adapter failed") from caught.exception
+        except runner.LocalCycleError as wrapped:
+            cause, correction = runner._context_correction(wrapped)
+        self.assertIn(target.model, cause)
+        self.assertEqual((correction["models"], correction["context"]["limit"]), ([target.model], target.context_limit))
+        self.assertIsNone(runner._context_correction(runner.LocalCycleError("other")))
+
+    def test_context_only_plan_freezes_the_window_reported_for_each_model(self):
+        for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
+            dest = self.root / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, dest)
+        selection = self.root / "models.json"
+        shutil.copyfile(REPOSITORY / runner.LUNA_MODELS_FILE, selection)
+        choices = json.loads(selection.read_bytes())
+        worker, juror, meta = choices["W11"], choices["juror-math"], choices["meta-reviewer"]
+        settings, policy = self._amkl_inputs()
+
+        def prepare(report, **options):
+            with (patch.object(runner.RunSettings, "verifier", return_value=None),
+                  patch.object(runner, "_implementation_sha256", return_value="b" * 64),
+                  patch.object(runner, "backend_readiness", return_value={"ready": True, "blockers": []}),
+                  patch.object(runner, "inspect_luna_catalog", return_value=report) as catalog):
+                plan = runner.prepare(_legacy_pdf=True, luna_models=selection, amkl_config=settings,
+                                      math_policy=policy, context_only=True, **options)
+            return catalog, runner.ModelRegistry.from_project(runner._attempt_dir(plan["attempt_id"]))
+
+        def windows(registry):
+            return {target.model: (target.context_limit, target.max_output_tokens)
+                    for target in registry.targets.values()}
+        listed = {"catalog_status": "listed", "listed_models": sorted(set(choices.values())),
+                  "context_limits": {worker: 1_048_576, juror: 9_000_000}}
+        catalog, registry = prepare(listed)
+        catalog.assert_called_once()
+        self.assertEqual(windows(registry)[worker], (1_048_576, 1_048_576))
+        self.assertEqual(windows(registry)[juror], (runner.MAX_CONTEXT_ONLY_LIMIT,) * 2)
+        if meta not in (worker, juror):  # Not reported: the profile's value stays.
+            self.assertEqual(windows(registry)[meta], (82_768, 82_768))
+        for options, expected in (({"context_limit": 300_000}, 300_000), ({"skip_luna_catalog": True}, 82_768)):
+            catalog, registry = prepare(listed, **options)
+            catalog.assert_not_called()
+            self.assertEqual({window for window, _ in windows(registry).values()}, {expected})
+        with self.assertRaisesRegex(runner.LocalCycleError, "context windows .timeout."):
+            prepare({"catalog_status": "timeout", "listed_models": []})
+        missing = {"catalog_status": "missing_or_ambiguous_model", "listed_models": [worker]}
+        with self.assertRaises(runner.TerminalInputRejected) as caught:
+            prepare(missing, cycle_policy=runner.CyclePolicy(1))
+        self.assertIn(juror, caught.exception.correction["models"])
+
     def test_terminal_policy_binds_an_open_or_extended_technical_window(self):
         for relative in (runner.LUNA_PROFILE, runner.LUNA_GENERATION_CONTRACT):
             dest = self.root / relative

@@ -847,7 +847,11 @@ def describe_outcome(session, code, outcome, attempt):
         names = correction.get("models", ())
         if not is_key:
             (session.unavailable if correction.get("provider_unavailable") is True else session.refused).update(names)
-            if names:
+            if window := correction.get("context"):
+                title = "O texto não cabe na janela do modelo"
+                lines = [f"{', '.join(names)} aceita {window['limit']} tokens e a chamada precisa de cerca de "
+                         f"{window['needed']}.", "Escolha um modelo com janela maior."]
+            elif names:
                 lines.append(f"Recusado: {', '.join(names)}")
         if correction.get("provider_unavailable") is True:
             lines.append("O provedor não está configurado no OmniRoute.")

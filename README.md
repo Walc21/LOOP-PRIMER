@@ -878,9 +878,13 @@ diretamente pela raiz do checkout:
 
 ```bash
 bin/loop-primer
-# Ou, para manuscritos longos em --context-only (ADR-126):
+# Opcional: fixa a mesma janela de contexto para todos os modelos
 bin/loop-primer --context-limit 400000
 ```
+
+A janela de contexto de cada modelo é lida no catálogo do OmniRoute ao preparar a
+tentativa, sem configuração manual
+([ADR-133](docs/decisions.md#adr-133--janela-de-contexto-real-de-cada-modelo)).
 
 A CLI pede, nesta ordem, a chave do OmniRoute, os modelos por papel, o arquivo
 `.tex` e os limites de ciclos. Depois mostra o plano congelado com os modelos

@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
-- Registrado em: `2026-12-25T17:00:15Z`
-- Git: branch `claude/trusting-shannon-bb4b23`, HEAD `0b064dee8961`
-- Arquivos relevantes: 417
+- Fingerprint das fontes: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
+- Registrado em: `2026-12-25T17:19:09Z`
+- Git: branch `fix/adr133-contexto-automatico`, HEAD `d481193d2edc`
+- Arquivos relevantes: 421
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-25 | 224 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-25 | 226 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -363,6 +363,8 @@
 | `da9b73049` | 2026-12-25 | sem marco explícito | feat(cli): busca de modelos, volta entre páginas e menu ao fim da run (ADR-131) | README.md, arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/PLANS.md, arquivo-historico/orientacao/ai_snapshot.json, control/test_loop_primer_terminal.py, … |
 | `5d03af005` | 2026-12-25 | sem marco explícito | Merge pull request #95 from Walc21/feat/adr131-cli-busca-voltar-menu-final |  |
 | `0b064dee8` | 2026-12-25 | sem marco explícito | fix(omniroute): aceita o nome reportado pelo gateway para agy, fb e gld (ADR-132) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
+| `685f9677d` | 2026-12-25 | sem marco explícito | docs: registra o checkpoint do ADR-132 | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
+| `d481193d2` | 2026-12-25 | sem marco explícito | Merge pull request #96 from Walc21/claude/trusting-shannon-bb4b23 |  |
 
 ## Decisões arquiteturais
 
@@ -497,6 +499,7 @@
 - ADR-130 — Tentativas encerradas no acervo histórico
 - ADR-131 — Navegação do terminal: busca, volta e menu ao fim da run
 - ADR-132 — Prefixo e nome reportado do mesmo provedor no OmniRoute
+- ADR-133 — Janela de contexto real de cada modelo
 
 ## Atualizações de sessão
 
@@ -11376,3 +11379,31 @@
 | deleted | `input/inbox/source.zip` | `bd7940fcadec` | `-` |
 | deleted | `manuscritos/moa-vap/luna-models.json` | `3fdae58a885a` | `-` |
 | deleted | `manuscritos/moa-vap/paper.tex` | `e64daf80a820` | `-` |
+
+### 2026-12-25T17:19:09Z — ADR-133: o preparo context-only congela a janela de contexto que o catálogo do OmniRoute informa para cada modelo, no lugar de 82.768 fixos; se a conta de um token por byte não couber, mede a dois bytes por token; o terminal explica o bloqueio e sugere trocar o modelo. Causa das runs 56c6015d e f071a85b, paradas no júri. Preparo real conferido sem inferência: o par A/B estimado em 144.543 tokens cabe na janela de 1.000.000. Suíte completa sem falhas.
+
+- Session ID: `session-c083efc47a38df7d69ef`
+- Fingerprint final: `792df4fe71624b8cf80a6164c5a1e6fb63dc4e81be509fc645f59c6f8bfd5eda`
+- Git final: `d481193d2edc`; status relevante: 14 item(ns)
+- Delta factual: 4 adicionados, 12 modificados, 0 removidos
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `input/inbox/artigo.pdf` | `-` | `4d07d27bcd2e` |
+| added | `input/inbox/source.zip` | `-` | `bd7940fcadec` |
+| added | `manuscritos/moa-vap/luna-models.json` | `-` | `3fdae58a885a` |
+| added | `manuscritos/moa-vap/paper.tex` | `-` | `e64daf80a820` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `4d41b8cd4e8e` | `378fce9d2bd6` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_backends.py` | `a9a48cf75bc9` | `779970b983c3` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/omniroute_catalog.py` | `bb3b337158d6` | `d81bcb7651c1` |
+| modified | `README.md` | `091d980616df` | `927aa243f331` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `5e2c317db218` | `b1830694ed6c` |
+| modified | `control/test_local_loopback_full_cycle.py` | `1fb0e933152a` | `1e91eb256606` |
+| modified | `control/test_loop_primer_terminal.py` | `dc39e6b983ac` | `a86bd586684c` |
+| modified | `control/test_omniroute_catalog.py` | `9721599ee7aa` | `2ab87bf0efd6` |
+| modified | `docs/decisions.md` | `aee684d3548b` | `df409a405b71` |
+| modified | `docs/runbook.md` | `31f5614546cd` | `05d0ccd0aaa7` |
+| modified | `scripts/local_loopback_full_cycle.py` | `7d66de55d909` | `d580af318e83` |
+| modified | `scripts/loop_primer_terminal.py` | `8ca8484cecee` | `f5ba664ae896` |

@@ -41,8 +41,9 @@ tempo real com toda a topologia do sistema (M3 -> M00 -> 5 departamentos / 15
 workers -> Síntese -> Merge -> Gates -> Júri Cego A/B+B/A & Meta-Revisor ->
 Diagnóstico -> Decisão -> Finalizador e retorno para o próximo ciclo), mostrando
 o documento avançando em tempo real e preservando a trilha persistente de cada
-ciclo concluído ou rejeitado. O comando também aceita `--context-limit <N>` para
-manuscritos longos em `--context-only` e `--watch <ATTEMPT_ID>` (ou
+ciclo concluído ou rejeitado. A janela de contexto de cada modelo é lida no catálogo
+ao preparar a tentativa ([ADR-133](decisions.md#adr-133--janela-de-contexto-real-de-cada-modelo)).
+O comando também aceita `--context-limit <N>`, que fixa outra janela para todos, e `--watch <ATTEMPT_ID>` (ou
 `scripts/watch_loop_cycles.py --attempt-id <ID> --animate --follow`) para
 acoplar o esquema animado em modo somente leitura a uma tentativa em andamento.
 No modo `--context-only`, os workers compartilham a regra de geração pela
