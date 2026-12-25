@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
-- Baseline da última sessão: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
-- Inventário: 420 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (941559 bytes; SHA-256 `2152eb5e6d784bed`).
+- Fingerprint atual das fontes: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
+- Baseline da última sessão: `09d132bfbc9582f6c358b4e2be409db524fc3214192d1d78950e64a105c405da`
+- Inventário: 417 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (945027 bytes; SHA-256 `a987bc06e92bb231`).
 
 ## Estado e limites atuais
 
@@ -30,14 +30,16 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 243.
-- `session-7948965f01da3946353d` — ADR-129: loop-primer escolhe arquivos pela janela do gerenciador de arquivos do desktop
-  - mudança: Fonte .tex e JSONs de configuração AMKL e política matemática abrem a janela do desktop via zenity e portal, com caminho digitado como alternativa
-  - risco: A seleção com clique foi exercitada com substituto da janela, não por uma pessoa
+- Sessões estruturadas registradas: 244.
 - `session-ecf2424127f3b787b0c5` — ADR-130: tentativas encerradas, ensaios e documentos sem uso movidos para o acervo histórico
   - mudança: 86 tentativas do runner, replays P2520, ingestões M3, smokes M6, ensaios e três checkouts do OmniRoute saíram de runtime/ para arquivo-historico/local/
   - risco: Tentativa arquivada só passa na auditoria M13 com o bind mount do runbook; a demo d45eb426 exige também o código do commit 7eddb4f
 - `session-ffaceaf6b9b7c3613419` — ADR-131: loop-primer com busca de modelos e barra de rolagem, Esc volta à página anterior e menu ao fim da run (modelos, documentos, reiniciar, limites, chave, sair). Suíte completa: 1051 testes, 0 falhas, 14 pulados; após o último ajuste, 87 testes relaciona…
+- `session-ae63058dc0c3fb8bfcb4` — ADR-132: respostas de agy/ servidas por antigravity deixam de ser recusadas por identidade, e aliases do mesmo provedor formam um só grupo de independência.
+  - mudança: gateway_evidence.py: omniroute_reported_provider() traduz agy, fb e gld; omniroute_identities() aceita planos anteriores só para leitura.
+  - decisão: ADR-132: a tabela contém só equivalências comprovadas no OmniRoute 3.8.55; nome desconhecido falha fechado.
+  - risco: fb e gld foram confirmados só no código do gateway; agy foi confirmado também em resposta real anterior. Nenhuma inferência nova foi feita.
+  - próximo: Confirmar em uma run nova, autorizada pelo usuário, que a resposta de agy/ é aceita.
 
 ## Roteamento obrigatório por escopo
 
