@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import curses
+from dataclasses import dataclass, field as dataclass_field
 import json
 import os
 from pathlib import Path
@@ -62,10 +64,14 @@ class TerminalError(RuntimeError):
 
 
 class Cancelled(TerminalError):
-    pass
+    """Esc: the wizard goes back one page, or leaves when there is none."""
 
 
-def draw(screen, title, lines, footer=""):
+class DocumentError(TerminalError):
+    """The chosen source cannot be used; the menu suggests another one."""
+
+
+def draw(screen, title, lines, footer="", *, highlight=None):
     screen.erase()
     height, width = screen.getmaxyx()
     if height < 5 or width < 3:
@@ -73,7 +79,7 @@ def draw(screen, title, lines, footer=""):
     screen.addnstr(0, 0, "LOOP-PRIMER", width - 1, curses.A_BOLD)
     screen.addnstr(2, 0, title, width - 1, curses.A_BOLD)
     for row, line in enumerate(lines[:height - 5], start=3):
-        screen.addnstr(row, 0, line, width - 1)
+        screen.addnstr(row, 0, line, width - 1, curses.A_REVERSE if row - 3 == highlight else curses.A_NORMAL)
     screen.addnstr(height - 1, 0, footer, width - 1, curses.A_DIM)
     screen.refresh()
 
@@ -88,7 +94,7 @@ def field(screen, title, label, *, lines=(), secret=False, hint="", initial="", 
         if len(value) > max(1, width - 5):
             offset = max(0, cursor - max(1, width - 5))
             value = value[offset:]
-        draw(screen, title, [label, "> " + value, *lines[line_offset:]], hint or "Enter confirma · Esc sai")
+        draw(screen, title, [label, "> " + value, *lines[line_offset:]], hint or "Enter confirma · Esc volta")
         key = screen.get_wch()
         if key in ("\n", "\r", curses.KEY_ENTER):
             return "".join(buffer)
@@ -125,6 +131,29 @@ def notice(screen, title, lines):
         pass
 
 
+def choose(screen, title, lines, options, selected=0):
+    """Menu at the end of a run. Esc only highlights the last option, so no single key leaves the CLI."""
+    while True:
+        height, width = screen.getmaxyx()
+        visible = min(len(options), max(1, height - 5))
+        offset = max(0, selected - visible + 1)
+        wrapped = [part for line in lines for part in textwrap.wrap(line, max(1, width - 2), break_on_hyphens=False) or [""]]
+        summary = [*wrapped[:max(0, height - 6 - visible)], ""] if height - 6 >= visible else []
+        rows = [f"{'>' if index == selected else ' '} {index + 1}. {options[index]}"
+                for index in range(offset, offset + visible)]
+        draw(screen, title, [*summary, *rows], "↑↓ ou número escolhe  ·  Enter confirma",
+             highlight=len(summary) + selected - offset)
+        key = screen.get_wch()
+        if key in ("\n", "\r", curses.KEY_ENTER):
+            return selected
+        if key == "\x1b":
+            selected = len(options) - 1
+        elif key in (curses.KEY_UP, curses.KEY_DOWN):
+            selected = (selected + (1 if key == curses.KEY_DOWN else -1)) % len(options)
+        elif isinstance(key, str) and key in "123456789"[:len(options)]:
+            selected = int(key) - 1
+
+
 def _read_private_input(path: Path, maximum: int) -> str:
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
         info = os.fstat(stream.fileno())
@@ -153,11 +182,11 @@ def configured_key():
     return key
 
 
-def ask_key(screen, existing=None):
+def ask_key(screen, existing=None, *, hint=""):
     label = ("Chave de API configurada. Enter mantém a atual ou digite outra"
              if existing else "Chave de API do OmniRoute")
     while True:
-        value = field(screen, "01  OmniRoute", label, secret=True)
+        value = field(screen, "01  OmniRoute", label, secret=True, hint=hint)
         if value == "" and existing:
             return existing
         if credential_usable(value):
@@ -221,65 +250,98 @@ def filter_models(models, query):
     return [model for model in models if all(token in model.casefold() for token in tokens)]
 
 
+def scrollbar(total, visible, offset):
+    """One character per visible row; blank when everything fits."""
+    if total <= visible:
+        return [" "] * visible
+    thumb = max(1, visible * visible // total)
+    top = round(offset * (visible - thumb) / (total - visible))
+    return ["█" if top <= row < top + thumb else "│" for row in range(visible)]
+
+
+def with_scrollbar(rows, bar, width):
+    room = max(1, width - 3)
+    return [f"{row[:room]:<{room}} {mark}" for row, mark in zip(rows, bar)]
+
+
+@contextmanager
+def mouse_events():
+    """Wheel and click while a list is open; the terminal keeps its own text selection elsewhere."""
+    try:
+        wheel = curses.BUTTON4_PRESSED | getattr(curses, "BUTTON5_PRESSED", 0)
+        _, previous = curses.mousemask(curses.BUTTON1_PRESSED | wheel)
+        curses.mouseinterval(0)
+    except curses.error:
+        yield
+        return
+    try:
+        yield
+    finally:
+        curses.mousemask(previous)
+
+
 def choose_model_from_catalog(screen, role, models, current, *, rejected=()):
+    """Search field over a scrollable list; returns None when closed without a choice."""
     query = ""
-    cursor = models.index(current) if current in models else 0
-    while True:
-        filtered = filter_models(models, query)
-        if filtered:
-            cursor = min(max(0, cursor), len(filtered) - 1)
-        else:
-            cursor = 0
-        height = screen.getmaxyx()[0]
-        if height < 9:
-            draw(screen, f"02  Catálogo para {role}", ["Aumente a altura do terminal."])
-        else:
-            visible = max(1, height - 8)
-            offset = min(max(0, cursor - visible + 1), max(0, len(filtered) - visible))
-            rows = []
-            if filtered:
-                for idx in range(offset, min(len(filtered), offset + visible)):
-                    model = filtered[idx]
-                    marker = ">" if idx == cursor else " "
-                    tag = "  [atual]" if model == current else ""
-                    if model in rejected:
-                        tag += "  [recusado]"
-                    rows.append(f"{marker} {idx + 1:>2d}/{len(filtered):<2d}  {model}{tag}")
+    home = models.index(current) if current in models else 0
+    cursor, offset = home, max(0, home - screen.getmaxyx()[0] // 3)  # The current model opens mid-list.
+    with mouse_events():
+        while True:
+            filtered = filter_models(models, query)
+            last = max(0, len(filtered) - 1)
+            cursor = min(max(0, cursor), last)
+            height, width = screen.getmaxyx()
+            header = [f"Buscar: {query}_" + ("" if query else "   parte do nome ou do provedor, ex.: opus high"),
+                      f"{len(filtered)} de {len(models)} modelos"]
+            visible = max(1, height - 5 - len(header))
+            title = f"02  Escolher modelo · {role} ({ROLE_GROUPS.get(role, '')})"
+            if height < 9:
+                draw(screen, title, ["Aumente a altura do terminal."])
             else:
-                rows.append("  Nenhum modelo encontrado para o filtro digitado.")
-            header = [f"Filtro: {query or '(digite para filtrar, ex.: luna, terra, xhigh)'}",
-                      f"Opções disponíveis: {len(filtered)}/{len(models)}"]
-            draw(screen, f"02  Escolher modelo · {role} ({ROLE_GROUPS.get(role, '')})",
-                 [*header, *rows],
-                 "↑↓ Navegar  PgUp/PgDn Pág.  Digite p/ filtrar  Ctrl+U Limpar  Enter Selecionar  Esc Voltar")
-        key = screen.get_wch()
-        if key == "\x1b":
-            return None
-        if key in ("\n", "\r", curses.KEY_ENTER):
-            if filtered:
-                return filtered[cursor]
-            continue
-        if key == "\x15":
-            query = ""
-            cursor = 0
-        elif key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
-            query = query[:-1]
-            cursor = 0
-        elif key == curses.KEY_UP and filtered:
-            cursor = (cursor - 1) % len(filtered)
-        elif key == curses.KEY_DOWN and filtered:
-            cursor = (cursor + 1) % len(filtered)
-        elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE) and filtered:
-            page = max(1, screen.getmaxyx()[0] - 8)
-            step = page if key == curses.KEY_NPAGE else -page
-            cursor = min(len(filtered) - 1, max(0, cursor + step))
-        elif isinstance(key, str) and key.isprintable() and len(query) < 64:
-            query += key
-            cursor = 0
+                offset = max(0, min(max(offset, cursor - visible + 1), cursor, len(filtered) - visible))
+                shown = filtered[offset:offset + visible]
+                rows = [f"{'>' if model == filtered[cursor] else ' '} {model}"
+                        + ("  [atual]" if model == current else "")
+                        + ("  [recusado]" if model in rejected else "") for model in shown]
+                rows = with_scrollbar(rows, scrollbar(len(filtered), visible, offset), width)
+                draw(screen, title, [*header, *(rows or ["  Nenhum modelo encontrado. Ctrl+U limpa a busca."])],
+                     "Enter escolhe · Esc volta · ↑↓ PgUp/PgDn ou mouse rolam · Ctrl+U limpa",
+                     highlight=len(header) + cursor - offset if rows else None)
+            key = screen.get_wch()
+            if key == "\x1b":
+                return None
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                if filtered:
+                    return filtered[cursor]
+            elif key == "\x15" or key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                query = "" if key == "\x15" else query[:-1]
+                cursor = 0 if query else home
+            elif key in (curses.KEY_UP, curses.KEY_DOWN):
+                cursor = (cursor + (1 if key == curses.KEY_DOWN else -1)) % (last + 1)
+            elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
+                cursor += visible if key == curses.KEY_NPAGE else -visible
+            elif key in (curses.KEY_HOME, curses.KEY_END):
+                cursor = 0 if key == curses.KEY_HOME else last
+            elif key == curses.KEY_MOUSE:
+                try:
+                    _, column, line, _, state = curses.getmouse()
+                except curses.error:
+                    continue
+                row = line - 3 - len(header)
+                if state & curses.BUTTON4_PRESSED:
+                    cursor -= 3
+                elif state & getattr(curses, "BUTTON5_PRESSED", 0):
+                    cursor += 3
+                elif state & curses.BUTTON1_PRESSED and 0 <= row < visible:
+                    cursor = (row * last // max(1, visible - 1) if column >= width - 3 and len(filtered) > visible
+                              else offset + row)
+            elif isinstance(key, str) and key.isprintable() and len(query) < 64:
+                query += key
+                cursor = 0
 
 
 def pick_models(screen, models, choices, *, aliases=None, live=False, rejected=(), replaced=None):
-    replaced = dict(replaced or {})
+    replaced = {} if replaced is None else replaced
     active = next((i for i, role in enumerate(ROLE_IDS) if choices[role] in rejected), 0)
     problem = ""
     while True:
@@ -292,31 +354,31 @@ def pick_models(screen, models, choices, *, aliases=None, live=False, rejected=(
                     + ("  [recusado]" if choices[role] in rejected
                        else f"  [trocado: era {replaced[role]}]" if role in replaced else "")
                     for i, role in enumerate(ROLE_IDS) if offset <= i < offset + visible]
+            rows = with_scrollbar(rows, scrollbar(len(ROLE_IDS), visible, offset), screen.getmaxyx()[1])
             draw(screen, "02  Modelos por papel",
                  [f"Papel {active + 1}/{len(ROLE_IDS)}  ·  {len(models)} modelos {'disponíveis agora' if live else 'na lista offline'}",
-                  *rows, problem],
-                 "↑↓ Papel  ←→ Modelo  Espaço/L Lista  M ID  P Todos workers  A Toda avaliação  Enter Avançar  Esc Sair")
+                  *rows, problem or (f"{ROLE_IDS[active]} usava {replaced[ROLE_IDS[active]]}"
+                                     if ROLE_IDS[active] in replaced else "")],
+                 "Enter avança · Espaço busca modelo · P workers · A avaliação · M ID · Esc volta",
+                 highlight=1 + active - offset)
         key = screen.get_wch()
         if key == "\x1b":
             raise Cancelled()
         role = ROLE_IDS[active]
         if key in (curses.KEY_UP, curses.KEY_DOWN):
             active = (active + (1 if key == curses.KEY_DOWN else -1)) % len(ROLE_IDS)
-        elif key in (curses.KEY_LEFT, curses.KEY_RIGHT):
-            direction = 1 if key == curses.KEY_RIGHT else -1
-            current = choices[role]
-            index = models.index(current) if current in models else 0
-            choices[role] = models[(index + direction) % len(models)]
-            replaced.pop(role, None)
-        elif key in (" ", "l", "L"):
+        elif key in (" ", "/", "l", "L", curses.KEY_LEFT, curses.KEY_RIGHT):
             chosen = choose_model_from_catalog(screen, role, models, choices[role], rejected=rejected)
             if chosen is not None:
                 choices[role] = chosen
                 replaced.pop(role, None)
                 problem = ""
         elif key in ("m", "M"):
-            custom = field(screen, "02  Modelo personalizado",
-                           f"Informe <provedor>/<modelo> para {role}", initial=choices[role]).strip()
+            try:
+                custom = field(screen, "02  Modelo personalizado",
+                               f"Informe <provedor>/<modelo> para {role}", initial=choices[role]).strip()
+            except Cancelled:
+                continue
             custom = (aliases or {}).get(custom, custom)
             try:
                 luna_model_group(custom)
@@ -395,18 +457,49 @@ def browse_file(screen, title, label, suffix, folder):
     return os.fsdecode(output).removesuffix("\n") or None if child.returncode == 0 else None
 
 
-def ask_path(screen, title, label, suffix, *, folder=None, strict=False):
-    """Choose a file in the desktop window, or type its path when that is not possible."""
+def ask_path(screen, title, label, suffix, *, folder=None, strict=False, current=None, change=False):
+    """Choose a file in the desktop window, or type its path when that is not possible.
+
+    A file chosen before is kept with Enter, so going back never forces another choice.
+    With change, the window opens at once.
+    """
     folder = folder or next((path for path in (runner.ROOT / "manuscritos", Path.home()) if path.is_dir()), Path("/"))
-    typing = file_dialog() is None
+    if current is not None:
+        folder = current.parent
+    windowed = file_dialog() is not None
+    typing = not windowed
     problem = ""
+    asking = windowed and current is not None and not change
     while True:
-        if typing:
-            value = field(screen, title, f"Caminho: {label}", lines=[problem] if problem else ())
+        if asking:
+            keep = [f"Arquivo atual: {current}", ""] if current is not None else [""]
+            draw(screen, title, [label, *keep, problem],
+                 "Enter mantém  ·  J escolhe outro  ·  D digita o caminho  ·  Esc volta" if current is not None
+                 else "Enter abre a janela  ·  D digita o caminho  ·  Esc volta")
+            key = None
+            while key not in ("\n", "\r", curses.KEY_ENTER, "j", "J", "d", "D", "\x1b"):
+                key = screen.get_wch()
+            if key == "\x1b":
+                raise Cancelled()
+            if current is not None and key in ("\n", "\r", curses.KEY_ENTER):
+                value = str(current)
+            else:
+                asking, typing, problem = False, key in ("d", "D"), ""
+                continue
+        elif typing:
+            try:
+                value = field(screen, title, f"Caminho: {label}", lines=[problem] if problem else (),
+                              initial=str(current) if current is not None else "")
+            except Cancelled:
+                if not windowed:
+                    raise
+                asking, typing, problem = True, False, ""
+                continue
         else:
             value = browse_file(screen, title, label, suffix, folder)
             if value is None:
-                typing, problem = True, "A janela de arquivos não abriu. Digite o caminho."
+                windowed, typing = False, True
+                problem = "A janela de arquivos não abriu. Digite o caminho."
                 continue
         if value:
             try:
@@ -416,18 +509,9 @@ def ask_path(screen, title, label, suffix, *, folder=None, strict=False):
                 return path
             except TerminalError as error:
                 problem = str(error)
-        elif not typing:
-            problem = "Nenhum arquivo selecionado."
-        if typing:
-            continue
-        draw(screen, title, [label, "", problem], "Enter abre a janela  ·  D digita o caminho  ·  Esc sai")
-        key = None
-        while key not in ("\n", "\r", curses.KEY_ENTER, "d", "D", "\x1b"):
-            key = screen.get_wch()
-        if key == "\x1b":
-            raise Cancelled()
-        typing = key in ("d", "D")
-        problem = ""
+        else:
+            problem = "Informe o caminho do arquivo." if typing else "Nenhum arquivo selecionado."
+        asking = not typing
 
 
 def stage_file(source, destination, maximum):
@@ -453,8 +537,8 @@ def stage_latex(directory, latex):
 
 
 def ask_limit(screen, label, *, total=False, previous=None):
-    hint = ("Em branco: sem teto de ciclos  ·  Ctrl+U limpa  ·  Enter confirma"
-            if total else "Em branco: sem limite por sequência  ·  Ctrl+U limpa  ·  Enter confirma")
+    hint = ("Em branco: sem teto · Ctrl+U limpa · Enter confirma · Esc volta"
+            if total else "Em branco: sem limite · Ctrl+U limpa · Enter confirma · Esc volta")
     while True:
         raw = field(screen, "04  Configuração do ciclo", label, hint=hint,
                     initial=str(previous) if previous is not None else "")
@@ -603,121 +687,268 @@ def prepare_and_run(screen, arguments, key, total, without):
                             ("editable", "Base para edição")):
             if role in source_copies:
                 summary.extend((label, source_copies[role]["sha256"]))
-    confirmation = field(screen, "05  Autorizar execução", "Digite INICIAR para autorizar as chamadas ao OmniRoute",
-                         lines=summary, scroll_lines=True, hint="Enter confirma · PgUp/PgDn revê o plano · Esc sai")
-    if confirmation != "INICIAR":
-        raise Cancelled(f"Tentativa preparada: {attempt}")
-    code, outcome = run_child(screen, "06  Execução", ["run", "--attempt-id", attempt, "--plan-sha256", digest],
-                              key, attempt=attempt)
+    label = "Digite INICIAR para autorizar as chamadas ao OmniRoute"
+    prompt = label
+    try:
+        while field(screen, "05  Autorizar execução", prompt, lines=summary, scroll_lines=True,
+                    hint="Enter confirma · PgUp/PgDn revê o plano · Esc volta") != "INICIAR":
+            prompt = f"Nada foi iniciado. {label}"
+    except Cancelled:
+        raise Cancelled(f"Tentativa preparada: {attempt}") from None
+    try:
+        code, outcome = run_child(screen, "06  Execução", ["run", "--attempt-id", attempt, "--plan-sha256", digest],
+                                  key, attempt=attempt)
+    except TerminalError as error:
+        raise TerminalError(f"{error} Tentativa: {attempt}") from error
     return code, outcome, attempt
+
+
+@dataclass
+class Session:
+    """What the pages collected; going back keeps every value."""
+    options: argparse.Namespace
+    root: Path
+    choices: dict
+    total: int | None
+    without: int | None
+    maintenance_from: str | None
+    amkl: Path | None = None
+    math: Path | None = None
+    key: str | None = None
+    latex: Path | None = None
+    models: list | None = None  # None: read the catalog again before using it.
+    aliases: dict = dataclass_field(default_factory=dict)
+    live: bool = False
+    replaced: dict = dataclass_field(default_factory=dict)
+    lost: tuple = ()
+    refused: set = dataclass_field(default_factory=set)
+    unavailable: set = dataclass_field(default_factory=set)
+    changing: set = dataclass_field(default_factory=set)  # Documents to ask for again at once.
+
+    def change(self, page):
+        """True only on the first visit after "Trocar os documentos"."""
+        wanted = page in self.changing
+        self.changing.discard(page)
+        return wanted
+
+    @property
+    def manual(self):
+        options = self.options
+        return bool(options.manual_lean or options.amkl_config or options.math_policy or options.formal_cooperation)
+
+    def documents(self):
+        """The configuration files are asked for only when the command line did not name them."""
+        if not self.manual:
+            return ()
+        return (*(() if self.options.amkl_config else ("amkl",)), *(() if self.options.math_policy else ("math",)))
+
+
+def read_catalog(screen, session):
+    if session.models is not None:
+        return
+    models, session.aliases, session.live, session.key = load_catalog(screen, session.root, session.key)
+    if not session.live:
+        models.extend(dict.fromkeys(model for model in session.choices.values() if model not in models))
+    models = without_refused(models, session.refused, session.unavailable)
+    session.choices, session.replaced, session.lost = resolve_selection(
+        session.choices, models, session.aliases, SIDES)
+    session.models = models
+
+
+def page_key(screen, session, *, first):
+    key = ask_key(screen, session.key or configured_key(),
+                  hint="Enter confirma · Esc sai" if first else "Enter confirma · Esc volta")
+    if key != session.key:
+        session.key, session.models = key, None
+        session.refused.clear()
+        session.unavailable.clear()
+
+
+def page_models(screen, session):
+    read_catalog(screen, session)
+    pick_models(screen, session.models, session.choices, aliases=session.aliases, live=session.live,
+                replaced=session.replaced, rejected=tuple(session.choices[role] for role in session.lost))
+    session.replaced, session.lost = {}, ()
+    save_preset(session.root, session.choices, session.total, session.without)
+
+
+def page_latex(screen, session):
+    session.latex = ask_path(screen, "03  Fonte LaTeX", "Arquivo .tex do manuscrito", ".tex", strict=True,
+                             current=session.latex, change=session.change("latex"))
+
+
+def page_total(screen, session):
+    session.total = ask_limit(screen, "Total de ciclos completos", total=True, previous=session.total)
+
+
+def page_without(screen, session):
+    session.without = ask_limit(screen, "Ciclos consecutivos sem novo champion para parar", previous=session.without)
+    save_preset(session.root, session.choices, session.total, session.without)
+
+
+def page_amkl(screen, session):
+    session.amkl = ask_path(screen, "04  Configuração do ciclo", "JSON da configuração AMKL", ".json",
+                            folder=session.latex.parent, current=session.amkl, change=session.change("amkl"))
+
+
+def page_math(screen, session):
+    session.math = ask_path(screen, "04  Configuração do ciclo", "JSON da política matemática atestada", ".json",
+                            folder=session.amkl.parent, current=session.math, change=session.change("math"))
+
+
+PAGES = {"models": page_models, "latex": page_latex, "total": page_total, "without": page_without,
+         "amkl": page_amkl, "math": page_math}
+
+
+def start_run(screen, session):
+    """Freeze a new plan from the current answers and run it after INICIAR; never reuses an attempt."""
+    read_catalog(screen, session)
+    if session.lost:
+        page_models(screen, session)
+    options = session.options
+    with TemporaryDirectory(prefix="loop-primer-entrada-") as temporary:
+        directory = Path(temporary)
+        try:
+            stage_latex(directory, session.latex)
+        except (TerminalError, IngestionError, OSError, ValueError) as error:
+            raise DocumentError(f"Não foi possível usar {session.latex}: {error}") from error
+        model_file = directory / "models.json"
+        model_file.write_text(json.dumps(session.choices), encoding="utf-8")
+        arguments = ["prepare", "--context-only", "--luna-models", str(model_file), "--source-dir", str(directory)]
+        if session.manual:
+            arguments += ["--amkl-config", str(session.amkl), "--math-policy", str(session.math)]
+        arguments += ["--cycle-limit", str(session.total) if session.total is not None else "unlimited"]
+        if session.maintenance_from:
+            arguments += ["--maintenance-from", session.maintenance_from]
+        if session.without is not None:
+            arguments += ["--championless-limit", str(session.without)]
+        if context_limit := getattr(options, "context_limit", None):
+            arguments += ["--context-limit", str(context_limit)]
+        if options.formal_cooperation:
+            arguments += ["--formal-cooperation", "--formal-revisions", "3"]
+        if not getattr(options, "no_maintenance", False):
+            arguments += maintenance_arguments(session.models)
+        return prepare_and_run(screen, arguments, session.key, session.total, session.without)
+
+
+def describe_outcome(session, code, outcome, attempt):
+    """Title, summary and suggested menu entry for a finished or refused run."""
+    correction = outcome.get("terminal_correction")
+    correction = correction if code != 0 and isinstance(correction, dict) else {}
+    lines, suggested = [report_status(outcome, session.key)], "restart"
+    if code == 0:
+        lines, suggested = ["Run concluída" + (f" · decisão {outcome['action']}" if outcome.get("action") else "")], "models"
+    title = "06  Resultado"
+    if correction.get("field") in ("credential", "models"):
+        is_key = correction["field"] == "credential"
+        suggested = "key" if is_key else "models"
+        title = "Chave recusada pelo OmniRoute" if is_key else "Modelo recusado pelo OmniRoute"
+        lines = ["Informe outra chave." if is_key else "Revise os modelos selecionados."]
+        names = correction.get("models", ())
+        if not is_key:
+            (session.unavailable if correction.get("provider_unavailable") is True else session.refused).update(names)
+            if names:
+                lines.append(f"Recusado: {', '.join(names)}")
+        if correction.get("provider_unavailable") is True:
+            lines.append("O provedor não está configurado no OmniRoute.")
+        if correction.get("after_dispatch") is True:
+            lines.append("A chamada anterior pode ter sido contabilizada.")
+    if attempt is None:
+        return title if correction else "A run não foi preparada", lines, suggested
+    lines.append(f"Tentativa preservada em {runner.RUNTIME_RELATIVE / attempt}")
+    incident = outcome.get("maintenance") or {}
+    if incident.get("diagnosis"):
+        lines.append("Manutenção: " + report_status({"cause": incident["diagnosis"]["reason"]}, session.key))
+    elif incident:
+        lines.append(f"Manutenção: {incident['status']}")
+    lines += [line for line in show_progress(attempt, 0) if not line.startswith(("Tempo", "Acompanhando", "Aguardando"))]
+    return title, lines, suggested
+
+
+def next_route(screen, session, title, lines, suggested, returned=None):
+    """Ask what to do after a run. Returns the pages to visit, or None to leave."""
+    entries = [("models", "Trocar os modelos", ("models",)),
+               ("documents", "Trocar os documentos", ("latex", *session.documents())),
+               ("restart", "Reiniciar a run do zero", ()),
+               ("limits", "Mudar os limites de ciclos", ("total", "without")),
+               ("key", "Trocar a chave do OmniRoute", ("key", "models"))]
+    if returned is not None:
+        attempt, disposition = returned
+        entries.insert(0, ("return", f"Refazer a tarefa de {disposition['role']} devolvida pela manutenção", ()))
+        suggested = "return"
+    names = [name for name, _, _ in entries]
+    try:
+        curses.flushinp()  # Keys pressed while the run was on screen must not answer the menu.
+    except curses.error:
+        pass
+    index = choose(screen, title, lines, [*(label for _, label, _ in entries), "Sair"], names.index(suggested))
+    if index == len(entries):
+        return None
+    if names[index] == "return":
+        session.maintenance_from = attempt
+    elif names[index] in ("documents", "restart"):
+        session.maintenance_from = None
+    session.changing = set(entries[index][2]) if names[index] == "documents" else set()
+    session.models = None
+    return (*entries[index][2], "run")
 
 
 def wizard(screen, options):
     curses.noecho()
     try:
         curses.curs_set(0)
+        curses.set_escdelay(25)  # Esc is a navigation key; the default waits a full second.
     except curses.error:
         pass
     screen.keypad(True)
-    key = ask_key(screen, configured_key())
-
     root = runner.ROOT
-    models, aliases, live, key = load_catalog(screen, root, key)
     defaults = json.loads((root / runner.LUNA_MODELS_FILE).read_bytes())
     previous_models, previous_cycles = load_preset(root)
-    choices = {role: previous_models.get(role, defaults[role]) for role in ROLE_IDS}
-    if not live:
-        models.extend(dict.fromkeys(model for model in choices.values() if model not in models))
-    choices, replaced, lost = resolve_selection(choices, models, aliases, SIDES)
-    pick_models(screen, models, choices, aliases=aliases, live=live, replaced=replaced,
-                rejected=tuple(choices[role] for role in lost))
-    refused, unavailable = set(), set()
-
-    latex = ask_path(screen, "03  Fonte LaTeX", "Arquivo .tex do manuscrito", ".tex", strict=True)
-    total = ask_limit(screen, "Total de ciclos completos", total=True, previous=previous_cycles.max_completed_cycles)
-    without = ask_limit(screen, "Ciclos consecutivos sem novo champion para parar",
-                        previous=previous_cycles.max_cycles_without_champion)
-    save_preset(root, choices, total, without)
-    manual = options.manual_lean or options.amkl_config or options.math_policy or options.formal_cooperation
-    if manual:
-        amkl = selected_file(str(options.amkl_config)) if options.amkl_config else ask_path(
-            screen, "04  Configuração do ciclo", "JSON da configuração AMKL", ".json", folder=latex.parent)
-        math = selected_file(str(options.math_policy)) if options.math_policy else ask_path(
-            screen, "04  Configuração do ciclo", "JSON da política matemática atestada", ".json", folder=amkl.parent)
-        formalization = ["--amkl-config", str(amkl), "--math-policy", str(math)]
-    else:
-        formalization = []
-
-    with TemporaryDirectory(prefix="loop-primer-entrada-") as temporary:
-        directory = Path(temporary)
-        stage_latex(directory, latex)
-        model_file = directory / "models.json"
-        arguments = ["prepare", "--context-only", "--luna-models", str(model_file), "--source-dir", str(directory),
-                     *formalization,
-                     "--cycle-limit", str(total) if total is not None else "unlimited"]
-        if previous := getattr(options, "maintenance_from", None):
-            arguments += ["--maintenance-from", previous]
-        if without is not None:
-            arguments += ["--championless-limit", str(without)]
-        if context_limit := getattr(options, "context_limit", None):
-            arguments += ["--context-limit", str(context_limit)]
-        if options.formal_cooperation:
-            arguments += ["--formal-cooperation", "--formal-revisions", "3"]
-        while True:
-            model_file.write_text(json.dumps(choices), encoding="utf-8")
-            maintenance = [] if getattr(options, "no_maintenance", False) else maintenance_arguments(models)
-            code, outcome, attempt = prepare_and_run(screen, [*arguments, *maintenance], key, total, without)
-            correction = outcome.get("terminal_correction")
-            incident = outcome.get("maintenance") or {}
-            disposition = incident.get("disposition") or {}
-            if attempt is not None and disposition.get("action") == "return" and "--maintenance-from" not in arguments:
-                diagnosis = report_status({"cause": incident["diagnosis"]["reason"]}, key)
-                try:
-                    answer = field(screen, "07  Devolução da manutenção",
-                                   f"{disposition['role']} pode refazer a tarefa para {disposition['reviewer']}.",
-                                   lines=textwrap.wrap(diagnosis, max(1, screen.getmaxyx()[1] - 2)),
-                                   scroll_lines=True, hint="Digite REFAZER para preparar outra tentativa · Enter encerra")
-                except Cancelled:
-                    answer = ""
-                if answer == "REFAZER":
-                    arguments += ["--maintenance-from", attempt]
-                    continue
-            if code == 0 or not isinstance(correction, dict) or correction.get("field") not in ("credential", "models"):
-                break
-            is_key = correction["field"] == "credential"
-            lines = ["Informe outra chave." if is_key else "Revise os modelos selecionados."]
-            if correction.get("provider_unavailable") is True:
-                lines.append(f"O provedor de {', '.join(correction['models'])} não está configurado no OmniRoute.")
-            if attempt is not None:
-                lines.append(f"Tentativa preservada  {attempt}")
-            if correction.get("after_dispatch") is True:
-                lines.append("A chamada anterior pode ter sido contabilizada.")
-            lines.append("A correção será aplicada a uma nova tentativa.")
-            notice(screen, "Chave recusada pelo OmniRoute" if is_key else "Modelo recusado pelo OmniRoute", lines)
-            if is_key:
-                key = ask_key(screen)
+    session = Session(
+        options, root, {role: previous_models.get(role, defaults[role]) for role in ROLE_IDS},
+        previous_cycles.max_completed_cycles, previous_cycles.max_cycles_without_champion,
+        getattr(options, "maintenance_from", None),
+        amkl=selected_file(str(options.amkl_config)) if options.amkl_config else None,
+        math=selected_file(str(options.math_policy)) if options.math_policy else None)
+    route, position, menu = ("key", "models", "latex", "total", "without", *session.documents(), "run"), 0, None
+    prepared, code = "", 0
+    while True:
+        page = route[position]
+        try:
+            if page == "key":
+                page_key(screen, session, first=menu is None)
+            elif page != "run":
+                PAGES[page](screen, session)
             else:
-                (unavailable if correction.get("provider_unavailable") is True else refused).update(
-                    correction.get("models", ()))
-                models, aliases, live, key = load_catalog(screen, root, key)
-                models = without_refused(models, refused, unavailable)
-                choices, replaced, lost = resolve_selection(choices, models, aliases, SIDES)
-                pick_models(screen, models, choices, aliases=aliases, live=live, replaced=replaced,
-                            rejected=tuple(choices[role] for role in lost))
-                save_preset(root, choices, total, without)
-    if attempt is None:
-        raise TerminalError(report_status(outcome, key))
-    progress = show_progress(attempt, 0)
-    incident = outcome.get("maintenance") or {}
-    maintenance_summary = []
-    if incident.get("diagnosis"):
-        maintenance_summary = [report_status({"cause": incident["diagnosis"]["reason"]}, key)]
-    elif incident:
-        maintenance_summary = ["Manutenção  " + incident["status"]]
-    notice(screen, "06  Resultado", [report_status(outcome, key), str(runner.RUNTIME_RELATIVE / attempt),
-                                     *maintenance_summary,
-                                     *[line for line in progress if not line.startswith(("Tempo", "Acompanhando"))]])
-    return code
+                code, outcome, attempt = start_run(screen, session)
+                disposition = (outcome.get("maintenance") or {}).get("disposition") or {}
+                returned = ((attempt, disposition) if attempt is not None and disposition.get("action") == "return"
+                            and session.maintenance_from is None else None)
+                menu = (*describe_outcome(session, code, outcome, attempt), returned)
+                position = -1
+        except Cancelled as error:
+            prepared = str(error) or prepared
+            if position > 0:
+                position -= 1
+                continue
+            if menu is None:
+                raise Cancelled(prepared) from None
+            position = -1
+        except (TerminalError, IngestionError, runner.LocalCycleError, OSError, ValueError) as error:
+            if page != "run" and menu is None:
+                raise  # Before the first run there is nothing to go back to.
+            code = 2
+            message = report_status({"cause": str(error)}, session.key)
+            menu = ("A run não foi concluída", [message],
+                    "documents" if isinstance(error, DocumentError) else "restart", None)
+            position = -1
+        if position >= 0:
+            position += 1
+            continue
+        chosen = next_route(screen, session, *menu)
+        if chosen is None:
+            return code
+        route, position = chosen, 0
 
 
 def main(argv=None):

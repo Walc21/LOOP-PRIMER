@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
-- Baseline da última sessão: `ee369f604886aa7f93f9d539c232f0ba705c058245887a3e9597f85d02a4396a`
+- Fingerprint atual das fontes: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
+- Baseline da última sessão: `6b9c8bcffdd50dd056fa1896556e37d6503949d7cdf3eed67efdf979e5549531`
 - Inventário: 420 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (939818 bytes; SHA-256 `2ed021f478f107c9`).
+- Histórico detalhado: `docs/AI_HISTORY.md` (941559 bytes; SHA-256 `2152eb5e6d784bed`).
 
 ## Estado e limites atuais
 
@@ -30,17 +30,14 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 242.
-- `session-040ae6f0069554b26de8` — ADR-128: teste real por provedor e correção da reação a provedor indisponível no OmniRoute
-  - mudança: Erros repassados pelo OmniRoute distinguem modelo inexistente, provedor sem login ou configuração e chave do gateway recusada
-  - risco: cu e ollama tiveram só um modelo testado; os demais modelos deles não foram exercitados
-  - próximo: Configurar no OmniRoute os provedores desejados entre cxa, dva, cfp, ddgw e mmcode
+- Sessões estruturadas registradas: 243.
 - `session-7948965f01da3946353d` — ADR-129: loop-primer escolhe arquivos pela janela do gerenciador de arquivos do desktop
   - mudança: Fonte .tex e JSONs de configuração AMKL e política matemática abrem a janela do desktop via zenity e portal, com caminho digitado como alternativa
   - risco: A seleção com clique foi exercitada com substituto da janela, não por uma pessoa
 - `session-ecf2424127f3b787b0c5` — ADR-130: tentativas encerradas, ensaios e documentos sem uso movidos para o acervo histórico
   - mudança: 86 tentativas do runner, replays P2520, ingestões M3, smokes M6, ensaios e três checkouts do OmniRoute saíram de runtime/ para arquivo-historico/local/
   - risco: Tentativa arquivada só passa na auditoria M13 com o bind mount do runbook; a demo d45eb426 exige também o código do commit 7eddb4f
+- `session-ffaceaf6b9b7c3613419` — ADR-131: loop-primer com busca de modelos e barra de rolagem, Esc volta à página anterior e menu ao fim da run (modelos, documentos, reiniciar, limites, chave, sair). Suíte completa: 1051 testes, 0 falhas, 14 pulados; após o último ajuste, 87 testes relaciona…
 
 ## Roteamento obrigatório por escopo
 

@@ -2481,3 +2481,10 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Mover relatórios datados e exemplos sem uso no código e corrigir os links.
 - Validar com a suíte e com a auditoria M13 de uma tentativa arquivada.
 
+## ADR-131 — Navegação do terminal: busca, volta e menu ao fim da run
+
+- Transformar o assistente em páginas com volta e incluir busca com barra de rolagem.
+- Substituir o encerramento por um menu que abre a página correspondente, sempre com
+  nova tentativa e novo `INICIAR`.
+- Validar offline e na CLI real por pseudoterminal, sem iniciar inferência.
+

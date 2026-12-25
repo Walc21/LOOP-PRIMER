@@ -884,7 +884,13 @@ bin/loop-primer --context-limit 400000
 
 A CLI pede, nesta ordem, a chave do OmniRoute, os modelos por papel, o arquivo
 `.tex` e os limites de ciclos. Depois mostra o plano congelado com os modelos
-escolhidos. Nenhuma inferência é enviada antes de você digitar `INICIAR`.
+escolhidos. Nenhuma inferência é enviada antes de você digitar `INICIAR`. Esc volta à
+página anterior sem perder as escolhas; na primeira, sai da CLI.
+
+Ao fim da run, ou se algo der errado, a CLI abre um menu em vez de encerrar: trocar os
+modelos, trocar os documentos, reiniciar a run do zero, mudar os limites, trocar a chave
+ou sair. Cada opção leva à página correspondente e depois à autorização. Reiniciar cria
+uma tentativa nova e preserva a anterior ([ADR-131](docs/decisions.md#adr-131--navegação-do-terminal-busca-volta-e-menu-ao-fim-da-run)).
 
 Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only), [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente), [ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano) e [ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)):
 
@@ -892,8 +898,9 @@ Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-mo
   `02 Modelos por papel` lista todos os 15 workers (`W11..W53`, agrupados pelos
   departamentos `S10..S50`) e os 4 papéis de avaliação (`juror-math`,
   `juror-contrib`, `juror-clarity` e `meta-reviewer`). A lista vem direto do
-  gateway ([detalhes](#modelos-do-omniroute)). O operador pode alternar com `←`/`→`, abrir o
-  seletor filtrável/rolável com `Espaço`/`L`, informar um ID `<provedor>/<modelo>`
+  gateway ([detalhes](#modelos-do-omniroute)). `Espaço` abre a
+  busca por parte do nome ou do provedor, com barra de rolagem e mouse. O operador
+  também pode informar um ID `<provedor>/<modelo>`
   personalizado com `M` ou aplicar o modelo em lote com `P` (todos os workers) e
   `A` (toda a avaliação). A validação de independência entre produção e avaliação
   permanece fail-closed.
@@ -967,7 +974,7 @@ para escolher:
   direto no comando; se você passar só um, a janela pede o outro.
 
 Se você fechar a janela, Enter abre de novo, `D` permite digitar o caminho e Esc
-sai. A janela depende do pacote `zenity` do sistema. Sem ele, ou sem sessão gráfica
+volta à página anterior. A janela depende do pacote `zenity` do sistema. Sem ele, ou sem sessão gráfica
 (por SSH, por exemplo), a CLI pede o caminho digitado. Links simbólicos são
 recusados nos dois casos. Decisão no [ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos).
 
@@ -1107,7 +1114,7 @@ seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs
 - orçamento, observabilidade, routing, outputs e envelopes confiáveis;
 - Centro de Controle loopback (web M14 com projeções, SSE, controles e drafts
   tipados) e Centro de Controle da CLI (`loop-primer` com catálogo vivo
-  do OmniRoute, seletor filtrável por papel e esquema animado em tempo real
+  do OmniRoute, busca de modelos, volta entre páginas, menu final e esquema animado em tempo real
   persistente ciclo a ciclo, além da janela de escolha de arquivos).
 
 “Validado offline” significa que contratos e cenários determinísticos foram
