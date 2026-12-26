@@ -12,6 +12,7 @@ No host network setting is touched and no privilege is required.
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -89,6 +90,11 @@ def _unshare_supported():
 
 
 def main(argv):
+    # Ctrl+C reaches the whole foreground group. The command decides how to stop; the relay must
+    # outlive it, or calls in flight are cut (ADR-137). bwrap inherits SIG_IGN and also survives.
+    # The inner relay uses a handler, which exec resets, so the command itself gets the signal.
+    inner = bool(argv) and argv[0] in (_INNER, _INNER_BWRAP)
+    signal.signal(signal.SIGINT, (lambda *_: None) if inner else signal.SIG_IGN)
     if len(argv) > 3 and argv[0] == _INNER and argv[2] == "--":
         return _inside(argv[1], argv[3:])
     if len(argv) > 3 and argv[0] == _INNER_BWRAP and argv[2] == "--":

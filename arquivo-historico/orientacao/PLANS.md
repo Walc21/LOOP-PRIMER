@@ -2536,3 +2536,14 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
   nem a validação da resposta.
 - Validar offline com a função do OmniRoute instalado e com gateway simulado, sem inferência.
   Falta confirmar em uma run nova, autorizada pelo usuário.
+
+## ADR-137 — Harness dos contratos, constatações do júri e fusão por trecho
+
+- Calcular localmente os fatos que cada contrato de worker pede e que o gateway não fornece, e
+  acrescentá-los ao prompt na revisão direta de TeX.
+- Devolver a S20 e S30 os erros matemáticos que o júri citou no texto-base atual.
+- Unir edições disjuntas de propostas diferentes no mesmo arquivo e dar prioridade fixa por
+  departamento nos conflitos.
+- Manter o relay de isolamento vivo no Ctrl+C para que as chamadas em voo terminem.
+- Validar offline com as tentativas guardadas e um ciclo simulado, sem inferência. Falta
+  confirmar em uma run nova, autorizada pelo usuário.

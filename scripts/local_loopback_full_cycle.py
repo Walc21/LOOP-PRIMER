@@ -88,6 +88,7 @@ from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text, co
 from article_loop.activation import CHILDREN
 from article_loop.orchestrator import Orchestrator
 from article_loop.policy import decide
+from article_loop.role_harness import RoleHarness
 from article_loop.routed_evaluation import RoutedJurorAdapter, RoutedMetaReviewerAdapter
 from article_loop.store import DurableStore, IntegrityError, StoreError
 from article_loop.synthesis import M7Pipeline, SynthesisError, _fsync_tree_dirs
@@ -2251,6 +2252,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         feedback = PreJuryFeedback(attempt, feedback_guard) if plan.get("prejury_returns") is True else None
         handoff = plan.get("maintenance_handoff")
         controller = DualExecutionController(attempt, policy, registry, feedback=feedback, maintenance_handoff=handoff)
+        harness = RoleHarness(attempt) if manuscript_review else None
         prior_rejected_gates: tuple[str, ...] = ()
         cycle_ceiling = plan["limits"]["max_cycles"] if settings or manuscript_review else 1
         for cycle in (count() if cycle_ceiling is None else range(cycle_ceiling)):
@@ -2306,7 +2308,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                     manager = adapter.department_adapter(state["children"][department])
                     asyncio.run(controller.execute_routed_department(
                         orchestrator, run_id, department, manager, runtime, live=True,
-                        allow_test_doubles=False, consolidate=False, worker_order=workers, local_output=local_output))
+                        allow_test_doubles=False, consolidate=False, worker_order=workers, local_output=local_output,
+                        extra_context=harness.context if harness is not None else None))
 
                 overlap = manuscript_review and lanes.width > 1
                 if overlap:

@@ -55,6 +55,13 @@ quatro por vez ([ADR-135](decisions.md#adr-135--ciclo-mais-rápido-e-com-menos-t
 comando aceita `--concurrency <N>`, de 1 a 8. Use `--concurrency 1` para uma chamada por vez,
 por exemplo se o provedor recusar chamadas simultâneas.
 
+Cada worker recebe, além do manuscrito, os fatos locais que o seu contrato pede: estrutura,
+enunciados, referências, avisos do compilador ou dados do PDF, conforme o papel. S20 e S30 recebem
+também os erros matemáticos que o júri citou na base atual. Edições de workers diferentes entram
+juntas quando os trechos não se sobrepõem
+([ADR-137](decisions.md#adr-137--harness-dos-contratos-constatações-do-júri-e-fusão-por-trecho)).
+Nenhum papel pesquisa na internet.
+
 O runner usa `runtime/model-dispatch/` para aguardar uma vaga do modelo
 antes da admissão. Cada modelo tem tantas vagas quanto o limite da tentativa.
 Tentativas simultâneas no mesmo checkout compartilham essa espera para o mesmo modelo. O monitor registra
@@ -66,7 +73,8 @@ lembra só os modelos e os limites. Use `Ctrl+U` para limpar um limite lembrado.
 
 Esc volta à página anterior e conserva o que você já preencheu; na primeira página, sai
 ([ADR-131](decisions.md#adr-131--navegação-do-terminal-busca-volta-e-menu-ao-fim-da-run)).
-`Ctrl+C` sai de qualquer página. Na escolha de modelo, digite partes do nome ou do
+`Ctrl+C` sai de qualquer página. Durante a execução, ele espera as respostas já enviadas e
+encerra sem iniciar outras. Na escolha de modelo, digite partes do nome ou do
 provedor em qualquer ordem (`opus high`). A lista tem barra de rolagem e aceita setas,
 PgUp, PgDn, Home, End, a roda do mouse e clique. `Ctrl+U` limpa a busca.
 

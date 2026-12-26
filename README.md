@@ -917,6 +917,10 @@ Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-mo
   jurados são chamados ao mesmo tempo, até quatro por vez
   ([ADR-135](docs/decisions.md#adr-135--ciclo-mais-rápido-e-com-menos-tokens)).
   `--concurrency 1` faz uma chamada por vez.
+- **Fatos locais por contrato:** cada worker recebe os dados que o seu contrato pede e
+  que o gateway não fornece, como referências, avisos do compilador e erros já apontados
+  pelo júri. Edições de workers diferentes entram juntas quando não se sobrepõem
+  ([ADR-137](docs/decisions.md#adr-137--harness-dos-contratos-constatações-do-júri-e-fusão-por-trecho)).
 - **Esquema animado em tempo real e persistente ciclo a ciclo:** após a
   confirmação explícita (`INICIAR`), a tela `06 Execução` renderiza a estrutura
   completa do sistema — **Ingestão M3 → Planejamento M00 → 5 departamentos / 15

@@ -232,6 +232,24 @@ def _proposal_order(proposals: Mapping[str, Mapping[str, Any]], rejections: dict
     return order
 
 
+_CONFLICT_PRIORITY = ("S20", "S30", "S10", "S40", "S50")
+
+
+def _conflict_order(proposals: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Who keeps a disputed fragment (ADR-137): dependencies first, then the department, then the ID."""
+    def key(proposal):
+        return _CONFLICT_PRIORITY.index("S" + proposal["role_id"][1] + "0"), proposal["proposal_id"]
+
+    waiting = sorted(proposals, key=key)
+    order: list[Mapping[str, Any]] = []
+    while waiting:
+        pending = {proposal["proposal_id"] for proposal in waiting}
+        # Synthesis already excluded cycles, so some proposal is always ready.
+        order.append(next(item for item in waiting if not pending & set(item["dependencies"])))
+        waiting.remove(order[-1])
+    return order
+
+
 def _operation_allowed(operation: Mapping[str, Any]) -> bool:
     op = operation.get("op")
     if op == "replace_text":
@@ -351,7 +369,7 @@ class M7Pipeline:
     def _screen(self,proposals,champion: Path) -> dict[str,str]:
         rejected={}; touched={}; scope=candidate_edit_scope(champion)
         scope["_existing"]=set(scope["existing"])
-        for proposal in proposals:
+        for proposal in _conflict_order(proposals):
             proposal_id=proposal["proposal_id"]; reason=self._screen_one(proposal,champion,scope,touched)
             if reason is None:
                 blocked=sorted(dep for dep in proposal["dependencies"] if dep in rejected)
@@ -359,7 +377,9 @@ class M7Pipeline:
             if reason is not None: rejected[proposal_id]=reason
         return rejected
     @staticmethod
-    def _screen_one(proposal,champion: Path,scope,touched: dict[str,str]) -> str|None:
+    def _screen_one(proposal,champion: Path,scope,touched: dict[str,list[Mapping[str,Any]]|None]) -> str|None:
+        """``touched`` maps each file already taken to its replace_text operations, or to None
+        when an operation takes the whole file (ADR-137)."""
         change=proposal["patch_or_operations"]
         if change.get("kind")=="no_op": return None
         if change.get("kind")!="operations": return "text patch needs audited adapter"
@@ -383,19 +403,20 @@ class M7Pipeline:
             if op!="remove" and not isinstance(operation.get("value"),str): return "operation value must be text"
             if op=="annotate": continue  # ADR-068: appends to a separate record, never mutates the target
             key=_rel(target).as_posix().casefold()
-            if key in touched: return "overlapping operation on "+target
+            if key in touched and (op != "replace_text" or touched[key] is None): return "overlapping operation on "+target
             if op == "replace_text":
                 if key in local: return "overlapping operation on "+target
                 local_replace_text.setdefault(key, (path, []))[1].append(operation)
                 continue
             if key in local or key in local_replace_text: return "overlapping operation on "+target
-            local[key]=proposal["proposal_id"]
+            local[key]=None
         for key, (path, ops) in local_replace_text.items():
+            # Disjoint fragments of other proposals share the file; the union must hold too.
+            local[key] = [*(touched.get(key) or ()), *ops]
             try:
-                _replace_texts(path, ops)
+                _replace_texts(path, local[key])
             except SynthesisError as exc:
                 return str(exc)
-            local[key] = proposal["proposal_id"]
         touched.update(local)
         return None
     def freeze_synthesis(self,synthesis: Mapping[str,Any]) -> Path:
@@ -415,12 +436,11 @@ class M7Pipeline:
         return result
     def _apply(self,stage,proposals):
         touched=set()
+        replace_text: dict[str, tuple[Path, list[Mapping[str, Any]]]] = {}
         for proposal in proposals:
             change=proposal["patch_or_operations"]
             if change.get("kind")=="no_op": continue
             if change.get("kind")!="operations": raise SynthesisError("text patch needs audited adapter")
-            local_replace_text: dict[str, tuple[Path, list[Mapping[str, Any]]]] = {}
-            local_mutated=set()
             for operation in change["operations"]:
                 if not _operation_allowed(operation): raise SynthesisError("operation not allowlisted")
                 target=_contained(stage,operation["target"],operation["op"] != "add"); key=_rel(operation["target"]).as_posix().casefold()
@@ -435,11 +455,10 @@ class M7Pipeline:
                     continue
                 if key in touched: raise SynthesisError("overlapping operation")
                 if operation["op"]=="replace_text":
-                    if key in local_mutated: raise SynthesisError("overlapping operation")
-                    local_replace_text.setdefault(key, (target, []))[1].append(operation)
+                    replace_text.setdefault(key, (target, []))[1].append(operation)
                     continue
-                if key in local_mutated or key in local_replace_text: raise SynthesisError("overlapping operation")
-                local_mutated.add(key)
+                if key in replace_text: raise SynthesisError("overlapping operation")
+                touched.add(key)
                 if operation["op"]=="remove": target.unlink(); continue
                 if not isinstance(operation.get("value"),str): raise SynthesisError("operation value must be text")
                 target.parent.mkdir(parents=True,exist_ok=True)
@@ -448,15 +467,13 @@ class M7Pipeline:
                     file.write(operation["value"])
                     file.flush()
                     os.fsync(file.fileno())
-            for key, (target, ops) in local_replace_text.items():
-                if target.exists(): _regular(target)
-                content = _replace_texts(target, ops)
-                with target.open("w", encoding="utf-8", newline="") as file:
-                    file.write(content)
-                    file.flush()
-                    os.fsync(file.fileno())
-                local_mutated.add(key)
-            touched.update(local_mutated)
+        # All fragments are located in the base and replaced together, so order is irrelevant.
+        for target, ops in replace_text.values():
+            content = _replace_texts(target, ops)
+            with target.open("w", encoding="utf-8", newline="") as file:
+                file.write(content)
+                file.flush()
+                os.fsync(file.fileno())
     def _existing(self,path,candidate_id,synthesis,hashes):
         try: root_mode=stat.S_IMODE(Path(path).lstat().st_mode)
         except OSError as e: raise IntegrityError("published challenger is unavailable") from e

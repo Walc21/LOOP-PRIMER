@@ -137,18 +137,37 @@ class ProposalScreeningTests(base.M7ReceiptIntegrationTests):
         self.assertEqual((candidate / target).read_bytes(), expected)
         self.assertEqual((champion / target).read_bytes(), before)
 
-    def test_overlapping_or_cross_proposal_replace_text_ops_are_rejected(self):
+    def test_overlapping_replace_text_ops_are_rejected(self):
         target = "latex-source/paper.tex"
         overlap1 = {"op": "replace_text", "target": target, "match": "Fixture $x=1$", "value": "A"}
         overlap2 = {"op": "replace_text", "target": target, "match": "$x=1$.", "value": "B"}
+        whole = {"op": "replace", "target": target, "value": "\\documentclass{article}\n"}
         _, _, _, rejected = self._screen(W41=self._operations(overlap1, overlap2))
         self.assertEqual(set(rejected), {"p-W41"})
         self.assertIn("overlapping", rejected["p-W41"])
-        disjoint1 = {"op": "replace_text", "target": target, "match": "\\documentclass{article}", "value": "\\documentclass{article}"}
-        disjoint2 = {"op": "replace_text", "target": target, "match": "Fixture $x=1$.", "value": "Example $x=1$."}
-        _, _, _, rejected = self._screen(W41=self._operations(disjoint1), W42=self._operations(disjoint2))
-        self.assertEqual(set(rejected), {"p-W42"})
-        self.assertIn("overlapping", rejected["p-W42"])
+        # Between proposals the department decides, whatever the IDs say (ADR-137).
+        for first, second in ((overlap1, overlap2), (overlap1, whole), (whole, overlap1)):
+            with self.subTest(first=first["op"], second=second["op"]):
+                _, _, _, rejected = self._screen(W11=self._operations(first), W31=self._operations(second))
+                self.assertEqual(set(rejected), {"p-W11"})
+                self.assertIn("overlapping operation on " + target, rejected["p-W11"])
+
+    def test_disjoint_replace_text_ops_of_two_proposals_are_applied_together(self):
+        target = "latex-source/paper.tex"
+        # The second match also occurs in the first replacement: both refer to the base.
+        first = {"op": "replace_text", "target": target, "match": "\\documentclass{article}",
+                 "value": "\\documentclass{article}\n% Fixture $x=1$."}
+        second = {"op": "replace_text", "target": target, "match": "Fixture $x=1$.", "value": "Example $x=1$."}
+        for one, two in ((first, second), (second, first)):
+            state, pipe, champion, rejected = self._screen(W41=self._operations(one), W42=self._operations(two))
+            self.assertEqual(rejected, {})
+            before = (champion / target).read_bytes()
+            synthesis = pipe.synthesize(state["receipts"], run_id=self.run_id, rejections=rejected)
+            manifest = pipe.build(synthesis, champion)
+            candidate = self.root / "versions/challengers" / manifest["candidate_id"]
+            self.assertEqual((candidate / target).read_bytes(), before
+                             .replace(b"Fixture $x=1$.", b"Example $x=1$.")
+                             .replace(b"\\documentclass{article}", b"\\documentclass{article}\n% Fixture $x=1$."))
 
     def test_overlap_and_dependency_cascade(self):
         shared = {"op": "add", "target": "evidence/shared.txt", "value": "a"}
