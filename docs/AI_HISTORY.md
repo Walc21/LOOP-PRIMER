@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `f0fdc8b5a86be671268a05df642650d978b36d362b77ff7f3d8562b967e368d8`
-- Registrado em: `2026-12-25T19:35:13Z`
-- Git: branch `perf/ciclo-latencia-tokens`, HEAD `bfb9fdf7abd3`
-- Arquivos relevantes: 424
+- Fingerprint das fontes: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
+- Registrado em: `2026-12-26T18:52:01Z`
+- Git: branch `feat/adr137-harness-contratos`, HEAD `e2f72f84d0be`
+- Arquivos relevantes: 426
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-25 | 233 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-25 | 234 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -372,6 +372,7 @@
 | `6ac0274c9` | 2026-12-25 | sem marco explícito | perf(ciclo): chamadas simultâneas por fase e menos tokens (ADR-135) | .prime/agent/skills/article-loop/src/article_loop/budget.py, .prime/agent/skills/article-loop/src/article_loop/evaluation.py, .prime/agent/skills/article-loop/src/article_loop/exe… |
 | `4683b6e40` | 2026-12-25 | sem marco explícito | fix(omniroute): Gemini pelo Antigravity recebe todas as opções de edição (ADR-136) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `bfb9fdf7a` | 2026-12-25 | sem marco explícito | Merge branch 'perf/ciclo-latencia-tokens' (ADR-135 e ADR-136) |  |
+| `e2f72f84d` | 2026-12-25 | sem marco explícito | docs(ia): checkpoint dos ADRs 135 e 136 | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
 
 ## Decisões arquiteturais
 
@@ -510,6 +511,7 @@
 - ADR-134 — Resposta estruturada: rota sem schema no transporte e defeitos de forma
 - ADR-135 — Ciclo mais rápido e com menos tokens
 - ADR-136 — Gemini pelo Antigravity recebe todas as opções de edição
+- ADR-137 — Harness dos contratos, constatações do júri e fusão por trecho
 
 ## Atualizações de sessão
 
@@ -11554,3 +11556,51 @@
 | modified | `arquivo-historico/orientacao/PLANS.md` | `795198ead6ff` | `2f898fd421d4` |
 | modified | `control/test_amkl_luna_exploratory.py` | `5ce95cc8d3c8` | `e9a612362830` |
 | modified | `docs/decisions.md` | `bcf13bcbf6a9` | `c8403ae03c5d` |
+
+### 2026-12-26T18:52:01Z — Harness dos contratos de worker, devolução dos erros citados pelo júri, fusão de edições disjuntas no mesmo arquivo e Ctrl+C sem corte de chamadas (ADR-137)
+
+- Session ID: `session-b5161d89614567f8ef73`
+- Fingerprint final: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
+- Git final: `e2f72f84d0be`; status relevante: 13 item(ns)
+- Delta factual: 2 adicionados, 9 modificados, 0 removidos
+
+**Mudanças**
+
+- role_harness.py calcula os fatos locais que cada contrato de worker pede e os acrescenta ao prompt na revisão direta de TeX
+- synthesis.py une replace_text disjuntos de propostas diferentes e dá prioridade S20, S30, S10, S40, S50 nos conflitos
+- amkl_gateway_isolation.py sobrevive ao SIGINT enquanto o runner encerra
+
+**Decisões**
+
+- ADR-137 revê a regra dos ADRs 067 e 114 que tratava edições de propostas diferentes no mesmo arquivo como conflito
+- Não dar pesquisa na internet aos workers: nenhum contrato a pede e os prompts proíbem ferramentas externas
+
+**Validações**
+
+- 1115 testes em 63 módulos, 14 pulados, nenhuma falha; bin/check.sh com saída 0
+- Replay só em leitura de 16 ciclos guardados: descartes por sobreposição caem de 26 para 3; 15 de 16 uniões compilam e a outra já falhava com a proposta isolada
+
+**Riscos/limites**
+
+- Nenhuma run real foi feita com o ADR-137; falta confirmar que candidatas passam a ser promovidas
+- Uma proposta que quebra a compilação ainda derruba a candidata inteira
+
+**Próximos passos**
+
+- Rodar uma tentativa nova, autorizada pelo usuário, e comparar as decisões
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/role_harness.py` | `-` | `12bddb569e07` |
+| added | `control/test_adr137_role_harness.py` | `-` | `6c67ed14bf2c` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `082fe42d6acc` | `ed947dd24046` |
+| modified | `README.md` | `ef5723550678` | `8ceb94b9e067` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `2f898fd421d4` | `8d1553ac3b4d` |
+| modified | `control/test_adr067_proposal_screening.py` | `70c700c2293e` | `d520af14aec7` |
+| modified | `control/test_adr068_scientific_alignment.py` | `f244166365b5` | `c008dd806dbf` |
+| modified | `docs/decisions.md` | `c8403ae03c5d` | `8c1dd6149b3d` |
+| modified | `docs/runbook.md` | `90da5a9bb6da` | `c7190e8319dc` |
+| modified | `scripts/amkl_gateway_isolation.py` | `23a96b7adda6` | `31d4ae071aad` |
+| modified | `scripts/local_loopback_full_cycle.py` | `20e1d8237849` | `6315be3df6ce` |

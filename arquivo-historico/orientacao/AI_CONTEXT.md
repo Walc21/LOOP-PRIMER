@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `f0fdc8b5a86be671268a05df642650d978b36d362b77ff7f3d8562b967e368d8`
-- Baseline da última sessão: `f0fdc8b5a86be671268a05df642650d978b36d362b77ff7f3d8562b967e368d8`
-- Inventário: 424 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (958007 bytes; SHA-256 `9f36bb4ccdc9a187`).
+- Fingerprint atual das fontes: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
+- Baseline da última sessão: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
+- Inventário: 426 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (960943 bytes; SHA-256 `fbf2437f13bc4f41`).
 
 ## Estado e limites atuais
 
@@ -30,8 +30,7 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 248.
-- `session-0fc0730965b37cf3eece` — ADR-134: Claude do Antigravity recebe o schema na mensagem de sistema; defeitos de forma são acertados com original preservado; causa do júri legível; conferência do ADR-133 corrigida
+- Sessões estruturadas registradas: 249.
 - `session-9c353c71d9b3ea0995cb` — ADR-135: chamadas simultâneas na revisão de TeX, trabalho local sem repetição e manuscrito em UTF-8 literal nas mensagens, com a mesma informação e as mesmas decisões
   - mudança: lanes.py sobrepõe só a espera por modelo dos produtores, de W21/W22 e dos três jurados; entrega na ordem da execução em série
   - decisão: ADR-135 aceito; estende os ADRs 119 e 120
@@ -42,6 +41,11 @@
   - decisão: ADR-136 aceito; estende o ADR-134
   - risco: Nenhuma run real foi feita
   - próximo: Medir uma run real autorizada pelo usuário e confirmar que o Gemini propõe edições
+- `session-b5161d89614567f8ef73` — Harness dos contratos de worker, devolução dos erros citados pelo júri, fusão de edições disjuntas no mesmo arquivo e Ctrl+C sem corte de chamadas (ADR-137)
+  - mudança: role_harness.py calcula os fatos locais que cada contrato de worker pede e os acrescenta ao prompt na revisão direta de TeX
+  - decisão: ADR-137 revê a regra dos ADRs 067 e 114 que tratava edições de propostas diferentes no mesmo arquivo como conflito
+  - risco: Nenhuma run real foi feita com o ADR-137; falta confirmar que candidatas passam a ser promovidas
+  - próximo: Rodar uma tentativa nova, autorizada pelo usuário, e comparar as decisões
 
 ## Roteamento obrigatório por escopo
 
