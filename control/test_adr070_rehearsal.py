@@ -92,8 +92,10 @@ class OperationalRehearsal(unittest.TestCase):
             claims, locators, statement = _prompt_facts(request.prompt)
             context = request.prompt.split("# Materialized authorized context\n", 1)[1]
             context = json.loads(context.split("\n\n# Routed model output contract", 1)[0])
-            formal = next((json.loads(item["text"]) for item in context["items"]
-                           if item["locator"].startswith("readonly:amkl:")), {})
+            # Several items share this prefix and their order follows content hashes.
+            views = [json.loads(item["text"]) for item in context["items"]
+                     if item["locator"].startswith("readonly:amkl:") and item["text"].startswith("{")]
+            formal = next((view for view in views if "extracts" in view), views[0] if views else {})
             claim = claims[0] if claims else Blackboard(attempt).claims(request.run_id).popitem()[0]
             evidence, proofs = ["page:1"], []
             if role == "W31":

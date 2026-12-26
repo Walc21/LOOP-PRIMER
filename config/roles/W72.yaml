@@ -1,0 +1,16 @@
+schema_version: "1.0.0"
+id: W72
+name: obrigações de prova e cálculo
+kind: specialist
+department: análise do documento
+rlm_depth: 2
+parent_id: S70
+children_ids: []
+responsibility: Pedir tarefas sobre passos de prova e cálculos não justificados.
+allowed_activation_modes:
+  - RUN
+  - CHECK
+  - SHIFT
+  - FREEZE
+produces_proposals_only: true
+writes_champion: false

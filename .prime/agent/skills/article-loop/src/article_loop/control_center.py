@@ -57,6 +57,8 @@ ROLE_IDS = (
     "W11", "W12", "W13", "W21", "W22", "W23", "W31", "W32", "W33",
     "W41", "W42", "W43", "W51", "W52", "W53",
 )
+# ADR-138: absent from the frozen configuration of earlier attempts.
+EXTENSION_ROLE_IDS = ("S60", "W61", "W62", "W63", "S70", "W71", "W72", "W73")
 STATIC_ROOT = Path(__file__).with_name("control_center_static")
 _CONFIG_APPLY_LOCK = threading.RLock()
 _MUTATION_LOCK = threading.RLock()
@@ -65,7 +67,7 @@ CONFIG_PATHS = (
     "config/budgets.yaml",
     "config/gates.yaml",
     "config/decision-policy.yaml",
-    *(f"config/roles/{role}.yaml" for role in ROLE_IDS),
+    *(f"config/roles/{role}.yaml" for role in (*ROLE_IDS, *EXTENSION_ROLE_IDS)),
     "config/rubrics/evaluation.yaml",
 )
 # Do not redact operational counters such as ``total_tokens``.  Credentials
@@ -465,6 +467,8 @@ class ConfigurationRepository:
     def list(self) -> list[dict[str, Any]]:
         result = []
         for relative in CONFIG_PATHS:
+            if Path(relative).stem in EXTENSION_ROLE_IDS and not (self.root / relative).exists():
+                continue
             value, digest = self._load(relative)
             category = (
                 "roles" if relative.startswith("config/roles/") else
@@ -940,7 +944,9 @@ class ControlPlane:
 
     def topology(self, run_id: str | None = None) -> dict[str, Any]:
         roles: dict[str, Any] = {}
-        for role in ROLE_IDS:
+        present = (*ROLE_IDS, *(role for role in EXTENSION_ROLE_IDS
+                                if (self.root / f"config/roles/{role}.yaml").is_file()))
+        for role in present:
             value, _ = self.config._load(f"config/roles/{role}.yaml")
             roles[role] = {
                 "role_id": role,
@@ -970,7 +976,7 @@ class ControlPlane:
                     # Receipt identity is retained as evidence, but no candidate
                     # authorship or jury presentation metadata is exposed here.
                     item["receipt"] = child.get("task_hash") if isinstance(child.get("task_hash"), str) else None
-        return {"root": "M00", "roles": [roles[role] for role in ROLE_IDS]}
+        return {"root": "M00", "roles": [roles[role] for role in present]}
 
     def evidence(self, run_id: str) -> dict[str, Any]:
         return _evidence_projection(self.root, run_id)

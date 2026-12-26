@@ -18,6 +18,7 @@ from .inference import (
     CAPABILITIES, TIERS, InferenceConfigError, ModelRegistry, SCHEMA_VERSION,
     GATEWAY_ENDPOINT, GATEWAY_PROVIDER, route_model_valid,
 )
+from .roles import EXTENSION_ROLES, WORKER_ROLES
 from .inference_backends import structured_chat_path_allowed
 from .gateway_evidence import (
     HYDROGEN, LUNA_20128_ENDPOINT, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL, SONNET,
@@ -191,7 +192,14 @@ __all__ = [
 ]
 
 
-AMKL_WORKER_ROLES = tuple(f"W{department}{worker}" for department in range(1, 6) for worker in range(1, 4))
+AMKL_WORKER_ROLES = WORKER_ROLES
+
+
+def producer_roles(roles: Any) -> tuple[str, ...]:
+    """The 15 fixed workers, plus the six extension workers when the selection names one (ADR-138)."""
+    return (*WORKER_ROLES, *EXTENSION_ROLES) if any(role in roles for role in EXTENSION_ROLES) else WORKER_ROLES
+
+
 AMKL_REVIEW_ROLES = {
     "juror-math": "M00", "juror-contrib": "S20", "juror-clarity": "S30", "meta-reviewer": "S10",
 }
@@ -243,7 +251,7 @@ def amkl_inference_policy(document: Mapping[str, Any], *, contract_sha256: str |
     if luna_20128 and "generation" not in document:
         raise InferenceConfigError("OmniRoute 20128 requires the generation contract")
     raw_targets, roles = document["targets"], document["roles"]
-    role_ids = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
+    role_ids = {*producer_roles(roles if isinstance(roles, Mapping) else ()), *AMKL_REVIEW_ROLES}
     if (not isinstance(raw_targets, Mapping) or not 1 <= len(raw_targets) <= len(role_ids)
             or not isinstance(roles, Mapping) or set(roles) != role_ids
             or not all(isinstance(value, str) and value in raw_targets for value in roles.values())
@@ -388,7 +396,7 @@ def _validate_gateway_scope(registry, scope, roles):
     first = next(iter(registry.targets.values()))
     for role, target_id in roles.items():
         target = registry.targets[target_id]
-        expected = HYDROGEN if role in AMKL_WORKER_ROLES else SONNET
+        expected = HYDROGEN if role not in AMKL_REVIEW_ROLES else SONNET
         expected_upstreams = omniroute_identities(target.model) if omniroute_direct else {"antigravity"}
         if ((not omniroute_direct and target.model != expected) or target.gateway_policy != first.gateway_policy
                 or target.billing is None or target.serving is None
@@ -406,7 +414,7 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
     if scope.get("context_only", False) is not registry.context_only:
         raise InferenceConfigError("AMKL context-only mode differs from its routing policy")
     roles = scope.get("roles")
-    if (not isinstance(roles, Mapping) or set(roles) != {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES}
+    if (not isinstance(roles, Mapping) or set(roles) != {*producer_roles(roles), *AMKL_REVIEW_ROLES}
             or not all(isinstance(value, str) and value in registry.targets for value in roles.values())
             or set(roles.values()) != set(registry.targets)
             or {AMKL_REVIEW_ROLES.get(role, role): (value,) for role, value in roles.items()}
@@ -463,5 +471,5 @@ def validate_amkl_scope(registry: ModelRegistry, scope: Mapping[str, Any]) -> No
                 keys.add(("digest", target.serving.local_digest))
         return keys
 
-    if identities(AMKL_WORKER_ROLES) & identities(AMKL_REVIEW_ROLES):
+    if identities(producer_roles(roles)) & identities(AMKL_REVIEW_ROLES):
         raise InferenceConfigError("AMKL evaluator models and groups must differ from all producer models and groups")

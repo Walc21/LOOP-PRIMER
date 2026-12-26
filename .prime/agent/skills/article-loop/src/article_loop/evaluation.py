@@ -208,7 +208,7 @@ def sanitize_text(text: str) -> str:
     # Remove internal path references first
     sanitized = re.sub(r"\b(workspaces|versions|artifacts)/[^\s,;\"'>)]+", "[PATH]", sanitized)
     # Remove author role tags (M00, S10-S50, W11-W53)
-    sanitized = re.sub(r"\b(M00|S[1-5]0|W[1-5][1-3])\b", "[ROLE]", sanitized)
+    sanitized = re.sub(r"\b(M00|S[1-7]0|W[1-7][1-3])\b", "[ROLE]", sanitized)
     # Remove version indicators (v0000, v0001, etc.)
     sanitized = re.sub(r"\bv\d{4,}\b", "[VERSION]", sanitized)
     # Remove candidate labels

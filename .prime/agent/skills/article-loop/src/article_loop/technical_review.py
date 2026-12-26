@@ -8,11 +8,11 @@ import shutil
 import stat
 from tempfile import TemporaryDirectory
 
-from .activation import CHILDREN
+from .activation import EXTENSION_ROLES, WORKER_ROLES
 from .store import IntegrityError
 
 REVIEWERS = ("W21", "W22")
-WORKERS = tuple(role for group in CHILDREN.values() for role in group)
+WORKERS = (*WORKER_ROLES, *EXTENSION_ROLES)
 _MAX_REVIEW_BYTES = 8192
 _PAPER = "latex-source/paper.tex"
 
@@ -30,7 +30,7 @@ def approves(review, proposal):
 
 
 def pending_workers(state, roles=WORKERS):
-    return [role for role in roles if state["activation"].get(role) != "FREEZE"
+    return [role for role in roles if state["activation"].get(role, "FREEZE") != "FREEZE"
             and role not in state["receipts"]
             and state["children"].get(role, {}).get("status") != "FAILED"]
 
@@ -157,7 +157,7 @@ def freeze_requests(orchestrator, state, champion):
     from .amkl.operational import _freeze, _location, canonical, identity
     from .evaluation import _candidate_content_hash
     from .inference import ModelRegistry
-    from .synthesis import M7Pipeline, _contained, candidate_edit_scope
+    from .synthesis import M7Pipeline, _contained, candidate_edit_scope, extension_defect
 
     if pending_workers(state, [role for role in WORKERS if role not in REVIEWERS]):
         raise IntegrityError("technical request view requires settled producer workers")
@@ -183,7 +183,8 @@ def freeze_requests(orchestrator, state, champion):
             continue
         binding = request_binding(proposal, receipt["sha256"], state["run_id"])
         identifier = identity(binding)
-        if not M7Pipeline._screen_one(proposal, champion, scope, {}):
+        if not (extension_defect(root, state["run_id"], proposal, champion)
+                or M7Pipeline._screen_one(proposal, champion, scope, {})):
             operations = proposal["patch_or_operations"]["operations"]
             before = {
                 op["target"]: _contained(champion, op["target"], True).read_bytes().decode("utf-8")
@@ -191,7 +192,7 @@ def freeze_requests(orchestrator, state, champion):
             }
             item = {"id": identifier, **binding, "operations": operations, "before": before,
                     "affected_claims": proposal["affected_claims"]}
-            if (role == "W31" and (manuscript_review or albert.configured(root) is not None)
+            if (role in {"W31", "W63"} and (manuscript_review or albert.configured(root) is not None)
                     and all(op["op"] == "replace_text" and op["target"] == _PAPER for op in operations)):
                 item["latex_preview"] = _latex_preview(root, champion, operations, before[_PAPER])
             size = len(canonical(item))
@@ -211,7 +212,7 @@ def freeze_requests(orchestrator, state, champion):
     )
     if any("latex_preview" in item for item in eligible):
         instructions += (
-            " For W31 edits, latex_preview records the compile result of the exact proposed TeX. "
+            " For W31 and W63 edits, latex_preview records the compile result of the exact proposed TeX. "
             "Check each edited claim against its stated hypotheses and the reasoning in its proof. "
             "Reject a failed build or a mathematically unsupported change."
         )

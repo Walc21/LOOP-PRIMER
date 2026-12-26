@@ -22,7 +22,7 @@ from article_loop.store import DurableStore, StoreError
 
 
 _LOG_NAME = re.compile(r"(?:\.jsonl|\.log|\.stdout|\.stderr)(?:\.\d+)?$", re.I)
-_DEPARTMENT = re.compile(r"S[1-5]0\Z")
+_DEPARTMENT = re.compile(r"S[1-7]0\Z")
 _MAX_JSON_BYTES = 16 * 1024 * 1024
 _SECRET_NAMES = {".env", ".aws", "auth.json", "credentials", "credentials.json"}
 

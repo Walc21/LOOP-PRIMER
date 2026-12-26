@@ -9,7 +9,7 @@
 [![Python Version](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](.github/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Architecture: RLM](https://img.shields.io/badge/Architecture-RLM%20(Max%20Depth%202)-purple.svg)](docs/architecture.md)
-[![Agents: 21 Roles](https://img.shields.io/badge/Agents-21%20Specialized%20Roles-orange.svg)](docs/architecture.md#catálogo-exato-de-21-papéis)
+[![Agents: 21 + 8 Roles](https://img.shields.io/badge/Agents-21%20Base%20%2B%208%20Extension%20Roles-orange.svg)](docs/architecture.md#catálogo-exato-de-21-papéis)
 [![Verification: Deterministic Gates](https://img.shields.io/badge/Verification-13%20Deterministic%20Gates-red.svg)](docs/decisions.md)
 
 <p align="center">
@@ -28,6 +28,12 @@ Para começar uma nova run, use o [runbook local](docs/runbook.md) e os
 > zero em **2 min 32 s**. [Roteiro da demonstração](docs/demo-mvp-local.md) ·
 > [Auditoria](arquivo-historico/evidencias-versionadas/local-qwen-mvp/audit.json) ·
 > [Registros e artefatos](arquivo-historico/evidencias-versionadas/local-qwen-mvp/README.md)
+
+> **Revisão de TeX com modelos remotos demonstrada.** Uma run real pelo
+> OmniRoute partiu de uma questão de matemática sem solução e fez **8 ciclos**
+> e **5 promoções de champion**. Ela criou tarefas durante a execução,
+> acrescentou assuntos relacionados com citação e parou sozinha com o texto
+> saturado. [Evidência no ADR-138](docs/decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60)
 
 > **Estado estrutural:** os marcos M0–M14 estão implementados e validados
 > offline dentro de seus contratos. Isso não habilita por si só modelo, Prime
@@ -85,6 +91,26 @@ A demonstração estabelece que o fluxo completo funciona com inferência local
 para esse artigo sintético. A execução usa a mesma família de modelo nos três
 papéis de júri e registra essa diversidade reduzida.
 
+Uma segunda demonstração usou o `loop-primer` com modelos remotos pelo OmniRoute,
+em 26 de dezembro de 2026. A entrada era um LaTeX só com o enunciado: listar os
+triângulos retângulos inteiros de perímetro 2520.
+
+| Ciclo | Resultado observado |
+|---|---|
+| 0 | O júri preferiu a candidata, mas ela perdeu em apresentação: `ARCHIVE_PARETO`. |
+| 1 | `PROMOTE` da solução completa: 12 triângulos, com área máxima 272160. |
+| 2 | Nenhuma melhoria incorporada. O texto foi considerado saturado. |
+| 3 | `PROMOTE` da expansão do S60, com duas fontes de periódicos. |
+| 4 e 5 | `PROMOTE` de ajustes no texto expandido, com tarefas criadas pelo S70. |
+| 6 | `PROMOTE` de mais um ajuste, já sem tarefa aberta. |
+| 7 | `REJECT` e parada por `document_saturated`. |
+
+A lista, a área máxima e as contagens da expansão foram conferidas por força
+bruta fora do LOOP. Essa run usou `--saturation-cycles 1 --max-expansions 1`,
+limites menores que o padrão. Os artefatos ficam no `runtime/` local, fora do
+Git; o [ADR-138](docs/decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60)
+registra as três tentativas feitas, duas delas interrompidas pelo operador.
+
 ## Visão geral executiva
 
 O **LOOP-PRIMER** é um sistema arquitetural para organizar revisão, refinamento,
@@ -99,10 +125,12 @@ isso, o sistema separa três responsabilidades:
 
 1. **Papéis especializados propõem conteúdo e evidência.** M00 coordena e
    sintetiza; departamentos e workers recebem tarefas fechadas e produzem
-   propostas estruturadas.
+   propostas estruturadas. Na revisão de TeX, também podem pedir trabalho a
+   outro papel, dentro de um contrato de tarefa.
 2. **O LOOP controla o protocolo.** Identidade de run, ciclo, papel, política,
    orçamento, hashes, receipts, transições e decisões são derivados ou
-   validados localmente; não são delegados ao modelo.
+   validados localmente; não são delegados ao modelo. A pesquisa de assuntos
+   relacionados também é feita pelo LOOP, nunca por um papel.
 3. **Componentes canônicos aplicam efeitos.** Apenas merge, gates, política e
    finalizador, em suas fases próprias, podem construir challenger, validar,
    decidir destino e publicar uma disposição.
@@ -123,7 +151,9 @@ as **M10 CLIs are operational** somente dentro das fronteiras fail-closed docume
 |---|---|---|
 | Ingestão e preservação | Identificação por SHA-256, congelamento do PDF, inspeção conservadora de fonte opcional e derivados separados. | Que extração, OCR, reconstrução ou compilação provam equivalência matemática com o original. |
 | Validação determinística | Schemas fechados, invariantes de estado, contenção de paths, hashes e gates locais versionados. | Que um gate prova qualquer propriedade além de seu verificador. |
-| Papéis especializados | Topologia fixa de 21 papéis, tarefas focais, ativação esparsa e propostas estruturadas. | Que um agente pode alterar champion, decidir promoção ou ampliar sua própria autoridade. |
+| Papéis especializados | Topologia de 21 papéis de base e 8 de extensão, tarefas focais, ativação esparsa e propostas estruturadas. | Que um agente pode alterar champion, decidir promoção ou ampliar sua própria autoridade. |
+| Tarefas dinâmicas | Pedidos ligados a um trecho literal, com papel, objetivo e condição de aceite, conferidos e registrados pelo LOOP. | Que uma tarefa `resolved` prova que o trecho está correto. |
+| Expansão por assuntos relacionados | Detecção de texto saturado, pesquisa pelo gateway, evidência congelada e citações conferidas. | Que “saturado” quer dizer completo ou correto, ou que a fonte foi lida por inteiro: a revisão usa o trecho do buscador. |
 | Execução roteada | Registry, router, admissão, backend limitado, output durável, receipt e reconciliação. | Que existe target ativo, ou que disponibilidade, autorização ou confiabilidade de um modelo já foram demonstradas. |
 | Orçamento | Reserva anterior ao consumo, limites em múltiplos níveis, reconciliação e preservação de `UNCERTAIN`. | Que falha, timeout ou ambiguidade devolvem saldo, autorizam retry ou escolhem fallback automaticamente. |
 | Gates e júri | Treze gates M7, comparação cega, rubrica versionada, meta-review e veto matemático. | Que pontuação ou consenso substituem avaliação humana ou certificam verdade científica geral. |
@@ -146,6 +176,7 @@ flowchart TB
     A["Entrada e evidência de fonte<br/>PDF, fonte opcional, SHA-256"]
     B["Orquestração e estado canônico<br/>event log, snapshots, locks"]
     C["Planejamento e papéis<br/>M00, ativação, AgentTask"]
+    X["Extensões do ciclo<br/>S70: tarefas · S60: assuntos relacionados"]
     D["Workers especializados<br/>propostas e evidência"]
     E["Inferência roteada<br/>router, orçamento, backend, receipt"]
     F["Validação, gates e júri<br/>schemas, 13 gates, avaliação cega"]
@@ -153,6 +184,9 @@ flowchart TB
     H["Observabilidade e Centro de Controle<br/>projeções, SSE, auditoria local"]
 
     A --> B --> C --> D
+    C -.->|revisão de TeX| X
+    X -.->|ordens de serviço e fontes congeladas| D
+    G -.->|texto saturado| X
     D -.->|quando autorizada| E
     D --> F
     E --> F --> G --> B
@@ -171,6 +205,7 @@ flowchart TB
 | Estado durável | Aceitar somente transições válidas e conservar histórico recuperável. | Event log encadeado, snapshots derivados, locks e idempotência. |
 | Planejamento | Selecionar escopo, modo e dependências sem executar trabalho especulativo. | Blackboard, grafo de impacto, view fechada e `AgentTask`. |
 | Organização de papéis | Distribuir análise entre M00, cinco departamentos e quinze workers. | Catálogo versionado em `config/roles/` e profundidade máxima 2. |
+| Extensões do ciclo | Criar e fechar tarefas durante a execução e expandir o texto saturado. | `task_requests`, `task_closures`, `research_queries`, `related_topics` e a política congelada da tentativa. |
 | Execução | Admitir uma fronteira consumidora apenas após rota, orçamento e contexto válidos. | M6, M12, M12.5, M12.5.1, output e `InferenceReceipt`. |
 | Síntese e validação | Consolidar propostas, construir challenger imutável e testar propriedades programadas. | `DepartmentPacket`, merge isolado, `GateReport` e schemas. |
 | Avaliação e diagnóstico | Comparar candidatos cegamente, aplicar rubrica e classificar evolução. | `JuryVerdict`, meta-veredito, avaliação e diagnóstico. |
@@ -203,6 +238,8 @@ flowchart LR
  B --> V[Auditoria M13]
  A --> V
  V -->|Próximo ciclo previsto no plano| R[Revalidar claims e planejar em M5]
+ V -.->|Texto saturado, com expansão disponível| X[Ciclo de expansão S60 e S20]
+ X -.-> C
  L[Raiz AMKL publicada] --> R
  D -->|Pausa, julgamento extra ou encerramento| E[Saída ou checkpoint]
 ```
@@ -213,6 +250,11 @@ revalidação vincula as claims à versão que será usada por M5. O PDF origina
 continua sendo a evidência de origem. Os limites do plano e o STOP se aplicam
 à continuação. O perfil de apêndice certificado do ADR-089 admite um ciclo
 por tentativa.
+
+Na revisão de TeX com a pesquisa ligada, os ciclos quietos também contam. Quando
+o texto satura, o ciclo seguinte é de expansão: trabalham só S60 e S20. Se o texto
+satura de novo depois da última expansão permitida, a run encerra com
+`document_saturated` ([ADR-138](docs/decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60)).
 
 ### Lema, certificação e dependências
 
@@ -288,7 +330,7 @@ Os comandos de inspeção não iniciam inferência:
 | Experimento comparativo | Superioridade causal, generalização e comparação científica A/B/C continuam pendentes. |
 | Próxima avaliação | Modelos remotos de maior capacidade exigem plano, identidade, limites, autorização e validação próprios. |
 
-Consulte a [auditoria independente](arquivo-historico/relatorios/auditoria-independente-amkl.md), a [fase 5](arquivo-historico/relatorios/amkl-fase-05.md) e o [diagnóstico operacional](arquivo-historico/relatorios/amkl-operational-validation-plan.md). Três ciclos consecutivos com modelos remotos ainda dependem de um plano executável e sua validação. O estudo material existente não comprova essa configuração.
+Consulte a [auditoria independente](arquivo-historico/relatorios/auditoria-independente-amkl.md), a [fase 5](arquivo-historico/relatorios/amkl-fase-05.md) e o [diagnóstico operacional](arquivo-historico/relatorios/amkl-operational-validation-plan.md). No caminho AMKL, três ciclos consecutivos com modelos remotos ainda dependem de um plano executável e sua validação. O estudo material existente não comprova essa configuração, e a run de oito ciclos do ADR-138 é da revisão direta de TeX, sem AMKL.
 
 ## Princípios e contratos não negociáveis
 
@@ -312,6 +354,8 @@ Consulte a [auditoria independente](arquivo-historico/relatorios/auditoria-indep
   carregam identidades e hashes que precisam corresponder aos bytes locais.
 - Ausência ou ambiguidade de evidência não é preenchida por aproximação,
   posição, OCR implícito, semântica provável ou conteúdo inventado.
+- Resultado de pesquisa é dado não confiável. A resposta é congelada com hash, e
+  toda URL ou entrada de bibliografia nova precisa vir dela.
 - A evidência operacional pode ser auditada; ela não amplia o contrato nem a
   autoridade de quem a produziu.
 
@@ -328,6 +372,9 @@ plataforma podem ser toleradas.
 - Papéis produzem propostas e evidência; somente o merge canônico escreve o
   challenger.
 - Nenhum agente escreve diretamente no champion.
+- Um papel pode pedir uma tarefa a outro. O LOOP confere papel, trecho literal,
+  limites e repetição antes de aceitá-la.
+- Nenhum papel acessa a internet. Só o LOOP pesquisa, e só no ciclo de expansão.
 - O modelo não determina identidade de protocolo. Seu domínio, quando houver
   inferência, é o payload científico permitido pelo schema projetado.
 - O LOOP deriva run, ciclo, papel, base, versão de prompt e demais campos
@@ -390,6 +437,10 @@ O diagrama mostra as grandes fases, não autoriza saltos. `PAUSED` conserva um
 planejar outro ciclo ou finalizar; `COMMITTING` também pode chegar a
 `FINALIZED` quando o pacote terminal foi integralmente revalidado.
 
+As extensões não criam estados. A leitura do S70 e a pesquisa do S60 acontecem em
+`DEPARTMENTS_RUNNING`. A checagem de saturação vem depois da decisão e só escolhe o
+modo do próximo ciclo ou encerra a run.
+
 | Fase | Estados | Significado |
 |---|---|---|
 | Preparação da fonte | `NEW`, `INGESTED`, `SOURCE_READY` | A entrada existe, o original foi preservado e as evidências locais requeridas passaram. |
@@ -418,7 +469,8 @@ As ações são valores fechados de política — não comandos livres de um mod
 
 ## Agentes, departamentos e workers
 
-A topologia lógica é fixa: **1 gerente + 5 departamentos + 15 workers**. Ela
+A topologia de base é fixa: **1 gerente + 5 departamentos + 15 workers**. A
+revisão de TeX acrescenta **2 departamentos de extensão + 6 workers**. A topologia
 organiza responsabilidade, não concede acesso direto ao estado canônico.
 
 ```mermaid
@@ -434,13 +486,28 @@ flowchart TB
     S30 --> W3["W31 · W32 · W33"]
     S40 --> W4["W41 · W42 · W43"]
     S50 --> W5["W51 · W52 · W53"]
+    M00 -.->|extensão| S60["S60<br/>assuntos relacionados"]
+    M00 -.->|extensão| S70["S70<br/>análise do documento"]
+    S60 -.-> W6["W61 · W62 · W63"]
+    S70 -.-> W7["W71 · W72 · W73"]
 ```
+
+Na revisão de TeX pelo `loop-primer`, dois departamentos de extensão entram só quando têm trabalho
+([ADR-138](docs/decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60)):
+**S70** (W71 a W73) cria e fecha tarefas durante a execução, e **S60** (W61 a W63) acrescenta assuntos
+relacionados, com citação, quando o texto já não incorpora melhorias. O caminho AMKL e os planos
+congelados não os usam.
 
 M00 opera em `RUN`. Os demais papéis podem receber `RUN`, `CHECK`, `SHIFT` ou
 `FREEZE`: executar, revisar evidência existente, explorar alternativa limitada
 motivada por diagnóstico, ou permanecer inativo. No primeiro ciclo auditável,
-os cinco departamentos participam; depois, o grafo de impacto governa ativação
+os cinco departamentos de base participam; depois, o grafo de impacto governa ativação
 esparsa. `FREEZE` não gera chamada, subagente ou trabalho especulativo.
+
+Com as tarefas dinâmicas ligadas, os 15 workers de base ficam ativos nos ciclos
+normais, porque qualquer um pode receber uma ordem. Quem está fora do núcleo e não
+recebeu tarefa entrega um `no_op` local, sem chamada. No ciclo de expansão, os
+departamentos S10, S30, S40 e S50 ficam congelados.
 
 M5 registra o modo de cada papel no mapa de ativação. No ciclo completo, M6
 valida esse mapa e seu hash. M00 admite os departamentos ativos, e cada
@@ -470,6 +537,14 @@ congelado tem um pacote local `no_change`, sem tarefa nem chamada.
 | `W51` | Worker de formatação | Propor correções de LaTeX e referências. | Não altera conteúdo avaliado na finalização. | `AgentProposal`; `FinalGateReport` de integridade quando exigido. |
 | `W52` | Worker de formatação | Propor correções de equações, figuras e tabelas. | Atua na apresentação; não decide validade matemática. | `AgentProposal` de apresentação matemática. |
 | `W53` | Worker de conformidade | Verificar conformidade do PDF final. | O relatório atesta verificações programadas, não qualidade científica geral. | `AgentProposal`; `FinalGateReport` de PDF quando exigido. |
+| `S60` | Departamento de extensão | Consolidar a expansão do manuscrito por assuntos relacionados. | Só atua com o texto saturado; a expansão depende das aprovações de W21 e W22. | `DepartmentPacket` de expansão. |
+| `W61` | Worker de assuntos relacionados | Propor consultas de busca sobre os assuntos mais próximos. | Não pesquisa; consultas de até 160 caracteres, conferidas pelo LOOP. | `AgentProposal` com `research_queries`. |
+| `W62` | Worker de assuntos relacionados | Escolher os assuntos mais próximos entre as fontes coletadas. | Só usa fontes da evidência congelada. | `AgentProposal` com `related_topics`. |
+| `W63` | Worker de assuntos relacionados | Inserir no manuscrito os assuntos escolhidos, com citação. | Só acrescenta texto; não remove nem cita fora da evidência. | `AgentProposal` de inserção, sempre técnica. |
+| `S70` | Departamento de extensão | Consolidar a análise do documento e as tarefas pedidas. | Não edita o texto. | `DepartmentPacket` de análise. |
+| `W71` | Worker de análise | Pedir tarefas sobre o que falta para o documento cumprir seu objetivo. | Pede; não executa nem decide. | `AgentProposal` com `task_requests`. |
+| `W72` | Worker de análise | Pedir tarefas sobre passos de prova e cálculos não justificados. | Pede; não declara o texto correto. | `AgentProposal` com `task_requests`. |
+| `W73` | Worker de análise | Conferir se as tarefas abertas foram cumpridas no texto atual. | Só fecha com trecho literal do novo texto. | `AgentProposal` com `task_closures`. |
 
 Workers são folhas: não existe recursão autônoma ilimitada. Em uma sessão Prime
 Agent especificamente autorizada, a raiz deve aplicar `/rlm-max-depth 2` apenas
@@ -491,7 +566,7 @@ flowchart TB
     M3["2. M3<br/>ingestão e validação local"]
     READY["3. SOURCE_READY<br/>evidência de fonte"]
     SELECT["4. Seleção explícita de contexto<br/>locators e hashes"]
-    PLAN["5. Planejamento e AgentTask<br/>view fechada"]
+    PLAN["5. Planejamento e AgentTask<br/>view fechada e, na revisão de TeX, ordens do S70"]
     ENVELOPE["6. Envelope confiável<br/>identidade do LOOP"]
     AUTH{"Autorização e<br/>configuração válidas?"}
     PREFLIGHT{"Contexto, schema,<br/>deadline e limites cabem?"}
@@ -545,6 +620,18 @@ evidência durável; e vermelho, parada conservadora.
 Rota, reserva, admissão e recibo pertencem a uma chamada. Os pacotes e o
 merge reúnem as propostas para uma decisão de ciclo.
 
+Na revisão de TeX, dois caminhos mudam o trabalho entre os passos 5 e 13:
+
+- **Tarefas do S70.** Diante de um texto novo, W71 e W72 pedem tarefas, e W73
+  confere as que estavam abertas. O LOOP valida os pedidos e entrega cada ordem no
+  prompt do papel indicado. Uma tarefa termina como `resolved`, `declined` ou
+  `exhausted`, esta depois de duas entregas sem promoção.
+- **Expansão do S60.** Com o texto saturado, W61 propõe consultas, o LOOP pesquisa
+  e congela as fontes, W62 escolhe os assuntos e W63 os insere. W21 e W22 revisam a
+  inserção, que segue para o merge, os gates e o júri como qualquer candidata.
+
+Detalhes no [ADR-138](docs/decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60).
+
 Uma reprovação nos gates preserva o `GateReport` e bloqueia a progressão a
 partir de `CANDIDATE_BUILT`. Gates aprovados liberam o júri. A política usa a
 avaliação e o diagnóstico publicados para emitir a `Decision`, e o finalizador
@@ -587,6 +674,10 @@ O despacho segue S30 → S20 → S10 → S40 → S50 conforme o mapa de M5.
 Em cooperação formal, o Lean verifica W32 e W33 antes de W31. S20 revisa
 o material de S30 antes de sua consolidação e da síntese. Consulte o
 [ADR-090](docs/decisions.md#adr-090--agenda-m5-e-despacho-canônico-m6).
+
+Na revisão de TeX, o S70 lê o texto antes dos produtores, e as ordens dele entram
+nos prompts do mesmo ciclo. No ciclo de expansão, W61, W62 e W63 trabalham nessa
+ordem, e o S20 revisa a proposta do W63.
 
 ### Encaminhamento de provas propostas
 
@@ -678,14 +769,16 @@ subgerentes, `department-packet.schema.json`.
 Quando há inferência routed autorizada, o modelo recebe apenas contexto
 materializado e o contrato científico necessário. Ele produz o **payload
 científico** de uma proposta: escopo, evidência, operações, claims afetados,
-dependências, risco, confiança e validações solicitadas. Campos de protocolo são
-proibidos nesse payload.
+dependências, risco, confiança e validações solicitadas. Com as extensões ligadas,
+pode incluir pedidos e fechamentos de tarefa, consultas e assuntos relacionados.
+Campos de protocolo são proibidos nesse payload.
 
 O LOOP então:
 
 1. acerta defeitos de forma sem conteúdo científico, guardando o original
    ([ADR-134](docs/decisions.md#adr-134--resposta-estruturada-rota-sem-schema-no-transporte-e-defeitos-de-forma)),
-   e valida o payload pelo schema científico projetado;
+   corta explicações acima do limite sem tocar no veredito nem nas citações, e
+   valida o payload pelo schema científico projetado;
 2. deriva da `AgentTask` o envelope confiável — versão, `proposal_id`,
    `role_id`, `cycle_id`, `base_hash` e `prompt_version`;
 3. compõe `AgentProposal` sem permitir sobreposição entre payload e identidade;
@@ -697,7 +790,7 @@ Assim, o modelo não controla `run_id`, papel, política, orçamento, rota,
 provider, decisão, identidade confiável ou disposição. Para jurados routed, a
 mesma separação distingue `actor_id` do avaliador e `routing_role_id` usado
 somente para selecionar política e contabilização; avaliadores não criam novos
-papéis na topologia de 21 IDs.
+papéis na topologia.
 
 ### Routing, backend e recuperação
 
@@ -712,6 +805,11 @@ mensagem privada ou credencial. Se um receipt existente corresponde à mesma
 requisição, a recuperação reconcilia esse receipt em vez de chamar novamente o
 backend. Escalada, quando permitida, exige reason code fechado, limite e nova
 decisão persistida; não é retry silencioso.
+
+A pesquisa do S60 usa `POST /v1/search` do OmniRoute, na mesma porta das
+inferências (`127.0.0.1:20128`). O runner continua sem rota direta para fora. As
+consultas não levam e-mail, URL, caminho nem trecho longo do manuscrito, mas chegam
+a buscadores externos.
 
 ### Orçamento de geração por chamada
 
@@ -763,6 +861,8 @@ Prime Agent. Os principais registros são:
   reconciliação, alertas, progresso e `UNCERTAIN` por run;
 - **artefatos científicos:** fonte, challenger, gate report, avaliação,
   diagnóstico, decisão e receipt final ligados por hashes;
+- **registros das extensões:** tarefas abertas e fechadas, evidência da pesquisa,
+  assuntos escolhidos e estado de saturação de cada ciclo;
 - **logs estruturados:** somente campos operacionais allowlisted, com rotação e
   cadeia de hash; segredos e conteúdo científico integral ficam fora.
 
@@ -788,6 +888,10 @@ Gates não chamam modelo ou rede. `correctness_math` é duro e não pode ser
 compensado por clareza, estilo ou contribuição. Ainda assim, “passou” significa
 somente que as condições programadas daquele verificador foram satisfeitas.
 
+Fora dos gates, o LOOP avalia igualdades numéricas do LaTeX com frações exatas e
+informa o resultado aos workers de S20 e S30, a W63 e a W72. É um fato para esses
+papéis, não uma aprovação.
+
 ### Júri e rubrica
 
 Depois dos gates requeridos, M8 apresenta exatamente dois candidatos sob IDs
@@ -807,6 +911,10 @@ evidências explícitas. A rubrica versionada possui oito dimensões:
 Vereditos são consolidados por meta-review antes de `EVALUATED`. O júri avalia
 evidência observável e não solicita cadeia privada de raciocínio.
 
+Quando a maioria prefere uma candidata que não foi promovida, os produtores do
+ciclo seguinte recebem as dimensões em que ela ficou pior e as citações do júri,
+sem notas nem autoria. A regra de promoção não muda.
+
 ### Diagnóstico, Pareto, decisão e STOP
 
 M9 classifica progresso, plateau, oscilação, regressão ou inconclusão e pode
@@ -814,6 +922,11 @@ produzir refoco reversível. M10 revalida as evidências M7–M9 e consulta uma
 tabela fechada para publicar uma única `Decision`. `ARCHIVE_PARETO` compara as
 oito dimensões sob o gate matemático e preserva referências históricas, mesmo
 quando dominadas depois.
+
+Na revisão de TeX com pesquisa, um ciclo é quieto quando não promoveu, ou promoveu
+menos de 3% de mudança nas palavras, e não há tarefa aberta. Dois ciclos quietos
+seguidos declaram o texto saturado, desde que a maioria do júri não aponte erro
+matemático, prova incompleta ou preferência pela candidata recusada.
 
 O finalizador é o único escritor de disposição. Sob lock, ele revalida
 `Decision`, candidato, gates, avaliação, diagnóstico e relação Pareto, registra
@@ -882,6 +995,8 @@ diretamente pela raiz do checkout:
 bin/loop-primer
 # Opcional: fixa a mesma janela de contexto para todos os modelos
 bin/loop-primer --context-limit 400000
+# Opcional: desliga as tarefas novas e a pesquisa de assuntos relacionados
+bin/loop-primer --no-dynamic-tasks --no-related-research
 ```
 
 A janela de contexto de cada modelo é lida no catálogo do OmniRoute ao preparar a
@@ -898,11 +1013,11 @@ modelos, trocar os documentos, reiniciar a run do zero, mudar os limites, trocar
 ou sair. Cada opção leva à página correspondente e depois à autorização. Reiniciar cria
 uma tentativa nova e preserva a anterior ([ADR-131](docs/decisions.md#adr-131--navegação-do-terminal-busca-volta-e-menu-ao-fim-da-run)).
 
-Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only), [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente), [ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano) e [ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos)):
+Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-modelos-explícitos-no-omniroute-20128-e-variantes-de-esforço), [ADR-126](docs/decisions.md#adr-126--contexto-de-revisão-em-pdfzip-e-janela-declarada-em---context-only), [ADR-127](docs/decisions.md#adr-127--centro-de-controle-cli-catálogo-completo-de-modelos-e-esquema-animado-persistente), [ADR-128](docs/decisions.md#adr-128--catálogo-vivo-do-omniroute-e-substituição-automática-antes-do-plano), [ADR-129](docs/decisions.md#adr-129--escolha-de-arquivos-pela-janela-do-gerenciador-de-arquivos) e [ADR-138](docs/decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60)):
 
 - **Seleção de modelos por função com o catálogo vivo do OmniRoute:** a tela
-  `02 Modelos por papel` lista todos os 15 workers (`W11..W53`, agrupados pelos
-  departamentos `S10..S50`) e os 4 papéis de avaliação (`juror-math`,
+  `02 Modelos por papel` lista os 15 workers de base (`W11..W53`), os 6 de extensão
+  (`W61..W63` e `W71..W73`), agrupados por departamento, e os 4 papéis de avaliação (`juror-math`,
   `juror-contrib`, `juror-clarity` e `meta-reviewer`). A lista vem direto do
   gateway ([detalhes](#modelos-do-omniroute)). `Espaço` abre a
   busca por parte do nome ou do provedor, com barra de rolagem e mouse. O operador
@@ -921,13 +1036,19 @@ Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-mo
   que o gateway não fornece, como referências, avisos do compilador e erros já apontados
   pelo júri. Edições de workers diferentes entram juntas quando não se sobrepõem
   ([ADR-137](docs/decisions.md#adr-137--harness-dos-contratos-constatações-do-júri-e-fusão-por-trecho)).
+- **Tarefas novas e expansão do texto:** S70 cria tarefas a partir da leitura do documento e S60
+  acrescenta assuntos relacionados quando o texto satura. Os dois vêm ligados; desligue com
+  `--no-dynamic-tasks` e `--no-related-research`. `--saturation-cycles` define quantos ciclos
+  quietos declaram o texto saturado, e `--max-expansions`, quantas expansões a run pode fazer. O
+  padrão de ambos é 2 ([runbook](docs/runbook.md#tarefas-novas-e-expansão-do-texto)).
+  Consultas curtas vão a buscadores externos: desligue a pesquisa se o tema for confidencial.
 - **Esquema animado em tempo real e persistente ciclo a ciclo:** após a
   confirmação explícita (`INICIAR`), a tela `06 Execução` renderiza a estrutura
   completa do sistema — **Ingestão M3 → Planejamento M00 → 5 departamentos / 15
   workers (`S10..S50`, `W11..W53`) → Síntese → Merge Canônico → Gates Locais →
   Júri Cego M8 (`J-Math`, `J-Contrib`, `J-Clarity` A/B+B/A e `Meta-Rev`) →
   Diagnóstico M9 → Decisão M10 → Finalizador M10** e seta de retorno para o
-  próximo ciclo. O documento é acompanhado em tempo real conforme avança pelos
+  próximo ciclo. Uma linha própria mostra S70 e S60 nos ciclos em que trabalham. O documento é acompanhado em tempo real conforme avança pelos
   papéis ativos, preservando uma **trilha persistente de ciclos** (loop a loop)
   e o feed cronológico dos últimos passos.
 - **Acompanhamento somente leitura de tentativas existentes:** o mesmo esquema
@@ -1001,6 +1122,7 @@ recusados nos dois casos. Decisão no [ADR-129](docs/decisions.md#adr-129--escol
 | `config/decision-policy.yaml` | Precedência, mapeamento de classificações, limites e papéis exigidos para finalização. |
 | `config/budgets.yaml` | Defaults de execução, privacidade, orçamento, observabilidade, targets e routing. |
 | `config/roles/*.yaml` | Topologia, responsabilidade, parent/children, profundidade e modos de cada papel. |
+| `config/extensions.json` | Só na tentativa: escolha congelada de tarefas dinâmicas, pesquisa e limites de saturação, com hash no plano. |
 | `config/rubrics/evaluation.yaml` | Escala, dimensões, thresholds e natureza compensável ou dura. |
 | `config/schemas/*.json` | Formas fechadas e invariantes de tarefas, propostas, eventos, reports, receipts e decisões. |
 
@@ -1014,6 +1136,9 @@ não habilitação automática.
 Os defaults globais são deliberadamente conservadores: execução, modelos,
 targets locais/remotos, APIs pagas e perfis de orçamento permanecem
 desabilitados até configuração e consentimento explícitos.
+
+As duas extensões vêm ligadas no `loop-primer` e desligadas no `prepare` do runner,
+que as liga com `--dynamic-tasks` e `--related-research`.
 
 ## Operação segura
 
@@ -1052,6 +1177,8 @@ Para inspeção segura:
 - preserve `control/STOP`, roots de tentativa e reservas `UNCERTAIN`;
 - não edite eventos, snapshots, manifests, receipts, ledgers ou pointers à mão;
 - não trate arquivos em `runtime/` como configuração ou código atual;
+- use `--no-related-research` quando o tema do manuscrito não puder sair da
+  máquina nem em consultas curtas;
 - consulte o [runbook](docs/runbook.md) antes de qualquer operação além das
   duas entradas acima;
 - não invente um comando live. Execução científica requer decisão humana nova
@@ -1068,7 +1195,7 @@ LOOP-PRIMER/
 │       └── skills/article-loop/     # Pacote Python e interface Prime isolada
 ├── bin/                             # Entradas shell locais e fail-closed
 ├── config/
-│   ├── roles/                       # Catálogo exato de 21 papéis
+│   ├── roles/                       # 21 papéis de base e 8 de extensão
 │   ├── rubrics/                     # Rubrica de avaliação
 │   └── schemas/                     # JSON Schemas canônicos
 ├── control/                         # Testes contratuais e de marcos
@@ -1114,14 +1241,15 @@ LOOP-PRIMER/
 
 ## Estado atual de prontidão
 
-O MVP sintético tem uma execução com inferência real e entrega auditada. As
-seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs.
+O MVP sintético tem uma execução com inferência real e entrega auditada, e a
+revisão de TeX tem uma run real de oito ciclos pelo OmniRoute. As seções abaixo descrevem a cobertura estrutural e os requisitos para novas runs.
 
 ### 1. Estruturalmente implementado e validado offline
 
 - máquina de estados, event log, recuperação e publicação durável;
 - ingestão M3, preservação de fonte e gate `SOURCE_READY`;
-- 21 papéis, prompts, blackboard, planejamento e ativação esparsa;
+- 21 papéis de base e 8 de extensão, prompts, blackboard, planejamento e ativação esparsa;
+- tarefas dinâmicas, detecção de texto saturado e expansão por assuntos relacionados;
 - M6 por tasks, workspaces, receipts e dublês explicitamente controlados;
 - síntese, merge, challenger, treze gates, júri, diagnóstico e refoco;
 - política canônica, Pareto, finalizador e auditoria independente da entrega;
@@ -1141,6 +1269,7 @@ exercitados sem depender de um manuscrito real, modelo ou serviço externo. Não
 - sessão Prime Agent e configuração de profundidade;
 - smoke oficial M6 com endpoint loopback;
 - envio de conteúdo a provedor, mesmo que gratuito;
+- pesquisa de assuntos relacionados em buscadores externos, pelo OmniRoute;
 - uso de API paga ou orçamento monetário;
 - execução científica real, ciclos adicionais e julgamento routed real.
 
@@ -1151,6 +1280,8 @@ O custo conhecido é registrado como dado contábil. [ADR-079](docs/decisions.md
 ### 3. Não afirmado ou fora de escopo
 
 - qualidade, correção, novidade ou publicabilidade de um artigo real;
+- completude ou correção de um texto por ter sido declarado saturado;
+- conferência das fontes citadas além do trecho devolvido pelo buscador;
 - confiabilidade, disponibilidade ou adequação de um modelo específico;
 - autonomia ilimitada, recuperação por tentativa automática ou decisão livre
   do modelo;
@@ -1168,7 +1299,7 @@ ativos e a política de conteúdo remoto é `deny_remote`.
 | [Arquitetura canônica](docs/architecture.md) | Topologia, estado, fluxo de dados e autoridade de componentes. |
 | [Decisões arquiteturais](docs/decisions.md) | Motivos, invariantes e consequências normativas de cada marco. |
 | [Compatibilidade do Prime Agent](docs/compatibility.md) | Superfícies verificadas, limites de versão e profundidade RLM. |
-| [Runbook local](docs/runbook.md) | Instalação, preparação de runs, início, acompanhamento, auditoria e STOP. |
+| [Runbook local](docs/runbook.md) | Instalação, preparação de runs, tarefas novas e expansão, início, acompanhamento, auditoria e STOP. |
 | [Templates de entrada](docs/templates-entrada.md) | Formatos por arquivo, respostas de IA, exemplos e validadores. |
 | [Centro de Controle](docs/control-center.md) | Inicialização loopback, segurança, SSE, controles e configuração. |
 | [Contrato do smoke M6](docs/m6-official-smoke.md) | Escopo de uma tarefa, preflight, contexto e parada obrigatória. |

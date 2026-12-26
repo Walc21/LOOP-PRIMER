@@ -17,6 +17,7 @@ import jsonschema
 import yaml
 
 from .pure_cache import yaml_load
+from .roles import EXTENSION_CHILDREN, EXTENSION_ROLES
 from .schema_validation import validator
 
 
@@ -33,6 +34,9 @@ ROLE_IDS = frozenset({
     "W11", "W12", "W13", "W21", "W22", "W23", "W31", "W32", "W33",
     "W41", "W42", "W43", "W51", "W52", "W53",
 })
+# ADR-138: attempts frozen before the extension departments keep the smaller catalog.
+_BASE_IMMUTABLE_IDS = frozenset({"global", *ROLE_IDS})
+ROLE_IDS = ROLE_IDS | {*EXTENSION_CHILDREN, *EXTENSION_ROLES}
 IMMUTABLE_IDS = frozenset({"global", *ROLE_IDS})
 OVERLAY_ROLE_IDS = ROLE_IDS - {"M00"}
 OUTPUT_SCHEMAS = frozenset({"agent-proposal.schema.json", "department-packet.schema.json"})
@@ -79,7 +83,7 @@ class PromptRegistry:
         if self.registry.get("schema_version") != "1.0.0":
             raise PromptIntegrityError("unknown prompt registry version")
         immutable = self.registry.get("immutable")
-        if not isinstance(immutable, dict) or set(immutable) != IMMUTABLE_IDS:
+        if not isinstance(immutable, dict) or set(immutable) not in (IMMUTABLE_IDS, _BASE_IMMUTABLE_IDS):
             raise PromptIntegrityError("immutable prompt catalog must be exactly global plus canonical roles")
         overlays = self.registry.get("overlays")
         if not isinstance(overlays, dict) or set(overlays) - OVERLAY_ROLE_IDS:
@@ -231,6 +235,16 @@ def _schema(root: Path, name: str) -> Mapping[str, Any]:
         raise PromptContractError(f"output schema unavailable: {name}") from error
 
 
+def embedded_schema(root: Path, name: str) -> Mapping[str, Any]:
+    """The schema a prompt shows; fields of ADR-138 appear only where an extension is on."""
+    from .extensions import FIELDS, load
+
+    schema = _schema(root, name)
+    if name != "agent-proposal.schema.json" or load(root) is not None:
+        return schema
+    return {**schema, "properties": {key: value for key, value in schema["properties"].items() if key not in FIELDS}}
+
+
 def _schema_hash(root: Path, name: str) -> str:
     try:
         return _sha256_bytes(_schema_path(root, name).read_bytes())
@@ -303,7 +317,7 @@ def compile_prompt(root: str | Path, task: Mapping[str, Any], cycle_context: Map
     overlay, overlay_document = registry.overlay(role_id, overlay_version)
     if overlay_document and not set(overlay_document["scope"]).issubset(set(task["scope"])):
         raise PromptContractError("overlay scope exceeds AgentTask scope")
-    output_schema = json.dumps(_schema(root, schema_name), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    output_schema = json.dumps(embedded_schema(root, schema_name), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     context = json.dumps({field: cycle_context[field] for field in TASK_CONTEXT_FIELDS}, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     text = stable.rstrip() + "\n\n" + role_core.rstrip() + "\n\n# Contexto do ciclo\n" + context + overlay + "\n# Schema de saída\n" + output_schema + "\n"
     return CompiledPrompt(role_id, _sha256_bytes((stable_hash + role_hash).encode("ascii")), overlay_version, schema_name, text)
@@ -320,7 +334,7 @@ def compile_manager_prompt(root: str | Path, cycle_context: Mapping[str, Any], *
     role_core, role_hash = registry.immutable("M00")
     overlay, _ = registry.overlay("M00", overlay_version)
     schema_name = "agent-proposal.schema.json"
-    output_schema = json.dumps(_schema(root, schema_name), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    output_schema = json.dumps(embedded_schema(root, schema_name), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     context = json.dumps(dict(cycle_context), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     text = stable.rstrip() + "\n\n" + role_core.rstrip() + "\n\n# Contexto do ciclo\n" + context + overlay + "\n# Schema de saída\n" + output_schema + "\n"
     return CompiledPrompt("M00", _sha256_bytes((stable_hash + role_hash).encode("ascii")), overlay_version, schema_name, text)

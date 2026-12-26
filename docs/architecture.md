@@ -73,6 +73,33 @@ pré-condição para iniciar trabalho.
 | W52 | equações, figuras e tabelas | formatação/PDF | 2 | propõe correções de apresentação matemática |
 | W53 | conformidade do PDF | formatação/PDF | 2 | verifica conformidade do PDF final |
 
+### Departamentos de extensão
+
+S60 e S70 ([ADR-138](decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60))
+não fazem parte dos 21 papéis de base. Só aparecem no mapa de ativação dos ciclos que os usam, na
+revisão direta de TeX com `--context-only`.
+
+| ID | Papel | Responsabilidade focal |
+|---|---|---|
+| S70 | tarefas dinâmicas | consolida tarefas; não edita o texto |
+| W71 | lacunas e objetivos | pede tarefas para o que o texto promete e não entrega |
+| W72 | obrigações de prova e cálculo | pede tarefas para provas e contas em aberto |
+| W73 | fechamento | confere no novo texto se a tarefa foi cumprida |
+| S60 | assuntos relacionados | consolida a expansão do texto saturado |
+| W61 | cartografia | propõe consultas curtas |
+| W62 | curadoria | escolhe assuntos entre as fontes congeladas |
+| W63 | integração | acrescenta os assuntos com citação, sem remover texto |
+
+| Módulo | Função |
+|---|---|
+| `roles.py` | catálogo dos departamentos de base e de extensão |
+| `extensions.py` | política congelada em `config/extensions.json` |
+| `dynamic_tasks.py` | registro, limites, entrega e fechamento de tarefas |
+| `arithmetic.py` | conferência exata de igualdades numéricas do LaTeX |
+| `saturation.py` | detecção do texto saturado e escolha do modo do próximo ciclo |
+| `related_research.py` | pesquisa pelo gateway, evidência, proximidade e citação |
+| `cycle_extensions.py` | ligação dessas peças ao ciclo do runner |
+
 A profundidade futura máxima é 2: M00 cria os cinco subgerentes; cada
 subgerente cria somente seus três trabalhadores; trabalhadores são folhas. A
 sessão raiz usará `/rlm-max-depth 2`, sem `--global`, somente após autorização
@@ -510,6 +537,21 @@ O checkpoint arquivado reúne estado, frescor, limites, sessões recentes e
 roteamento para manutenção. A operação parte do [runbook](runbook.md), dos
 contratos ativos e da configuração do checkout. Checkpoints são publicados
 para alteração material ou handoff explícito.
+
+### Pesquisa que orientou as extensões
+
+Trabalhos consultados para o ADR-138 e o que cada um inspirou. São preprints: serviram de ideia de
+desenho, e os números deles não foram reproduzidos aqui.
+
+| Trabalho | Ideia usada |
+|---|---|
+| [PaperJury](https://arxiv.org/abs/2606.16322) | registro durável de pendências e edição limitada por âncora |
+| [Eureka](https://arxiv.org/abs/2608.19047) | obrigação com objetivo e condição de aceite |
+| [Textual Relaxation](https://arxiv.org/abs/2607.22653) | parar após duas transições com pouca mudança |
+| [CiteTracer](https://arxiv.org/abs/2605.08583) e [CiteCheck](https://arxiv.org/abs/2605.27700) | conferência determinística de citações |
+| [FaithSieve](https://arxiv.org/abs/2608.26310) | separar tipos de obrigação de prova |
+| [Maat](https://arxiv.org/abs/2609.34017) | contratos versionados na passagem de trabalho |
+| [PROVISO](https://arxiv.org/abs/2610.27115) e [SPILLWAY](https://arxiv.org/abs/2611.07222) | tratar conteúdo recuperado como dado não confiável |
 
 ## Fluxo de dados e resultados de agentes
 

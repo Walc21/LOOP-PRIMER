@@ -10,7 +10,7 @@
     "task_id": {"type": "string", "minLength": 1},
     "run_id": {"type": "string", "minLength": 1},
     "cycle_id": {"type": "integer", "minimum": 0},
-    "role_id": {"type": "string", "pattern": "^(S[1-5]0|W[1-5][1-3])$"},
+    "role_id": {"type": "string", "pattern": "^(S[1-7]0|W[1-7][1-3])$"},
     "activation_mode": {"enum": ["RUN", "CHECK", "SHIFT", "FREEZE"]},
     "created_at": {"type": "string", "format": "date-time"},
     "base_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
@@ -22,11 +22,11 @@
   },
   "allOf": [
     {
-      "if": {"properties": {"role_id": {"pattern": "^S[1-5]0$"}}, "required": ["role_id"]},
+      "if": {"properties": {"role_id": {"pattern": "^S[1-7]0$"}}, "required": ["role_id"]},
       "then": {"properties": {"requested_output_schema": {"const": "department-packet.schema.json"}}}
     },
     {
-      "if": {"properties": {"role_id": {"pattern": "^W[1-5][1-3]$"}}, "required": ["role_id"]},
+      "if": {"properties": {"role_id": {"pattern": "^W[1-7][1-3]$"}}, "required": ["role_id"]},
       "then": {"properties": {"requested_output_schema": {"const": "agent-proposal.schema.json"}}}
     }
   ]

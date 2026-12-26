@@ -412,6 +412,13 @@ def _verify_routed(root, run_id, synthesis, record: CycleRecord | None, events):
         expected = {receipt["sender_role"] for receipt in proposal_receipts.values()
                     if execution.enabled
                     and execution.departments.get(f"S{receipt['sender_role'][1]}0") == "routed"}
+        if manuscript_review:
+            from .cycle_extensions import locally_idle
+
+            for envelope in proposal_receipts.values():
+                proposal, _ = _m6_receipt(root, run_id, envelope, "agent-proposal.schema.json")
+                if locally_idle(root, run_id, cycle, proposal):
+                    expected.discard(envelope["sender_role"])
         if settings is not None or manuscript_review:
             for envelope in proposal_receipts.values():
                 if envelope["sender_role"] in {"W21", "W22"}:

@@ -40,7 +40,7 @@ METHOD_KINDS = {
     "independent-recalculation": {"recalculation_program"},
 }
 PROGRAM_METHODS = {"symbolic", "independent-recalculation"}
-_ROLE = re.compile(r"(?:M00|S[1-5]0|W[1-5][1-3])\Z")
+_ROLE = re.compile(r"(?:M00|S[1-7]0|W[1-7][1-3])\Z")
 _HUMAN = re.compile(r"human:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 _PROGRAM = re.compile(r"program:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")

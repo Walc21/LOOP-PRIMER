@@ -20,7 +20,7 @@ import jsonschema
 
 from .journal_io import journal_lines
 from .schema_validation import validator
-from .activation import ActivationMode, ActivationPlan, PlanningLimits, CHILDREN, DEPARTMENTS, specialist_view, submanager_view
+from .activation import ActivationMode, ActivationPlan, PlanningLimits, ALL_CHILDREN as CHILDREN, ALL_DEPARTMENTS, DEPARTMENTS, EXTENSION_CHILDREN, departments_in, specialist_view, submanager_view
 from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .prompts import PromptContractError, compile_prompt, expected_prompt_version, validate_output
 from .store import DurableStore, StoreError, TransitionError
@@ -31,7 +31,7 @@ from .technical_review import REVIEWERS, approves, needs_review, pending_workers
 SCHEMA_VERSION = "1.1.0"
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 _SHA = re.compile(r"[a-f0-9]{64}\Z")
-_PARENTS = {**{f"W{d}{n}": f"S{d}0" for d in range(1, 6) for n in range(1, 4)}, **{f"S{d}0": "M00" for d in range(1, 6)}}
+_PARENTS = {**{role: department for department, group in CHILDREN.items() for role in group}, **dict.fromkeys(CHILDREN, "M00")}
 
 
 class OrchestrationError(ValueError):
@@ -356,7 +356,9 @@ class Orchestrator:
         if any(not isinstance(x["role_id"], str) or not isinstance(x["mode"], str)
                or not isinstance(x["justification"], str) for x in roles):
             raise OrchestrationError("activation role fields are invalid")
-        role_order = ("M00", *tuple(role for department in DEPARTMENTS for role in (department, *CHILDREN[department])))
+        # An extension department is either whole in the map or absent from it (ADR-138).
+        departments = departments_in({x["role_id"] for x in roles})
+        role_order = ("M00", *tuple(role for department in departments for role in (department, *CHILDREN[department])))
         all_roles=set(role_order)
         mapping = {x["role_id"]: x["mode"] for x in roles}
         if (len(roles) != len(role_order) or tuple(x["role_id"] for x in roles) != role_order
@@ -392,9 +394,14 @@ class Orchestrator:
         active_inputs = [entry["inputs"] for entry in active]
         if not active_inputs or any(inputs != active_inputs[0] for inputs in active_inputs):
             raise OrchestrationError("active ActivationPlan inputs diverge")
-        for department in DEPARTMENTS:
+        for department in departments:
             if mapping[department] == "FREEZE" and any(mapping[child] != "FREEZE" for child in CHILDREN[department]):
                 raise OrchestrationError("active worker requires active department")
+        for department in departments[len(DEPARTMENTS):]:
+            modes = [mapping[child] for child in EXTENSION_CHILDREN[department]]
+            if (mapping[department] != "RUN" or "RUN" not in modes or set(modes) - {"RUN", "FREEZE"}
+                    or (department == "S60" and raw["cycle_id"] == 0)):
+                raise OrchestrationError("extension department mode is invalid")
         if raw["cycle_id"] == 0:
             if any(mapping[department] != "RUN" for department in DEPARTMENTS):
                 raise OrchestrationError("cycle zero departments must RUN")
@@ -409,8 +416,8 @@ class Orchestrator:
         def constraints_for(mandatory: set[str]) -> tuple[list[str], list[str]]:
             active_roles={entry["role_id"] for entry in active}
             missing=sorted(mandatory-active_roles)
-            department_counts={department:sum(entry["role_id"] == department or entry["role_id"] in CHILDREN[department] for entry in active) for department in DEPARTMENTS}
-            child_counts={department:sum(entry["role_id"] in CHILDREN[department] for entry in active) for department in DEPARTMENTS}
+            department_counts={department:sum(entry["role_id"] == department or entry["role_id"] in CHILDREN[department] for entry in active) for department in departments}
+            child_counts={department:sum(entry["role_id"] in CHILDREN[department] for entry in active) for department in departments}
             constraints=[]
             if missing: constraints.append("missing_mandatory")
             if len(active)>limits["max_active_per_cycle"]: constraints.append("cycle_limit")
@@ -586,7 +593,7 @@ class Orchestrator:
             # the same concrete transition rules as an operator request.
             return await self.pause(run)
         # Each admission persists independently under the run lock.
-        for role in DEPARTMENTS:
+        for role in departments_in(mapping):
             if mapping[role] != "FREEZE": await self._admit(run, cycle, role, self.adapter)
         with self._lock(run):
             self._canonical(run, State.DEPARTMENTS_RUNNING, event_id=f"{run}:m6:c{cycle}:departments", event_type="M6_DEPARTMENTS_RUNNING", payload={"activation_hash":digest})
@@ -753,7 +760,7 @@ class Orchestrator:
     async def advance_department(self, run_id: str, department: str, *, adapter: Any | None = None, dry_run: bool = False,
                                  workers: tuple[str, ...] | None = None) -> dict[str, Any]:
         run=self._run(run_id); adapter=adapter or self.adapter
-        if department not in DEPARTMENTS or adapter is None or getattr(adapter,"actor_role",None)!=department: raise OrchestrationError("department actor context is required")
+        if department not in ALL_DEPARTMENTS or adapter is None or getattr(adapter,"actor_role",None)!=department: raise OrchestrationError("department actor context is required")
         state=self._state(run); self._guard(state); handle=state["children"].get(department)
         if not handle or handle["child_id"] != getattr(adapter,"actor_id",None) or handle["depth"] != 1: raise OrchestrationError("submanager session does not match admitted handle")
         if dry_run: return state

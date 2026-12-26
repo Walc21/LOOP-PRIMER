@@ -22,6 +22,7 @@ from typing import Any, Callable, Mapping
 
 import jsonschema
 
+from .activation import ALL_DEPARTMENTS, EXTENSION_CHILDREN, EXTENSION_ROLES, WORKER_ROLES
 from .schema_validation import validator
 from .schema_contract import size_limits
 from .scientific_brief import compile_brief
@@ -33,13 +34,13 @@ from .inference import (
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
 from .prejury_feedback import INPUT_CONTRACT, PreJuryFeedback
-from .prompts import PromptRegistry
+from .prompts import PromptRegistry, embedded_schema
 
 
-DEPARTMENTS = frozenset({f"S{number}0" for number in range(1, 6)})
-WORKERS = frozenset({f"W{department}{worker}" for department in range(1, 6) for worker in range(1, 4)})
+DEPARTMENTS = frozenset(ALL_DEPARTMENTS)
+WORKERS = frozenset({*WORKER_ROLES, *EXTENSION_ROLES})
 TEXT_SUFFIXES = frozenset({".txt", ".tex", ".bib", ".md", ".json", ".yaml", ".yml"})
-_ROLE_SUFFIX = re.compile(r"-(s[1-5]0|w[1-5][1-3])\Z")
+_ROLE_SUFFIX = re.compile(r"-(s[1-7]0|w[1-7][1-3])\Z")
 
 
 class ExecutionError(RuntimeError):
@@ -748,7 +749,7 @@ class DualExecutionController:
         head, marker, tail = prompt.rpartition(self._SCHEMA_MARKER)
         if not marker:
             return prompt
-        canonical = json.dumps(load_requested_output_schema(self.root, "agent-proposal.schema.json"),
+        canonical = json.dumps(embedded_schema(self.root, "agent-proposal.schema.json"),
                                ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         if tail != canonical + "\n":
             return prompt
@@ -1019,7 +1020,8 @@ class DualExecutionController:
     async def close_routed_departments(self, orchestrator, run_id, champion, *, guard):
         guard()
         state = orchestrator.settle_worker_phase(run_id, champion)
-        for department in ("S20", "S30", "S10", "S40", "S50"):
+        for department in ("S20", "S30", "S10", "S40", "S50",
+                           *(item for item in EXTENSION_CHILDREN if item in state["activation"])):
             guard()
             if state["activation"][department] == "FREEZE":
                 state = await orchestrator.publish_frozen_department(run_id, department)

@@ -34,13 +34,16 @@ from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text
 from article_loop.omniroute_catalog import resolve_selection, substitute, without_refused
 
 
-ROLE_IDS = (*runner.WORKER_ROLES, *runner.AMKL_REVIEW_ROLES)
+PRODUCERS = (*runner.WORKER_ROLES, *runner.EXTENSION_ROLES)
+ROLE_IDS = (*PRODUCERS, *runner.AMKL_REVIEW_ROLES)
 ROLE_GROUPS = {
     **{f"W1{i}": "S10 Estrut." for i in (1, 2, 3)},
     **{f"W2{i}": "S20 Verif.M" for i in (1, 2, 3)},
     **{f"W3{i}": "S30 Fortal." for i in (1, 2, 3)},
     **{f"W4{i}": "S40 Textual" for i in (1, 2, 3)},
     **{f"W5{i}": "S50 Format." for i in (1, 2, 3)},
+    **{f"W6{i}": "S60 Relac." for i in (1, 2, 3)},
+    **{f"W7{i}": "S70 Análise" for i in (1, 2, 3)},
     "juror-math": "Júri Cego",
     "juror-contrib": "Júri Cego",
     "juror-clarity": "Júri Cego",
@@ -48,7 +51,7 @@ ROLE_GROUPS = {
 }
 # Offline list, used only while the gateway cannot be read (ADR-128).
 CATALOG = Path("docs/examples/omniroute-terminal-models.json")
-SIDES = (runner.WORKER_ROLES, runner.AMKL_REVIEW_ROLES)
+SIDES = (PRODUCERS, runner.AMKL_REVIEW_ROLES)
 PRESET = Path("runtime/loop-primer-preset.json")
 API_KEY_ENV = "OMNIROUTE_API_KEY"
 _DOTENV_KEY = re.compile(r"^\s*(?:export[ \t]+)?OMNIROUTE_API_KEY[ \t]*=(.*)$")
@@ -56,6 +59,7 @@ STOP_LABELS = {
     "max_started_cycles": "limite de ciclos iniciados",
     "max_completed_cycles": "limite total de ciclos",
     "max_cycles_without_champion": "limite de ciclos sem champion",
+    "document_saturated": "texto saturado e expansões esgotadas",
 }
 
 
@@ -194,16 +198,22 @@ def ask_key(screen, existing=None, *, hint=""):
         notice(screen, "01  OmniRoute", ["Digite uma chave válida, sem espaços."])
 
 
+def with_extension_models(models):
+    """A selection made before ADR-138 names 19 roles; the six new ones follow their closest role."""
+    return {**{role: models[other] for role, other in runner.EXTENSION_MODEL_FALLBACK.items()}, **models}
+
+
 def load_preset(root):
     try:
         path = runner._contained(root, PRESET)
         preset = json.loads(_read_private_input(path, 4096))
         if (not isinstance(preset, dict) or set(preset) != {"models", "cycle_policy"}
-                or not isinstance(preset["models"], dict) or set(preset["models"]) != set(ROLE_IDS)):
+                or not isinstance(preset["models"], dict)
+                or not set(ROLE_IDS) - set(runner.EXTENSION_ROLES) <= set(preset["models"]) <= set(ROLE_IDS)):
             raise ValueError("invalid preset")
         for model in preset["models"].values():
             luna_model_group(model)
-        return preset["models"], runner.CyclePolicy.from_document(preset["cycle_policy"])
+        return with_extension_models(preset["models"]), runner.CyclePolicy.from_document(preset["cycle_policy"])
     except (OSError, ValueError, runner.LocalCycleError):
         return {}, runner.CyclePolicy()
 
@@ -240,6 +250,17 @@ def maintenance_arguments(models):
     if model is None:
         return []
     return ["--maintenance"] if model == default else ["--maintenance", "--maintenance-model", model]
+
+
+def extension_arguments(options):
+    """ADR-138: both extensions are on unless the command line turns them off."""
+    arguments = [] if getattr(options, "no_dynamic_tasks", False) else ["--dynamic-tasks"]
+    if not getattr(options, "no_related_research", False):
+        arguments.append("--related-research")
+        for name in ("saturation_cycles", "max_expansions"):
+            if value := getattr(options, name, None):
+                arguments += ["--" + name.replace("_", "-"), str(value)]
+    return arguments
 
 
 def filter_models(models, query):
@@ -394,12 +415,12 @@ def pick_models(screen, models, choices, *, aliases=None, live=False, rejected=(
                 replaced.pop(role, None)
                 problem = ""
         elif key in ("p", "P", "a", "A"):
-            group = runner.WORKER_ROLES if key.lower() == "p" else runner.AMKL_REVIEW_ROLES
+            group = PRODUCERS if key.lower() == "p" else runner.AMKL_REVIEW_ROLES
             choices.update(dict.fromkeys(group, choices[role]))
             for item in group:
                 replaced.pop(item, None)
         elif key in ("\n", "\r", curses.KEY_ENTER):
-            production = {luna_model_group(choices[item]) for item in runner.WORKER_ROLES}
+            production = {luna_model_group(choices[item]) for item in PRODUCERS}
             review = {luna_model_group(choices[item]) for item in runner.AMKL_REVIEW_ROLES}
             if any(model in rejected for model in choices.values()):
                 problem = "Troque os modelos marcados como recusados."
@@ -676,6 +697,12 @@ def prepare_and_run(screen, arguments, key, total, without):
         summary.extend([f"Teto técnico    {frozen['max_calls']} chamadas · {frozen['max_tokens']} tokens",
                         f"Prazo técnico   {frozen['max_wall_seconds']} segundos"])
     summary.append(f"Tentativa       {attempt}")
+    departments = plan.get("execution", {}).get("departments", {})
+    if "S70" in departments:
+        summary.append("Tarefas         S70 analisa cada texto novo e os agentes podem pedir trabalho uns aos outros")
+    if "S60" in departments:
+        summary += ["Expansão        Com o texto saturado, S60 pesquisa assuntos relacionados",
+                    "                e envia consultas curtas a buscadores externos pelo OmniRoute"]
     if runner.maintenance_harness.authorized(plan):
         summary.append(f"Em caso de bloqueio, uma consulta a {plan['maintenance']['model']} pode usar 5 min de eventos.")
     for index, model in enumerate(sorted(set(plan.get("models", {}).values()))):
@@ -826,6 +853,8 @@ def start_run(screen, session):
             arguments += ["--context-limit", str(context_limit)]
         if concurrency := getattr(options, "concurrency", None):
             arguments += ["--concurrency", str(concurrency)]
+        if not session.manual:
+            arguments += extension_arguments(options)
         if options.formal_cooperation:
             arguments += ["--formal-cooperation", "--formal-revisions", "3"]
         if not getattr(options, "no_maintenance", False):
@@ -910,7 +939,7 @@ def wizard(screen, options):
         pass
     screen.keypad(True)
     root = runner.ROOT
-    defaults = json.loads((root / runner.LUNA_MODELS_FILE).read_bytes())
+    defaults = with_extension_models(json.loads((root / runner.LUNA_MODELS_FILE).read_bytes()))
     previous_models, previous_cycles = load_preset(root)
     session = Session(
         options, root, {role: previous_models.get(role, defaults[role]) for role in ROLE_IDS},
@@ -972,6 +1001,14 @@ def main(argv=None):
     parser.add_argument("--concurrency", type=runner._positive_cycle_count,
                         help="chamadas simultâneas por fase; 1 executa uma por vez (padrão: "
                              f"{runner.REVIEW_CONCURRENCY}, ADR-135)")
+    parser.add_argument("--no-dynamic-tasks", action="store_true",
+                        help="sem a análise de S70 e sem tarefas entre agentes (ADR-138)")
+    parser.add_argument("--no-related-research", action="store_true",
+                        help="sem a expansão de S60 por assuntos relacionados; nenhuma consulta externa (ADR-138)")
+    parser.add_argument("--saturation-cycles", type=runner._positive_cycle_count,
+                        help="ciclos seguidos sem melhoria que saturam o texto (padrão: 2)")
+    parser.add_argument("--max-expansions", type=runner._positive_cycle_count,
+                        help="ciclos de expansão por run antes de parar (padrão: 2)")
     parser.add_argument("--watch", metavar="ATTEMPT_ID",
                         help="acompanhar em modo animado (somente leitura) uma tentativa existente")
     options = parser.parse_args(argv)

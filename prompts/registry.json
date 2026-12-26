@@ -22,7 +22,15 @@
     "W43": {"path": "immutable/W43.md", "sha256": "9f1226e98f3300f42d71b92798eb26270a194a990c476b526a227e71ed16186c"},
     "W51": {"path": "immutable/W51.md", "sha256": "652d63f13ad135e08c51e63d308dba36e5718fd2aaa26d9c70916e5ec93ddad1"},
     "W52": {"path": "immutable/W52.md", "sha256": "062a044e8c302ff8e3a1790e33e4c24148e2656048babf3eecc89fc97607f6cd"},
-    "W53": {"path": "immutable/W53.md", "sha256": "29394cc602e685c3bf2cd6912b367a756402e00b5834bcafd143c8170bbcbf8b"}
+    "W53": {"path": "immutable/W53.md", "sha256": "29394cc602e685c3bf2cd6912b367a756402e00b5834bcafd143c8170bbcbf8b"},
+    "S60": {"path": "immutable/S60.md", "sha256": "4c165d8b217e844361ecdbe3735b72ccbafa99867b1acae1dafc412aec1d569f"},
+    "S70": {"path": "immutable/S70.md", "sha256": "1deff272c25646e5020cdd922240eb441574f724c0c572aa78429195935777ad"},
+    "W61": {"path": "immutable/W61.md", "sha256": "5153036044cff10be8eb7d3a7de61ef1f6f209c588451cf3b05f460a45b35b2b"},
+    "W62": {"path": "immutable/W62.md", "sha256": "67c0be6e7317e083cb59430bfd0f0ce66d2d3415abcf4679b43cb3c59204089f"},
+    "W63": {"path": "immutable/W63.md", "sha256": "fef39b24cd01459f7e750608dc3dd3a86cda8f26e314165b7eb9bc9ec36e5067"},
+    "W71": {"path": "immutable/W71.md", "sha256": "6a83b70e94a36d34b04956d747b3da563d1d27cb87a2f6b3fa151db5b3e6401e"},
+    "W72": {"path": "immutable/W72.md", "sha256": "6140d043b7b027ac109b80a18edde2d9a651eb6837533dedd137ebed61d3de9f"},
+    "W73": {"path": "immutable/W73.md", "sha256": "26b6664ffaf8432e968e15fc81f9850267a65de7ebb26600042ad5b047b94560"}
   },
   "overlays": {
     "W11": {
