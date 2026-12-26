@@ -34,7 +34,7 @@ Instale o comando uma vez com `bash bin/install-loop-primer.sh`. O destino
 padrão é `~/.local/bin`, que precisa estar no `PATH`. Execute `loop-primer`
 em um terminal interativo. A tela pede a chave sem exibi-la, lê na porta 20128
 todos os modelos de texto que o OmniRoute oferece naquele momento, de qualquer
-provedor (com busca em `Espaço` e entrada manual em `M`) e permite alterar os 15 workers, os três jurados e o meta-revisor
+provedor (com busca em `Espaço` e entrada manual em `M`) e permite alterar os 21 workers (15 de base e 6 de extensão), os três jurados e o meta-revisor
 separadamente ou em lote (`P` para todos os workers, `A` para toda a avaliação).
 Após confirmar com `INICIAR`, a tela `06 Execução` exibe um esquema animado em
 tempo real com toda a topologia do sistema (M3 -> M00 -> 5 departamentos / 15
@@ -60,7 +60,41 @@ enunciados, referências, avisos do compilador ou dados do PDF, conforme o papel
 também os erros matemáticos que o júri citou na base atual. Edições de workers diferentes entram
 juntas quando os trechos não se sobrepõem
 ([ADR-137](decisions.md#adr-137--harness-dos-contratos-constatações-do-júri-e-fusão-por-trecho)).
-Nenhum papel pesquisa na internet.
+
+#### Tarefas novas e expansão do texto
+
+O terminal liga por padrão os dois departamentos de extensão do
+[ADR-138](decisions.md#adr-138--tarefas-dinâmicas-s70-e-expansão-por-assuntos-relacionados-s60):
+
+- **S70, tarefas dinâmicas.** Ao ler uma base nova, W71 (lacunas) e W72 (provas e cálculos) criam
+  tarefas ligadas a um trecho literal, com objetivo, papel e condição de aceite. O papel indicado recebe
+  a ordem no prompt. W73 fecha a tarefa quando o novo texto a cumpre.
+- **S60, assuntos relacionados.** Depois de dois ciclos quietos seguidos o texto é considerado saturado.
+  No ciclo seguinte, W61 propõe consultas, o LOOP pesquisa pelo OmniRoute, W62 escolhe os assuntos mais
+  próximos e W63 os acrescenta com citação. W21 e W22 precisam aprovar a proposta, e os gates e o júri
+  decidem como em qualquer ciclo.
+
+| Opção do terminal | Opção de `prepare` | Efeito |
+|---|---|---|
+| `--no-dynamic-tasks` | sem `--dynamic-tasks` | desliga S70 |
+| `--no-related-research` | sem `--related-research` | desliga S60 e a pesquisa |
+| `--saturation-cycles <N>` | igual | ciclos quietos seguidos que declaram o texto saturado (padrão 2) |
+| `--max-expansions <N>` | igual | ciclos de expansão antes de encerrar (padrão 2) |
+
+Em `prepare`, as duas extensões ficam desligadas se nada for informado. Um ciclo é quieto quando não
+promoveu, ou promoveu menos de 3% de mudança nas palavras, e não há tarefa aberta. O júri também precisa
+concordar: se a maioria aponta erro matemático no texto, dá menos de 3 em completude das provas ou
+prefere a candidata que foi recusada, o texto ainda não está completo e S60 espera. A run encerra com `document_saturated` quando satura de novo depois
+da última expansão. Isso quer dizer que os modelos não incorporaram mais nada, não que o texto esteja
+correto.
+
+Nenhum papel acessa a internet: só o LOOP pesquisa, e só no ciclo de expansão. Saem consultas de até
+160 caracteres, sem e-mail, URL, caminho ou trecho longo do manuscrito. Elas chegam a buscadores
+externos pelo OmniRoute; use `--no-related-research` se o tema do texto for confidencial.
+
+Os registros de cada ciclo ficam em `state/formal/<run>/cycles/c<ciclo>/` da tentativa:
+`dynamic-tasks.json`, `dynamic-task-results.json`, `related-evidence.json`, `related-selection.json` e
+`saturation.json`.
 
 O runner usa `runtime/model-dispatch/` para aguardar uma vaga do modelo
 antes da admissão. Cada modelo tem tantas vagas quanto o limite da tentativa.
@@ -219,7 +253,8 @@ runner nem escrever na árvore da tentativa.
 ### Preparação por argumentos
 
 Para uma nova tentativa, preencha o [JSON de modelos Luna](examples/luna-models.json)
-com um ID `chatgpt/<modelo>` para cada um dos 19 papéis. Use um host Linux
+com um ID `chatgpt/<modelo>` para cada um dos 19 papéis de base. Os seis papéis de
+extensão (W61 a W63 e W71 a W73) são opcionais e, sem eles, usam os modelos de W31 a W33. Use um host Linux
 com OmniRoute em `127.0.0.1:20128`, pdfLaTeX, Poppler e os comandos
 `unshare`, `ip` e `setpriv`. Forneça `OMNIROUTE_API_KEY` no ambiente
 do processo pelo seu meio local de credenciais. Execute a partir da raiz

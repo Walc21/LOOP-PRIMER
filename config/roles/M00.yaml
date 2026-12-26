@@ -11,6 +11,8 @@ children_ids:
   - S30
   - S40
   - S50
+  - S60
+  - S70
 responsibility: Planejar ciclos, sintetizar propostas e aplicar decisões canônicas.
 allowed_activation_modes:
   - RUN

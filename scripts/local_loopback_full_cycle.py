@@ -59,12 +59,14 @@ from article_loop.blackboard import Blackboard, Impact
 from article_loop.claim_revalidation import require_claims, revalidate_claims
 from article_loop.budget import BudgetError, BudgetLedger, MAX_EXPLICIT_WALL_EXTENSIONS, RunAuthorization
 from article_loop.control_center import run_detail
+from article_loop.cycle_extensions import CycleExtensions
 from article_loop.cycle_progress import CyclePolicy, CycleProgress
 from article_loop.delivery import verify_delivery
 from article_loop.diagnosis import diagnose_cycle
 from article_loop.evaluation import evaluate_candidate
 from article_loop.execution import DualExecutionAdapter, DualExecutionController, ExecutionPolicy
 from article_loop.prejury_feedback import PreJuryFeedback, pending as pending_prejury_returns, submit_reply
+from article_loop.extensions import POLICY_PATH as EXTENSIONS_PATH, ExtensionPolicy, load as load_extensions
 from article_loop.finalization import TransactionalFinalizer
 from article_loop.gateway_evidence import LUNA_20128_ENDPOINT, luna_model_group, omniroute_reported_provider
 from article_loop.inference import (
@@ -85,7 +87,7 @@ from article_loop.observability import StructuredLogger
 from article_loop.m6_smoke import CONTEXT_OVERHEAD_TOKENS, REQUEST_BYTES_PER_TOKEN, REQUEST_TOKEN_SAFETY_MULTIPLIER
 from article_loop.ingestion import IngestionError, ingest, ingest_legacy_pdf
 from article_loop.latex_source import MAX_TEX_BYTES, TEX_INPUT, checked_text, copies, require_single_input
-from article_loop.activation import CHILDREN
+from article_loop.activation import ALL_CHILDREN, DEPARTMENTS, EXTENSION_CHILDREN, EXTENSION_ROLES, WORKER_ROLES
 from article_loop.orchestrator import Orchestrator
 from article_loop.policy import decide
 from article_loop.role_harness import RoleHarness
@@ -120,8 +122,6 @@ MAX_REVIEW_CONCURRENCY = 8
 CONTEXT_LIMIT = 16_384
 SAFE_ATTEMPT = re.compile(r"attempt-[0-9a-f-]{36}\Z")
 SAFE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
-WORKER_ROLES = tuple(f"W{department}{worker}" for department in range(1, 6) for worker in range(1, 4))
-DEPARTMENTS = tuple(f"S{department}0" for department in range(1, 6))
 LUNA_PROFILE = Path("docs/examples/amkl-inference-omniroute-luna-direct.yaml")
 LUNA_MODELS_FILE = Path("docs/examples/luna-models.json")
 CYCLE_PROGRESS = Path("cycle-progress.json")
@@ -551,7 +551,8 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
                juror_context_32k: str | None = None, *,
                max_calls: int = MAX_CALLS, max_cycles: int | None = 1,
                cycle_limits: Mapping[str, int | None] | None = None,
-               selection: tuple[dict[str, Any], dict[str, Any]] | None = None) -> tuple[str, str]:
+               selection: tuple[dict[str, Any], dict[str, Any]] | None = None,
+               departments: tuple[str, ...] = DEPARTMENTS) -> tuple[str, str]:
     config_path = _contained(attempt, Path("config/budgets.yaml"))
     try:
         config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -569,7 +570,7 @@ def _configure(attempt: Path, producer_model: str | None, juror_model: str | Non
     }
     config["execution"] = {
         "schema_version": "1.0.0", "enabled": True, "mode": "dual",
-        "departments": {department: "routed" for department in DEPARTMENTS},
+        "departments": {department: "routed" for department in departments},
     }
     config["privacy"] = {"schema_version": "1.0.0", "remote_content_mode": "deny_remote"}
     config["authorization"] = {
@@ -671,7 +672,17 @@ def _load_inference_selection(path: Path, *, direct_start: bool = False):
         raise LocalCycleError("AMKL inference selection is invalid") from error
 
 
-def _load_luna_models(path: Path):
+def _extension_departments(policy: ExtensionPolicy | None) -> tuple[str, ...]:
+    if policy is None:
+        return ()
+    return (*(("S60",) if policy.related_research else ()), *(("S70",) if policy.dynamic_tasks else ()))
+
+
+# ADR-138: a selection without the six optional roles uses the closest fixed role.
+EXTENSION_MODEL_FALLBACK = {"W61": "W32", "W62": "W33", "W63": "W31", "W71": "W32", "W72": "W31", "W73": "W33"}
+
+
+def _load_luna_models(path: Path, *, extensions: bool = False):
     def unique_roles(pairs):
         fields = dict(pairs)
         if len(fields) != len(pairs):
@@ -691,15 +702,21 @@ def _load_luna_models(path: Path):
         selection = json.loads(content, object_pairs_hook=unique_roles)
     except (OSError, ValueError) as error:
         raise LocalCycleError("Luna models JSON is unreadable or invalid") from error
-    if not isinstance(selection, dict) or set(selection) != {*WORKER_ROLES, *AMKL_REVIEW_ROLES}:
-        raise LocalCycleError("Luna models JSON requires one model for each of the 19 roles")
+    required = {*WORKER_ROLES, *AMKL_REVIEW_ROLES}
+    if not isinstance(selection, dict) or not required <= set(selection) <= {*required, *EXTENSION_ROLES}:
+        raise LocalCycleError("Luna models JSON requires one model for each of the 19 roles; "
+                              "W61-W63 and W71-W73 are optional")
 
     try:
         profile = yaml.safe_load((ROOT / LUNA_PROFILE).read_bytes())
         templates, original_roles = profile["targets"], profile["roles"]
+        if extensions:
+            original_roles = {**original_roles, **{role: original_roles[other]
+                                                   for role, other in EXTENSION_MODEL_FALLBACK.items()}}
+            profile["remote_context_roles"] = sorted({*profile["remote_context_roles"], *EXTENSION_ROLES})
         targets, routes, target_by_model = {}, {}, {}
         for role in original_roles:
-            model = selection[role]
+            model = selection.get(role) or selection[EXTENSION_MODEL_FALLBACK[role]]
             try:
                 group = luna_model_group(model)
             except ValueError as error:
@@ -831,6 +848,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             w33_proof_support: Path | None = None,
             skip_luna_catalog: bool = False, context_only: bool = False, context_limit: int | None = None,
             concurrency: int | None = None,
+            extensions: ExtensionPolicy | None = None,
             maintenance: bool = False,
             maintenance_model: str | None = None,
             maintenance_from: str | None = None, _legacy_pdf: bool = False) -> dict[str, Any]:
@@ -844,6 +862,10 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
     if type(context_only) is not bool or context_only and (
             not configured_input or experiment_registration is not None or formal_revisions):
         raise LocalCycleError("context-only execution requires a standalone generation attempt without formal retries")
+    if extensions is not None and (type(extensions) is not ExtensionPolicy or not extensions.enabled
+                                   or not context_only or luna_models is None or amkl_config is not None):
+        raise LocalCycleError("dynamic tasks and related research require a --context-only TeX review "
+                              "with a Luna models JSON")
     if context_limit is not None and not context_only:
         raise LocalCycleError("explicit context limit requires --context-only")
     overlaps = context_only and amkl_config is None and not capture_raw_responses
@@ -867,7 +889,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
         if ((amkl_config is None) != (math_policy is None)
                 or any(model is not None for model in models)):
             raise LocalCycleError("configured inference accepts either standalone LaTeX review or explicit AMKL and math policies")
-        selection = (_load_luna_models(luna_models) if luna_models is not None
+        selection = (_load_luna_models(luna_models, extensions=extensions is not None) if luna_models is not None
                      else _load_inference_selection(inference_config, direct_start=True))
         if context_only:
             reported = {}
@@ -1043,6 +1065,11 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
                     gate["verifier_version"] = REVIEW_GATE_VERSION
             gate_bytes = yaml.safe_dump(document, allow_unicode=True, sort_keys=False).encode()
             _atomic_config(gate_config, gate_bytes)
+        frozen_extensions = staging / EXTENSIONS_PATH
+        if frozen_extensions.exists() or frozen_extensions.is_symlink():
+            raise LocalCycleError("pass the extension policy explicitly for an isolated attempt")
+        if extensions is not None:
+            _atomic_json(frozen_extensions, extensions.document())
         shutil.copytree(ROOT / "prompts", staging / "prompts")
         if selection is not None and "generation" in selection[0]:
             routing, scope = selection
@@ -1069,6 +1096,7 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             staging, producer_model, juror_model, approval_reference,
             producer_context_32k, juror_context_32k,
             max_calls=max_calls, max_cycles=amkl_cycles, selection=selection, cycle_limits=cycle_limits,
+            departments=(*DEPARTMENTS, *_extension_departments(extensions)),
         )
         planned_models = {"producer": producer_model, "juror_meta": juror_model}
         if producer_context_32k is not None:
@@ -1117,6 +1145,9 @@ def prepare(*, producer_model: str | None = None, juror_model: str | None = None
             plan["cycle_policy"] = asdict(cycle_policy)
             plan["limits"]["max_calls"] = cycle_limits["max_calls"]
         plan["prejury_returns"] = True
+        if extensions is not None:
+            plan["extensions_sha256"] = _hash_bytes(frozen_extensions.read_bytes())
+            plan["execution"]["departments"].update(dict.fromkeys(_extension_departments(extensions), "routed"))
         if maintenance:
             plan["maintenance"] = maintenance_policy
         if selection is not None:
@@ -1277,6 +1308,21 @@ def _validate_frozen_generation_budget(plan_limits, budget, overrides, *, unboun
         raise LocalCycleError("generation budget differs from the frozen plan")
 
 
+def _frozen_extensions(attempt: Path, plan: Mapping[str, Any]) -> ExtensionPolicy | None:
+    path = _contained(attempt, EXTENSIONS_PATH)
+    if (path.exists() or path.is_symlink()) != ("extensions_sha256" in plan):
+        raise LocalCycleError("extension policy presence differs from the frozen plan")
+    if "extensions_sha256" not in plan:
+        return None
+    _regular(path, label="extension policy")
+    if _hash_bytes(path.read_bytes()) != plan["extensions_sha256"]:
+        raise LocalCycleError("extension policy differs from the frozen plan")
+    try:
+        return load_extensions(attempt)
+    except IntegrityError as error:
+        raise LocalCycleError(str(error)) from error
+
+
 def preflight(attempt_id: str) -> dict[str, Any]:
     attempt = _attempt_dir(attempt_id)
     plan = _read_plan(attempt)
@@ -1330,6 +1376,9 @@ def preflight(attempt_id: str) -> dict[str, Any]:
             if not plan.get("formal_cooperation"):
                 raise LocalCycleError(f"{role} proof support requires frozen formal cooperation")
             supports[role] = support
+    extensions = _frozen_extensions(attempt, plan)
+    if extensions is not None and (not manuscript_review or not context_only):
+        raise LocalCycleError("extensions apply only to a context-only TeX review")
     if "implementation_sha256" in plan and plan["implementation_sha256"] != _implementation_sha256():
         raise LocalCycleError("executed code differs from the code bound to the plan")
     config = _contained(attempt, Path("config/budgets.yaml"))
@@ -1369,7 +1418,8 @@ def preflight(attempt_id: str) -> dict[str, Any]:
         raise LocalCycleError("invalid frozen Luna catalog policy")
     policy = ExecutionPolicy.from_project(attempt)
     if (registry.policy_hash != plan.get("routing_policy_sha256") or not registry.enabled
-            or any(policy.layer(department) != "routed" for department in DEPARTMENTS)
+            or any(policy.layer(department) != "routed"
+                   for department in (*DEPARTMENTS, *_extension_departments(extensions)))
             or registry.observe_cost_only != direct_start):
         raise LocalCycleError("attempt routing differs from plan")
     budget = yaml.safe_load(config.read_bytes())["budget"]
@@ -1511,7 +1561,8 @@ def _activation_inputs(root: Path, run_id: str, base_hash: str, *, synthetic_art
             roles=("W22",) if synthetic_article else WORKER_ROLES, severity=1,
         )
     planner = ActivationPlanner(PlanningLimits(
-        max_active_per_cycle=21, max_active_per_department=4,
+        # 21 base roles and at most one extension department of four.
+        max_active_per_cycle=25, max_active_per_department=4,
         max_children_per_manager=3, max_active_per_role=1,
         max_wall_time_seconds=MAX_WALL_SECONDS, max_estimated_tokens=20_000,
         freeze_dependency_cycles=2,
@@ -2252,7 +2303,9 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
         feedback = PreJuryFeedback(attempt, feedback_guard) if plan.get("prejury_returns") is True else None
         handoff = plan.get("maintenance_handoff")
         controller = DualExecutionController(attempt, policy, registry, feedback=feedback, maintenance_handoff=handoff)
-        harness = RoleHarness(attempt) if manuscript_review else None
+        extensions = CycleExtensions.from_project(attempt, run_id) if _frozen_extensions(attempt, plan) else None
+        harness = RoleHarness(attempt, tasks=extensions and extensions.tasks,
+                              saturation=extensions and extensions.saturation) if manuscript_review else None
         prior_rejected_gates: tuple[str, ...] = ()
         cycle_ceiling = plan["limits"]["max_cycles"] if settings or manuscript_review else 1
         for cycle in (count() if cycle_ceiling is None else range(cycle_ceiling)):
@@ -2268,6 +2321,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             }
             if settings is None:
                 if manuscript_review:
+                    current_base_hash = state.get("base_hash")
                     if cycle:
                         from article_loop.amkl.operational import _champion
 
@@ -2285,7 +2339,11 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         prior_children = state["children_by_cycle"].get(str(cycle - 1), {})
                         roles.update(role for role, child in prior_children.items()
                                      if role.startswith("W") and child["status"] == "FAILED")
-                    activation = review_planner.plan(cycle_id=cycle, impact=replace(review_impact, roles=tuple(sorted(roles))))
+                    extra_roles = {}
+                    if extensions is not None:
+                        roles, extra_roles = extensions.plan(current_base_hash, roles)
+                    activation = review_planner.plan(cycle_id=cycle, extensions=extra_roles,
+                                                     impact=replace(review_impact, roles=tuple(sorted(roles))))
                     activation.write_activation_map(attempt / "state/blackboard" / run_id / f"activation-c{cycle:04d}.json")
                 state = asyncio.run(orchestrator.run_cycle(run_id=run_id, cycle_id=cycle, allow_test_doubles=False))
                 if state["paused"]:
@@ -2312,13 +2370,26 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         extra_context=harness.context if harness is not None else None))
 
                 overlap = manuscript_review and lanes.width > 1
+                worker_status = lambda: asyncio.run(orchestrator.status(run_id))  # noqa: E731
+                assigned = None
+                if extensions is not None:
+                    assigned = extensions.idle
+                    if "S70" in state["activation"]:
+                        guard()
+                        lanes.run([partial(run_workers, "S70", (role,)) for role in EXTENSION_CHILDREN["S70"]
+                                   if state["activation"][role] != "FREEZE"])
+                    extensions.assign(orchestrator, worker_status(), champion)
+                    if extensions.expanding:
+                        guard()
+                        extensions.expand(orchestrator, worker_status, champion,
+                                          lambda role, output: run_workers("S60", (role,), output))
                 if overlap:
                     # No worker of a phase reads another's answer, so only their waits overlap.
                     guard()
                     state = asyncio.run(orchestrator.status(run_id))
-                    lanes.run([partial(run_workers, department, (role,)) for department in producers
+                    lanes.run([partial(run_workers, department, (role,), assigned) for department in producers
                                if state["activation"][department] != "FREEZE"
-                               for role in CHILDREN[department] if state["activation"].get(role) != "FREEZE"])
+                               for role in ALL_CHILDREN[department] if state["activation"].get(role) != "FREEZE"])
                     del schedule[:len(producers)]
 
                 for department, workers in schedule:
@@ -2327,8 +2398,9 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                         return _read_plan(attempt) | {"run_id": run_id, "status": "paused"}
                     guard()
                     state = asyncio.run(orchestrator.status(run_id))
-                    local_output = None
+                    local_output = assigned
                     if workers == REVIEWERS:
+                        local_output = None
                         view = freeze_requests(orchestrator, state, champion_path)
                         if manuscript_review and not view["requests"]:
                             local_output = skip_empty_review
@@ -2441,6 +2513,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
                 controller.prior_rejected_gates = prior_rejected_gates
                 record_timing(outcome)
                 metrics = progress.reject(cycle, rejection)
+                if extensions is not None:
+                    metrics["stop_reasons"] += extensions.finish(orchestrator, state, "CANDIDATE_REJECTED", champion)
                 publish_cycle_progress(outcome, metrics)
                 if metrics["stop_reasons"]:
                     break
@@ -2508,6 +2582,8 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
             prior_rejected_gates = controller.prior_rejected_gates = ()
             if progress is not None:
                 metrics = progress.finish(cycle, outcome)
+                if extensions is not None:
+                    metrics["stop_reasons"] += extensions.finish(orchestrator, state, outcome["action"], champion)
                 publish_cycle_progress(outcome, metrics)
                 if metrics["stop_reasons"]:
                     break
@@ -2541,7 +2617,7 @@ def _run(attempt, plan, settings, parsed_deadline, deadline, synthetic_article):
 
 def _configured_review(attempt, runtime, cycle, scope, *, formal_evidence=None, extra_judgment: bool = False):
     registry = runtime.registry
-    producers = tuple(sorted({scope["roles"][role] for role in WORKER_ROLES}))
+    producers = tuple(sorted({target for role, target in scope["roles"].items() if role not in AMKL_REVIEW_ROLES}))
     producer_scope = ({"producer_target": producers[0]} if len(producers) == 1
                       else {"producer_targets": producers})
     adapters, families = {}, {}
@@ -2729,6 +2805,20 @@ def formalize_albert(tex: Path, output: Path, location: Path, *, certify: bool) 
     return {"status": result, "directory": str(output), "artifacts": sorted(artifacts)}
 
 
+def extension_policy(dynamic_tasks: bool, related_research: bool, saturation_cycles: int | None = None,
+                     max_expansions: int | None = None) -> ExtensionPolicy | None:
+    limits = {name: value for name, value in (("saturation_cycles", saturation_cycles),
+                                              ("max_expansions", max_expansions)) if value is not None}
+    if limits and not related_research:
+        raise LocalCycleError("saturation limits require related research")
+    if not dynamic_tasks and not related_research:
+        return None
+    try:
+        return ExtensionPolicy(dynamic_tasks=dynamic_tasks, related_research=related_research, **limits)
+    except ValueError as error:
+        raise LocalCycleError(str(error)) from error
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -2772,6 +2862,15 @@ def main(argv: list[str] | None = None) -> int:
     prepared.add_argument("--concurrency", type=_positive_cycle_count,
                           help="Calls that may overlap in a --context-only TeX review "
                                f"(default {REVIEW_CONCURRENCY}; 1 runs them one by one).")
+    prepared.add_argument("--dynamic-tasks", action="store_true",
+                          help="S70 reads each new text and agents may ask others for work (ADR-138).")
+    prepared.add_argument("--related-research", action="store_true",
+                          help="When the text is saturated, S60 searches related subjects through OmniRoute "
+                               "and proposes the closest ones; short queries leave the machine.")
+    prepared.add_argument("--saturation-cycles", type=_positive_cycle_count,
+                          help="quiet cycles in a row that saturate the text (default 2; requires --related-research)")
+    prepared.add_argument("--max-expansions", type=_positive_cycle_count,
+                          help="expansion cycles per run before stopping (default 2; requires --related-research)")
     prepared.add_argument("--maintenance", action="store_true", help="autorizar um diagnóstico se o ciclo bloquear")
     prepared.add_argument("--maintenance-model", help="modelo do diagnóstico (padrão: GPT-6.1 Terra)")
     prepared.add_argument("--maintenance-from", help="retomar uma devolução em uma nova tentativa com a mesma fonte")
@@ -2824,6 +2923,8 @@ def main(argv: list[str] | None = None) -> int:
                 context_only=args.context_only,
                 context_limit=args.context_limit,
                 concurrency=args.concurrency,
+                extensions=extension_policy(args.dynamic_tasks, args.related_research,
+                                            args.saturation_cycles, args.max_expansions),
                 maintenance=args.maintenance,
                 maintenance_model=args.maintenance_model,
                 maintenance_from=args.maintenance_from,

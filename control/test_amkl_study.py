@@ -209,8 +209,10 @@ class MaterialStudyTests(unittest.TestCase):
             claim, = Blackboard(attempt).claims(request.run_id)
             context = request.prompt.split("# Materialized authorized context\n", 1)[1]
             context = json.loads(context.split("\n\n# Routed model output contract", 1)[0])
-            formal = next((json.loads(item["text"]) for item in context["items"]
-                           if item["locator"].startswith("readonly:amkl:")), {})
+            # Several items share this prefix and their order follows content hashes.
+            views = [json.loads(item["text"]) for item in context["items"]
+                     if item["locator"].startswith("readonly:amkl:") and item["text"].startswith("{")]
+            formal = next((view for view in views if "extracts" in view), views[0] if views else {})
             evidence = ["page:1"]
             if role == "W31":
                 name, proof = _PROOFS[problem]
@@ -310,11 +312,11 @@ class MaterialStudyTests(unittest.TestCase):
         for target in self.selection["targets"].values():
             target["context_limit"] = 65_536
         self.selection["generation"] = {
-            "max_input_tokens": 32_000, "max_output_tokens": 1000,
+            "max_input_tokens": 36_000, "max_output_tokens": 1000,
             "role_max_output_tokens": {"W31": 800, "juror-math": 600, "meta-reviewer": 500},
         }
         self.selection["generation_budget"] = {
-            name: 750_000 for name in ("total_tokens", "per_cycle_tokens", "per_model_tokens",
+            name: 850_000 for name in ("total_tokens", "per_cycle_tokens", "per_model_tokens",
                                       "per_department_tokens", "per_role_tokens")
         }
         paths = []

@@ -69,6 +69,12 @@ DEPARTMENTS = (
     ("S50", "Formatação", ("W51", "W52", "W53")),
 )
 
+# ADR-138: shown only in the cycles that use them.
+EXTENSION_DEPARTMENTS = (
+    ("S70", "análise do documento", ("W71", "W72", "W73")),
+    ("S60", "assuntos relacionados", ("W61", "W62", "W63")),
+)
+
 ROLE_SHORT_DESC = {
     "W11": "Resumo/Intro",
     "W12": "Arq. Lógica",
@@ -85,6 +91,12 @@ ROLE_SHORT_DESC = {
     "W51": "LaTeX/Refs",
     "W52": "Eq./Fig./Tab",
     "W53": "Conf. PDF",
+    "W61": "Cartografia",
+    "W62": "Curadoria",
+    "W63": "Integração",
+    "W71": "Lacunas",
+    "W72": "Obrigações",
+    "W73": "Fechamento",
     "juror-math": "Jurado Mat.",
     "juror-contrib": "Jurado Contr.",
     "juror-clarity": "Jurado Clar.",
@@ -311,7 +323,7 @@ def _stage_map_for_cycle(record: CycleRecord, *, is_running: bool, cycle_limit: 
         active = "departments"
         stages["departments"] = "active"
     elif current == "DEPARTMENTS_RUNNING":
-        if len(record.departments) >= 5 and record.in_flight_role is None:
+        if len(record.departments) >= _packages(record) and record.in_flight_role is None:
             active = "synthesis"
             stages["synthesis"] = "active"
         else:
@@ -718,7 +730,7 @@ def _describe_doc_location(cycle: CycleRecord, active_stage: str, loop_returning
             return f"{cycle.in_flight_role} ({desc})", f"Inferência ativa · {model}" if model else "Inferência ativa"
         if cycle.waiting_role:
             return f"FILA {cycle.waiting_role}", f"Aguardando modelo {_short_model(cycle.waiting_model, 22)}"
-        return "DEPARTAMENTOS", f"{len(cycle.departments)}/5 pacotes departamentais"
+        return "DEPARTAMENTOS", f"{len(cycle.departments)}/{_packages(cycle)} pacotes departamentais"
     if active_stage == "jury":
         done_jury = sum(cycle.jury_counts.values())
         role = cycle.in_flight_role or _infer_active_jury_role(cycle.jury_counts)
@@ -782,6 +794,22 @@ def _worker_token(cycle: CycleRecord, role_id: str, spin: str) -> str:
     return f"·{role_id}"
 
 
+def _extensions(cycle: CycleRecord) -> tuple:
+    return tuple(item for item in EXTENSION_DEPARTMENTS if item[0] in cycle.activation)
+
+
+def _packages(cycle: CycleRecord) -> int:
+    """Department packets that the cycle delivers; an expansion freezes the other departments."""
+    if not _extensions(cycle):
+        return 5
+    return sum(role.startswith("S") and mode != "FREEZE" for role, mode in cycle.activation.items())
+
+
+def _extension_summary(cycle: CycleRecord, spin: str) -> str:
+    return "   ".join(f"{department} {title}: " + " ".join(_worker_token(cycle, role, spin) for role in roles)
+                      for department, title, roles in _extensions(cycle))
+
+
 def _dept_box_lines(dept_id: str, title: str, workers: tuple[str, ...],
                     cycle: CycleRecord, spin: str, box_w: int) -> list[str]:
     inner = box_w - 2
@@ -840,12 +868,12 @@ def _cycle_trail_line(rec: CycleRecord, *, is_active: bool, exec_status: str, sp
         style = "done_bold" if rec.decision == "PROMOTE" else "done"
         gate_txt = "Gates OK" if rec.gate_passed else "Gates"
         text = (f" {icon} C{rec.cycle_number:<2d} {action:<9} ({champ_str:<11})  "
-                f"{rec.calls_done:>2d} chamadas  {len(rec.departments)}/5 S  {gate_txt:<8}  {_fmt_duration(rec.wall_seconds)}")
+                f"{rec.calls_done:>2d} chamadas  {len(rec.departments)}/{_packages(rec)} S  {gate_txt:<8}  {_fmt_duration(rec.wall_seconds)}")
         return StyledLine(text, style)
     if rec.state == "CYCLE_REJECTED":
         failed = ",".join(rec.gate_failed_names[:2]) or "gate"
         text = (f" ✗ C{rec.cycle_number:<2d} {'REJEITADO':<9} ({rec.champion_before:<11})  "
-                f"{rec.calls_done:>2d} chamadas  {len(rec.departments)}/5 S  falha: {failed}")
+                f"{rec.calls_done:>2d} chamadas  {len(rec.departments)}/{_packages(rec)} S  falha: {failed}")
         return StyledLine(text, "error")
     marker = spin if (is_active and exec_status == "running") else "●"
     st_label = rec.state or "INICIANDO"
@@ -858,7 +886,7 @@ def _cycle_trail_line(rec: CycleRecord, *, is_active: bool, exec_status: str, sp
         extra = f"Júri {sum(rec.jury_counts.values())}/7"
     tag = "  ◄ DOC AQUI" if is_active and exec_status == "running" else ""
     text = (f" {marker} C{rec.cycle_number:<2d} {st_label:<19}  "
-            f"{rec.calls_done:>2d} chamadas  {len(rec.departments)}/5 S  {extra:<14}{tag}")
+            f"{rec.calls_done:>2d} chamadas  {len(rec.departments)}/{_packages(rec)} S  {extra:<14}{tag}")
     return StyledLine(text, "active" if is_active else "default")
 
 
@@ -938,6 +966,8 @@ def _render_compact(state: LiveState, cycle: CycleRecord, width: int, height: in
     )
     out.append(StyledLine("║ " + _fit(w_summary, inner) + " ║", "default"))
     out.append(StyledLine("║ " + _fit(w_summary2, inner) + " ║", "default"))
+    if extension := _extension_summary(cycle, spin):
+        out.append(StyledLine("║ " + _fit(extension, inner) + " ║", "default"))
     out.append(StyledLine("║ " + _fit(_jury_summary(cycle, state.active_stage, spin), inner) + " ║", "jury" if state.active_stage == "jury" else "default"))
     loop_banner = LOOP_FRAMES[tick % len(LOOP_FRAMES)] if state.loop_returning else "└──── retorno de loop (ciclo → próximo ciclo) ────┘"
     out.append(StyledLine("║ " + _fit(loop_banner, inner) + " ║", "doc" if state.loop_returning else "dim"))
@@ -1045,7 +1075,7 @@ def _render_wide(state: LiveState, cycle: CycleRecord, width: int, height: int,
         StyledLine("║ " + _fit(" " + d4[0] + " " + d5[0] + " " + t_top, inner) + " ║", "default"),
         StyledLine("║ " + _fit(" " + d4[1] + " " + d5[1] + " " + t_mid1, inner) + " ║", "doc" if state.execution_status == "running" else "default"),
         StyledLine("║ " + _fit(" " + d4[2] + " " + d5[2] + " " + t_bot, inner) + " ║", "default"),
-        StyledLine("║ " + _fit("   ↳ S30/S40 técnicos retornam p/ S20 · 5 pacotes S10..S50 ─▶ Síntese ─▶ Merge   " + t_l2.strip(), inner) + " ║", "dim"),
+        StyledLine("║ " + _fit("   ↳ " + (_extension_summary(cycle, spin) or "S30/S40 técnicos retornam p/ S20 · 5 pacotes S10..S50 ─▶ Síntese ─▶ Merge") + "   " + t_l2.strip(), inner) + " ║", "dim"),
         StyledLine("║ " + _fit(bot_flow, inner) + " ║", "jury" if state.active_stage == "jury" else "active" if state.active_stage in ("gates", "diagnosis", "decision", "finalize") else "default"),
         StyledLine("║ " + _fit(" " + _jury_summary(cycle, state.active_stage, spin), inner) + " ║", "jury" if state.active_stage == "jury" else "default"),
         StyledLine("║ " + _fit(" " + _gates_summary(cycle, state.active_stage, spin), inner) + " ║", "error" if cycle.gate_passed is False else "done" if cycle.gate_passed else "default"),

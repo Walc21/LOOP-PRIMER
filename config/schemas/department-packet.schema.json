@@ -10,7 +10,7 @@
     "packet_id": {"type": "string", "minLength": 1},
     "run_id": {"type": "string", "minLength": 1},
     "cycle_id": {"type": "integer", "minimum": 0},
-    "department_id": {"enum": ["S10", "S20", "S30", "S40", "S50"]},
+    "department_id": {"enum": ["S10", "S20", "S30", "S40", "S50", "S60", "S70"]},
     "base_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "proposal_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "unapproved_technical_proposal_ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},

@@ -1,0 +1,19 @@
+schema_version: "1.0.0"
+id: S60
+name: subgerente de expansão por assuntos relacionados
+kind: submanager
+department: expansão por assuntos relacionados
+rlm_depth: 1
+parent_id: M00
+children_ids:
+  - W61
+  - W62
+  - W63
+responsibility: Consolidar a expansão do manuscrito por assuntos relacionados.
+allowed_activation_modes:
+  - RUN
+  - CHECK
+  - SHIFT
+  - FREEZE
+produces_proposals_only: true
+writes_champion: false

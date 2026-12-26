@@ -26,6 +26,8 @@ ROLE_IDS = {
     "S40", "W41", "W42", "W43",
     "S50", "W51", "W52", "W53",
 }
+# ADR-138: departments that enter only the cycles that use them.
+EXTENSION_IDS = {"S60", "W61", "W62", "W63", "S70", "W71", "W72", "W73"}
 STATES = [
     "NEW", "INGESTED", "SOURCE_READY", "CYCLE_PLANNED",
     "DEPARTMENTS_RUNNING", "SYNTHESIS_READY", "CANDIDATE_BUILT",
@@ -103,21 +105,21 @@ class RoleCatalogTests(unittest.TestCase):
 
     def test_exact_ids_without_duplicates(self):
         ids = [role["id"] for role in self.roles]
-        self.assertEqual(len(ids), 21)
-        self.assertEqual(len(set(ids)), 21, "duplicate role IDs")
-        self.assertEqual(set(ids), ROLE_IDS)
-        self.assertEqual({path.stem for path in self.paths}, ROLE_IDS)
+        self.assertEqual(len(ids), 29)
+        self.assertEqual(len(set(ids)), 29, "duplicate role IDs")
+        self.assertEqual(set(ids), ROLE_IDS | EXTENSION_IDS)
+        self.assertEqual({path.stem for path in self.paths}, ROLE_IDS | EXTENSION_IDS)
 
-    def test_one_plus_five_plus_fifteen(self):
+    def test_one_manager_and_seven_departments_of_three(self):
         counts = Counter(role["kind"] for role in self.roles)
-        self.assertEqual(counts, {"manager": 1, "submanager": 5, "specialist": 15})
+        self.assertEqual(counts, {"manager": 1, "submanager": 7, "specialist": 21})
         depths = Counter(role["rlm_depth"] for role in self.roles)
-        self.assertEqual(depths, {0: 1, 1: 5, 2: 15})
+        self.assertEqual(depths, {0: 1, 1: 7, 2: 21})
 
     def test_parent_child_topology(self):
         manager = self.by_id["M00"]
         self.assertIsNone(manager["parent_id"])
-        self.assertEqual(len(manager["children_ids"]), 5)
+        self.assertEqual(len(manager["children_ids"]), 7)
         for role in self.roles:
             with self.subTest(role=role["id"]):
                 for child_id in role["children_ids"]:

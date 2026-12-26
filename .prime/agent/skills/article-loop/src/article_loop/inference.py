@@ -29,6 +29,7 @@ from .pure_cache import check_schema
 from .raw_response import RawResponses, capture_call
 from .schema_validation import is_rfc3339_datetime, validator
 from .budget import BudgetLedger
+from .extensions import FIELDS as EXTENSION_FIELDS
 from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
@@ -53,8 +54,8 @@ PAID_RUNTIME_READY = True
 PRIVACY_MODES = frozenset({"deny_remote", "scoped_remote", "full_remote"})
 ROLE_IDS = frozenset({
     "M00",
-    *{f"S{department}0" for department in range(1, 6)},
-    *{f"W{department}{worker}" for department in range(1, 6) for worker in range(1, 4)},
+    *{f"S{department}0" for department in range(1, 8)},
+    *{f"W{department}{worker}" for department in range(1, 8) for worker in range(1, 4)},
 })
 CAPABILITIES = frozenset({
     "language", "latex", "math_verification", "math_high_assurance",
@@ -543,9 +544,10 @@ class ModelRegistry:
         self.luna_local_generation = any(target.luna_local_generation for target in self.targets.values())
         self.luna_producer_targets: tuple[str, ...] = ()
         if self.luna_local_generation:
-            from .inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES
+            from .inference_providers import AMKL_REVIEW_ROLES, producer_roles
 
-            roles = {*AMKL_WORKER_ROLES, *AMKL_REVIEW_ROLES.values()}
+            workers = producer_roles(self.role_routes)
+            roles = {*workers, *AMKL_REVIEW_ROLES.values()}
             if (self.generation is None or self.generation["max_output_tokens"] != MAX_OUTPUT_TOKENS
                     or set(self.role_routes) != roles
                     or not all(target.enabled and target.luna_local_generation for target in self.targets.values())
@@ -555,7 +557,7 @@ class ModelRegistry:
                     or independence.get("mode", "independence_group") != "independence_group"
                     or not independence["jury_must_differ_from_producer_group"]):
                 raise InferenceConfigError("local generation control requires fixed Luna role routes and privacy scope")
-            producers = {self.role_routes[role]["targets"][0] for role in AMKL_WORKER_ROLES}
+            producers = {self.role_routes[role]["targets"][0] for role in workers}
             reviews = {self.role_routes[role]["targets"][0] for role in AMKL_REVIEW_ROLES.values()}
             if ({self.targets[key].independence_group for key in producers}
                     & {self.targets[key].independence_group for key in reviews}):
@@ -916,7 +918,7 @@ class InferenceRequest:
                 raise InferenceConfigError("evaluator identity or routing authority is invalid")
         elif self.role_id not in ROLE_IDS:
             raise InferenceConfigError("request role_id is invalid")
-        if self.department_id not in {"M00", *{f"S{item}0" for item in range(1, 6)}}:
+        if self.department_id not in {"M00", *{f"S{item}0" for item in range(1, 8)}}:
             raise InferenceConfigError("request department_id is invalid")
         if self.activation_mode not in {"RUN", "CHECK", "SHIFT", "FREEZE"}:
             raise InferenceConfigError("request activation_mode is invalid")
@@ -1179,6 +1181,7 @@ _NO_OP_ONLY_ROLES = frozenset(f"W{d}{n}" for d in range(1, 6) for n in range(1, 
 
 def agent_proposal_payload_schema(
     canonical_schema: Mapping[str, Any], *, lean_proofs: bool = False, no_op_only: bool = False,
+    extension_fields: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Project canonical constraints onto model-owned scientific fields only."""
     if not isinstance(canonical_schema, Mapping):
@@ -1202,15 +1205,17 @@ def agent_proposal_payload_schema(
     fields = set(properties)
     base = _AGENT_PROPOSAL_PROTOCOL_FIELDS | _AGENT_PROPOSAL_MODEL_FIELDS
     # Frozen attempts carry the earlier schema, which has no proof field.
-    optional = {_LEAN_PROOF_FIELD, "scope_reviews", "technical_reviews", "input_return"}
-    if fields - optional != base or lean_proofs and _LEAN_PROOF_FIELD not in fields:
+    optional = {_LEAN_PROOF_FIELD, "scope_reviews", "technical_reviews", "input_return", *EXTENSION_FIELDS}
+    if (fields - optional != base or lean_proofs and _LEAN_PROOF_FIELD not in fields
+            or not set(extension_fields) <= fields):
         raise InferenceIntegrityError("AgentProposal field ownership is incomplete")
     if any(not isinstance(properties[field], dict) or "$ref" in properties[field]
            for field in fields):
         raise InferenceIntegrityError("AgentProposal property is unsafe")
     if set(required) != base or any(not isinstance(field, str) for field in required):
         raise InferenceIntegrityError("AgentProposal required fields differ from ownership")
-    model_fields = _AGENT_PROPOSAL_MODEL_FIELDS | ({_LEAN_PROOF_FIELD} if lean_proofs else set())
+    model_fields = (_AGENT_PROPOSAL_MODEL_FIELDS | set(extension_fields)
+                    | ({_LEAN_PROOF_FIELD} if lean_proofs else set()))
     payload = {
         "$schema": schema.get("$schema"),
         "$id": "agent-proposal-payload.schema.json",
@@ -1408,7 +1413,7 @@ _EMPTY_DIFF = {"kind": "unified_diff", "patch": ""}
 
 
 def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None,
-                        manuscript_review: bool = False) -> None:
+                        manuscript_review: bool = False, localized: bool = False) -> None:
     patch = schema["properties"]["patch_or_operations"]
     variants = patch.get("oneOf", [])
     if not variants:  # Review or formal production under a no-op-only contract.
@@ -1418,7 +1423,7 @@ def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None,
     batch = operations["properties"]["operations"]
     batch["minItems"] = 0  # Compatibility at the model boundary only.
     localized_roles = {"W11", "W31", "W41", "W51"} if manuscript_review else {"W31", "W41"}
-    if latex_role in localized_roles:
+    if localized or latex_role in localized_roles:
         item = next(option for option in batch["items"]["oneOf"]
                     if option["properties"]["op"].get("const") == "replace_text")
         item["properties"]["target"] = {"const": "latex-source/paper.tex"}
@@ -1432,7 +1437,7 @@ def _worker_edit_schema(schema: dict[str, Any], *, latex_role: str | None,
 def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | None = None,
                                 cycle_id: int | None = None) -> dict[str, Any]:
     """The payload schema the validator applies to a role's model output."""
-    from . import albert
+    from . import albert, extensions
     from .gates import manuscript_review_enabled
     from .prejury_feedback import enabled
     from .technical_review import REVIEWERS, request_view
@@ -1442,19 +1447,24 @@ def agent_proposal_model_schema(root: str | Path, role_id: str, run_id: str | No
     proof_role = role_id in _LEAN_PROOF_ROLES and "lean_proofs" in canonical.get("properties", {})
     uses_albert = albert.configured(Path(root)) is not None if amkl else False
     manuscript_review = manuscript_review_enabled(Path(root))
+    extension = extensions.load(root)
     scientific = _scientific(root)
     technical_view = (request_view(root, run_id, cycle_id)
                       if role_id in REVIEWERS and run_id is not None and cycle_id is not None else None)
     technical_ids = [item["id"] for item in technical_view["requests"]] if technical_view else []
     schema = agent_proposal_payload_schema(
         canonical, lean_proofs=proof_role and amkl and not uses_albert,
-        no_op_only=(scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids),
+        no_op_only=((scientific and role_id in _NO_OP_ONLY_ROLES) or bool(technical_ids)
+                    or role_id in extensions.NO_FILE_OPERATIONS),
+        extension_fields=extensions.model_fields(extension, role_id),
     )
     if canonical.get("$comment") == _WORKER_EDIT_REVISION:
         _worker_edit_schema(
             schema,
             latex_role=role_id if uses_albert or manuscript_review else None,
             manuscript_review=manuscript_review,
+            # ADR-138: roles outside the core work on assigned passages, never on whole files.
+            localized=extension is not None and (extension.dynamic_tasks or role_id == "W63"),
         )
     properties = schema["properties"]
     for name in protocol_owned(root, role_id, run_id, cycle_id):
@@ -1573,15 +1583,44 @@ def shorten_explanation(value: Any, limit: Any) -> Any:
     return value[:limit - 1].rstrip() + "…"
 
 
+def _shorten_reasons(payload: dict[str, Any], properties: Mapping[str, Any], notes: list[str]) -> None:
+    """ADR-138: a review or a task is not lost because its explanation is a few characters too long."""
+    def shortened(entry: Any, node: Mapping[str, Any], names: tuple[str, ...]) -> Any:
+        if not isinstance(entry, dict):
+            return entry
+        limits = {name: node.get("properties", {}).get(name, {}).get("maxLength") for name in names}
+        return {key: shorten_explanation(value, limits.get(key)) for key, value in entry.items()}
+
+    found: dict[str, Any] = {}
+    reviews, node = payload.get("technical_reviews"), properties.get("technical_reviews", {})
+    if isinstance(reviews, dict):
+        found["technical_reviews"] = {
+            key: shortened(entry, node.get("properties", {}).get(key, {}), ("reason",))
+            for key, entry in reviews.items()}
+    for field, names in (("task_requests", ("goal", "acceptance")), ("related_topics", ("reason",))):
+        if isinstance(payload.get(field), list):
+            items = properties.get(field, {}).get("items", {})
+            found[field] = [shortened(entry, items, names) for entry in payload[field]]
+    for field, value in found.items():
+        if value != payload[field]:
+            payload[field] = value
+            notes.append(field)
+
+
 def _normalize_worker_payload(payload: dict[str, Any], schema: Mapping[str, Any], role_id: str,
                               notes: list[str]) -> None:
     """ADR-134: settle form defects that carry no scientific content, before validation.
 
-    Edits, scores, verdicts, claims and reviews are never touched: a defect there still
-    rejects the answer.
+    Edits, scores, verdicts and claims are never touched: a defect there still rejects the answer.
     """
     properties = schema["properties"]
+    _shorten_reasons(payload, properties, notes)
     patch = payload.get("patch_or_operations")
+    # ADR-138: added subject matter always goes to S20; this only raises the scrutiny.
+    if (role_id == "W63" and isinstance(patch, dict) and patch.get("kind") == "operations"
+            and isinstance(payload.get("risk"), dict) and payload["risk"].get("technical_effect_possible") is False):
+        payload["risk"] = {**payload["risk"], "technical_effect_possible": True}
+        notes.append("risk")
     if isinstance(patch, dict) and patch.get("kind") == "no_op":
         node = properties["patch_or_operations"]
         limit = next((option["properties"]["justification"].get("maxLength")

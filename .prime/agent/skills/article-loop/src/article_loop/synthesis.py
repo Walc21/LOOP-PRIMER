@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib, json, os, re, shutil, stat, tempfile, unicodedata
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
-from .activation import CHILDREN, DEPARTMENTS
+from .activation import ALL_CHILDREN as CHILDREN, EXTENSION_ROLES, departments_in
 import jsonschema
 from .prompts import PromptContractError, _schema_hash, validate_output
 from .pure_cache import once
@@ -232,7 +232,7 @@ def _proposal_order(proposals: Mapping[str, Mapping[str, Any]], rejections: dict
     return order
 
 
-_CONFLICT_PRIORITY = ("S20", "S30", "S10", "S40", "S50")
+_CONFLICT_PRIORITY = ("S20", "S30", "S10", "S40", "S50", "S60", "S70")
 
 
 def _conflict_order(proposals: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
@@ -295,6 +295,21 @@ def _replace_text(path: Path, operation: Mapping[str, Any]) -> str:
     return _replace_texts(path, [operation])
 
 
+def extension_defect(root: Path, run_id: str, proposal: Mapping[str, Any], champion: Path) -> str | None:
+    """ADR-138: extension roles may only insert cited text that rests on this cycle's frozen evidence."""
+    role = proposal["role_id"]
+    if role not in EXTENSION_ROLES or proposal["patch_or_operations"]["kind"] == "no_op":
+        return None
+    if role != "W63":
+        return "extension role cannot edit files"
+    from .related_research import expansion_sources, insertion_defect
+
+    path = _contained(champion, "latex-source/paper.tex", True)
+    _regular(path)
+    return insertion_defect(proposal, path.read_bytes().decode("utf-8"),
+                            expansion_sources(root, run_id, proposal["cycle_id"]))
+
+
 class M7Pipeline:
     """M7 only freezes, publishes, and records evidence; it has no M8 authority."""
     def __init__(self,root: str|Path,*,fault=None,origin: Path|None=None):
@@ -331,7 +346,7 @@ class M7Pipeline:
         application; it is never corrected or reinterpreted."""
         rejections=dict(rejections or {})
         packets=[]; packet_hashes={}; packet_receipts={}
-        for department in DEPARTMENTS:
+        for department in departments_in(receipts):
             packet,raw=_m6_receipt(self.root,run_id,receipts.get(department,{}),"department-packet.schema.json",sender=department,origin=self.origin)
             if packet.get("run_id")!=run_id or packet.get("department_id")!=department: raise SynthesisError("packet run or department differs")
             packets.append(packet); packet_hashes[department]=_sha(raw); packet_receipts[department]=dict(receipts[department])
@@ -365,12 +380,13 @@ class M7Pipeline:
         the caller passes it to :meth:`synthesize`.  Nothing is repaired."""
         draft=self.synthesize(receipts,run_id=run_id)
         rejected = {item["proposal_id"]: item["reason"] for item in draft["decision"]["rejected"]}
-        return {**rejected, **self._screen(self._frozen_proposals(draft), Path(champion))}
-    def _screen(self,proposals,champion: Path) -> dict[str,str]:
+        return {**rejected, **self._screen(self._frozen_proposals(draft), Path(champion), run_id)}
+    def _screen(self,proposals,champion: Path,run_id: str="") -> dict[str,str]:
         rejected={}; touched={}; scope=candidate_edit_scope(champion)
         scope["_existing"]=set(scope["existing"])
         for proposal in _conflict_order(proposals):
-            proposal_id=proposal["proposal_id"]; reason=self._screen_one(proposal,champion,scope,touched)
+            proposal_id=proposal["proposal_id"]
+            reason=extension_defect(self.root,run_id,proposal,champion) or self._screen_one(proposal,champion,scope,touched)
             if reason is None:
                 blocked=sorted(dep for dep in proposal["dependencies"] if dep in rejected)
                 if blocked: reason="depends on rejected proposal "+blocked[0]
@@ -503,7 +519,7 @@ class M7Pipeline:
             raise IntegrityError("champion content differs from its published manifest")
         if base_hash!=synthesis["base_hash"]: raise SynthesisError("wrong base")
         proposals=self._frozen_proposals(synthesis)
-        if self._screen(proposals,source): raise IntegrityError("frozen synthesis admits a proposal that screening rejects")
+        if self._screen(proposals,source,synthesis["run_id"]): raise IntegrityError("frozen synthesis admits a proposal that screening rejects")
         policy = load_policy(self.root)
         appendix_source = None
         if policy and policy.get("certified_appendix"):

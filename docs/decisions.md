@@ -5114,3 +5114,99 @@ manuscrito sem erro nem melhoria material continua terminando em empate, e isso 
 confirmar em uma run real que candidatas passam a ser promovidas.
 
 Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
+
+## ADR-138 — Tarefas dinâmicas (S70) e expansão por assuntos relacionados (S60)
+
+**Contexto.** O plano de um ciclo é fechado antes de qualquer leitura do manuscrito: seis workers
+trabalham sempre, e os outros nove só entram depois de uma falha de gate. Nenhum papel transforma o
+que encontrou no texto em trabalho para outro. Quando o texto já está bom, os ciclos seguintes
+terminam em empate, e a run para por um limite de contagem ou não para.
+
+A pesquisa que apoiou esta decisão está resumida em `docs/architecture.md`. Os resultados usados
+aqui: registro durável de pendências com ID estável e edição limitada por âncora (PaperJury,
+arXiv 2606.16322); obrigações com objetivo e condição de aceite (Eureka, 2608.19047); parada por
+mudança textual pequena em duas transições seguidas (Textual Relaxation, 2607.22653); conferência
+determinística de citações contra registros recuperados (CiteTracer, 2605.08583); e separação entre
+defeito de cálculo, conferível localmente, e defeito de argumento (SymCode, FaithSieve 2608.26310).
+
+**Decisão.**
+
+1. **Departamentos de extensão.** `S70` (W71 lacunas e objetivos, W72 obrigações de prova e cálculo,
+   W73 fechamento de tarefas) e `S60` (W61 cartografia, W62 curadoria, W63 integração) existem só no
+   mapa de ativação dos ciclos que os usam. Um mapa sem eles é idêntico ao de antes, e S10 a S50 não
+   mudam de composição. Valem na revisão direta de TeX com `--context-only`; o caminho AMKL, a
+   topologia de 19 papéis dele e os planos congelados não mudam.
+2. **Contrato de tarefa.** `AgentProposal` ganha `task_requests` (papel, trecho literal, objetivo e
+   aceite), `task_closures`, `research_queries` e `related_topics`, todos opcionais no schema canônico
+   e exigidos só de quem os produz. W71, W72 e os produtores podem pedir tarefas. O LOOP confere papel,
+   trecho literal, limites e repetição, dá um ID derivado do conteúdo e congela o registro do ciclo.
+3. **Execução das tarefas.** Com tarefas ligadas, os 15 workers ficam ativos. Quem está fora do núcleo
+   e não recebeu tarefa entrega um `no_op` local, sem chamada. Quem recebeu lê a ordem de serviço no
+   prompt. Uma tarefa fecha como `resolved` só com trecho literal do novo texto indicado pelo W73, como
+   `declined` se o destinatário respondeu `no_op`, ou como `exhausted` após duas entregas sem promoção.
+4. **Cálculo local.** `arithmetic.py` avalia igualdades numéricas do LaTeX com frações exatas e informa
+   `confere`, `não confere` ou nada quando não sabe ler a expressão. É fato para os workers de S20 e
+   S30, W63 e W72, não um gate, e não prova completude.
+5. **Texto saturado.** Um ciclo é quieto quando terminou sem promoção, ou com promoção que mudou menos
+   de 3% das palavras, e não há tarefa aberta. Além disso, a maioria das avaliações do ciclo não pode
+   dizer que o texto que ficou tem erro matemático, tem nota abaixo de 3 em `proof_completeness` ou é
+   pior que a candidata recusada: nesses casos ainda existe melhoria conhecida a incorporar. As duas
+   últimas condições vieram da primeira execução real, que deu como saturado um texto sem solução.
+   Dois ciclos quietos seguidos (`--saturation-cycles`) declaram o texto saturado. Uma candidata
+   reprovada em gate zera a contagem: não prova que o texto está completo.
+6. **Ciclo de expansão.** No ciclo seguinte ao texto saturado trabalham S60 e S20; os outros
+   departamentos ficam congelados. W61 propõe consultas curtas, o LOOP pesquisa, W62 escolhe os
+   assuntos, o LOOP fica com os mais próximos e W63 os insere. Uma promoção cria uma base nova e os
+   ciclos normais recomeçam. Sem promoção, o assunto é registrado e não volta. Depois de
+   `--max-expansions` ciclos de expansão (padrão 2), um novo estado saturado encerra a run com
+   `document_saturated`.
+7. **Pesquisa pelo gateway.** A busca usa `POST /v1/search` do OmniRoute em `127.0.0.1:20128`, a mesma
+   porta das inferências. O runner continua sem rota para fora. Saem só consultas de até 160 caracteres,
+   sem e-mail, URL ou caminho e sem trecho longo do manuscrito. A resposta é congelada com hash, só
+   aceita `https`, tem tamanho limitado e entra nos prompts como dado não confiável.
+8. **Proximidade e citação.** A ordem dos resultados combina a posição no provedor e a semelhança
+   léxica com o manuscrito. O W63 só insere texto: cada `match` precisa continuar inteiro dentro de
+   `value`. Toda URL e todo `\bibitem` novo precisa vir da evidência congelada, com a entrada escrita
+   pelo LOOP. A proposta do W63 é sempre técnica e só entra com as duas aprovações do S20.
+
+9. **Explicação longa não descarta trabalho.** O item 3 do ADR-134 passa a cortar também `reason` em
+   `technical_reviews` e `related_topics`, e `goal` e `acceptance` em `task_requests`. O veredito não é
+   tocado. Na segunda execução real, uma aprovação correta do W22 foi recusada por ter 1095 caracteres
+   em um limite de 1024, e com ela caiu a solução do W31.
+10. **Aviso de candidata preferida.** Quando a maioria do júri prefere uma candidata que não foi
+   promovida, os produtores do ciclo seguinte recebem as dimensões em que ela ficou pior, sem notas nem
+   autoria, e as citações do júri. A regra de promoção é a mesma.
+
+**O que não muda.** Júri cego, rubrica, gates, Pareto, STOP, orçamento, ordem de inferência, aprovação
+do S20 e regra de promoção. Nenhum papel escreve challenger ou champion. Os papéis de extensão nunca
+veem votos com autoria nem notas.
+
+**Configuração.** `prepare --dynamic-tasks --related-research` liga os dois, separadamente; a API de
+`prepare()` vem com ambos desligados. O terminal `loop-primer` vem com ambos ligados e aceita
+`--no-dynamic-tasks` e `--no-related-research`. A escolha fica em `config/extensions.json` da
+tentativa, com hash no plano, e a página de autorização informa que consultas curtas vão a buscadores
+externos. O JSON de modelos aceita os seis papéis novos; sem eles, usa os modelos de W31 a W33.
+
+**Custo aceito.** Um ciclo com base nova faz até duas chamadas a mais antes dos produtores, e cada
+tarefa entregue a um papel fora do núcleo custa uma chamada. Um ciclo de expansão faz no máximo cinco
+chamadas de worker.
+
+**Limites conhecidos.** Trechos de buscador não são a fonte completa: a revisão do S20 confere o que o
+texto afirma contra o trecho, não contra o artigo. "Saturado" quer dizer que este júri e estes modelos
+não incorporaram mais nada, não que o texto esteja correto ou completo.
+
+**Evidência.** Três execuções reais pelo OmniRoute em 2026-12-26, com o mesmo LaTeX de uma questão em
+aberto (triângulos retângulos inteiros de perímetro 2520):
+
+- `attempt-02ccb268`: primeira expansão real promovida, mas sobre um texto sem solução. Dela vieram as
+  duas condições novas do item 5. Interrompida pelo operador no ciclo 6.
+- `attempt-c3e282e8`: solução completa promovida no ciclo 1 e tarefas fechadas pelo W73 no ciclo 2. Dela
+  veio o item 9. Interrompida pelo operador no ciclo 2.
+- `attempt-3e849bb4`: completa e auditada, com `--saturation-cycles 1 --max-expansions 1`. Oito ciclos,
+  cinco promoções: a solução no ciclo 1, a expansão do S60 no ciclo 3, com duas fontes de periódico, e
+  ajustes nos ciclos 4 a 6, os dois primeiros com tarefas do S70. Encerrou com `document_saturated`.
+
+As 12 ternas, a área máxima 272160 e as contagens novas da expansão foram conferidas por força bruta
+fora do LOOP. Depois da última execução mudaram só o contrato do W63, para não citar no artigo a
+pesquisa que o originou, e a entrada bibliográfica de fontes cujo título é o próprio endereço. Essas duas
+mudanças têm teste offline, sem chamada real.

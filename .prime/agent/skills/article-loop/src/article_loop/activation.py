@@ -10,10 +10,10 @@ from typing import Any, Mapping, Sequence
 
 from .blackboard import Impact
 from .prompts import PromptContractError, validate_output
-
-
-DEPARTMENTS = ("S10", "S20", "S30", "S40", "S50")
-CHILDREN = {"S10": ("W11", "W12", "W13"), "S20": ("W21", "W22", "W23"), "S30": ("W31", "W32", "W33"), "S40": ("W41", "W42", "W43"), "S50": ("W51", "W52", "W53")}
+from .roles import (  # noqa: F401 - re-exported for the callers of M5
+    ALL_CHILDREN, ALL_DEPARTMENTS, CHILDREN, DEPARTMENTS, EXTENSION_CHILDREN, EXTENSION_ROLES, WORKER_ROLES,
+    departments_in,
+)
 
 
 class ActivationMode(StrEnum):
@@ -72,7 +72,7 @@ class ActivationPlanner:
     def __init__(self, limits: PlanningLimits = PlanningLimits()):
         self.limits = limits
 
-    def plan(self, *, cycle_id: int, impact: Impact, history: Mapping[str, Mapping[str, Any]] | None = None, finalization_requested: bool = False, plateau: bool = False, oscillation: bool = False, diagnostic: bool = False) -> ActivationPlan:
+    def plan(self, *, cycle_id: int, impact: Impact, history: Mapping[str, Mapping[str, Any]] | None = None, finalization_requested: bool = False, plateau: bool = False, oscillation: bool = False, diagnostic: bool = False, extensions: Mapping[str, Sequence[str]] | None = None) -> ActivationPlan:
         if cycle_id < 0:
             raise ValueError("cycle_id must be non-negative")
         history = history or {}
@@ -102,12 +102,23 @@ class ActivationPlanner:
         entries = [self._entry("M00", ActivationMode.RUN, "gerente geral obrigatório", impact)]
         for department in DEPARTMENTS:
             entries.extend(self._department_entries(department, targets, impact, history, plateau, oscillation, diagnostic, first_cycle=cycle_id == 0))
+        for department in EXTENSION_CHILDREN:
+            active = set((extensions or {}).get(department, ()))
+            if not active <= set(EXTENSION_CHILDREN[department]) or (department == "S60" and active and cycle_id == 0):
+                raise ValueError("invalid extension activation")
+            if active:
+                entries.append(self._entry(department, ActivationMode.RUN, "extensão do ciclo (ADR-138)", impact))
+                entries.extend(self._entry(role, ActivationMode.RUN if role in active else ActivationMode.FREEZE,
+                                           "extensão do ciclo (ADR-138)" if role in active else "sem trabalho no ciclo", impact)
+                               for role in EXTENSION_CHILDREN[department])
+        if set(extensions or {}) - set(EXTENSION_CHILDREN):
+            raise ValueError("unknown extension department")
         return self._within_limits(cycle_id, entries, mandatory)
 
     def _within_limits(self, cycle_id: int, entries: list[ActivationEntry], mandatory: set[str]) -> ActivationPlan:
         active = [entry for entry in entries if entry.mode is not ActivationMode.FREEZE]
-        counts = {department: sum(entry.mode is not ActivationMode.FREEZE for entry in entries if entry.role_id == department or entry.role_id in CHILDREN[department]) for department in DEPARTMENTS}
-        children = {department: sum(entry.mode is not ActivationMode.FREEZE for entry in entries if entry.role_id in CHILDREN[department]) for department in DEPARTMENTS}
+        counts = {department: sum(entry.mode is not ActivationMode.FREEZE for entry in entries if entry.role_id == department or entry.role_id in ALL_CHILDREN[department]) for department in ALL_DEPARTMENTS}
+        children = {department: sum(entry.mode is not ActivationMode.FREEZE for entry in entries if entry.role_id in ALL_CHILDREN[department]) for department in ALL_DEPARTMENTS}
         tokens = sum(entry.estimated_tokens for entry in active); wall = sum(entry.wall_time_seconds for entry in active)
         active_roles = {entry.role_id for entry in active}
         missing_mandatory = sorted(mandatory - active_roles)

@@ -44,9 +44,12 @@ Ver \ref{sec:modelo} e \cite{usada}.
 """
 
 
-def verdict(hashes, math, outcome="A", locators=("trecho",)):
-    return {"content_hashes": list(hashes), "correctness_math_pass": list(math), "outcome": outcome,
-            "evidence_locators": list(locators)}
+def verdict(hashes, math, outcome="A", locators=("trecho",), scores=({}, {})):
+    dimensions = dict.fromkeys(harness._DIMENSION_LABELS, 5)
+    return {"content_hashes": list(hashes), "correctness_math_pass": list(math),
+            "outcome": "tie" if outcome == "tie" else "winner",
+            "winner_neutral_id": None if outcome == "tie" else outcome,
+            "dimension_scores": [{**dimensions, **side} for side in scores], "evidence_locators": list(locators)}
 
 
 class FactTests(unittest.TestCase):
@@ -90,6 +93,16 @@ class FactTests(unittest.TestCase):
                          [("c0003", verdict(("outra", "nova"), (True, True), "tie"))]):
             self.assertEqual(harness.last_result(verdicts, "base"), [])
 
+    def test_a_preferred_candidate_that_was_not_promoted_says_where_it_lost(self):
+        preferred = verdict(("base", "nova"), (True, True), "B", ("prova o máximo",),
+                            ({"proof_completeness": 0}, {"format_integrity": 4}))
+        tie = verdict(("base", "nova"), (True, True), "tie", ("igual",))
+        found = harness.last_result([("c0002", preferred), ("c0002", preferred), ("c0002", tie)], "base")
+        self.assertIn("2 de 3 avaliações", found[0])
+        self.assertTrue(found[0].endswith("porque ficou pior em: integridade de formato."), found[0])
+        self.assertEqual(found[2:], ['- "prova o máximo"'])
+        self.assertFalse(any(char.isdigit() and char not in "23" for char in found[0]))  # No scores.
+
 
 class RoleHarnessTests(unittest.TestCase):
     def setUp(self):
@@ -114,7 +127,7 @@ class RoleHarnessTests(unittest.TestCase):
         self.assertEqual(texts["W41"], "")
         for role, text in texts.items():
             with self.subTest(role=role):
-                self.assertEqual("falta χ₀" in text and "Erros matemáticos" in text, role[:2] in {"W2", "W3"})
+                self.assertEqual("falta χ₀" in text and "Erros matemáticos" in text, role[:2] in {"W2", "W3"} or role in {"W71", "W72"})
                 self.assertEqual("deram empate" in text, role in {"W11", "W13"})
                 self.assertEqual("COMPILADOR" in text, role[:2] == "W5")
                 self.assertEqual("PDF" in text.splitlines(), role == "W53")

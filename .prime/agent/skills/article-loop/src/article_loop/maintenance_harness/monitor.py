@@ -24,7 +24,7 @@ from .transport import MODEL, diagnose
 
 _WINDOW = 300
 _DIRECTORY = "state/maintenance"
-_WORKER = re.compile(r"W[1-5][1-3]")
+_WORKER = re.compile(r"W[1-7][1-3]")
 _HASH = re.compile(r"[a-f0-9]{64}")
 _TEX = "latex-source/paper.tex"
 _GATE_IDS = frozenset({"latex_compile_safe", "render", "pdf_valid", "correctness_math",

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from .activation import CHILDREN, DEPARTMENTS
+from .activation import ALL_CHILDREN, CHILDREN, departments_in
 from .blackboard import Blackboard, BlackboardError
 from .evaluation import (
     DIMENSIONS,
@@ -186,6 +186,8 @@ _DEPARTMENT_DIMENSIONS = {
     "S30": ("scientific_contribution",),
     "S40": ("semantic_precision", "clarity"),
     "S50": ("format_integrity", "reproducibility"),
+    # ADR-138: an expansion is judged by what it adds; S70 edits nothing and owns no dimension.
+    "S60": ("scientific_contribution",),
 }
 
 _DEPARTMENT_PRIMARY_ROLE = {
@@ -194,6 +196,7 @@ _DEPARTMENT_PRIMARY_ROLE = {
     "S30": "W31",
     "S40": "W42",
     "S50": "W51",
+    "S60": "W63",
 }
 
 _ISSUE_SEVERITY = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
@@ -217,7 +220,8 @@ def _validate_activation_map(value: Mapping[str, Any], cycle_id: int) -> dict[st
             raise DiagnosisError(f"cycle c{cycle_id:04d} activation map identity is invalid")
         roles = result["roles"]
         role_ids = [entry.get("role_id") for entry in roles if isinstance(entry, Mapping)]
-        canonical_roles = {"M00", *DEPARTMENTS, *(role for children in CHILDREN.values() for role in children)}
+        canonical_roles = {"M00", *(role for department in departments_in(role_ids)
+                                    for role in (department, *ALL_CHILDREN[department]))}
         if (
             len(roles) != len(canonical_roles)
             or len(role_ids) != len(roles)
@@ -227,7 +231,7 @@ def _validate_activation_map(value: Mapping[str, Any], cycle_id: int) -> dict[st
             raise DiagnosisError(f"cycle c{cycle_id:04d} activation map roles are invalid")
         return result
     for role_id, entry in result.items():
-        if role_id not in {"M00", *DEPARTMENTS, *(role for children in CHILDREN.values() for role in children)}:
+        if role_id not in {"M00", *ALL_CHILDREN, *(role for children in ALL_CHILDREN.values() for role in children)}:
             raise DiagnosisError(f"cycle c{cycle_id:04d} activation map contains unknown role")
         if not isinstance(entry, Mapping) or entry.get("mode") not in {"RUN", "CHECK", "SHIFT", "FREEZE"}:
             raise DiagnosisError(f"cycle c{cycle_id:04d} activation map entry is invalid")
@@ -252,17 +256,16 @@ def _active_roles(activation_map: Mapping[str, Any] | None) -> set[str]:
 
 def _active_departments(record: CycleRecord) -> tuple[str, ...]:
     roles = _active_roles(record.activation_map)
-    return tuple(department for department in DEPARTMENTS if any(role in roles for role in CHILDREN[department]))
+    return tuple(department for department in _DEPARTMENT_DIMENSIONS
+                 if any(role in roles for role in ALL_CHILDREN[department]))
 
 
 def _active_dimensions(record: CycleRecord) -> tuple[str, ...]:
-    active = set(_active_departments(record))
-    return tuple(
+    return tuple(dict.fromkeys(
         dimension
-        for department in DEPARTMENTS
-        if department in active
+        for department in _active_departments(record)
         for dimension in _DEPARTMENT_DIMENSIONS[department]
-    )
+    ))
 
 
 def _issue_severity_total(issues: Sequence[Mapping[str, Any]]) -> int:
@@ -651,7 +654,7 @@ def _classify_cycle_progress(
             # Map department to primary specialist role
             preferred_role = _DEPARTMENT_PRIMARY_ROLE[lowest_dept]
             focus_role = preferred_role if preferred_role in active_roles else next(
-                (role for role in CHILDREN[lowest_dept] if role in active_roles),
+                (role for role in ALL_CHILDREN[lowest_dept] if role in active_roles),
                 preferred_role,
             )
             return "LOCAL_PLATEAU", signals, "SHIFT", [lowest_dept, focus_role]

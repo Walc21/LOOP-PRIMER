@@ -2547,3 +2547,13 @@ Experimento encerrado para novas tentativas. A ordem vigente está no ADR-090.
 - Manter o relay de isolamento vivo no Ctrl+C para que as chamadas em voo terminem.
 - Validar offline com as tentativas guardadas e um ciclo simulado, sem inferência. Falta
   confirmar em uma run nova, autorizada pelo usuário.
+
+## ADR-138 — Tarefas dinâmicas (S70) e expansão por assuntos relacionados (S60)
+
+- Acrescentar S70 e S60 como departamentos de extensão, presentes só no mapa dos ciclos que os usam.
+- Validar e congelar tarefas pedidas pelos workers, entregá-las ao papel certo e registrar o fechamento.
+- Detectar texto saturado por evidência congelada e abrir um ciclo de expansão com pesquisa pelo
+  `/v1/search` do OmniRoute, citações conferidas e revisão obrigatória do S20.
+- Ligar ao runner, ao terminal, ao painel e ao acompanhamento, com opção de desligar.
+- Validar offline com backends simulados e a suíte completa. Depois, rodar com o OmniRoute no
+  manuscrito indicado pelo usuário, que autorizou essas chamadas, até uma promoção.

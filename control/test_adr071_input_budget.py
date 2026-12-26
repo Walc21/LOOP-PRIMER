@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 
 from article_loop.execution import DualExecutionController
-from article_loop.inference import load_requested_output_schema
+from article_loop.prompts import embedded_schema
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 MARKER = DualExecutionController._SCHEMA_MARKER
@@ -17,7 +17,7 @@ def _controller():
 
 
 def _canonical():
-    return json.dumps(load_requested_output_schema(REPOSITORY, "agent-proposal.schema.json"),
+    return json.dumps(embedded_schema(REPOSITORY, "agent-proposal.schema.json"),
                       ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
