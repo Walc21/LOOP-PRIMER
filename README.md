@@ -913,6 +913,10 @@ Principais recursos da CLI ([ADR-125](docs/decisions.md#adr-125--liberdade-de-mo
 - **Escolha de arquivos na janela do gerenciador de arquivos:** a fonte `.tex` e
   os JSONs de configuração são escolhidos na janela do desktop
   ([detalhes](#escolha-de-arquivos)).
+- **Chamadas simultâneas por fase:** os produtores de um ciclo e, depois, os três
+  jurados são chamados ao mesmo tempo, até quatro por vez
+  ([ADR-135](docs/decisions.md#adr-135--ciclo-mais-rápido-e-com-menos-tokens)).
+  `--concurrency 1` faz uma chamada por vez.
 - **Esquema animado em tempo real e persistente ciclo a ciclo:** após a
   confirmação explícita (`INICIAR`), a tela `06 Execução` renderiza a estrutura
   completa do sistema — **Ingestão M3 → Planejamento M00 → 5 departamentos / 15

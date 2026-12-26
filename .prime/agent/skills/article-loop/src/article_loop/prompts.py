@@ -16,6 +16,7 @@ from typing import Any, Mapping
 import jsonschema
 import yaml
 
+from .pure_cache import yaml_load
 from .schema_validation import validator
 
 
@@ -136,7 +137,7 @@ class PromptRegistry:
             raise PromptIntegrityError("invalid overlay registry entry")
         path = self._regular_path(relative, f"overlays/{role_id}/{version}.yaml")
         try:
-            document = yaml.safe_load(path.read_text(encoding="utf-8"))
+            document = yaml_load(path.read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError) as error:
             raise PromptIntegrityError("invalid overlay yaml") from error
         required = {"parent_version", "diagnostic", "author", "evidence", "scope", "hash", "rollback", "instructions"}

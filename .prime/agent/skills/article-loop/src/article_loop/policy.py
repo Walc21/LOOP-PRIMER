@@ -20,6 +20,7 @@ from typing import Any
 import jsonschema
 import yaml
 
+from .pure_cache import yaml_load
 from .schema_validation import validator
 from .diagnosis import DiagnosisError, load_history_series, verify_published_diagnosis
 from .evaluation import DIMENSIONS
@@ -103,7 +104,7 @@ def load_policy(root: str | Path) -> tuple[dict[str, Any], str]:
     path = _contained(root_path, POLICY_CONFIG, exists=True)
     try:
         raw = path.read_bytes()
-        value = yaml.safe_load(raw)
+        value = yaml_load(raw)
     except (OSError, yaml.YAMLError) as exc:
         raise PolicyError("decision policy cannot be parsed") from exc
     expected_keys = {

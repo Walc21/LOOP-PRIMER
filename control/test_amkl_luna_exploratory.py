@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import socket
+from types import SimpleNamespace
 from unittest import TestCase, mock
 from urllib.request import Request
 
@@ -15,13 +16,14 @@ from control.test_m125_inference_routing import M125Base, scientific_payload
 from article_loop.budget import BudgetLedger, BudgetLimits
 from article_loop.gateway_evidence import (
     LUNA_EXPLORATORY_CONTROL, LUNA_MAX_RUN_COST_MICROUNITS, luna_model_group,
-    omniroute_reported_provider, omniroute_schema_in_prompt,
+    omniroute_model_parts, omniroute_reported_provider, omniroute_schema_in_prompt,
 )
 from article_loop.inference import (
     InferenceResult, InferenceRuntime as _Runtime, provider_failure,
     InferenceBackendError, InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
     InferenceRoutingError, InferenceRuntime, LUNA_GENERATION_CONTRACT, ModelRegistry,
-    load_generation_contract, model_output_schema, prompt_digest, sha256, validate_provider_receipt,
+    _has_alternatives, load_generation_contract, model_output_schema, prompt_digest, schema_in_prompt,
+    sha256, transport_schema, validate_provider_receipt,
 )
 from article_loop.inference_backends import _luna_http_detail
 from article_loop.inference_providers import AMKL_REVIEW_ROLES, AMKL_WORKER_ROLES, amkl_inference_policy
@@ -342,6 +344,70 @@ class ExploratoryTransportTests(M125Base):
                                 ("cc/claude-opus-5-5", False), ("chatgpt/gpt-6-luna", False)):
             with self.subTest(model=model):
                 self.assertIs(omniroute_schema_in_prompt(model), expected)
+
+    def configure_gemini(self, model):
+        self.body_model = omniroute_model_parts(model)[1]
+        self.headers = {"x-omniroute-provider": "antigravity", "x-omniroute-model": self.body_model}
+        self.configure(direct_start=True, producer=model)
+
+    def test_gemini_on_antigravity_can_propose_edits(self):
+        # ADR-136: OmniRoute keeps one branch of each union, and `no_op` comes first.
+        edit = {"kind": "operations", "operations": [
+            {"op": "replace_text", "target": "latex-source/paper.tex", "match": "a", "value": "b"}]}
+        self.answer["patch_or_operations"] = edit
+        self.configure_gemini("agy/gemini-helium-medium")
+        compiled = self.runtime.compile_request(self.request_value)
+        receipt = self.runtime.execute(self.request_value, live=True)["receipt"]
+        validate_provider_receipt(receipt, self.runtime.store.routes()[0], self.reservation(),
+                                  self.runtime.registry)
+        post, = self.posts
+        self.assertEqual(set(post), {"model", "messages", "response_format", "stream"})
+        self.assertEqual(post["response_format"], {"type": "json_object"})
+        self.assertEqual(post["messages"][0], {"role": "system", "content": compiled.system_prompt})
+        schema = json.loads(post["messages"][0]["content"].rsplit("\n", 2)[1])
+        self.assertEqual(schema, model_output_schema(self.root, self.request_value))
+        branches = {option["properties"]["kind"]["const"]: option["properties"]
+                    for option in schema["properties"]["patch_or_operations"]["oneOf"]}
+        self.assertLessEqual({"no_op", "operations"}, set(branches))
+        self.assertIn({"const": "replace_text"}, [
+            option["properties"]["op"] for option in branches["operations"]["operations"]["items"]["oneOf"]])
+        document = self.runtime.store.output_for_receipt(receipt)["document"]
+        self.assertEqual(document["patch_or_operations"], edit)
+
+    def test_gemini_answer_outside_the_schema_is_still_refused(self):
+        self.answer["patch_or_operations"] = {"kind": "operations", "operations": [
+            {"op": "replace_text", "target": "latex-source/paper.tex", "value": "b"}]}
+        self.configure_gemini("antigravity/gemini-helium-medium")
+        with self.assertRaises(InferenceOutputError):
+            self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(self.posts[0]["response_format"], {"type": "json_object"})
+        self.assertEqual(self.runtime.store.receipts()[0]["finish_reason"], "schema_invalid")
+
+    def test_only_a_schema_with_alternatives_leaves_the_gemini_transport(self):
+        shutil.copy(runner.ROOT / "config/schemas/jury-verdict.schema.json", self.root / "config/schemas")
+        juror = self.evaluator_request()
+        for model, producer, jury in (
+            ("agy/gemini-helium-medium", True, False), ("antigravity/gemini-4-neon-low", True, False),
+            ("no-think/agy/gemini-4-neon-low", True, False), ("agy/claude-opus-5-5-low", True, True),
+            ("gemini/gemini-4-neon", False, False), ("chatgpt/gpt-6-luna", False, False),
+        ):
+            with self.subTest(model=model):
+                target = SimpleNamespace(model=model, luna_local_generation=True)
+                self.assertIs(schema_in_prompt(self.root, self.request(), target), producer)
+                self.assertIs(schema_in_prompt(self.root, juror, target), jury)
+
+    def test_a_nullable_field_is_not_an_alternative(self):
+        nullable = {"anyOf": [{"type": "object", "properties": {}}, {"type": "null"}]}
+        self.assertFalse(_has_alternatives({"properties": {"input_return": nullable}}))
+        self.assertTrue(_has_alternatives({"items": [{"oneOf": [{"type": "string"}, {"type": "object"}]}]}))
+
+    def test_other_routes_keep_the_schema_in_the_transport(self):
+        self.configure(direct_start=True)
+        compiled = self.runtime.compile_request(self.request_value)
+        self.runtime.execute(self.request_value, live=True)
+        self.assertEqual(self.posts[0]["response_format"]["json_schema"]["schema"],
+                         transport_schema(self.root, compiled, self.runtime.registry.target("producer")))
+        self.assertNotIn("# Schema da resposta", compiled.system_prompt)
 
     def test_refused_schema_is_named_after_dispatch(self):
         message = ('[400]: Antigravity upstream error (400): tool_choice: type "tool" and "any" are not '

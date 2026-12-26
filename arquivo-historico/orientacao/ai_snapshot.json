@@ -259,10 +259,10 @@
       "sha256": "764d6a1441a9f233f336310eec067147f4a824a293920b88aef19a75ae732df2"
     },
     ".prime/agent/skills/article-loop/src/article_loop/budget.py": {
-      "bytes": 106510,
+      "bytes": 107047,
       "kind": "text",
-      "lines": 1966,
-      "sha256": "02c0e78aca36eb9a686e9ef62536ddc0e5bdfe972fe94c7206a123e2e412a6b1"
+      "lines": 1979,
+      "sha256": "7d7749e2e53f74239c4bd684f052720fae2127184e1db77f7e3f006d8f1e7cc5"
     },
     ".prime/agent/skills/article-loop/src/article_loop/certified_appendix.py": {
       "bytes": 3358,
@@ -325,16 +325,16 @@
       "sha256": "ddf7eb59729a72d8a010df1623aff706e72f9ea66bf9c259dfeb71a63ddcb673"
     },
     ".prime/agent/skills/article-loop/src/article_loop/evaluation.py": {
-      "bytes": 78089,
+      "bytes": 78674,
       "kind": "text",
-      "lines": 1700,
-      "sha256": "a0b0930a9c0d4beca98279a0a73ea1c611b820aefd4d4c0b4a47ec89843bf04f"
+      "lines": 1708,
+      "sha256": "8f31f2d998dba4540101ad3676cb394349e858c71df271e839e1808398dc9dca"
     },
     ".prime/agent/skills/article-loop/src/article_loop/execution.py": {
-      "bytes": 56457,
+      "bytes": 56660,
       "kind": "text",
-      "lines": 1078,
-      "sha256": "cd3c6b64e2221a35f8c537bb3dadebb96010d5c0c95a40949d7515d27e8a3a78"
+      "lines": 1079,
+      "sha256": "4881bc904cf292f989640af881b8acdb3c91475ca97f13f4bb20b4e6fda1fdb7"
     },
     ".prime/agent/skills/article-loop/src/article_loop/finalization.py": {
       "bytes": 30116,
@@ -343,16 +343,16 @@
       "sha256": "c94e6a31c0d78b166972cb74c3d8f653c7b4988b7c0f3babfc6a0e08e76055e6"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gates.py": {
-      "bytes": 48890,
+      "bytes": 50165,
       "kind": "text",
-      "lines": 839,
-      "sha256": "240b054ff30010a3b006264429a30c3487a4706d31b9324e2f96947c86b806fb"
+      "lines": 874,
+      "sha256": "aa5706a090043417f436789b02e9f13226d10682178821d3dc9643349a8eaded"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py": {
-      "bytes": 18257,
+      "bytes": 18701,
       "kind": "text",
-      "lines": 347,
-      "sha256": "78283a826433afb9b446d7770c8a0b11d2ac52ae352eb5423b6fe6784c4afaa0"
+      "lines": 357,
+      "sha256": "500b75b727f2a85598b47acbb1689d600bb5f08140ac9e670ff1febdc7055ccb"
     },
     ".prime/agent/skills/article-loop/src/article_loop/gateway_isolation.py": {
       "bytes": 1794,
@@ -361,16 +361,16 @@
       "sha256": "991e4d8faaf06708625d781b0091cdeee545219308cef0f72561b67877511c4f"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference.py": {
-      "bytes": 179794,
+      "bytes": 181352,
       "kind": "text",
-      "lines": 3294,
-      "sha256": "92af302b558d45c64be430dd5e8a18fd915e8c4c8e9346b26ce52246b1ec4b73"
+      "lines": 3324,
+      "sha256": "c0f95c92144bfd4eaacc320bffc6d4426b8ecd6f0e4050db0330c415aa3a260e"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_backends.py": {
-      "bytes": 61489,
+      "bytes": 61807,
       "kind": "text",
-      "lines": 1138,
-      "sha256": "f0d6c7c3638d29ab91d459e1199ffbdab566865eb139e75b0aa6e88057278005"
+      "lines": 1143,
+      "sha256": "d706791dee617e6c42efcecafa8dba4a2b3c4eb80b1b0be6cdd643424b210e1f"
     },
     ".prime/agent/skills/article-loop/src/article_loop/inference_providers.py": {
       "bytes": 26730,
@@ -389,6 +389,12 @@
       "kind": "text",
       "lines": 38,
       "sha256": "f0eb1ad3e67335aa7ce662719b673237c6a3adc475adfef0121acfcfaaab58c3"
+    },
+    ".prime/agent/skills/article-loop/src/article_loop/lanes.py": {
+      "bytes": 5073,
+      "kind": "text",
+      "lines": 138,
+      "sha256": "fcdeb80ae0941f2d83147bce8886d6b1cd461ad8e2a53ed48478fafea02f3901"
     },
     ".prime/agent/skills/article-loop/src/article_loop/latex_source.py": {
       "bytes": 12883,
@@ -433,16 +439,16 @@
       "sha256": "601a4b244b914f1238a788b991c257c7a9de92c036effa637d6f1d86065cbb6f"
     },
     ".prime/agent/skills/article-loop/src/article_loop/model_dispatch.py": {
-      "bytes": 1433,
+      "bytes": 2073,
       "kind": "text",
-      "lines": 38,
-      "sha256": "034fb5ab433b639a3c02b9ae32ef0c5e545c382528330ed92d4894a99b7be894"
+      "lines": 58,
+      "sha256": "1d1e73afaa03ac88cfa8f2b4f96078e4839497ccd5b7bf0562d7d3a6b33c46f6"
     },
     ".prime/agent/skills/article-loop/src/article_loop/observability.py": {
-      "bytes": 14650,
+      "bytes": 15094,
       "kind": "text",
-      "lines": 347,
-      "sha256": "91ff78e8ec32f41908d1bae56857ba77c171f994f9f01015933c2be4cbe7e4ab"
+      "lines": 356,
+      "sha256": "ecf1978f2af986b699f5c0c3767671693c45c2233f2c902823f7845fc717e86e"
     },
     ".prime/agent/skills/article-loop/src/article_loop/omniroute_catalog.py": {
       "bytes": 6556,
@@ -451,16 +457,16 @@
       "sha256": "d81bcb7651c1c7ed98b249908355f3a5f8bf2353671f7874aad86d81180e7402"
     },
     ".prime/agent/skills/article-loop/src/article_loop/orchestrator.py": {
-      "bytes": 77033,
+      "bytes": 77554,
       "kind": "text",
-      "lines": 1079,
-      "sha256": "3a4fab3cf75b7e1d4ddcf175c33737bd230b089151482a74bbfedd7e09d88d60"
+      "lines": 1090,
+      "sha256": "87e7268a29cbb4bb090bf9aa5d6d9c800ea54a4d65b6f743173f79c57b626a90"
     },
     ".prime/agent/skills/article-loop/src/article_loop/policy.py": {
-      "bytes": 38325,
+      "bytes": 38354,
       "kind": "text",
-      "lines": 791,
-      "sha256": "58ac14c8da3a9fd51c0c66944ce9c407840d90b898b8def37ee96d52d2d438c7"
+      "lines": 792,
+      "sha256": "9fda03632cdc01611eae4b7b66688ca22d70992fb13187624d0dc9077bc5a4b0"
     },
     ".prime/agent/skills/article-loop/src/article_loop/prejury_feedback.py": {
       "bytes": 16698,
@@ -469,10 +475,16 @@
       "sha256": "9e06d1d9e432e979bb7648093fa6482e2dc2fd1d9499ea36ffa8a73a82fb8dbb"
     },
     ".prime/agent/skills/article-loop/src/article_loop/prompts.py": {
-      "bytes": 16831,
+      "bytes": 16860,
       "kind": "text",
-      "lines": 325,
-      "sha256": "0d85ee1f22240d4a6e1c13ba1e60aa17ec78347947ac4be55bb367879a890d3a"
+      "lines": 326,
+      "sha256": "0702cca19b376f3cf9cb036adfbaf0391163bace2371e9c62739810fb170aa42"
+    },
+    ".prime/agent/skills/article-loop/src/article_loop/pure_cache.py": {
+      "bytes": 1629,
+      "kind": "text",
+      "lines": 53,
+      "sha256": "346ce243f71612a77bd2c1d9b401145fbb4bdc0f8a9c7255ee20c574b5f87f14"
     },
     ".prime/agent/skills/article-loop/src/article_loop/raw_response.py": {
       "bytes": 10029,
@@ -487,10 +499,10 @@
       "sha256": "0dc6397af743ff34467636b3d58e4455057bf5dd470c8acdf8cefa92ebce81b8"
     },
     ".prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py": {
-      "bytes": 28786,
+      "bytes": 28959,
       "kind": "text",
-      "lines": 458,
-      "sha256": "e2c235d6010c1f777dd66107c63b4554e97c19031c2da1b2a593562d9be9b943"
+      "lines": 461,
+      "sha256": "7435383a131ca50591c34e8c58a4051dbb5a4b352849aedb687aae58a365e305"
     },
     ".prime/agent/skills/article-loop/src/article_loop/schema_contract.py": {
       "bytes": 5229,
@@ -505,10 +517,10 @@
       "sha256": "176c0d9fabacc32102c9fc9256dbf87fc6cbbd99b772c253072a5816a0a0b7a1"
     },
     ".prime/agent/skills/article-loop/src/article_loop/scientific_brief.py": {
-      "bytes": 16674,
+      "bytes": 16703,
       "kind": "text",
-      "lines": 309,
-      "sha256": "686b3a9c453745175bd11bef0757f9dc78145637788ebd945064ad91a19a9f37"
+      "lines": 310,
+      "sha256": "b8bdb60c0bee945bca0fe566ee3ee660eb897e1dec478134ad195ae2d6a333b4"
     },
     ".prime/agent/skills/article-loop/src/article_loop/state_machine.py": {
       "bytes": 2870,
@@ -523,10 +535,10 @@
       "sha256": "3c9d0a78524f29fced917dc2c6b86583c76c051b0a6ff6c51de5938a5076af8c"
     },
     ".prime/agent/skills/article-loop/src/article_loop/synthesis.py": {
-      "bytes": 39826,
+      "bytes": 39924,
       "kind": "text",
-      "lines": 588,
-      "sha256": "f8f237d2e136b5e83c25e6b1924fa60835bb7d78b24038472bd76d5dfd13e073"
+      "lines": 589,
+      "sha256": "082fe42d6acc815baedebfda82496173910b2369d91facbf377a3c6ae2f1710b"
     },
     ".prime/agent/skills/article-loop/src/article_loop/technical_review.py": {
       "bytes": 12873,
@@ -571,10 +583,10 @@
       "sha256": "0d0db335dda491246e0e01625f3e7dc751705ba7e09e6951d8060a9671fbdb8a"
     },
     "README.md": {
-      "bytes": 72104,
+      "bytes": 72374,
       "kind": "text",
-      "lines": 1188,
-      "sha256": "e61a6e4576fba155a6da65d36d8a98a90e0cec5734180de9263cf51cbfcda6fa"
+      "lines": 1192,
+      "sha256": "ef57235506785327a84cd91787e00e2725c817865160d55d36e609fe81f62821"
     },
     "SECURITY.md": {
       "bytes": 1756,
@@ -829,10 +841,10 @@
       "sha256": "7f905635a87c77fbfec21043c59b63f78e772a0cfaa624d36e20f2a3744344f0"
     },
     "arquivo-historico/orientacao/PLANS.md": {
-      "bytes": 166529,
+      "bytes": 167794,
       "kind": "text",
-      "lines": 2518,
-      "sha256": "24010233ee2e33a1322bcc3c93e814f759ed76a8bd660e0584d3b33c7e7babad"
+      "lines": 2538,
+      "sha256": "2f898fd421d461edf339d8b1b9ab714a87d947f57bcbdcbf7e86e7f0867e0dd7"
     },
     "arquivo-historico/relatorios/amkl-adr-062.md": {
       "bytes": 93896,
@@ -1536,6 +1548,12 @@
       "lines": 128,
       "sha256": "ff957525237ada758f572ec0de155f67fda08827c89393d1c1cb602668e9ecf8"
     },
+    "control/test_adr135_cycle_latency.py": {
+      "bytes": 19271,
+      "kind": "text",
+      "lines": 397,
+      "sha256": "8d8db941fc756301e4944d85603ddbc519a89ff8e5683098c121bf6276807aa2"
+    },
     "control/test_ai_handoff.py": {
       "bytes": 18325,
       "kind": "text",
@@ -1603,10 +1621,10 @@
       "sha256": "3b95f12d830f191afdc729082e3be9db40bc8593a85b690c2c325e6451f90d21"
     },
     "control/test_amkl_luna_exploratory.py": {
-      "bytes": 29065,
+      "bytes": 33465,
       "kind": "text",
-      "lines": 485,
-      "sha256": "5ce95cc8d3c896e7a8444c5d439f1b09e50bcabb8f572f93caac42fecf407a23"
+      "lines": 551,
+      "sha256": "e9a6123628304ba7df331eaa370dd9f1541b0d6f5cd8755e0d99e26074094510"
     },
     "control/test_amkl_luna_local.py": {
       "bytes": 36536,
@@ -1669,10 +1687,10 @@
       "sha256": "f56e6f7e1f7ef80ca6b76d9bd879b9779d9d71625f7f5e6343eea9531ffe0f94"
     },
     "control/test_local_loopback_full_cycle.py": {
-      "bytes": 59735,
+      "bytes": 59725,
       "kind": "text",
       "lines": 970,
-      "sha256": "039ad1d26374479f267822194363a4f87e9d1ba0fe879688b81e4e4fb609863b"
+      "sha256": "40bef986200c5b474f708e01f31989e6b2c476b23b213ae2689211645131f50f"
     },
     "control/test_loop_primer_terminal.py": {
       "bytes": 35264,
@@ -1891,10 +1909,10 @@
       "sha256": "85693c62cb44ae38a7b8e1f14bd6a67244d7c872b1fe9dceeb40f048a2f8d934"
     },
     "docs/decisions.md": {
-      "bytes": 297968,
+      "bytes": 304349,
       "kind": "text",
-      "lines": 4959,
-      "sha256": "b64b7f17d85854e55ee7be5ad710f862c4278b07b36bf1c05dfcd3019da51d0e"
+      "lines": 5050,
+      "sha256": "c8403ae03c5dbaaf98e6c3736a68ef442e79e16293b4d250286f3c080f571223"
     },
     "docs/demo-mvp-local.md": {
       "bytes": 3931,
@@ -2011,10 +2029,10 @@
       "sha256": "18ac5b1f85f80152beaee0f63c71d9c40bec9045b7b9bfd074b4dc1cac20cd4a"
     },
     "docs/runbook.md": {
-      "bytes": 31055,
+      "bytes": 31445,
       "kind": "text",
-      "lines": 587,
-      "sha256": "8306743bc9e7e357272b822d578a7e4745c2defc924e4d20a8bd8221ceb49d5f"
+      "lines": 593,
+      "sha256": "90da5a9bb6dab15df667e2c1f7a4130806e49386b1b7bd000144cba29f5e82fd"
     },
     "docs/templates-entrada.md": {
       "bytes": 31910,
@@ -2395,22 +2413,22 @@
       "sha256": "d1a4144105480a644aa159c9fc3bb1d2c953a318b581429082294dedf60fd2ab"
     },
     "scripts/local_loopback_full_cycle.py": {
-      "bytes": 159196,
+      "bytes": 163025,
       "kind": "text",
-      "lines": 2801,
-      "sha256": "a50ceb30ea19e3487898dd1ab4739533009836b49bd6ef3e7cf400f83efdc9ef"
+      "lines": 2871,
+      "sha256": "20e1d823784973b121cb067144ec05311e520349075970ed2d5e5ff5ccd7f311"
     },
     "scripts/loop_primer_terminal.py": {
-      "bytes": 47241,
+      "bytes": 47610,
       "kind": "text",
-      "lines": 1001,
-      "sha256": "afb8f055a9b39e8059b689440958a01d51bb41500aa0e1a7d2807cf4371ea2c6"
+      "lines": 1006,
+      "sha256": "59009212a8f2af88ade6b8fc12dcdbd66de91398284a7c1108ed27422b7f163c"
     },
     "scripts/loop_primer_visualizer.py": {
-      "bytes": 55617,
+      "bytes": 55837,
       "kind": "text",
-      "lines": 1242,
-      "sha256": "2c171030c3b1c9eb8221f2bf1fe95fc9943bf0f4933f2ed7067580b6509fa75f"
+      "lines": 1244,
+      "sha256": "1ee4520e35aa121a41dd90930be930491be594e22f321f0dbd36c58fee47e602"
     },
     "scripts/m13_system_check.py": {
       "bytes": 3626,
@@ -2527,35 +2545,17 @@
       "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
     }
   },
-  "fingerprint": "6d96530a6e122840aa3a934d1101282450bae4e999911a3cf97f6851f226e8c6",
+  "fingerprint": "f0fdc8b5a86be671268a05df642650d978b36d362b77ff7f3d8562b967e368d8",
   "git": {
     "available": true,
-    "branch": "fix/adr134-saida-estruturada",
-    "head": "08bed568b6bf840880a23ee90470a34d5150cf47",
+    "branch": "perf/ciclo-latencia-tokens",
+    "head": "bfb9fdf7abd37fc1e029d28f8a3843a3fea17ac2",
     "status": [
-      " M .prime/agent/skills/article-loop/src/article_loop/execution.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/inference.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/inference_backends.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/observability.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/routed_evaluation.py",
-      " M .prime/agent/skills/article-loop/src/article_loop/schema_contract.py",
-      " M README.md",
-      " M arquivo-historico/orientacao/PLANS.md",
-      " M control/test_adr069_failure_containment.py",
-      " M control/test_amkl_luna_exploratory.py",
-      " M control/test_local_loopback_full_cycle.py",
-      " M control/test_m125_inference_routing.py",
-      " M control/test_m131_routed_evaluation.py",
-      " M docs/decisions.md",
-      " M docs/runbook.md",
-      " M scripts/local_loopback_full_cycle.py",
-      " M scripts/loop_primer_terminal.py",
       "?? manuscritos/moa-vap/luna-models.json",
       "?? manuscritos/moa-vap/paper.tex"
     ]
   },
-  "recorded_at": "2026-12-25T17:46:40Z",
+  "recorded_at": "2026-12-25T19:35:13Z",
   "schema_version": "1.0.0",
-  "session_id": "session-0fc0730965b37cf3eece"
+  "session_id": "session-400fbd616d653a1340b1"
 }

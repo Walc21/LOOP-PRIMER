@@ -8,7 +8,7 @@ and reconciliation.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 
 import jsonschema
 
+from .pure_cache import check_schema
 from .raw_response import RawResponses, capture_call
 from .schema_validation import is_rfc3339_datetime, validator
 from .budget import BudgetLedger
@@ -32,7 +33,7 @@ from .gateway_evidence import (
     GATEWAY_ENDPOINT, GATEWAY_MODELS,
     LUNA_20128_ENDPOINT, LUNA_CONTROLS, LUNA_EXPLORATORY_CONTROL, LUNA_LOCAL_CONTROL,
     luna_run_cost_authorized, omniroute_identities,
-    omniroute_schema_in_prompt, omniroute_served_models, policy_pin, verify_receipt,
+    omniroute_collapses_unions, omniroute_schema_in_prompt, omniroute_served_models, policy_pin, verify_receipt,
 )
 
 
@@ -155,6 +156,17 @@ def canonical_bytes(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
+def visible_json(value: Any) -> str:
+    """The same JSON value as ``canonical_bytes``, written for a model to read (ADR-135).
+
+    Accented letters and symbols go as themselves instead of ``\\uXXXX``, which costs
+    several tokens per letter. Invisible characters stay escaped, so the model still sees
+    them. Hashes and identities always use ``canonical_bytes``.
+    """
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "".join(char if char.isprintable() else json.dumps(char)[1:-1] for char in text)
+
+
 def sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
@@ -224,7 +236,7 @@ def load_requested_output_schema(
             raise InferenceIntegrityError("requested output schema must be an object")
         if schema.get("$id") != schema_name:
             raise InferenceIntegrityError("requested output schema identity differs from task contract")
-        jsonschema.Draft202012Validator.check_schema(schema)
+        check_schema(schema)
     except (OSError, json.JSONDecodeError, jsonschema.SchemaError) as error:
         raise InferenceIntegrityError("requested output schema is malformed") from error
     return schema
@@ -1218,7 +1230,7 @@ def agent_proposal_payload_schema(
             raise InferenceIntegrityError("AgentProposal has no unique no_op variant")
         payload["properties"]["patch_or_operations"] = deepcopy(variants[0])
     try:
-        jsonschema.Draft202012Validator.check_schema(payload)
+        check_schema(payload)
     except jsonschema.SchemaError as error:
         raise InferenceIntegrityError("AgentProposal payload schema is malformed") from error
     return _grammar_safe(payload)
@@ -1271,9 +1283,25 @@ def transport_schema(root: str | Path, request: InferenceRequest, target: Any) -
     return project_schema(schema, target.schema_dialect) if target.schema_dialect else schema
 
 
-def schema_in_prompt(target: Any) -> bool:
-    """The route refuses the transport schema, so the system message carries it (ADR-134)."""
-    return bool(target.luna_local_generation) and omniroute_schema_in_prompt(target.model)
+def _has_alternatives(node: Any) -> bool:
+    """Whether a schema offers a choice that keeping a single union branch would remove."""
+    if isinstance(node, Mapping):
+        return any(
+            key in ("anyOf", "oneOf") and sum(item.get("type") != "null" for item in value) > 1
+            or _has_alternatives(value) for key, value in node.items())
+    return isinstance(node, list) and any(_has_alternatives(item) for item in node)
+
+
+def schema_in_prompt(root: str | Path, request: InferenceRequest, target: Any) -> bool:
+    """The system message carries the schema that this route refuses or would distort.
+
+    Claude on Antigravity refuses any transport schema (ADR-134). Gemini there loses every
+    union branch but one, so only a schema with alternatives moves (ADR-136).
+    """
+    if not target.luna_local_generation:
+        return False
+    return omniroute_schema_in_prompt(target.model) or (
+        omniroute_collapses_unions(target.model) and _has_alternatives(model_output_schema(root, request)))
 
 
 _PROMPT_SCHEMA = ("\n\n# Schema da resposta\nEsta rota não aplica o schema no transporte. Responda com um único objeto "
@@ -2394,6 +2422,8 @@ class InferenceRuntime:
         )
         self.raw_responses = (RawResponses(self.store, raw_response_plan_sha256)
                               if raw_response_plan_sha256 is not None else None)
+        # Entered only while the backend answers; concurrent lanes give up their turn here.
+        self.awaiting_response = nullcontext
 
     @staticmethod
     def call_id(request: InferenceRequest, decision: RouteDecision) -> str:
@@ -2593,7 +2623,7 @@ class InferenceRuntime:
         requested = request.max_output_tokens
         ceiling = min(requested, self.registry.output_limit(request.effective_routing_role_id, target))
         carried = ""
-        if schema_in_prompt(target):
+        if schema_in_prompt(self.contract_root, request, target):
             schema_bytes = 0
             if request.judgment_context is None:  # Judgments already carry their output_contract.
                 carried = _PROMPT_SCHEMA + json.dumps(
@@ -2828,7 +2858,7 @@ class InferenceRuntime:
                 self.fault("after_admit")
             if backend is None:
                 raise InferenceIntegrityError("backend is unexpectedly unavailable for a new call")
-            with capture_call(self.raw_responses, call_id, request, target):
+            with self.awaiting_response(), capture_call(self.raw_responses, call_id, request, target):
                 result = backend.complete(request, target)
             if not isinstance(result, InferenceResult):
                 raise InferenceBackendError("BACKEND_FAILURE", "backend returned an invalid result", sent=True)

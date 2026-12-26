@@ -29,7 +29,7 @@ from .adapters import ChildHandle, M6OperationalAdapter, PrimeRLMAdapter
 from .budget import load_budget_config
 from .inference import (
     InferenceContextExceeded, InferenceRequest, InferenceRuntime, InferenceSchemaRejected, ModelRegistry, PRIVACY_MODES,
-    agent_proposal_model_schema, canonical_bytes, load_requested_output_schema, sha256,
+    agent_proposal_model_schema, canonical_bytes, load_requested_output_schema, sha256, visible_json,
 )
 from .orchestrator import Orchestrator, SCHEMA_VERSION as M6_SCHEMA_VERSION
 from .prejury_feedback import INPUT_CONTRACT, PreJuryFeedback
@@ -127,7 +127,7 @@ class MaterializedContext:
     context_hash: str
     estimated_tokens: int
 
-    def prompt_fragment(self, *, technical_role: str | None = None) -> str:
+    def prompt_fragment(self, *, technical_role: str | None = None, literal: bool = False) -> str:
         items = [item.public() for item in self.items]
         if technical_role is not None:
             items = _review_prompt_items(items, technical_role)
@@ -140,7 +140,7 @@ class MaterializedContext:
         }
         if technical_role is not None:
             return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        return canonical_bytes(value).decode("ascii")
+        return visible_json(value) if literal else canonical_bytes(value).decode("ascii")
 
 
 def _review_prompt_items(items: list[dict], role: str) -> list[dict]:
@@ -756,7 +756,7 @@ class DualExecutionController:
 
     def _without_local_paths(self, prompt: str) -> str:
         """Alias the operator's project path; item and context hashes stay those of the local bytes."""
-        for path in (str(self.root), json.dumps(str(self.root))[1:-1]):
+        for path in (str(self.root), json.dumps(str(self.root))[1:-1], visible_json(str(self.root))[1:-1]):
             prompt = prompt.replace(path, "project:")
         return prompt
 
@@ -846,7 +846,8 @@ class DualExecutionController:
             if editorial_source is None:
                 technical_role = role if self.registry.uses_luna_messages and role in {"W21", "W22"} else None
                 prompt = (compiled_prompt + "\n\n# Materialized authorized context\n"
-                          + context.prompt_fragment(technical_role=technical_role))
+                          + context.prompt_fragment(technical_role=technical_role,
+                                                    literal=self.registry.uses_luna_messages))
                 if technical_role is not None:
                     prompt += (
                         "\nIn the technical evidence, source_lines are the original lines of each literal match. "

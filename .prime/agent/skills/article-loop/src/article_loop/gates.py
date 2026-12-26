@@ -22,6 +22,7 @@ from .math_attestation import (
     PROGRAM_METHODS, digest as policy_digest, load_policy as load_evidence_policy,
     require_independent_verifier, text_digest as claim_text_digest, verify_attested,
 )
+from .pure_cache import yaml_load
 from .state_machine import State
 from .store import DurableStore
 from .synthesis import (
@@ -57,7 +58,7 @@ def manuscript_review_enabled(root: Path) -> bool:
 
 def _config(root: Path) -> dict[str, dict[str, Any]]:
     try:
-        value = yaml.safe_load((root / "config/gates.yaml").read_text(encoding="utf-8"))
+        value = yaml_load((root / "config/gates.yaml").read_text(encoding="utf-8"))
         items = value["m7_gates"]
     except (OSError, TypeError, KeyError, yaml.YAMLError) as exc:
         raise IntegrityError("M7 gate configuration is unavailable") from exc
@@ -279,6 +280,37 @@ def _run(command: str, args: list[str], *, candidate: Path, cwd: Path, timeout: 
         return 124, "", int((time.monotonic() - started) * 1000)
     except OSError:
         return 126, "", int((time.monotonic() - started) * 1000)
+
+
+_FONT_FILES = frozenset({".mf", ".tfm", ".pk", ".gf", ".vf", ".map", ".enc"})
+_fonts: tempfile.TemporaryDirectory | None = None
+
+
+def _has_fonts(folder: Path) -> bool:
+    return any(path.suffix.lower() in _FONT_FILES for path in folder.rglob("*"))
+
+
+def _font_cache(source: Path) -> dict[str, str]:
+    """Where TeX keeps the bitmap fonts it derives from the system's own sources (ADR-135).
+
+    Each build has a disposable HOME, so Metafont used to redraw the same fonts every time.
+    The cache lives only as long as this process, and a source that carries font files
+    does not use it: its fonts must not reach another build. TeX itself refuses to write
+    there (``openout_any=p``); a build that wrote font files of its own drops the cache.
+    """
+    global _fonts
+    if _has_fonts(source):
+        return {}
+    if _fonts is None or not Path(_fonts.name).is_dir():
+        _fonts = tempfile.TemporaryDirectory(prefix="m7-fonts-")
+    return {"TEXMFVAR": _fonts.name}
+
+
+def _drop_font_cache() -> None:
+    global _fonts
+    if _fonts is not None:
+        _fonts.cleanup()
+        _fonts = None
 
 
 def _claims(root: Path, manifest: Mapping[str, Any], proposals: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str, dict[str, Any]], list[str]]:
@@ -570,7 +602,8 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
             context["work"] = work
             args = ["-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error",
                     f"-output-directory={work}", entry.name]
-            env = {"HOME": str(work), "TEXINPUTS": ".:", "openin_any": "p", "openout_any": "p"}
+            env = {"HOME": str(work), "TEXINPUTS": ".:", "openin_any": "p", "openout_any": "p",
+                   **_font_cache(entry.parent)}
             deadline = time.monotonic() + timeout
             code, output, duration = _run(
                 "pdflatex", args, candidate=candidate, cwd=entry.parent, timeout=timeout, environment=env,
@@ -587,6 +620,8 @@ def _check(gate: str, candidate: Path, root: Path, manifest: Mapping[str, Any],
                         timeout=remaining, environment=env,
                     )
                     duration += second_duration
+            if "TEXMFVAR" in env and _has_fonts(work):
+                _drop_font_cache()
             pdf = work / f"{entry.stem}.pdf"
             if code != 0 or not pdf.is_file() or pdf.is_symlink():
                 return False, "technical", "LaTeX compilation failed", code or 1, [], duration

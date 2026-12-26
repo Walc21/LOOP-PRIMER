@@ -12,6 +12,7 @@ import re
 
 import jsonschema
 
+from .pure_cache import check_schema
 from .schema_validation import validator
 from .evaluation import (
     BlindComparisonBundle, DIMENSIONS, EvaluationError, JUROR_SPECIALTIES,
@@ -21,7 +22,7 @@ from .evaluation import (
 from .inference import (
     InferenceConfigError, InferenceIntegrityError, InferenceOutputError,
     InferenceRequest, InferenceRuntime, canonical_bytes, load_requested_output_schema,
-    prompt_digest, sha256, shorten_explanation,
+    prompt_digest, sha256, shorten_explanation, visible_json,
 )
 from .store import DurableStore
 
@@ -162,7 +163,7 @@ def judgment_payload_schema(canonical, *, prompt_version=""):
                 "evidence_locator": {"type": "string", "enum": list(META_LOCATORS)},
             }
             payload["required"] = list(payload["properties"])
-    jsonschema.Draft202012Validator.check_schema(payload)
+    check_schema(payload)
     return payload
 
 
@@ -292,8 +293,10 @@ class _RoutedReview:
         schema = judgment_payload_schema(load_requested_output_schema(self.root, schema_name), prompt_version=prompt_prefix)
         data_json = _bounded_json(data)
         instructions = contract + "\noutput_contract=" + _bounded_json(schema)
-        data_message = "UNTRUSTED_DATA=" + data_json + "\nEND_UNTRUSTED_DATA"
-        system_prompt = instructions if self.runtime.registry.uses_luna_messages else None
+        luna = self.runtime.registry.uses_luna_messages
+        # data_json bounds and identifies the evidence; the model may read the same value in UTF-8.
+        data_message = "UNTRUSTED_DATA=" + (visible_json(data) if luna else data_json) + "\nEND_UNTRUSTED_DATA"
+        system_prompt = instructions if luna else None
         prompt = data_message if system_prompt is not None else instructions + "\n" + data_message
         digest = prompt_digest(prompt, system_prompt)
         trusted = _bounded_json({"envelope": envelope, "input_sha256": sha256(_bounded_json(authority).encode())})

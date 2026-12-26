@@ -4957,3 +4957,94 @@ passam; a do W22 não pôde ser refeita sem os itens de revisão do ciclo, e seu
 registrado era a justificativa longa. Falta confirmar o Claude pelo Antigravity em uma run real.
 
 Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
+
+## ADR-135 — Ciclo mais rápido e com menos tokens
+
+**Status:** Aceito. **Data:** 2026-12-25. Estende os ADRs 119 e 120.
+
+**Problema.** Nas tentativas `attempt-64dc9bdf` e `attempt-28c6f526`, 95% do tempo foi espera
+pelas respostas dos modelos, uma chamada de cada vez. Os produtores de um ciclo somavam de
+102 a 137 s, embora o mais lento levasse de 40 a 59 s. O trabalho local, cerca de 8 s por
+ciclo, vinha quase todo de repetição: revalidar os mesmos schemas, reler os mesmos YAML,
+conferir de novo linhas já conferidas e redesenhar as mesmas fontes a cada compilação LaTeX.
+Nas mensagens, cada letra acentuada do manuscrito ia como `\uXXXX`, que custa vários tokens.
+
+**Decisão.**
+
+1. **Chamadas simultâneas.** Na revisão de TeX com `--context-only`, os produtores de um ciclo
+   são despachados juntos. O mesmo vale para W21 e W22, quando há pedidos técnicos, e para os
+   três jurados. Nenhum deles lê a resposta de outro da mesma fase. Só a espera se sobrepõe:
+   `lanes.py` deixa uma faixa por vez executar código local, e os resultados são entregues na
+   ordem da execução em série. Cada jurado continua fazendo A/B e depois B/A.
+2. **Limite congelado.** O plano grava `concurrency` (padrão 4, máximo 8), e o orçamento usa o
+   mesmo número. Planos sem o campo, o caminho AMKL e a captura de respostas brutas continuam
+   em série. `--concurrency 1` conserva a execução em série em uma tentativa nova.
+3. **Fila por modelo.** A espera do ADR-119 passa a ter até `concurrency` vagas por modelo.
+   Uma tentativa em série continua usando só a primeira.
+4. **Trabalho local.** O processo lembra o resultado de verificações puras pelo conteúdo exato:
+   schema, YAML, recibo e linha de journal. Os arquivos continuam sendo lidos do disco a cada
+   uso, falhas não são lembradas e qualquer byte diferente refaz a verificação. As fontes que
+   o TeX gera ficam em uma pasta do processo. Uma fonte `.tex` que traga ou grave arquivos de
+   fonte não compartilha essa pasta.
+5. **Texto literal.** Nas rotas de geração pela janela, as mensagens dos workers e dos jurados
+   levam o manuscrito em UTF-8. Caracteres invisíveis continuam escapados. O valor JSON é o
+   mesmo, e hashes e identidades seguem calculados sobre a forma canônica ASCII.
+
+**O que não muda.** Modelos, esforço, rubrica, prompts, número de chamadas, gates, júri cego,
+Pareto, STOP, `fsync` e cadeia de hashes. Não há repetição de chamada.
+
+**Custo aceito.** Quando uma falha encerra a run, as chamadas já enviadas terminam e guardam
+seus recibos. Com o padrão, podem ser até três a mais que na execução em série. Um provedor
+com limite de chamadas simultâneas pode recusar; nesse caso, use `--concurrency 1`.
+
+**Evidência.** Offline, com backend simulado e um manuscrito real, a versão anterior e a nova
+fizeram as mesmas 24 chamadas em dois ciclos e chegaram à mesma decisão. O conteúdo decodificado
+das mensagens é igual, exceto pelo hash do manifesto promovido, que já variava entre duas
+execuções da versão anterior, e pelo limite de saída, recalculado sobre a entrada menor. O
+trabalho local dos dois ciclos caiu de 31,8 s para 8,3 s, e a entrada, de 168,0 mil para
+148,6 mil tokens (`o200k_base`). Com 4 s de espera simulada por produtor e 2 s por jurado,
+os dois ciclos passaram de 97,8 s para 31,4 s. O ganho de tokens depende do idioma: em inglês
+é pequeno. Falta medir em uma run real.
+
+## ADR-136 — Gemini pelo Antigravity recebe todas as opções de edição
+
+**Status:** Aceito. **Data:** 2026-12-25. Estende o ADR-134.
+
+**Problema.** Em runs reais com `--context-only`, os quatro ciclos completos terminaram com todos
+os workers em `no_op`, e modelos escreveram que o schema de transporte só permitia `no_op`. Para
+os Gemini do Antigravity, isso era verdade. O OmniRoute 3.8.55 converte o `response_format` em
+`responseSchema` e, nessa conversão (`cleanJSONSchemaForAntigravity`, `flattenAnyOfOneOf`), troca
+cada `anyOf`/`oneOf` por um só ramo. Entre objetos, fica o primeiro. Em `patch_or_operations` o
+primeiro é `no_op`; dentro de `operations`, a união que contém `replace_text` tem o mesmo problema.
+A validação local continuava aceitando edições que o modelo não podia escrever.
+
+**Decisão.**
+
+1. Para modelos Gemini por `agy/` ou `antigravity/`, quando o schema da resposta tem uma união com
+   mais de um ramo não nulo, o schema completo vai na mensagem de sistema, como no ADR-134.
+2. Nesse caso o pedido leva `response_format` igual a `{"type": "json_object"}`. O OmniRoute o
+   converte só em `responseMimeType: application/json`: a resposta continua restrita a JSON, sem
+   um schema que o conversor possa reduzir. Os modelos Claude seguem sem `response_format`.
+3. Um schema sem essa união continua no transporte. É o caso do júri, da meta-revisão e dos papéis
+   que só podem responder `no_op`. Um campo anulável não conta, pois o conversor o preserva.
+
+**Alternativas descartadas.** Pôr `operations` como primeiro ramo só trocaria a opção perdida: o
+modelo ficaria sem `no_op`. Achatar a união em um objeto com campos opcionais exigiria outro
+contrato de resposta e uma tradução antes da validação, porque o modelo poderia misturar campos
+de ramos diferentes. Enviar sem `response_format`, como no Claude, funcionaria, mas abriria mão
+da saída em JSON sem necessidade.
+
+**O que não muda.** A validação da resposta, os limites, as demais rotas, o plano e os recibos. O
+custo é o schema passar a contar como texto do prompt. `transport_schema_sha256` continua a
+identificar o schema projetado, mesmo quando ele não segue no transporte.
+
+**Limites conhecidos.** O mesmo conversor atende outros modelos do Antigravity (`gpt-oss`) e os
+provedores `gemini/` e `vertex/`. Essas rotas não foram alteradas aqui.
+
+**Evidência.** Offline, a função do OmniRoute instalado foi executada sobre os schemas de W11, W21,
+W41 e W51, completos e reduzidos: em todos, `patch_or_operations` saiu só com `no_op`. O pacote
+compilado do OmniRoute traz o mesmo tratamento de `json_object`. Um teste com gateway simulado
+mostra os dois ramos no pedido e uma edição `replace_text` aceita. Falta confirmar em uma run real
+que o Gemini passa a propor edições; `no_op` continua sendo uma resposta válida.
+
+Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.

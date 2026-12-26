@@ -607,14 +607,16 @@ def collect_live_state(attempt_id: str, *, elapsed_seconds: int = 0,
     for cid, rec in sorted(cycles_by_id.items()):
         open_calls = in_flight_by_cycle.get(cid, [])
         if open_calls:
+            for call in open_calls:  # Independent workers may be in flight together (ADR-135).
+                if isinstance(call.get("role_id"), str) and call["role_id"]:
+                    rec.worker_status[call["role_id"]] = "active"
+                    rec.worker_models[call["role_id"]] = str(call.get("model") or "")
             latest = open_calls[-1]
             role_id = latest.get("role_id")
             model = str(latest.get("model") or "")
             if isinstance(role_id, str) and role_id:
                 rec.in_flight_role = role_id
                 rec.in_flight_model = model
-                rec.worker_status[role_id] = "active"
-                rec.worker_models[role_id] = model
             else:
                 # Evaluator call in-flight (slot = completed jury calls + 1).
                 done_jury = sum(rec.jury_counts.values())

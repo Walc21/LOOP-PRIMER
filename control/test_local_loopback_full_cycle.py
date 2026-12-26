@@ -554,7 +554,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
                     "requested_validations": [],
                 }
                 if role == "W31" and request.cycle_id == 0:
-                    self.assertIn(r"Em aritm\u00e9tica, temos", request.prompt)
+                    self.assertIn("Em aritmética, temos", request.prompt)
                     payload["patch_or_operations"] = {"kind": "operations", "operations": [{
                         "op": "replace_text", "target": "latex-source/paper.tex",
                         "match": "Em aritmética, temos $1+1=2$.", "value": replacement,
@@ -732,7 +732,7 @@ class LocalLoopbackEntryTests(unittest.TestCase):
         self.assertEqual(seen_modes[(2, "W11")], "RUN")
         snap = json.loads((attempt / "state/orchestration" / result["run_id"] / "snapshot.json").read_text(encoding="utf-8"))
         self.assertEqual(snap["activation_by_cycle"]["1"]["W22"], "CHECK")
-        self.assertTrue(seen_w11_cycle1 and r"aritm\u00e9tica elementar" in seen_w11_cycle1[0])
+        self.assertTrue(seen_w11_cycle1 and "aritmética elementar" in seen_w11_cycle1[0])
         self.assertNotIn("/snapshot.json", seen_w11_cycle1[0])
         self.assertIn("history-W11.json", seen_w11_cycle1[0])
         self.assertEqual(len(list((attempt / "versions/pareto").iterdir())), 2)
