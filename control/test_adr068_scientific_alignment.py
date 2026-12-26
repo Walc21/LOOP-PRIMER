@@ -76,11 +76,11 @@ class ScientificAlignmentTests(base.M7ReceiptIntegrationTests):
             self.assertNotIn(f"- {excluded}", text)
         pipe = M7Pipeline(self.root)
         for path in scope["existing"]:
-            proposals = [{"proposal_id": "p-x", "dependencies": [], "patch_or_operations": {
+            proposals = [{"proposal_id": "p-x", "role_id": "W41", "dependencies": [], "patch_or_operations": {
                 "kind": "operations", "operations": [{"op": "replace", "target": path, "value": "x"}]}}]
             self.assertEqual(pipe._screen(proposals, champion), {}, path)
         for path in ("baseline.pdf", "source/text.txt", "ingestion-manifest.json"):
-            proposals = [{"proposal_id": "p-x", "dependencies": [], "patch_or_operations": {
+            proposals = [{"proposal_id": "p-x", "role_id": "W41", "dependencies": [], "patch_or_operations": {
                 "kind": "operations", "operations": [{"op": "replace", "target": path, "value": "x"}]}}]
             self.assertIn("p-x", pipe._screen(proposals, champion), path)
 
@@ -94,7 +94,7 @@ class ScientificAlignmentTests(base.M7ReceiptIntegrationTests):
         champion = self.root / "versions/champion/v0000"
         pipe = M7Pipeline(self.root)
         for target in ("clm-15a9a575a42bf655af915f32", "blackboard:clm-1", "readonly:project:/x"):
-            proposals = [{"proposal_id": "p-x", "dependencies": [], "patch_or_operations": {
+            proposals = [{"proposal_id": "p-x", "role_id": "W41", "dependencies": [], "patch_or_operations": {
                 "kind": "operations", "operations": [{"op": "annotate", "target": target, "value": "n"}]}}]
             self.assertIn("p-x", pipe._screen(proposals, champion), target)
 
@@ -130,7 +130,7 @@ class ScientificAlignmentTests(base.M7ReceiptIntegrationTests):
         champion = self.root / "versions/champion/v0000"
         pipe = M7Pipeline(self.root)
         for op in ("add", "replace", "remove"):
-            proposals = [{"proposal_id": "p-x", "dependencies": [], "patch_or_operations": {
+            proposals = [{"proposal_id": "p-x", "role_id": "W41", "dependencies": [], "patch_or_operations": {
                 "kind": "operations", "operations": [{"op": op, "target": ANNOTATION_ROOT + "/latex-source/paper.tex.md", "value": "x"}]}}]
             self.assertIn("p-x", pipe._screen(proposals, champion), op)
 

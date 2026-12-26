@@ -5048,3 +5048,69 @@ mostra os dois ramos no pedido e uma edição `replace_text` aceita. Falta confi
 que o Gemini passa a propor edições; `no_op` continua sendo uma resposta válida.
 
 Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
+
+## ADR-137 — Harness dos contratos, constatações do júri e fusão por trecho
+
+**Status:** Aceito. **Data:** 2026-12-26. Revê a sobreposição entre propostas dos ADRs 067 e 114.
+
+**Problema.** As runs recentes de revisão em TeX quase não promoviam champion. A leitura das
+tentativas guardadas mostrou três causas:
+
+- **Fusão por arquivo.** Duas propostas que tocavam o mesmo arquivo eram tratadas como conflito.
+  O manuscrito é um só `paper.tex`, então cada ciclo aproveitava uma proposta, escolhida pela
+  ordem do ID, que é um hash. Em 16 ciclos, 26 propostas foram descartadas assim. Na
+  `attempt-e6e94a22`, a edição do W31, aprovada por W21 e W22, perdeu para um ajuste de
+  apresentação do W51. O júri viu só esse ajuste e deu empate.
+- **Constatação sem destinatário.** Na `attempt-154a8fed`, o júri reprovou a matemática das duas
+  versões ciclo após ciclo pelo mesmo motivo: um teorema do texto-base não supõe limites iniciais
+  para χ₀. Nenhum worker recebia a citação, e o defeito impedia qualquer promoção.
+- **Contratos sem os fatos que pedem.** O gateway só transporta texto. W51 a W53 respondem por
+  compilação, referências e PDF, mas não recebiam aviso do compilador nem dado do PDF.
+
+Nenhum contrato pede pesquisa na internet. O prompt global e os 15 prompts de worker proíbem
+ferramentas externas, e o W21 não pode recorrer à literatura para preencher lacunas.
+
+**Decisão.**
+
+1. **Fatos por contrato.** `role_harness.py` declara, para cada worker, os fatos locais que o
+   contrato exige além do manuscrito: estrutura, enunciados, equações, figuras e tabelas,
+   referências, avisos do compilador e dados do PDF. O LOOP os calcula no champion do ciclo e os
+   acrescenta ao prompt, com linha e tamanho limitados. O W41 não recebe nada: seu prompt
+   editorial já traz a fonte numerada. Um worker sem entrada impede o carregamento do módulo.
+2. **Constatações do júri.** Os papéis de S20 e S30 recebem as citações dos votos que reprovaram a
+   matemática do texto-base atual. A ligação é pelo hash do conteúdo, então uma promoção descarta
+   o que valia para o texto anterior. Notas e autoria não são repassadas. Se a última candidata
+   empatou, W11, W13 e S30 recebem também as citações do empate.
+3. **Fusão por trecho.** Operações `replace_text` de propostas diferentes entram juntas quando os
+   trechos são disjuntos no arquivo-base. A aplicação é simultânea sobre a base, como já era
+   dentro de uma proposta, e a ordem não altera o resultado. Trechos sobrepostos, ou
+   `replace_text` misturado com outra operação no mesmo arquivo, continuam em conflito, e a
+   proposta perdedora é rejeitada inteira.
+4. **Prioridade no conflito.** A vaga fica com o departamento que vem antes em S20, S30, S10, S40
+   e S50; o ID só desempata dentro dele. Uma dependência é sempre avaliada antes de quem depende.
+5. **Ctrl+C.** O relay de isolamento morria com o sinal e cortava as chamadas em voo, que ficavam
+   `UNCERTAIN`. Agora ele ignora o SIGINT enquanto o runner existe, e o runner encerra como já
+   previa: espera as respostas enviadas e não inicia outras.
+
+**O que não muda.** O harness não chama modelo nem rede, não edita e não decide. O júri continua
+cego, com a mesma entrada. Rubrica, gates, Pareto, STOP, orçamento, aprovação do S20 e regra de
+promoção são os mesmos. O caminho AMKL recebe só a fusão por trecho e o relay.
+
+**Custo aceito.** O prompt de um papel cresce até cerca de 4 KB no manuscrito `moa-vap`. A base é
+compilada uma vez por champion para o S50. As aprovações do S20 valem para cada proposta isolada;
+a união é conferida pelos gates e pelo júri.
+
+**Evidência.** A triagem nova foi reaplicada, só em leitura, aos 16 ciclos guardados com descarte
+por sobreposição: das 26 propostas descartadas, 3 ainda conflitam. As 16 uniões foram compiladas em
+cópias temporárias; 15 passaram. A outra (`attempt-a4d5a568`) contém uma proposta do W31 que já não
+compila sozinha e que reprovou a candidata original no mesmo gate. O corte do Ctrl+C foi
+reproduzido no relay anterior, com `unshare` e com `bwrap`, e não ocorre no novo. Que o Ctrl+C tenha
+encerrado as tentativas `64dc9bdf`, `28c6f526` e `e6e94a22` é uma inferência dos logs. A suíte passou
+com 1115 testes, 14 pulados, sem chamada a modelo.
+
+**Limites conhecidos.** Uma proposta que quebra a compilação ainda derruba a candidata inteira, agora
+com mais edições junto dela. As citações do júri são texto de modelo: o worker precisa conferi-las. Um
+manuscrito sem erro nem melhoria material continua terminando em empate, e isso é correto. Falta
+confirmar em uma run real que candidatas passam a ser promovidas.
+
+Planos congelados e tentativas encerradas não mudam, e nenhuma é retomada.
