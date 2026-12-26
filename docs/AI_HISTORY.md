@@ -4,10 +4,10 @@
 
 ## Baseline registrado
 
-- Fingerprint das fontes: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
-- Registrado em: `2026-12-26T18:52:01Z`
-- Git: branch `feat/adr137-harness-contratos`, HEAD `e2f72f84d0be`
-- Arquivos relevantes: 426
+- Fingerprint das fontes: `52812cd02773b53fe30154537f9094fba63c5e1c89f83ffda7c5a3014ae1e689`
+- Registrado em: `2026-12-26T21:44:28Z`
+- Git: branch `feat/adr138-s60-expansao-tarefas`, HEAD `f26cea919609`
+- Arquivos relevantes: 448
 
 ## Evolução reconstruída do versionamento
 
@@ -18,7 +18,7 @@
 | M1/M1.1 | 2026-08-13 | 1 | Scaffold, catálogo de papéis e contratos condicionais em JSON Schema. | .gitignore, .prime/agent/APPEND_SYSTEM.md, .prime/agent/prompts/.gitkeep, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/… |
 | M2 | 2026-08-13 | 4 | Máquina de estados, event log encadeado, replay e recuperação durável. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M3 | 2026-08-13..2026-09-07 | 8 | Ingestão PDF/ZIP offline, preservação do original e baseline v0000. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/ingestion.p… |
-| sem marco explícito | 2026-08-13..2026-12-25 | 234 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
+| sem marco explícito | 2026-08-13..2026-12-26 | 238 | Inferida dos assuntos dos commits; consulte a tabela exata abaixo. | .env.example, .github/ISSUE_TEMPLATE/bug_report.md, .github/ISSUE_TEMPLATE/feature_request.md, .github/copilot-instructions.md, .github/dependabot.yml, .github/pull_request_templa… |
 | M4 | 2026-08-13..2026-12-08 | 4 | Prompts imutáveis, overlays e compilação content-addressed dos 21 papéis. | .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/prompts.py, .prime/handoffs/04_para_05.md, PLANS.md, control/fixtu… |
 | M5 | 2026-08-13..2026-08-14 | 4 | Blackboard, grafo de impacto, views fechadas e ativação esparsa. | .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/pyproject.toml, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/arti… |
 | M6 | 2026-08-14..2026-12-08 | 21 | Orquestração RLM hierárquica reentrante por receipts duráveis. | .gitignore, .prime/agent/skills/article-loop/SKILL.md, .prime/agent/skills/article-loop/src/article_loop/__init__.py, .prime/agent/skills/article-loop/src/article_loop/adapters.py… |
@@ -373,6 +373,10 @@
 | `4683b6e40` | 2026-12-25 | sem marco explícito | fix(omniroute): Gemini pelo Antigravity recebe todas as opções de edição (ADR-136) | .prime/agent/skills/article-loop/src/article_loop/gateway_evidence.py, .prime/agent/skills/article-loop/src/article_loop/inference.py, .prime/agent/skills/article-loop/src/article… |
 | `bfb9fdf7a` | 2026-12-25 | sem marco explícito | Merge branch 'perf/ciclo-latencia-tokens' (ADR-135 e ADR-136) |  |
 | `e2f72f84d` | 2026-12-25 | sem marco explícito | docs(ia): checkpoint dos ADRs 135 e 136 | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
+| `2b194b42d` | 2026-12-26 | sem marco explícito | feat(ciclo): fatos por contrato, erros do júri e fusão por trecho (ADR-137) | .prime/agent/skills/article-loop/src/article_loop/role_harness.py, .prime/agent/skills/article-loop/src/article_loop/synthesis.py, README.md, arquivo-historico/orientacao/PLANS.md… |
+| `9f45c0fee` | 2026-12-26 | sem marco explícito | docs(ia): checkpoint do ADR-137 | arquivo-historico/orientacao/AI_CONTEXT.md, arquivo-historico/orientacao/ai_snapshot.json, docs/AI_HISTORY.md, docs/ai_sessions.jsonl |
+| `fcd29a39a` | 2026-12-26 | sem marco explícito | Merge pull request #99 from Walc21/perf/ciclo-latencia-tokens |  |
+| `f26cea919` | 2026-12-26 | sem marco explícito | Merge pull request #100 from Walc21/feat/adr137-harness-contratos |  |
 
 ## Decisões arquiteturais
 
@@ -512,6 +516,7 @@
 - ADR-135 — Ciclo mais rápido e com menos tokens
 - ADR-136 — Gemini pelo Antigravity recebe todas as opções de edição
 - ADR-137 — Harness dos contratos, constatações do júri e fusão por trecho
+- ADR-138 — Tarefas dinâmicas (S70) e expansão por assuntos relacionados (S60)
 
 ## Atualizações de sessão
 
@@ -11604,3 +11609,134 @@
 | modified | `docs/runbook.md` | `90da5a9bb6da` | `c7190e8319dc` |
 | modified | `scripts/amkl_gateway_isolation.py` | `23a96b7adda6` | `31d4ae071aad` |
 | modified | `scripts/local_loopback_full_cycle.py` | `20e1d8237849` | `6315be3df6ce` |
+
+### 2026-12-26T21:22:46Z — ADR-138: tarefas dinâmicas (S70), detecção de texto saturado e expansão por assuntos relacionados (S60), ligadas ao runner, ao terminal e aos painéis e validadas com OmniRoute real
+
+- Session ID: `session-c104d00a172b0bae09cb`
+- Fingerprint final: `eb897bf0da09ffb207161ea1d129c99d0f7e349e53c1527cee7494df74c2dc7e`
+- Git final: `f26cea919609`; status relevante: 65 item(ns)
+- Delta factual: 24 adicionados, 41 modificados, 2 removidos
+
+**Mudanças**
+
+- Departamentos de extensão S70 (W71-W73) e S60 (W61-W63), com contratos, schemas, prompts, política congelada em config/extensions.json e módulos próprios
+- Saturação decidida por ciclos quietos e pelo júri; pesquisa pelo /v1/search do OmniRoute, com evidência congelada e citações conferidas
+- Opções de prepare e do loop-primer; painel mostra S60/S70 e conta os pacotes do ciclo
+- Explicações longas de pareceres e tarefas são cortadas em vez de descartar a resposta; produtores sabem onde perdeu uma candidata preferida pelo júri
+
+**Decisões**
+
+- ADR-138; júri, gates, Pareto, STOP e regra de promoção não mudam
+
+**Validações**
+
+- Suíte completa: 1141 testes, 1 ignorado, nenhuma falha
+- attempt-3e849bb4: 8 ciclos, 5 promoções, expansão S60 promovida e parada document_saturated; resultado matemático conferido por força bruta
+
+**Riscos/limites**
+
+- O ajuste final do contrato do W63 e da bibliografia por endereço tem só teste offline
+- A revisão das fontes usa o trecho do buscador, não o artigo completo
+
+**Próximos passos**
+
+- Revisar e commitar a branch feat/adr138-s60-expansao-tarefas
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| added | `.prime/agent/skills/article-loop/src/article_loop/arithmetic.py` | `-` | `24f54f9efd4b` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/cycle_extensions.py` | `-` | `9480b0518108` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/dynamic_tasks.py` | `-` | `444613917541` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/extensions.py` | `-` | `af2724b3d4f4` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/related_research.py` | `-` | `4ddc827b36e7` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/roles.py` | `-` | `e180f4fdc50d` |
+| added | `.prime/agent/skills/article-loop/src/article_loop/saturation.py` | `-` | `a52f012a5e7f` |
+| added | `config/roles/S60.yaml` | `-` | `225d76e2fcbe` |
+| added | `config/roles/S70.yaml` | `-` | `939b37346378` |
+| added | `config/roles/W61.yaml` | `-` | `5ff4d5392bc6` |
+| added | `config/roles/W62.yaml` | `-` | `6d0770a10989` |
+| added | `config/roles/W63.yaml` | `-` | `14d2e3b686cb` |
+| added | `config/roles/W71.yaml` | `-` | `3094e61a5595` |
+| added | `config/roles/W72.yaml` | `-` | `29b526d2e6b4` |
+| added | `config/roles/W73.yaml` | `-` | `3b2d0df1678b` |
+| added | `control/test_adr138_extensions.py` | `-` | `5c4a3fb37a67` |
+| added | `prompts/immutable/S60.md` | `-` | `4c165d8b217e` |
+| added | `prompts/immutable/S70.md` | `-` | `1deff272c256` |
+| added | `prompts/immutable/W61.md` | `-` | `5153036044cf` |
+| added | `prompts/immutable/W62.md` | `-` | `67c0be6e7317` |
+| added | `prompts/immutable/W63.md` | `-` | `fef39b24cd01` |
+| added | `prompts/immutable/W71.md` | `-` | `6a83b70e94a3` |
+| added | `prompts/immutable/W72.md` | `-` | `6140d043b7b0` |
+| added | `prompts/immutable/W73.md` | `-` | `26b6664ffaf8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/activation.py` | `f9d38a453220` | `a42e04a7b7b8` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/control_center.py` | `0b59d010d2b4` | `5c6429dc4179` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/delivery.py` | `94c7d82087f7` | `5071ca0b5336` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/diagnosis.py` | `ddf7eb59729a` | `49bf774bae89` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/evaluation.py` | `8f31f2d998db` | `dfdf70c65225` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/execution.py` | `4881bc904cf2` | `750609f68d42` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference.py` | `c0f95c92144b` | `7deddf012799` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/inference_providers.py` | `5cbea0e4f450` | `949a295b3d7e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/maintenance_harness/monitor.py` | `f1e878671600` | `863814ffb17e` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/math_attestation.py` | `601a4b244b91` | `08ee82840dfc` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/orchestrator.py` | `87e7268a29cb` | `1c005f73ab09` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/prompts.py` | `0702cca19b37` | `fd235c84f9e0` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/role_harness.py` | `12bddb569e07` | `4237f4e97042` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/synthesis.py` | `ed947dd24046` | `4fb3db4954de` |
+| modified | `.prime/agent/skills/article-loop/src/article_loop/technical_review.py` | `f3c0192fbe89` | `b586e9edbcbd` |
+| modified | `README.md` | `8ceb94b9e067` | `b40c77a486e7` |
+| modified | `arquivo-historico/orientacao/PLANS.md` | `8d1553ac3b4d` | `50cd8e7fe8ac` |
+| modified | `config/roles/M00.yaml` | `ea31c2793102` | `02dace4f7095` |
+| modified | `config/schemas/agent-proposal.schema.json` | `22bf71aec014` | `7379fc878c4f` |
+| modified | `config/schemas/agent-task.schema.json` | `902377791bc4` | `d0b280d63c9e` |
+| modified | `config/schemas/candidate-manifest.schema.json` | `a96174c2d8fe` | `b06d7948115a` |
+| modified | `config/schemas/control-center-draft.schema.json` | `61190b3c62b5` | `dc2d8e6a25f6` |
+| modified | `config/schemas/department-packet.schema.json` | `2599236318e9` | `5841638b9a88` |
+| modified | `config/schemas/inference-receipt.schema.json` | `3e85c6b77dd9` | `5391d2fac9ce` |
+| modified | `config/schemas/refocus-plan.schema.json` | `9ec2d4eedc73` | `9107c2838f20` |
+| modified | `control/fixtures/m4/agent_task.json` | `55f9a0877ac1` | `7fd084f5003d` |
+| modified | `control/fixtures/m4/prompt-snapshots.json` | `e51910ae6253` | `f16632adb2f4` |
+| modified | `control/test_adr070_rehearsal.py` | `f344e56e3fdc` | `c0a834b18c04` |
+| modified | `control/test_adr071_input_budget.py` | `5323894d4ad6` | `ad34e97bed72` |
+| modified | `control/test_adr137_role_harness.py` | `6c67ed14bf2c` | `959d216c5587` |
+| modified | `control/test_amkl_study.py` | `59a128bd5cfa` | `2f257d87c202` |
+| modified | `control/test_contracts.py` | `84ee1bddf5d7` | `2e22b8ba1872` |
+| modified | `docs/architecture.md` | `032137f4d710` | `d70f39c1fbb0` |
+| modified | `docs/decisions.md` | `8c1dd6149b3d` | `039f6f73a0a5` |
+| modified | `docs/examples/luna-models.json` | `66283146842d` | `925a99d6d27c` |
+| modified | `docs/runbook.md` | `c7190e8319dc` | `8d1595f9a971` |
+| modified | `prompts/registry.json` | `24aec69b6358` | `fb9be9dedde2` |
+| modified | `scripts/local_loopback_full_cycle.py` | `6315be3df6ce` | `aeeeb8a08cf8` |
+| modified | `scripts/loop_primer_terminal.py` | `59009212a8f2` | `d399b034ef9d` |
+| modified | `scripts/loop_primer_visualizer.py` | `1ee4520e35aa` | `6b3b4e3ca8ca` |
+| modified | `scripts/watch_loop_cycles.py` | `d25050454b46` | `39b065d21772` |
+| deleted | `manuscritos/moa-vap/luna-models.json` | `3fdae58a885a` | `-` |
+| deleted | `manuscritos/moa-vap/paper.tex` | `e64daf80a820` | `-` |
+
+### 2026-12-26T21:44:28Z — README refeito para o ADR-138, sem mudar a estrutura, e branch entregue por PR
+
+- Session ID: `session-3b87bc85013e4e645d8c`
+- Fingerprint final: `52812cd02773b53fe30154537f9094fba63c5e1c89f83ffda7c5a3014ae1e689`
+- Git final: `f26cea919609`; status relevante: 65 item(ns)
+- Delta factual: 0 adicionados, 2 modificados, 0 removidos
+
+**Mudanças**
+
+- README descreve S60 e S70, tarefas dinâmicas, texto saturado, pesquisa pelo gateway, opções da CLI e a run real de oito ciclos
+- ADR-138 corrigido: papéis que recebem a conferência de cálculo e ciclos em que houve tarefa do S70
+
+**Validações**
+
+- Suíte completa: 1141 testes, 1 ignorado, nenhuma falha; bin/check.sh com saída 0; links locais do README conferidos
+
+**Riscos/limites**
+
+- O ajuste final do contrato do W63 e da bibliografia por endereço tem só teste offline
+
+**Arquivos detectados**
+
+| Tipo | Caminho | SHA anterior | SHA final |
+|---|---|---|---|
+| modified | `README.md` | `b40c77a486e7` | `bffea5dabb89` |
+| modified | `docs/decisions.md` | `039f6f73a0a5` | `e15b11a77e39` |

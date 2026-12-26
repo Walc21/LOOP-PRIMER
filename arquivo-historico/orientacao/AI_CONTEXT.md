@@ -5,10 +5,10 @@
 
 ## Identidade e frescor
 
-- Fingerprint atual das fontes: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
-- Baseline da última sessão: `df915c54f1f162ec550bfea39fab18db57cae0420ed0ed280f23953207622300`
-- Inventário: 426 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
-- Histórico detalhado: `docs/AI_HISTORY.md` (960943 bytes; SHA-256 `fbf2437f13bc4f41`).
+- Fingerprint atual das fontes: `52812cd02773b53fe30154537f9094fba63c5e1c89f83ffda7c5a3014ae1e689`
+- Baseline da última sessão: `52812cd02773b53fe30154537f9094fba63c5e1c89f83ffda7c5a3014ae1e689`
+- Inventário: 448 arquivos relevantes; runtime entra apenas por metadata/hash e segredos nunca são incorporados.
+- Histórico detalhado: `docs/AI_HISTORY.md` (970439 bytes; SHA-256 `fe2f958f20e33b10`).
 
 ## Estado e limites atuais
 
@@ -30,22 +30,20 @@
 
 ## Sessões materiais recentes
 
-- Sessões estruturadas registradas: 249.
-- `session-9c353c71d9b3ea0995cb` — ADR-135: chamadas simultâneas na revisão de TeX, trabalho local sem repetição e manuscrito em UTF-8 literal nas mensagens, com a mesma informação e as mesmas decisões
-  - mudança: lanes.py sobrepõe só a espera por modelo dos produtores, de W21/W22 e dos três jurados; entrega na ordem da execução em série
-  - decisão: ADR-135 aceito; estende os ADRs 119 e 120
-  - risco: Nenhuma run real foi feita
-  - próximo: Medir uma run real autorizada pelo usuário
-- `session-400fbd616d653a1340b1` — ADR-136: produtores Gemini pelo Antigravity recebem todas as opções de edição; integrado ao ADR-135 na branch perf/ciclo-latencia-tokens
-  - mudança: Schema com união de ramos vai na mensagem de sistema para Gemini por agy/ e antigravity/, com response_format em modo JSON
-  - decisão: ADR-136 aceito; estende o ADR-134
-  - risco: Nenhuma run real foi feita
-  - próximo: Medir uma run real autorizada pelo usuário e confirmar que o Gemini propõe edições
+- Sessões estruturadas registradas: 251.
 - `session-b5161d89614567f8ef73` — Harness dos contratos de worker, devolução dos erros citados pelo júri, fusão de edições disjuntas no mesmo arquivo e Ctrl+C sem corte de chamadas (ADR-137)
   - mudança: role_harness.py calcula os fatos locais que cada contrato de worker pede e os acrescenta ao prompt na revisão direta de TeX
   - decisão: ADR-137 revê a regra dos ADRs 067 e 114 que tratava edições de propostas diferentes no mesmo arquivo como conflito
   - risco: Nenhuma run real foi feita com o ADR-137; falta confirmar que candidatas passam a ser promovidas
   - próximo: Rodar uma tentativa nova, autorizada pelo usuário, e comparar as decisões
+- `session-c104d00a172b0bae09cb` — ADR-138: tarefas dinâmicas (S70), detecção de texto saturado e expansão por assuntos relacionados (S60), ligadas ao runner, ao terminal e aos painéis e validadas com OmniRoute real
+  - mudança: Departamentos de extensão S70 (W71-W73) e S60 (W61-W63), com contratos, schemas, prompts, política congelada em config/extensions.json e módulos próprios
+  - decisão: ADR-138; júri, gates, Pareto, STOP e regra de promoção não mudam
+  - risco: O ajuste final do contrato do W63 e da bibliografia por endereço tem só teste offline
+  - próximo: Revisar e commitar a branch feat/adr138-s60-expansao-tarefas
+- `session-3b87bc85013e4e645d8c` — README refeito para o ADR-138, sem mudar a estrutura, e branch entregue por PR
+  - mudança: README descreve S60 e S70, tarefas dinâmicas, texto saturado, pesquisa pelo gateway, opções da CLI e a run real de oito ciclos
+  - risco: O ajuste final do contrato do W63 e da bibliografia por endereço tem só teste offline
 
 ## Roteamento obrigatório por escopo
 
